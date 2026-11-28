@@ -159,17 +159,22 @@ service cloud.firestore {
       match /members/{memberId} {
         allow read: if inHub(groupId);
         // A placeholder: a name only. Its creator's own member, with their
-        // uid, only while creating the group they created.
+        // uid (and their UPI ID, if they have one), only while creating the
+        // group they created.
         allow create: if inHubAfter(groupId)
-                      && request.resource.data.keys().hasOnly(['name', 'uid', 'addedBy', 'addedAt'])
+                      && request.resource.data.keys().hasOnly(['name', 'uid', 'upi', 'addedBy', 'addedAt'])
                       && hubText(request.resource.data.name, 40)
                       && request.resource.data.addedBy == request.auth.uid
+                      && (!('upi' in request.resource.data)
+                          || (request.resource.data.get('uid', null) == request.auth.uid
+                              && hubText(request.resource.data.upi, 100)))
                       && (!('uid' in request.resource.data)
                           || (request.resource.data.uid == request.auth.uid
                               && getAfter(hubGroupPath(groupId)).data.createdBy == request.auth.uid
                               && !exists(hubGroupPath(groupId))));
-        // Names of placeholders and of yourself; leaving; your own UPI ID.
-        // The tie to an account never changes here.
+        // Names of placeholders and of yourself, and taking either out of
+        // the group (left); your own UPI ID. The tie to an account never
+        // changes here.
         allow update: if inHub(groupId)
                       && request.resource.data.keys().hasOnly(['name', 'uid', 'upi', 'left', 'addedBy', 'addedAt'])
                       && hubText(request.resource.data.name, 40)
@@ -181,7 +186,10 @@ service cloud.firestore {
                       && (request.resource.data.get('upi', null) == resource.data.get('upi', null)
                           || resource.data.get('uid', null) == request.auth.uid)
                       && (!('upi' in request.resource.data) || hubText(request.resource.data.upi, 100))
-                      && (!('left' in request.resource.data) || request.resource.data.left is bool);
+                      && (!('left' in request.resource.data) || request.resource.data.left is bool)
+                      && (request.resource.data.get('left', false) == resource.data.get('left', false)
+                          || !('uid' in resource.data)
+                          || resource.data.uid == request.auth.uid);
         allow delete: if hubSoleAccount(groupId);
       }
 

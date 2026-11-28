@@ -41,6 +41,7 @@ const ExportReports = React.lazy(() => import('./components/ExportReports'));
 const Rewind = React.lazy(() => import('./components/Rewind'));
 const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
 const Profile = React.lazy(() => import('./components/Profile'));
+const Hub = React.lazy(() => import('./components/hub/Hub'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -50,10 +51,11 @@ const SIGN_IN_HASH = '#signin';
 const WEBSITE_URL = '/';
 
 // ── Swipe navigation ──────────────────────────────────────────────────────
-// Swipe left/right on the four main tabs to move between them; swipe right
+// Swipe left/right on the five main tabs to move between them; swipe right
 // on a sub-screen to go back. Swipes that start on horizontally scrollable
-// strips, charts, or text fields are ignored so nothing fights the content.
-const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.SELF];
+// strips, charts, text fields or anything marked data-noswipe (Hub's group
+// pages and sheets) are ignored so nothing fights the content.
+const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.HUB, AppScreen.ANALYSIS, AppScreen.SELF];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,
   [AppScreen.EXPORT]: AppScreen.DASHBOARD,
@@ -255,7 +257,7 @@ function AppContent() {
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
     const el = e.target as HTMLElement;
-    const skip = !!el.closest('.overflow-x-auto, .no-scrollbar, svg, input, textarea, select, canvas');
+    const skip = !!el.closest('.overflow-x-auto, .no-scrollbar, svg, input, textarea, select, canvas, [data-noswipe]');
     swipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now(), skip };
   };
   const onTouchEnd = (e: React.TouchEvent) => {
@@ -368,6 +370,8 @@ function AppContent() {
         return <Dashboard onNavigate={handleNavigate} />;
       case AppScreen.HISTORY:
         return <TransactionHistory onNavigate={handleNavigate} />;
+      case AppScreen.HUB:
+        return <Hub />;
       case AppScreen.NEW_ENTRY:
         return (
           <PlanGate adds="add" title="New entry" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>

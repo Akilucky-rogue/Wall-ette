@@ -10,14 +10,15 @@ interface NavigationProps {
   showDock?: boolean;
 }
 
-// The four tabs, and the screens that belong to each, so a page opened from a
-// tab keeps that tab lit.
+// The five tabs, and the screens that belong to each, so a page opened from a
+// tab keeps that tab lit. Hub keeps its group pages inside its own screen.
 const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] }[] = [
   {
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
     owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT],
   },
   { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [] },
+  { screen: AppScreen.HUB, label: 'Hub', icon: 'groups', owns: [] },
   {
     screen: AppScreen.ANALYSIS, label: 'Pulse', icon: 'query_stats',
     owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH, AppScreen.CATEGORY_SPLIT],
@@ -33,7 +34,7 @@ const isActive = (tab: typeof TABS[number], current: AppScreen) => current === t
 /**
  * Getting around. Phones and tablets get a raised dock floating over the
  * bottom of the page; wide screens (lg, 1024px and up) get a rail down the
- * left with the same four tabs and the two things people do most, adding an
+ * left with the same five tabs and the two things people do most, adding an
  * entry and importing a statement. App.tsx pads the content for the rail.
  */
 const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, showDock = true }) => {
@@ -45,7 +46,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
           aria-label="Main"
           className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] z-40 bg-gradient-to-t from-zen-bg via-zen-bg to-transparent pointer-events-none"
         >
-          <div className="relative bg-white/95 backdrop-blur-xl border border-black/[0.05] rounded-[32px] shadow-soft px-8 py-3 flex justify-between items-center pointer-events-auto">
+          <div className="relative bg-white/95 backdrop-blur-xl border border-black/[0.05] rounded-[32px] shadow-soft px-5 py-3 flex justify-between items-center pointer-events-auto">
             {TABS.map(tab => {
               const active = isActive(tab, currentScreen);
               return (

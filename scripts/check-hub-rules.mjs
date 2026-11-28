@@ -77,8 +77,8 @@ const serverSets = async (path, fields) => {
 };
 await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
 
-const client = (uid) => {
-  const app = initializeApp({ projectId, apiKey: 'demo' }, uid);
+const client = (uid, name = uid) => {
+  const app = initializeApp({ projectId, apiKey: 'demo' }, name);
   const db = F.initializeFirestore(app, {});
   F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
   return { app, db };
@@ -89,9 +89,9 @@ const at = '2026-11-28T09:00:00.000Z';
 
 try {
   // ── Making a group ─────────────────────────────────────────────────────────
-  const gid = await allowed('u1 makes a group with two friends by name', store.createGroup(u1.db, 'u1', {
-    name: 'Goa trip', kind: 'group', yourName: 'Asha', friends: ['Ravi', 'Meera'],
-  }));
+  const made = store.createGroup(u1.db, 'u1', { name: 'Goa trip', kind: 'group', yourName: 'Asha', friends: ['Ravi', 'Meera'] });
+  await allowed('u1 makes a group with two friends by name', made.saved);
+  const gid = made.id;
   const membersOf = async (db, g) => {
     const snap = await F.getDocs(F.collection(db, `hubGroups/${g}/members`));
     return Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
@@ -113,6 +113,9 @@ try {
   }));
   await refused('a member tied to someone else\'s account', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/members`)), {
     name: 'Ravi', uid: 'u2', addedBy: 'u1', addedAt: at,
+  }));
+  await refused('a placeholder with a UPI ID', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/members`)), {
+    name: 'Dev', upi: 'thief@upi', addedBy: 'u1', addedAt: at,
   }));
   await refused('an outsider adding a member', F.setDoc(F.doc(F.collection(u3.db, `hubGroups/${gid}/members`)), {
     name: 'Me', addedBy: 'u3', addedAt: at,
@@ -150,6 +153,10 @@ try {
   await refused('claiming a placeholder from the app', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${meera}`), { uid: 'u1' }));
   await refused('untying u2 from their member', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${ravi}`), { uid: F.deleteField() }));
   await refused('deleting a member while others are in the group', F.deleteDoc(F.doc(u1.db, `hubGroups/${gid}/members/${meera}`)));
+  const kabir = Object.entries(await membersOf(u1.db, gid)).find(([, x]) => x.name === 'Kabir')?.[0];
+  await refused('u1 taking u2 out of the group', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${ravi}`), { left: true }));
+  await allowed('u1 takes out a friend who hasn\'t joined', store.setMemberLeft(u1.db, gid, kabir, true));
+  await allowed('…and puts them back', store.setMemberLeft(u1.db, gid, kabir, false));
 
   // ── The group ──────────────────────────────────────────────────────────────
   await allowed('u1 renames the group', store.renameGroup(u1.db, gid, 'Goa, December'));
@@ -206,10 +213,14 @@ try {
   await allowed('u1 confirms it (a placeholder can\'t)', store.confirmSettlement(u1.db, 'u1', gid, toMeeraItem));
 
   // ── Live ───────────────────────────────────────────────────────────────────
+  // u1's cache already holds all of it (read above): the server's answer must
+  // still count as arrived, with nothing new in it.
   const state = await new Promise((done, fail) => {
-    const timer = setTimeout(() => fail(new Error('listenHub never settled')), 8000);
+    let last = null;
+    const timer = setTimeout(() => fail(new Error(`listenHub never settled; last: ${JSON.stringify(last)}`)), 8000);
     const stop = store.listenHub(u1.db, 'u1', (s) => {
       const g = s.groups[0];
+      last = { loading: s.loading, error: s.error, groups: s.groups.length, ready: g?.ready, items: g?.items.length, members: g && Object.keys(g.group.members).length };
       if (!s.loading && g?.ready && g.items.length >= 5) { clearTimeout(timer); stop(); done(s); }
     });
   });
@@ -221,6 +232,25 @@ try {
   eq('…u2\'s UPI ID visible inside the group', gs.group.members[ravi].upi, 'ravi@okbank');
   eq('…your UPI ID: none yet', store.yourUpi(state.groups.map(x => x.group), 'u1'), null);
 
+  // A device that has never had the group (an empty cache) waits for the
+  // server rather than showing it empty.
+  const fresh = client('u1', 'u1-fresh');
+  try {
+    const cold = await new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error('listenHub never settled on a new device')), 8000);
+      const stop = store.listenHub(fresh.db, 'u1', (s) => {
+        const g = s.groups[0];
+        if (g?.ready) { clearTimeout(timer); stop(); done(s); }
+      });
+    });
+    const cg = cold.groups[0];
+    eq('…a new device gets the whole group before calling it ready',
+      [cold.groups.length, Object.keys(cg.group.members).length, cg.items.length],
+      [1, Object.keys(gs.group.members).length, gs.items.length]);
+  } finally {
+    await deleteApp(fresh.app);
+  }
+
   // ── Leaving and deleting ───────────────────────────────────────────────────
   await allowed('u2 leaves', store.leaveGroup(u2.db, 'u2', await groupNow(u2.db)));
   await refused('…and can no longer read it', F.getDoc(F.doc(u2.db, `hubGroups/${gid}`)));
@@ -230,9 +260,9 @@ try {
   eq('…and it\'s gone, items and all', (await F.getDocs(F.collection(u1.db, `hubGroups/${gid}/items`)).catch(e => e.code))?.size ?? 'refused', 'refused');
 
   // ── Pairs and invites ──────────────────────────────────────────────────────
-  const pair = await allowed('u1 starts a pair with one friend', store.createGroup(u1.db, 'u1', {
-    name: 'Ravi', kind: 'pair', yourName: 'Asha', yourUpi: 'asha@okbank', friends: ['Ravi'],
-  }));
+  const madePair = store.createGroup(u1.db, 'u1', { name: 'Ravi', kind: 'pair', yourName: 'Asha', yourUpi: 'asha@okbank', friends: ['Ravi'] });
+  await allowed('u1 starts a pair with one friend, their UPI ID with it', madePair.saved);
+  const pair = madePair.id;
   const pm = await membersOf(u1.db, pair);
   eq('…with u1\'s UPI ID on their own member', Object.values(pm).find(x => x.uid === 'u1')?.upi, 'asha@okbank');
   await refused('reading an invite', F.getDoc(F.doc(u1.db, 'hubInvites/ABCD2345')));

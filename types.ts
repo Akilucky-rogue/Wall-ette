@@ -80,6 +80,7 @@ export enum AppScreen {
   DASHBOARD = 'DASHBOARD',
   LEFT_TO_SPEND = 'LEFT_TO_SPEND', // Home's "what's left until pay day"
   HISTORY = 'HISTORY', // Vault
+  HUB = 'HUB', // Hub: splitting costs with friends (1.7.0)
   NEW_ENTRY = 'NEW_ENTRY',
   ANALYSIS = 'ANALYSIS', // Pulse
   PULSE_TRENDS = 'PULSE_TRENDS',

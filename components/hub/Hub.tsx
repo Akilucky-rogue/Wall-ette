@@ -1,0 +1,82 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useBackHandler } from '../../utils/backStack';
+import type { HubItem, MemberId } from '../../services/hub';
+import { useHub } from './useHub';
+import HubHome from './HubHome';
+import GroupPage from './GroupPage';
+import ExpenseForm from './ExpenseForm';
+
+/**
+ * The Hub tab (1.7.0): your groups and the people you share them with, a
+ * group's balances and activity, and the expense form. Moving inside Hub
+ * keeps the tab: the back button (and back gesture) steps out one level.
+ */
+type View =
+  | { at: 'home' }
+  | { at: 'group'; groupId: string };
+
+export interface ExpenseTarget { groupId: string; item?: HubItem; paidBy?: MemberId }
+
+const Hub: React.FC = () => {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const hub = useHub(uid);
+  const [view, setView] = useState<View>({ at: 'home' });
+  const [expense, setExpense] = useState<ExpenseTarget | null>(null);
+
+  const group = useMemo(
+    () => (view.at === 'group' ? hub.groups.find(g => g.group.id === view.groupId) ?? null : null),
+    [hub.groups, view],
+  );
+
+  // A group you were looking at that's gone (you left it, deleted it, or the
+  // server refused it) returns to the list. One you just made may take a
+  // moment to arrive, so only a group seen here and then gone counts.
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (view.at !== 'group') { seen.current = null; return; }
+    if (group) seen.current = view.groupId;
+    else if (seen.current === view.groupId && !hub.loading) setView({ at: 'home' });
+  }, [view, group, hub.loading]);
+
+  // Back from a group returns to the list (the expense form handles its own back).
+  useBackHandler(view.at === 'group' && !expense, () => setView({ at: 'home' }));
+
+  if (!uid) return null;
+
+  return (
+    <>
+      {view.at === 'group' && group ? (
+        <GroupPage
+          uid={uid}
+          state={group}
+          allGroups={hub.groups}
+          onBack={() => setView({ at: 'home' })}
+          onAddExpense={(paidBy) => setExpense({ groupId: group.group.id, paidBy })}
+          onEditExpense={(item) => setExpense({ groupId: group.group.id, item })}
+        />
+      ) : (
+        <HubHome
+          uid={uid}
+          hub={hub}
+          onOpenGroup={(groupId) => setView({ at: 'group', groupId })}
+        />
+      )}
+      {expense && (() => {
+        const target = hub.groups.find(g => g.group.id === expense.groupId);
+        return target ? (
+          <ExpenseForm
+            uid={uid}
+            state={target}
+            item={expense.item}
+            paidBy={expense.paidBy}
+            onClose={() => setExpense(null)}
+          />
+        ) : null;
+      })()}
+    </>
+  );
+};
+
+export default Hub;

@@ -11,7 +11,7 @@
  */
 import {
   arrayRemove, collection, deleteField, doc, getDocs, onSnapshot, query, where, writeBatch,
-  type DocumentData, type Firestore, type QuerySnapshot, type Unsubscribe,
+  type DocumentData, type DocumentReference, type Firestore, type QuerySnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import {
   counts, memberOf, orderByAdded,
@@ -21,7 +21,11 @@ import {
 export interface HubGroupState {
   group: HubGroup;
   items: HubItem[];
-  /** Its members and items have arrived from the server at least once. */
+  /**
+   * Its members and items are in: from the server, or from this device's
+   * copy of a group it has shown before (so balances show offline). A group
+   * this device has never had waits for the server.
+   */
   ready: boolean;
 }
 
@@ -67,8 +71,14 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     data: DocumentData;
     members: Record<MemberId, HubMember>;
     items: HubItem[];
+    /** The server has answered for them. */
     membersIn: boolean;
     itemsIn: boolean;
+    /** A first answer has come, from the server or the cache. */
+    membersSeen: boolean;
+    itemsSeen: boolean;
+    /** The first answer for its members came from the cache: this device has had the group. */
+    hadIt: boolean;
     stop: Unsubscribe[];
   }
   const live = new Map<string, Live>();
@@ -92,7 +102,8 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
         createdAt: g.data.createdAt,
         updatedAt: g.data.updatedAt,
       };
-      groups.push({ group, items: g.items, ready: g.membersIn && g.itemsIn });
+      const ready = (g.membersIn && g.itemsIn) || (g.hadIt && g.itemsSeen);
+      groups.push({ group, items: g.items, ready });
     }
     groups.sort((a, b) => lastActive(b).localeCompare(lastActive(a)) || a.group.name.localeCompare(b.group.name));
     onChange({ groups, loading: !groupsIn, error });
@@ -102,22 +113,40 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     error = e instanceof Error ? e.message : String(e);
     emit();
   };
+  // Leaving a group (or its deletion) can end its members' and items'
+  // listeners with permission-denied before the group list catches up:
+  // that group is on its way out, not an error.
+  const failIn = (e: unknown) => {
+    if ((e as { code?: string })?.code === 'permission-denied') return;
+    fail(e);
+  };
 
+  // Metadata changes are on so the server's answer counts as arrived even
+  // when the cache already held all of it (no data change, so no snapshot
+  // otherwise, and a group that never says it's ready). Snapshots that
+  // change nothing here are skipped.
   const watch = (id: string, g: Live) => {
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/members`), (snap) => {
+    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/members`), { includeMetadataChanges: true }, (snap) => {
+      const arrived = g.membersIn || !snap.metadata.fromCache;
+      if (g.membersSeen && arrived === g.membersIn && snap.docChanges().length === 0) return;
+      if (!g.membersSeen) g.hadIt = snap.metadata.fromCache && !snap.empty;
+      g.membersSeen = true;
       const members: Record<MemberId, HubMember> = {};
       snap.forEach(d => { members[d.id] = d.data() as HubMember; });
       g.members = members;
-      g.membersIn = g.membersIn || !snap.metadata.fromCache;
+      g.membersIn = arrived;
       emit();
-    }, fail));
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/items`), (snap) => {
+    }, failIn));
+    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/items`), { includeMetadataChanges: true }, (snap) => {
+      const arrived = g.itemsIn || !snap.metadata.fromCache;
+      if (g.itemsSeen && arrived === g.itemsIn && snap.docChanges().length === 0) return;
+      g.itemsSeen = true;
       const items: HubItem[] = [];
       snap.forEach(d => { items.push({ ...(d.data() as Omit<HubItem, 'id'>), id: d.id }); });
       g.items = items.sort(byNewest);
-      g.itemsIn = g.itemsIn || !snap.metadata.fromCache;
+      g.itemsIn = arrived;
       emit();
-    }, fail));
+    }, failIn));
   };
 
   const stopGroups = onSnapshot(groupsOf(db, uid), { includeMetadataChanges: true }, (snap: QuerySnapshot) => {
@@ -129,7 +158,10 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
       const g = live.get(d.id);
       if (g) g.data = d.data();
       else {
-        const fresh: Live = { data: d.data(), members: {}, items: [], membersIn: false, itemsIn: false, stop: [] };
+        const fresh: Live = {
+          data: d.data(), members: {}, items: [],
+          membersIn: false, itemsIn: false, membersSeen: false, itemsSeen: false, hadIt: false, stop: [],
+        };
         live.set(d.id, fresh);
         watch(d.id, fresh);
       }
@@ -166,8 +198,12 @@ export interface NewGroup {
   friends: string[];
 }
 
-/** Makes a group with you and your friends (as placeholders) in one write. Returns its id. */
-export async function createGroup(db: Firestore, uid: string, g: NewGroup): Promise<string> {
+/**
+ * Makes a group with you and your friends (as placeholders) in one write.
+ * The id comes back at once; `saved` settles when the server has it (offline,
+ * Firestore keeps the write and the group shows straight away).
+ */
+export function createGroup(db: Firestore, uid: string, g: NewGroup): { id: string; saved: Promise<void> } {
   const ref = doc(collection(db, 'hubGroups'));
   const at = now();
   const batch = writeBatch(db);
@@ -180,13 +216,13 @@ export async function createGroup(db: Firestore, uid: string, g: NewGroup): Prom
     createdAt: at,
     updatedAt: at,
   });
-  const meRef = doc(collection(db, `hubGroups/${ref.id}/members`));
-  batch.set(meRef, {
+  batch.set(doc(collection(db, `hubGroups/${ref.id}/members`)), defined({
     name: g.yourName.trim().slice(0, LIMITS.memberName),
     uid,
+    upi: g.yourUpi || undefined,
     addedBy: uid,
     addedAt: at,
-  });
+  }));
   g.friends.forEach((name, i) => {
     // A millisecond apart, so the friends keep the order they were typed in.
     batch.set(doc(collection(db, `hubGroups/${ref.id}/members`)), {
@@ -195,14 +231,7 @@ export async function createGroup(db: Firestore, uid: string, g: NewGroup): Prom
       addedAt: new Date(Date.parse(at) + i + 1).toISOString(),
     });
   });
-  await batch.commit();
-  // The UPI ID goes on after, as a change to your own member (all the rules allow).
-  if (g.yourUpi) {
-    const b = writeBatch(db);
-    b.update(meRef, { upi: g.yourUpi });
-    await b.commit();
-  }
-  return ref.id;
+  return { id: ref.id, saved: batch.commit() };
 }
 
 /** Adds friends to a group, by name. */
@@ -236,6 +265,17 @@ export async function setSimplify(db: Firestore, groupId: string, simplify: bool
 export async function renameMember(db: Firestore, groupId: string, memberId: MemberId, name: string): Promise<void> {
   const batch = writeBatch(db);
   batch.update(doc(db, `hubGroups/${groupId}/members/${memberId}`), { name: name.trim().slice(0, LIMITS.memberName) });
+  await batch.commit();
+}
+
+/**
+ * Takes a friend who hasn't joined out of the group (or puts them back). They
+ * stay in its history; the screens offer it only once they're settled up.
+ */
+export async function setMemberLeft(db: Firestore, groupId: string, memberId: MemberId, left: boolean): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, `hubGroups/${groupId}/members/${memberId}`), { left: left ? true : deleteField() });
+  batch.update(doc(db, `hubGroups/${groupId}`), { updatedAt: now() });
   await batch.commit();
 }
 
@@ -279,22 +319,24 @@ export async function leaveGroup(db: Firestore, uid: string, group: HubGroup): P
 }
 
 /**
- * Deletes a group nobody else has joined: its items, its members, then the
- * group. Only while you're its one account (the rules say the same).
+ * Deletes a group nobody else has joined: its items, its members and the
+ * group, in one write when it fits (500 at most), so it can't stop halfway;
+ * a bigger group goes in parts, the group itself last. Only while you're its
+ * one account (the rules say the same).
  */
 export async function deleteGroup(db: Firestore, uid: string, group: HubGroup): Promise<void> {
   if (group.memberUids.length !== 1 || group.memberUids[0] !== uid) throw new Error('Others have joined this group: leave it instead.');
+  const refs: DocumentReference[] = [];
   for (const sub of ['items', 'members']) {
     const snap = await getDocs(collection(db, `hubGroups/${group.id}/${sub}`));
-    for (let i = 0; i < snap.docs.length; i += 400) {
-      const batch = writeBatch(db);
-      snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
-      await batch.commit();
-    }
+    refs.push(...snap.docs.map(d => d.ref));
   }
-  const batch = writeBatch(db);
-  batch.delete(doc(db, `hubGroups/${group.id}`));
-  await batch.commit();
+  refs.push(doc(db, `hubGroups/${group.id}`));
+  for (let i = 0; i < refs.length; i += 500) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 500).forEach(r => batch.delete(r));
+    await batch.commit();
+  }
 }
 
 // ── Expenses and settlements ─────────────────────────────────────────────────

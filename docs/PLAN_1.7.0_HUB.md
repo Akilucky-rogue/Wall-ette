@@ -8,7 +8,9 @@ expenses, who owes whom, and settling up, tied to your own wallet.
 
 - **Who gets it.** Essential and Plus, with the free first month every new
   member gets. While paid plans are off, Hub is open to everyone, like the
-  rest of the app (`planRules.ts` `opens(access, 'hub')`).
+  rest of the app (`planRules.ts` `canSplit`). Without a plan, groups stay
+  readable, invites open and debts can still be settled; nothing new is
+  split.
 - **Linked to the wallet.** Your share of a shared expense is your spending;
   the rest of what you paid is owed to you (money moved, not spending), and
   money friends pay you back is not income. Pulse, Home and Rewind count

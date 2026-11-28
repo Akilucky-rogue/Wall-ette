@@ -31,8 +31,8 @@ expenses, who owes whom, and settling up, tied to your own wallet.
   interest-bearing IOUs: Play's Financial Services policy treats P2P lending
   as a personal loan.
 - **Money in paise.** Amounts are whole paise in Hub documents, and every
-  split adds up to the expense exactly (the odd paise go to the first
-  members, in order).
+  split adds up to the expense exactly (the odd paise go to the largest
+  remainders, then in member order).
 
 ## What it does
 
@@ -57,20 +57,23 @@ expenses, who owes whom, and settling up, tied to your own wallet.
 ```
 hubGroups/{groupId}
   name, kind: 'group' | 'pair', createdBy, createdAt, updatedAt,
-  memberUids: [uid…]            // who can read and write
-  members: { [memberId]: { name, uid?, upi?, joinedAt?, left? } }
+  memberUids: [uid…]            // who can read and write; added by the server only
   simplify: boolean
+hubGroups/{groupId}/members/{memberId}
+  name, uid?, upi?, left?, addedBy, addedAt
 hubGroups/{groupId}/items/{itemId}
   kind: 'expense' | 'settle', title, amount (paise), date ('YYYY-MM-DD'),
   paidBy (memberId), to? (settle), split? { how, parts }, owed { memberId: paise },
-  category?, note?, status? ('pending' | 'confirmed'), deleted?,
+  category?, note?, status? ('pending' | 'confirmed'), method?, deleted?,
   createdBy, createdAt, updatedAt
 hubInvites/{code}               // server only
   groupId, memberId?, createdBy, createdAt, expiresAt, revoked?
 ```
 
 Member ids are random and stay put; a placeholder that is claimed keeps its
-id and gains a `uid`, so no expense has to be rewritten.
+id and gains a `uid` (set by the server, never by the app), so no expense
+has to be rewritten. A member's UPI ID can be changed only by that member's
+own account, so nobody can redirect someone else's repayments.
 
 Functions (us-central1, beside the database): `hubInvite` (a link for a
 group, optionally for one placeholder), `hubJoin` (claim a placeholder or

@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useBackHandler } from '../../utils/backStack';
 import type { HubItem, MemberId } from '../../services/hub';
+import { clearPendingInvite, onPendingInvite, pendingInvite } from '../../services/hubInvites';
 import { useHub } from './useHub';
 import HubHome from './HubHome';
 import GroupPage from './GroupPage';
 import ExpenseForm from './ExpenseForm';
+import JoinSheet from './JoinSheet';
 
 /**
  * The Hub tab (1.7.0): your groups and the people you share them with, a
@@ -24,6 +26,8 @@ const Hub: React.FC = () => {
   const hub = useHub(uid);
   const [view, setView] = useState<View>({ at: 'home' });
   const [expense, setExpense] = useState<ExpenseTarget | null>(null);
+  // An invite link someone opened (App.tsx keeps it until they're signed in).
+  const invite = useSyncExternalStore(onPendingInvite, pendingInvite);
 
   const group = useMemo(
     () => (view.at === 'group' ? hub.groups.find(g => g.group.id === view.groupId) ?? null : null),
@@ -61,6 +65,15 @@ const Hub: React.FC = () => {
           uid={uid}
           hub={hub}
           onOpenGroup={(groupId) => setView({ at: 'group', groupId })}
+        />
+      )}
+      {invite && (
+        <JoinSheet
+          code={invite}
+          uid={uid}
+          groups={hub.groups.map(g => g.group)}
+          onClose={clearPendingInvite}
+          onJoined={(groupId) => { clearPendingInvite(); setExpense(null); setView({ at: 'group', groupId }); }}
         />
       )}
       {expense && (() => {

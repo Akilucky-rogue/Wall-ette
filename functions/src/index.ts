@@ -20,9 +20,12 @@
  * - referralRewards (daily): a month for both people once the friend's
  *   first paid month is done.
  * - forgetPlan: deleting the account (users/{uid}) removes all of it.
+ * - Hub (from 1.7.0, docs/PLAN_1.7.0_HUB.md): hubInvite, hubInvitePeek,
+ *   hubJoin, hubRevokeInvite, and forgetHub when the account is deleted.
+ *   Hub is open to everyone, plans live or not.
  *
- * Nothing here runs for members until config/app.plansLive is true, except
- * for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
+ * Nothing about plans runs for members until config/app.plansLive is true,
+ * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
  * Play is reached as the functions' service account, which needs access in
  * Play Console (Users and permissions).
  */
@@ -49,6 +52,11 @@ import {
 import {
   addMonths, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, STUDENT_RECHECK_MONTHS,
 } from './plans.js';
+import {
+  cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
+  normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
+  type GroupDoc, type InviteDoc, type MemberDoc,
+} from './hub.js';
 
 const PACKAGE = 'com.wallette.app';
 
@@ -476,3 +484,198 @@ export const forgetPlan = onDocumentDeleted('users/{uid}', async event => {
   await batch.commit();
 });
 
+
+// ── Hub: invites and joining (1.7.0) ────────────────────────────────────────
+
+/** Firestore's own document ids: what a group or member id from the app must look like. */
+const isDocId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9]{1,40}$/.test(v);
+const hubGroupRef = (groupId: string): DocumentReference => db.doc(`hubGroups/${groupId}`);
+const inviteLink = (code: string): string => `https://wall-ette.com/app/join/${code}`;
+
+/** The group, if this account is in it; otherwise the call is refused. */
+async function groupOfMember(uid: string, groupId: unknown): Promise<{ id: string; group: GroupDoc }> {
+  if (!isDocId(groupId)) throw new HttpsError('invalid-argument', 'Which group?');
+  const snap = await hubGroupRef(groupId).get();
+  const group = snap.data() as GroupDoc | undefined;
+  if (!group || !group.memberUids?.includes(uid)) throw new HttpsError('permission-denied', "You're not in that group.");
+  return { id: groupId, group };
+}
+
+/**
+ * A link to the group, for anyone or for one friend who hasn't joined yet.
+ * The same link comes back while it has a week or more left, so asking
+ * again doesn't turn up a new one each time.
+ */
+export const hubInvite = onCall(async request => {
+  const uid = signedIn(request);
+  const { groupId, memberId: rawMember } = (request.data ?? {}) as { groupId?: unknown; memberId?: unknown };
+  const { id } = await groupOfMember(uid, groupId);
+  let memberId: string | null = null;
+  if (rawMember !== undefined && rawMember !== null) {
+    if (!isDocId(rawMember)) throw new HttpsError('invalid-argument', 'Which friend?');
+    const m = (await hubGroupRef(id).collection('members').doc(rawMember).get()).data() as MemberDoc | undefined;
+    if (!m || m.left) throw new HttpsError('failed-precondition', "That friend isn't in the group.");
+    if (m.uid) throw new HttpsError('failed-precondition', `${m.name} has already joined.`);
+    memberId = rawMember;
+  }
+  const at = now();
+  const existing = await db.collection('hubInvites').where('groupId', '==', id).get();
+  const invites = existing.docs.map(d => ({ ...(d.data() as InviteDoc), code: d.id }));
+  const again = reusableInvite(invites, memberId, at);
+  if (again) return { code: again, link: inviteLink(again), expiresAt: invites.find(i => i.code === again)!.expiresAt };
+
+  // Tidy the group's spent invites while here.
+  const spent = spentInvites(invites, at);
+  if (spent.length) {
+    const batch = db.batch();
+    spent.forEach(i => batch.delete(db.doc(`hubInvites/${i.code}`)));
+    await batch.commit();
+  }
+  const invite: InviteDoc = { groupId: id, memberId, createdBy: uid, createdAt: at.toISOString(), expiresAt: inviteExpiry(at) };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = newInviteCode(n => randomInt(n));
+    const made = await db.runTransaction(async tx => {
+      const ref = db.doc(`hubInvites/${code}`);
+      if ((await tx.get(ref)).exists) return false;
+      tx.set(ref, invite);
+      return true;
+    });
+    if (made) return { code, link: inviteLink(code), expiresAt: invite.expiresAt };
+  }
+  throw new HttpsError('unavailable', "Couldn't make the link just now. Try again.");
+});
+
+/** Reads an invite and its group, or says why it can't be used. */
+async function readInvite(raw: unknown): Promise<
+  | { ok: true; code: string; invite: InviteDoc; group: GroupDoc; members: Record<string, MemberDoc> }
+  | { ok: false; message: string }
+> {
+  const code = normalizeInviteCode(raw);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: INVITE_REFUSALS.malformed };
+  const snap = await db.doc(`hubInvites/${code}`).get();
+  const invite = snap.exists ? (snap.data() as InviteDoc) : null;
+  const state = inviteState(invite, now());
+  if (!state.ok || !invite) return { ok: false, message: INVITE_REFUSALS[state.ok ? 'not-found' : state.reason] };
+  const [g, m] = await Promise.all([hubGroupRef(invite.groupId).get(), hubGroupRef(invite.groupId).collection('members').get()]);
+  if (!g.exists) return { ok: false, message: INVITE_REFUSALS.gone };
+  const members: Record<string, MemberDoc> = {};
+  m.forEach(d => { members[d.id] = d.data() as MemberDoc; });
+  return { ok: true, code, invite, group: g.data() as GroupDoc, members };
+}
+
+/**
+ * What an invite is for, so the person who opened it can say who they are:
+ * the group's name, who invited them, and the friends in it who haven't
+ * joined yet. Only for someone signed in who has the link.
+ */
+export const hubInvitePeek = onCall(async request => {
+  const uid = signedIn(request);
+  const read = await readInvite((request.data as { code?: unknown } | undefined)?.code);
+  if (!read.ok) return read;
+  const { invite, group, members } = read;
+  const open = openPlaceholders(members);
+  const own = Object.values(members).find(m => m.uid === uid);
+  return {
+    ok: true,
+    groupId: invite.groupId,
+    kind: group.kind,
+    name: invitedTo(group, members, invite.createdBy),
+    invitedBy: Object.values(members).find(m => m.uid === invite.createdBy)?.name ?? null,
+    placeholders: open,
+    suggested: invite.memberId && open.some(p => p.id === invite.memberId) ? invite.memberId : null,
+    already: group.memberUids.includes(uid),
+    returning: !!own && !group.memberUids.includes(uid) ? own.name : null,
+    people: Object.values(members).filter(m => !m.left).length,
+  };
+});
+
+/**
+ * Joins the group an invite is for: claiming a friend who hasn't joined
+ * (memberId), coming back to the member you left, or as a new member with
+ * your name. Your UPI ID, if you give one, goes on your member.
+ */
+export const hubJoin = onCall(async request => {
+  const uid = signedIn(request);
+  const data = (request.data ?? {}) as { code?: unknown; memberId?: unknown; name?: unknown; upi?: unknown };
+  const code = normalizeInviteCode(data.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: INVITE_REFUSALS.malformed };
+  const upi = data.upi === undefined || data.upi === null || data.upi === '' ? null : cleanUpi(data.upi);
+  if (data.upi && !upi) return { ok: false, message: "That doesn't look like a UPI ID (name@bank)." };
+
+  return db.runTransaction(async tx => {
+    const inviteSnap = await tx.get(db.doc(`hubInvites/${code}`));
+    const invite = inviteSnap.exists ? (inviteSnap.data() as InviteDoc) : null;
+    const at = now();
+    const state = inviteState(invite, at);
+    if (!state.ok || !invite) return { ok: false, message: INVITE_REFUSALS[state.ok ? 'not-found' : state.reason] };
+    const groupRef = hubGroupRef(invite.groupId);
+    const [g, m] = await Promise.all([tx.get(groupRef), tx.get(groupRef.collection('members'))]);
+    if (!g.exists) return { ok: false, message: INVITE_REFUSALS.gone };
+    const group = g.data() as GroupDoc;
+    const members: Record<string, MemberDoc> = {};
+    m.forEach(d => { members[d.id] = d.data() as MemberDoc; });
+    const decided = planJoin(group, members, uid, { memberId: data.memberId, name: data.name });
+    if (!decided.ok) return { ok: false, message: INVITE_REFUSALS[decided.reason] };
+    const plan = decided.plan;
+    if (plan.kind === 'already') return { ok: true, groupId: invite.groupId, already: true };
+
+    const stamp = at.toISOString();
+    const withUpi = upi ? { upi } : {};
+    if (plan.kind === 'claim') tx.update(groupRef.collection('members').doc(plan.memberId), { uid, ...withUpi });
+    else if (plan.kind === 'return') tx.update(groupRef.collection('members').doc(plan.memberId), { left: FieldValue.delete(), ...withUpi });
+    else tx.set(groupRef.collection('members').doc(), { name: plan.name, uid, ...withUpi, addedBy: invite.createdBy, addedAt: stamp });
+    tx.update(groupRef, { memberUids: FieldValue.arrayUnion(uid), updatedAt: stamp });
+    logger.info('hub join', { kind: plan.kind });
+    return { ok: true, groupId: invite.groupId };
+  });
+});
+
+/** Turns off one of the group's invite links, or all of them. */
+export const hubRevokeInvite = onCall(async request => {
+  const uid = signedIn(request);
+  const { groupId, code: rawCode } = (request.data ?? {}) as { groupId?: unknown; code?: unknown };
+  const { id } = await groupOfMember(uid, groupId);
+  const invites = await db.collection('hubInvites').where('groupId', '==', id).get();
+  const code = rawCode === undefined ? null : normalizeInviteCode(rawCode);
+  const batch = db.batch();
+  let revoked = 0;
+  for (const d of invites.docs) {
+    if (code !== null && d.id !== code) continue;
+    if (d.get('revoked') === true) continue;
+    batch.update(d.ref, { revoked: true });
+    revoked++;
+  }
+  if (revoked) await batch.commit();
+  return { ok: true, revoked };
+});
+
+/**
+ * Deleting the account: a group nobody else has joined goes, items and all.
+ * In the others, the account comes off the group and its member keeps only
+ * its name, marked as left (no account, no UPI ID), so the others keep their
+ * history. Invites it made go too.
+ */
+export const forgetHub = onDocumentDeleted('users/{uid}', async event => {
+  const uid = event.params.uid;
+  const [groups, invites] = await Promise.all([
+    db.collection('hubGroups').where('memberUids', 'array-contains', uid).get(),
+    db.collection('hubInvites').where('createdBy', '==', uid).get(),
+  ]);
+  for (const g of groups.docs) {
+    const what = forgetPlanFor(g.data() as GroupDoc, uid);
+    if (what === 'delete') {
+      await db.recursiveDelete(g.ref);
+    } else if (what === 'leave') {
+      const mine = await g.ref.collection('members').where('uid', '==', uid).get();
+      const batch = db.batch();
+      mine.forEach(m => batch.update(m.ref, { uid: FieldValue.delete(), upi: FieldValue.delete(), left: true }));
+      batch.update(g.ref, { memberUids: FieldValue.arrayRemove(uid), updatedAt: now().toISOString() });
+      await batch.commit();
+    }
+  }
+  if (!invites.empty) {
+    const batch = db.batch();
+    invites.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+});

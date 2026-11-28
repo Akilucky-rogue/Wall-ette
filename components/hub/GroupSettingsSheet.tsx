@@ -6,6 +6,7 @@ import {
   type HubGroupState,
 } from '../../services/hubStore';
 import { done, removed, tick } from '../../utils/haptics';
+import { useInvite } from './useInvite';
 import { Avatar, Label, Sheet, fieldClass, money, primaryButton, secondaryButton, writeError, written } from './common';
 
 /**
@@ -37,6 +38,7 @@ const GroupSettingsSheet: React.FC<{
   const [confirm, setConfirm] = useState<null | 'leave' | 'delete'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const invites = useInvite(group);
 
   // People from your other groups, by name, to add here in a tap.
   const known = useMemo(() => {
@@ -155,6 +157,18 @@ const GroupSettingsSheet: React.FC<{
                       {owes ? <span className={net > 0 ? 'text-sage' : 'text-rose'}>{owes}</span> : id === me && 'Settled up'}
                     </span>
                   </span>
+                  {!m.uid && (
+                    <button
+                      onClick={() => { tick(); invites.send(id); }}
+                      disabled={busy || invites.busy !== null}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-sage hover:bg-white transition-colors disabled:opacity-50"
+                      aria-label={`Send ${m.name} an invite`}
+                    >
+                      {invites.busy === id
+                        ? <span className="h-4 w-4 rounded-full border-2 border-sage/20 border-t-sage animate-spin" aria-hidden="true" />
+                        : <span className="material-symbols-outlined text-[20px]" aria-hidden="true">send</span>}
+                    </button>
+                  )}
                   {canRename(id) && (
                     <button
                       onClick={() => { tick(); setEditing({ id, name: m.name }); }}
@@ -186,10 +200,36 @@ const GroupSettingsSheet: React.FC<{
           )}
           {!pair && (
             <p className="mt-2 text-[12px] text-muted-taupe">
-              Friends who haven't joined are names only: you add their expenses for them. A friend who hasn't joined can be removed once they're settled up.
+              Friends who haven't joined are names only: you add their expenses for them. Send one an invite to let them see the group and add expenses too. A friend who hasn't joined can be removed once they're settled up.
+            </p>
+          )}
+          {pair && active.some(id => !group.members[id].uid) && (
+            <p className="mt-2 text-[12px] text-muted-taupe">
+              Send {active.map(id => group.members[id]).find(m => !m.uid)?.name} an invite to let them see this and add expenses too.
             </p>
           )}
         </div>
+
+        {!pair && (
+          <div>
+            <Label>Invite link</Label>
+            <p className="text-[12px] text-muted-taupe mb-2.5">
+              Anyone you send it to can join for 14 days, as one of the friends who haven't joined or with their own name.
+            </p>
+            <div className="flex gap-2">
+              <button onClick={() => { tick(); invites.send(null); }} disabled={busy || invites.busy !== null} className={secondaryButton}>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">link</span>
+                {invites.busy === 'group' ? 'Making the link…' : 'Share a link'}
+              </button>
+              <button onClick={() => { tick(); invites.turnOff(); }} disabled={busy || invites.busy !== null} className={`${secondaryButton} !w-auto px-4 shrink-0`}>
+                {invites.busy === 'off' ? 'Turning off…' : 'Turn off links'}
+              </button>
+            </div>
+          </div>
+        )}
+        {invites.note && (
+          <p className={`text-[13px] ${invites.note.tone === 'error' ? 'text-rose font-semibold' : 'text-premium-charcoal'} break-words`} role="status">{invites.note.text}</p>
+        )}
 
         {!pair && active.length < LIMITS.members && (
           <div>

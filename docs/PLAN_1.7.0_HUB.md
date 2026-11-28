@@ -76,9 +76,23 @@ has to be rewritten. A member's UPI ID can be changed only by that member's
 own account, so nobody can redirect someone else's repayments.
 
 Functions (us-central1, beside the database): `hubInvite` (a link for a
-group, optionally for one placeholder), `hubJoin` (claim a placeholder or
-join as a new member), `hubRevokeInvite`. Rules: members read and write
-their groups and items; anyone else, nothing; invites are server-only.
+group, optionally for one placeholder; the same link comes back while it has
+a week left), `hubInvitePeek` (what a link is for: the group, who invited,
+the friends not yet joined; signed-in only), `hubJoin` (claim a placeholder,
+come back to the member you left, or join as a new member; a pair takes its
+one friend only), `hubRevokeInvite` (one link or all of a group's), and
+`forgetHub` when an account is deleted (its solo groups go; in the others it
+leaves, keeping only its name). Rules: members read and write their groups
+and items; anyone else, nothing; invites are server-only. Leaving a group
+drops your UPI ID from it.
+
+Links: `https://wall-ette.com/app/join/<CODE>` (10 characters, no 0/O or
+1/I/L) opens the web app, which keeps the code through sign-in and shows the
+invite in Hub. On an Android phone's browser it offers "Open in the
+Wall·ette app" (`wallette://join/<CODE>`, an intent filter in
+AndroidManifest.xml). Verified App Links (the https link opening the app
+straight away) need the Play app signing certificate's SHA-256 in
+`/.well-known/assetlinks.json`: a later step.
 
 ## Order of work
 

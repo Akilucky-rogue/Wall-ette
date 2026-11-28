@@ -306,14 +306,14 @@ export function yourUpi(groups: readonly HubGroup[], uid: string): string | null
 }
 
 /**
- * Leaves a group: your member stays (its history with it) marked as left, and
- * your account comes off the group, so it no longer shows. Settle up first:
- * the screens only offer this at a zero balance.
+ * Leaves a group: your member stays (its history with it) marked as left,
+ * without your UPI ID, and your account comes off the group, so it no longer
+ * shows. Settle up first: the screens only offer this at a zero balance.
  */
 export async function leaveGroup(db: Firestore, uid: string, group: HubGroup): Promise<void> {
   const me = memberOf(group, uid);
   const batch = writeBatch(db);
-  if (me) batch.update(doc(db, `hubGroups/${group.id}/members/${me}`), { left: true });
+  if (me) batch.update(doc(db, `hubGroups/${group.id}/members/${me}`), { left: true, upi: deleteField() });
   batch.update(doc(db, `hubGroups/${group.id}`), { memberUids: arrayRemove(uid), updatedAt: now() });
   await batch.commit();
 }

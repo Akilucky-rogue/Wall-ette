@@ -36,6 +36,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- Hub invites (from 1.7.0): wall-ette.com/app/join/<CODE> offers
+                 "Open in the Wall·ette app", which comes here as
+                 wallette://join/<CODE> (services/hubInvites.ts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wallette" android:host="join" />
+            </intent-filter>
+
         </activity>
 
         <!-- Payments from your apps (from 1.6.0): reads payment and bank apps'

@@ -12,6 +12,7 @@ import { tick } from '../../utils/haptics';
 import { dayLabel, money, who, whoLower } from './common';
 import SettleSheet, { type SettleStart } from './SettleSheet';
 import GroupSettingsSheet from './GroupSettingsSheet';
+import { useInvite } from './useInvite';
 import SettlementSheet from './SettlementSheet';
 
 /** A category's icon in the activity list. */
@@ -42,6 +43,9 @@ const GroupPage: React.FC<{
   const [settings, setSettings] = useState(false);
   const [settlement, setSettlement] = useState<HubItem | null>(null);
   const people = activeMembers(group).length;
+  // Friends who haven't joined yet: an invite brings them in.
+  const waiting = activeMembers(group).filter(id => !group.members[id].uid);
+  const invites = useInvite(group);
 
   // Yours first, then the rest.
   const shown = [...debts].sort((a, b) => Number(b.from === me || b.to === me) - Number(a.from === me || a.to === me));
@@ -91,6 +95,25 @@ const GroupPage: React.FC<{
             </button>
           </div>
         </Card>
+
+        {waiting.length > 0 && (
+          <div className="flex items-center gap-3 bg-white/70 border border-sage-border rounded-2xl px-4 py-3">
+            <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">mail</span>
+            <p className="flex-1 min-w-0 text-[13px] text-premium-charcoal">
+              {waiting.length === 1
+                ? <>{group.members[waiting[0]].name} hasn't joined yet.</>
+                : <>{waiting.length} friends haven't joined yet.</>}
+              {invites.note && <span className={`block ${invites.note.tone === 'error' ? 'text-rose' : 'text-muted-taupe'} break-words`}>{invites.note.text}</span>}
+            </p>
+            <button
+              onClick={() => { tick(); if (waiting.length === 1) invites.send(waiting[0]); else setSettings(true); }}
+              disabled={invites.busy !== null}
+              className="shrink-0 px-3.5 py-2 rounded-xl bg-sage text-white text-[13px] font-semibold disabled:opacity-50"
+            >
+              {invites.busy ? 'Opening…' : waiting.length === 1 ? 'Invite' : 'Invite them'}
+            </button>
+          </div>
+        )}
 
         {items.some(i => !i.deleted) && (
           <section>

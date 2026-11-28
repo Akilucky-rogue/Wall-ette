@@ -21,9 +21,11 @@ export type AuthType = 'login' | 'register';
 
 interface AuthProps {
   onAuthSuccess?: (type: AuthType) => void;
+  /** A line above the form: why signing in now (a Hub invite waiting). */
+  notice?: string;
 }
 
-const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
+const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -234,6 +236,13 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
         <h1 className="mt-5"><Wordmark height={34} /></h1>
         <p className="mt-2 text-muted-taupe text-[15px] font-medium">{TAGLINE}</p>
       </div>
+
+      {notice && (
+        <p className="relative mb-4 px-4 py-3 rounded-2xl bg-sage-light text-premium-charcoal text-[13px] leading-snug flex items-start gap-2.5" role="status">
+          <span className="material-symbols-outlined text-sage text-[20px] shrink-0" aria-hidden="true">group_add</span>
+          {notice}
+        </p>
+      )}
 
       <div className="relative bg-white rounded-[32px] p-8 shadow-soft border border-black/[0.02] overflow-hidden">
         {/* Corner decorations */}

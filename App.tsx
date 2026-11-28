@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore, Suspense } from 'react';
 
 import SecurityLock from './components/SecurityLock';
 import AndroidInstallBanner from './components/AndroidInstallBanner';
@@ -22,6 +22,7 @@ import { openAt } from './utils/screenSection';
 import { lockHeld, resumed } from './utils/externalFlow';
 import { watchPlan } from './services/plan';
 import { closeNewestPanel } from './utils/backStack';
+import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
 import { markTiming } from './utils/timing';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -98,6 +99,10 @@ const DOCKLESS = new Set<AppScreen>([AppScreen.NEW_ENTRY, AppScreen.IMPORT]);
 // page load, outside React.
 const QUIET_START = consumeQuietStart();
 
+// A Hub invite link opened the web app (wall-ette.com/app/join/<CODE>): Hub
+// shows it once the person is signed in (services/hubInvites.ts).
+takeInviteFromAddress();
+
 function AppContent() {
   const { user, loading } = useAuth();
   // Native cold start opens LOCKED: a signed-in session resumes behind the
@@ -133,6 +138,29 @@ function AppContent() {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     }
   }, [user, loading]);
+
+  // A Hub invite link opened the Android app (wallette://join/<CODE>), at
+  // launch or while it runs. It waits for sign-in (and the lock), then the
+  // Hub tab shows it.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => void } | null = null;
+    let stopped = false;
+    CapacitorApp.getLaunchUrl()
+      .then(r => { const code = inviteCodeFrom(r?.url); if (code) setPendingInvite(code, { launch: true }); })
+      .catch(() => {});
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      const code = inviteCodeFrom(url);
+      if (code) setPendingInvite(code);
+    }).then(h => { if (stopped) h.remove(); else handle = h; });
+    return () => { stopped = true; handle?.remove(); };
+  }, []);
+  const invite = useSyncExternalStore(onPendingInvite, pendingInvite);
+  useEffect(() => {
+    if (!user || !invite || isLocked) return;
+    setCurrentScreen(AppScreen.HUB);
+    window.scrollTo(0, 0);
+  }, [user, invite, isLocked]);
 
   // Ref mirror so long-lived native listeners read the current screen without
   // re-registering on every navigation (audit Phase 6.2).
@@ -354,7 +382,10 @@ function AppContent() {
               About Wall·ette
             </a>
           )}
-          <Auth onAuthSuccess={handleAuthSuccess} />
+          <Auth
+            onAuthSuccess={handleAuthSuccess}
+            notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
+          />
           <AndroidInstallBanner />
         </>
       );

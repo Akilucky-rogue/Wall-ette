@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Segmented } from '../ui/Paper';
-import { CATEGORIES } from '../../types';
+import { CATEGORIES, TransactionType, type Transaction } from '../../types';
+import { useWallet } from '../../context/WalletContext';
+import { linkCandidates } from '../../services/hubLedger';
 import { db } from '../../services/firebase';
 import {
   activeMembers, memberOf, memberOrder, splitAmount, toPaise,
   type HubItem, type HubSplit, type MemberId, type SplitHow,
 } from '../../services/hub';
-import { deleteItem, saveExpense, type HubGroupState } from '../../services/hubStore';
+import { deleteItem, newItemId, saveExpense, type HubGroupState } from '../../services/hubStore';
 import { useBackHandler } from '../../utils/backStack';
 import { localDay } from '../../utils/dates';
 import { done, removed, tick } from '../../utils/haptics';
-import { Avatar, Label, fieldClass, money, primaryButton, who, writeError, written } from './common';
+import { Avatar, Label, fieldClass, money, onDay, primaryButton, who, writeError, written } from './common';
+import { prettyMerchant } from '../../services/analyticsService';
 
 const HOWS: readonly { value: SplitHow; label: string }[] = [
   { value: 'equal', label: 'Equally' },
@@ -62,20 +65,34 @@ const ExpenseForm: React.FC<{
   state: HubGroupState;
   item?: HubItem;
   paidBy?: MemberId;
+  /**
+   * A payment in your wallet to split ("Split this" in the Vault): its
+   * amount, day and payee, paid by you; saving links the two, so only your
+   * share counts as spending.
+   */
+  entry?: Transaction;
   onClose: () => void;
-}> = ({ uid, state, item, paidBy: startPayer, onClose }) => {
+  /** After saving, with the group's name (for the Vault's message). */
+  onSaved?: () => void;
+}> = ({ uid, state, item, paidBy: startPayer, entry, onClose, onSaved }) => {
   const { group } = state;
   const me = memberOf(group, uid);
+  const { storedTransactions, editTransaction, formatEntry } = useWallet();
+  // The wallet entry this expense is linked to, if any.
+  const linked = useMemo(
+    () => (item ? storedTransactions.find(t => t.hub?.kind === 'expense' && t.hub.item === item.id && t.hub.group === group.id) ?? null : null),
+    [item, storedTransactions, group.id],
+  );
   // Members who can be in a new split, plus anyone already in this one.
   const members = useMemo(() => {
     const inItem = new Set<MemberId>([...(item ? [item.paidBy] : []), ...Object.keys(item?.owed ?? {})]);
     return memberOrder(group).filter(id => !group.members[id].left || inItem.has(id));
   }, [group, item]);
 
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [amountText, setAmountText] = useState(item ? rupees(item.amount) : '');
-  const [date, setDate] = useState(item?.date ?? localDay());
-  const [paidBy, setPaidBy] = useState<MemberId>(item?.paidBy ?? startPayer ?? me ?? members[0]);
+  const [title, setTitle] = useState(item?.title ?? (entry ? (entry.merchant ? prettyMerchant(entry.merchant) : entry.category || '').slice(0, 80) : ''));
+  const [amountText, setAmountText] = useState(item ? rupees(item.amount) : entry ? rupees(Math.round(entry.amount * 100)) : '');
+  const [date, setDate] = useState(item?.date ?? (entry ? entry.date.slice(0, 10) : localDay()));
+  const [paidBy, setPaidBy] = useState<MemberId>(item?.paidBy ?? (entry ? me : null) ?? startPayer ?? me ?? members[0]);
   const [how, setHow] = useState<SplitHow>(item?.split?.how ?? 'equal');
   const [included, setIncluded] = useState<Set<MemberId>>(() =>
     new Set(item?.split?.how === 'equal' ? Object.keys(item.split.parts) : activeMembers(group)));
@@ -84,8 +101,9 @@ const ExpenseForm: React.FC<{
     const p = item.split.parts;
     return Object.fromEntries(Object.entries(p).map(([id, v]) => [id, item.split!.how === 'amounts' ? rupees(v) : String(v)]));
   });
-  const [category, setCategory] = useState(item?.category ?? '');
-  const [categoryTouched, setCategoryTouched] = useState(Boolean(item?.category));
+  const fromEntry = entry && (SPEND as readonly string[]).includes(entry.category) ? entry.category : '';
+  const [category, setCategory] = useState(item?.category ?? fromEntry);
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(item?.category || fromEntry));
   const [note, setNote] = useState(item?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,16 +149,40 @@ const ExpenseForm: React.FC<{
     setBusy(true);
     setError(null);
     try {
+      const id = item?.id ?? newItemId(db, group.id);
       await written(saveExpense(db, uid, group.id, {
         title, amount, date, paidBy, split, owed: result.owed,
         category: category || undefined, note: note || undefined,
-      }, item));
+      }, item, id));
+      // Your share on the wallet entry: what counts as your spending.
+      const share = me ? (result.owed[me] ?? 0) / 100 : 0;
+      const wallet = entry ?? linked;
+      if (wallet && paidBy === me) {
+        await editTransaction(wallet.id, { hub: { group: group.id, item: id, kind: 'expense', share } });
+      } else if (linked) {
+        // No longer paid by you: the wallet entry counts in full again.
+        await editTransaction(linked.id, { hub: undefined });
+      }
       done();
+      onSaved?.();
       onClose();
     } catch (e) {
       setError(writeError(e));
       setBusy(false);
     }
+  };
+
+  // An expense you paid, not yet linked: payments in your wallet it could be.
+  const candidates = useMemo(() => {
+    if (!item || linked || item.deleted || item.paidBy !== me) return [];
+    return linkCandidates(storedTransactions, { amount: item.amount / 100, date: item.date, type: TransactionType.EXPENSE }).slice(0, 2);
+  }, [item, linked, me, storedTransactions]);
+
+  const link = async (t: Transaction | null) => {
+    if (!item) return;
+    tick();
+    if (t) await editTransaction(t.id, { hub: { group: group.id, item: item.id, kind: 'expense', share: me ? (item.owed?.[me] ?? 0) / 100 : 0 } });
+    else if (linked) await editTransaction(linked.id, { hub: undefined });
   };
 
   const remove = async (deleted: boolean) => {
@@ -192,7 +234,9 @@ const ExpenseForm: React.FC<{
                 <input
                   id="hub-amount" inputMode="decimal" value={amountText}
                   onChange={e => setAmountText(e.target.value.replace(/[^\d.,]/g, ''))}
-                  placeholder="0" className={`${fieldClass} pl-8 font-semibold tabular-nums`}
+                  readOnly={!!entry || !!linked}
+                  aria-describedby={entry || linked ? 'hub-amount-from' : undefined}
+                  placeholder="0" className={`${fieldClass} pl-8 font-semibold tabular-nums ${entry || linked ? 'opacity-70' : ''}`}
                 />
               </div>
             </div>
@@ -201,6 +245,16 @@ const ExpenseForm: React.FC<{
               <input id="hub-date" type="date" value={date} max={localDay()} onChange={e => e.target.value && setDate(e.target.value)} className={fieldClass} />
             </div>
           </div>
+
+          {(entry || linked) && (
+            <p id="hub-amount-from" className="-mt-2 text-[12px] text-muted-taupe flex items-start gap-1.5">
+              <span className="material-symbols-outlined text-[16px] text-sage" aria-hidden="true">account_balance_wallet</span>
+              <span>
+                From your wallet: {formatEntry((entry ?? linked)!)} {onDay((entry ?? linked)!.date.slice(0, 10))}.
+                {' '}Your share counts as your spending; what the others owe you doesn't.
+              </span>
+            </p>
+          )}
 
           <div>
             <Label>Paid by</Label>
@@ -211,7 +265,8 @@ const ExpenseForm: React.FC<{
                   role="radio"
                   aria-checked={paidBy === id}
                   onClick={() => { tick(); setPaidBy(id); }}
-                  className={`flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border text-[14px] font-semibold transition-colors ${
+                  disabled={!!entry && id !== me}
+                  className={`flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border text-[14px] font-semibold transition-colors disabled:opacity-40 ${
                     paidBy === id ? 'bg-sage text-white border-sage' : 'bg-white border-black/[0.08] text-premium-charcoal'
                   }`}
                 >
@@ -289,6 +344,32 @@ const ExpenseForm: React.FC<{
             <Label htmlFor="hub-note">Note</Label>
             <textarea id="hub-note" value={note} onChange={e => setNote(e.target.value)} maxLength={300} rows={2} placeholder="Optional" className={`${fieldClass} resize-none`} />
           </div>
+
+          {item && !item.deleted && item.paidBy === me && (linked || candidates.length > 0) && (
+            <div>
+              <Label>In your wallet</Label>
+              {linked ? (
+                <div className="flex items-center gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft">
+                  <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">link</span>
+                  <span className="flex-1 min-w-0 text-[13px] text-premium-charcoal">
+                    Linked to your payment {linked.merchant ? `to ${prettyMerchant(linked.merchant)} ` : ''}of {formatEntry(linked)} {onDay(linked.date.slice(0, 10))}: only your share counts as spending.
+                  </span>
+                  <button onClick={() => link(null)} className="text-[13px] font-semibold text-rose shrink-0">Unlink</button>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {candidates.map(t => (
+                    <li key={t.id} className="flex items-center gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft">
+                      <span className="flex-1 min-w-0 text-[13px] text-premium-charcoal">
+                        Is this your payment{t.merchant ? ` to ${prettyMerchant(t.merchant)}` : ''} of {formatEntry(t)} {onDay(t.date.slice(0, 10))}?
+                      </span>
+                      <button onClick={() => link(t)} className="text-[13px] font-semibold text-sage shrink-0">Link it</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {error && <p className="text-[13px] text-rose font-semibold" role="alert">{error}</p>}
         </div>

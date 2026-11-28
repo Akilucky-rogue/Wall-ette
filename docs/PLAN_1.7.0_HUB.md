@@ -51,6 +51,18 @@ expenses, who owes whom, and settling up, tied to your own wallet.
   its amount, date and payee, and links the two; your shares of expenses
   others paid can go into your wallet as spending; a settlement can be
   linked to the payment in your wallet that made it.
+  As built (services/hubLedger.ts): a linked payment counts your share
+  (from Hub as it is now, else the share saved on the entry) and the rest
+  is "Split with friends", money moved; the wallet's `ledger` shows it as
+  two parts that add up to the payment, so balances don't change. Your
+  shares of what friends paid are entries of their own in `counted` (Pulse,
+  Home, Rewind, budgets), never in the balance or the Vault; "Your shares
+  in Pulse" in Hub turns them off, and then what you pay friends back
+  counts as spending instead. A settlement linked to a wallet entry is
+  money moved. Expenses you paid in Hub suggest the matching payment in
+  your wallet to link, and so do settlements. Data Studio's statement and
+  CSV show a split payment as its two parts; your shares of friends'
+  payments aren't in them (no money moved).
 
 ## Data (Firestore)
 

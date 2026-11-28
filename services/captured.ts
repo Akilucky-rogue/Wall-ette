@@ -99,11 +99,16 @@ export function capturedRows(rows: readonly Transaction[], wallet: readonly Tran
 /** Categories that only say money moved: a statement row's own is as good. */
 const PLAIN = new Set(['Other', 'Uncategorized', 'Transfer Out', 'Transfer In', 'To review']);
 
-/** The statement row that takes an app entry's place, with the category and note it was given. */
+/**
+ * The statement row that takes an app entry's place, with the category and
+ * note it was given, and its link to Hub (a payment split with friends, or
+ * money paid back).
+ */
 export function carryOver(row: Transaction, entry: Transaction): Transaction {
   const out: Transaction = { ...row };
   if (entry.category && !PLAIN.has(entry.category)) out.category = entry.category;
   if (entry.note && !row.note) out.note = entry.note;
+  if (entry.hub && !row.hub) out.hub = entry.hub;
   return out;
 }
 

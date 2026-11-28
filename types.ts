@@ -36,6 +36,30 @@ export interface Transaction {
    * same one, whose row then takes its place (services/captured.ts).
    */
   via?: string;
+  /**
+   * Linked to Hub (from 1.7.0): a payment you split with friends there
+   * ('expense', with your share), or money paid back between you
+   * ('settle'). services/hubLedger.ts counts it: of a split payment only
+   * your share is spending, the rest is lent (money moved); a settlement is
+   * money moved, neither spending nor income.
+   */
+  hub?: HubLink;
+  /**
+   * Never saved: set on the entries services/hubLedger.ts derives for
+   * counting. 'lent': the part of a split payment friends owe you (money
+   * moved). 'owed': your share of an expense a friend paid in Hub (spending,
+   * not in your balance).
+   */
+  hubPart?: 'lent' | 'owed';
+}
+
+export interface HubLink {
+  /** The Hub group and item (expense or settlement). */
+  group: string;
+  item: string;
+  kind: 'expense' | 'settle';
+  /** 'expense': your share of the payment, in rupees, as last seen. */
+  share?: number;
 }
 
 export interface IncomeSource {

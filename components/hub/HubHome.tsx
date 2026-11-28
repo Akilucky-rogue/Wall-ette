@@ -8,6 +8,7 @@ import {
 } from '../../services/hub';
 import { yourUpi, type HubState } from '../../services/hubStore';
 import { tick } from '../../utils/haptics';
+import { useWallet } from '../../context/WalletContext';
 import { Avatar, balanceWords, money } from './common';
 import NewGroupSheet from './NewGroupSheet';
 import UpiSheet from './UpiSheet';
@@ -23,6 +24,7 @@ const HubHome: React.FC<{
   onOpenGroup: (groupId: string) => void;
 }> = ({ uid, hub, onOpenGroup }) => {
   const [sheet, setSheet] = useState<null | 'group' | 'pair' | 'upi'>(null);
+  const { hubSharesOn, setHubSharesOn } = useWallet();
   const [person, setPerson] = useState<Counterpart | null>(null);
 
   const totals = useMemo(() => yourTotals(hub.groups, uid), [hub.groups, uid]);
@@ -196,6 +198,28 @@ const HubHome: React.FC<{
               </span>
               <span className="material-symbols-outlined text-muted-taupe" aria-hidden="true">chevron_right</span>
             </button>
+            <label className="flex items-center gap-3 px-5 py-4 border-t border-black/[0.04] cursor-pointer">
+              <IconChip icon="query_stats" tint="bg-sage-light text-sage" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-[15px] text-premium-charcoal">Your shares in Pulse</span>
+                <span className="block text-[12px] text-muted-taupe">
+                  {hubSharesOn
+                    ? 'Your share of what friends paid counts as your spending, under its category.'
+                    : "Off: what you pay friends back counts as your spending instead."}
+                </span>
+              </span>
+              <span className="relative inline-flex items-center shrink-0">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="sr-only peer"
+                  checked={hubSharesOn}
+                  onChange={() => { tick(); setHubSharesOn(!hubSharesOn); }}
+                  aria-label="Count your shares of what friends paid as your spending"
+                />
+                <span aria-hidden="true" className="block w-11 h-6 bg-gray-200 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-sage/40 peer-checked:bg-sage after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border after:border-gray-300 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
+              </span>
+            </label>
           </Card>
         )}
       </div>

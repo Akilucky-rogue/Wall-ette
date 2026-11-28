@@ -52,10 +52,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   }, []);
 
-  // --- Period figures (single pass) ---
+  // --- Period figures ---
   // The balance counts every transaction. Income and expenses count only
-  // real income and spending: money moved to your own accounts, family or
-  // investments is left out (audit H3), so the savings rate means something.
+  // real income and spending (the wallet's counted): money moved to your own
+  // accounts, family or investments is left out (audit H3), so the savings
+  // rate means something.
   const { income, expenses, credits, payments, balance, periodLabel } = useMemo(() => {
     const all = periodMode === 'ALL';
     const month = selectedDate.getMonth();
@@ -68,16 +69,21 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     let credits = 0;
     let payments = 0;
 
+    const inPeriodOf = (t: { date: string }) => {
+      const txDate = parseDay(t.date);
+      return all || (txDate.getMonth() === month && txDate.getFullYear() === year);
+    };
     for (const t of transactions) {
       const txDate = parseDay(t.date);
-      const inPeriod = all || (txDate.getMonth() === month && txDate.getFullYear() === year);
-      if (!inPeriod && txDate >= monthStart) continue; // after the selected month
-      const isIncome = t.type === TransactionType.INCOME;
-      net += isIncome ? t.amount : -t.amount;
-      if (inPeriod && flowOf(t).flow !== 'moved') {
-        if (isIncome) { periodIncome += t.amount; credits++; }
-        else { periodExpenses += t.amount; payments++; }
-      }
+      if (!inPeriodOf(t) && txDate >= monthStart) continue; // after the selected month
+      net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
+    }
+    // Income and spending as they count (money moved left out; of a payment
+    // split in Hub, your share; your shares of what friends paid).
+    for (const t of counted) {
+      if (!inPeriodOf(t)) continue;
+      if (t.type === TransactionType.INCOME) { periodIncome += t.amount; credits++; }
+      else { periodExpenses += t.amount; payments++; }
     }
 
     return {
@@ -88,7 +94,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       balance: openingBalance + net,
       periodLabel: all ? 'All Time' : `${selectedDate.toLocaleString('default', { month: 'short' })} ${year}`,
     };
-  }, [transactions, flowOf, openingBalance, periodMode, selectedDate]);
+  }, [transactions, counted, openingBalance, periodMode, selectedDate]);
 
   // Today's figures belong under the cards only while they show this month.
   const showingThisMonth = periodMode === 'MONTH' && selectedDate.getTime() === currentMonthStart.getTime();

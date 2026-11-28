@@ -368,9 +368,15 @@ export interface SettleInput {
 
 export const SETTLE_TITLE = 'Settled up';
 
-/** Adds an expense, or saves changes to one (`itemId`). Returns the item's id. */
-export async function saveExpense(db: Firestore, uid: string, groupId: string, e: ExpenseInput, existing?: HubItem): Promise<string> {
-  const ref = existing ? doc(db, `hubGroups/${groupId}/items/${existing.id}`) : doc(collection(db, `hubGroups/${groupId}/items`));
+/** A new item's id, known before it's saved (to link a wallet entry to it at once). */
+export const newItemId = (db: Firestore, groupId: string): string => doc(collection(db, `hubGroups/${groupId}/items`)).id;
+
+/**
+ * Adds an expense (under `id`, if given), or saves changes to `existing`.
+ * Returns the item's id.
+ */
+export async function saveExpense(db: Firestore, uid: string, groupId: string, e: ExpenseInput, existing?: HubItem, id?: string): Promise<string> {
+  const ref = doc(db, `hubGroups/${groupId}/items/${existing?.id ?? id ?? newItemId(db, groupId)}`);
   const at = now();
   const body = defined({
     kind: 'expense',

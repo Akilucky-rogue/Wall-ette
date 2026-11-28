@@ -39,7 +39,7 @@ const BACK_LABEL: Partial<Record<AppScreen, string>> = {
 };
 
 const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.SELF_DATA }) => {
-  const { transactions, payeeRules, flowOf, savePayeeRule, deletePayeeRule, formatAmountCompact } = useWallet();
+  const { transactions, ledger, payeeRules, flowOf, savePayeeRule, deletePayeeRule, formatAmountCompact } = useWallet();
   const [showAll, setShowAll] = useState(false);
   const [newMatch, setNewMatch] = useState('');
   const [newKind, setNewKind] = useState<PayeeKind>('family');
@@ -51,7 +51,8 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
   const { perRule, movedOut, movedIn } = useMemo(() => {
     const perRule = new Map<string, { count: number; total: number }>();
     let movedOut = 0, movedIn = 0;
-    for (const t of transactions) {
+    // The ledger: the part of a payment split in Hub that friends owe you is money moved.
+    for (const t of ledger) {
       const info = flowOf(t);
       if (info.rule) {
         const e = perRule.get(info.rule.id) ?? { count: 0, total: 0 };
@@ -63,7 +64,7 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
       }
     }
     return { perRule, movedOut, movedIn };
-  }, [transactions, flowOf]);
+  }, [ledger, flowOf]);
 
   // Live preview for the rule being typed
   const preview = useMemo(() => {

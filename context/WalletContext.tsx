@@ -13,6 +13,8 @@ import { mergeImport, type StatementAccount } from '../services/statementImport'
 import { type AccountAnchor, asAccountAnchors, totalOpening } from '../services/accounts';
 import { reversalPairs } from '../services/reversals';
 import { categoryToStore, shownCategory, withShownCategories } from '../services/review';
+import { hubById, hubShares, withHub } from '../services/hubLedger';
+import { useHub } from '../components/hub/useHub';
 import { asImportReceipts, withReceipt, type ImportReceipt } from '../services/importReceipt';
 import type { BackupSettings } from '../services/backup';
 import { changesSynced } from '../services/session';
@@ -115,8 +117,21 @@ interface WalletContextType {
   payeeRules: PayeeRule[];
   /** How a transaction counts: spending, income or money moved (never two). */
   flowOf: (t: Transaction) => FlowInfo;
-  /** The transactions that count as spending or income; money moved is left out. */
+  /**
+   * The transactions that count as spending or income; money moved is left
+   * out. Of a payment split in Hub only your share is here, and your shares
+   * of what friends paid are added (services/hubLedger.ts).
+   */
   counted: Transaction[];
+  /**
+   * Every entry as it counts, money moved included: `transactions` with each
+   * payment split in Hub shown as your share and the part lent. Adds up to
+   * the same balance. For screens that show money moved as well.
+   */
+  ledger: Transaction[];
+  /** Your shares of what friends paid in Hub count as your spending. */
+  hubSharesOn: boolean;
+  setHubSharesOn: (on: boolean) => void;
   /**
    * The entries as saved. `transactions` shows each under the category it
    * reads as (services/review.ts: "To review", a payee's category); backups
@@ -284,6 +299,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [importReceipts, setImportReceipts] = useState<ImportReceipt[]>([]);
   const [dailyLimit, setDailyLimitState] = useState<number>(0);
   const [mfaEnabled, setMfaEnabledState] = useState<boolean>(false);
+  const [hubSharesOn, setHubSharesOnState] = useState<boolean>(true);
   const [budgets, setBudgetsState] = useState<Record<string, number>>({});
   const [savingsGoal, setSavingsGoalState] = useState<number>(0);
   const [lastLoginTime, setLastLoginTime] = useState<Date | null>(null);
@@ -722,6 +738,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               setImportReceipts([]);
               setDailyLimitState(0);
               setMfaEnabledState(false);
+              setHubSharesOnState(true);
               setOpeningBalanceState(0);
           } else {
                const localCurrency = loadFromLocal('currency');
@@ -735,6 +752,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
                const localMfa = loadFromLocal('mfaEnabled');
                if (localMfa !== null) setMfaEnabledState(localMfa);
+
+               const localHubShares = loadFromLocal('hubShares');
+               if (localHubShares !== null) setHubSharesOnState(localHubShares !== false);
 
                const localBudgets = loadFromLocal('budgets');
                if (localBudgets) setBudgetsState(withListBudgetNames(localBudgets));
@@ -785,6 +805,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                   if (data.mfaEnabled !== undefined) {
                       setMfaEnabledState(data.mfaEnabled);
                       saveToLocal('mfaEnabled', data.mfaEnabled);
+                  }
+                  if (typeof data.hubShares === 'boolean') {
+                      setHubSharesOnState(data.hubShares);
+                      saveToLocal('hubShares', data.hubShares);
                   }
                   if (data.openingBalance !== undefined) {
                       setOpeningBalanceState(data.openingBalance || 0);
@@ -911,6 +935,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       saveSetting('dailyLimit', { dailyLimit: limit });
   }, [saveToLocal, saveSetting]);
 
+  const setHubSharesOn = useCallback((on: boolean) => {
+      setHubSharesOnState(on);
+      saveToLocal('hubShares', on);
+      saveSetting('hubShares', { hubShares: on });
+  }, [saveToLocal, saveSetting]);
+
   const setMfaEnabled = useCallback((enabled: boolean) => {
       setMfaEnabledState(enabled);
       saveToLocal('mfaEnabled', enabled);
@@ -965,10 +995,19 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Every screen sees each entry under the category it reads as: a transfer
   // nobody has sorted is "To review", a sorted payee's under its category.
   const shown = useMemo(() => withShownCategories(transactions, flowOf), [transactions, flowOf]);
-  const counted = useMemo(
-    () => shown.filter(t => flowOf(t).flow !== 'moved'),
-    [shown, flowOf]
+  // Hub (from 1.7.0): payments split with friends count your share; your
+  // shares of what they paid count too (services/hubLedger.ts).
+  const hub = useHub(user?.uid);
+  const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
+  const ledger = useMemo(() => withHub(shown, hubViews, user?.uid ?? null, hubSharesOn), [shown, hubViews, user, hubSharesOn]);
+  const owedShares = useMemo(
+    () => (hubSharesOn && user ? hubShares(hub.groups, user.uid) : []),
+    [hubSharesOn, hub.groups, user]
   );
+  const counted = useMemo(() => {
+    const kept = ledger.filter(t => flowOf(t).flow !== 'moved');
+    return owedShares.length ? [...kept, ...owedShares].sort(byNewest) : kept;
+  }, [ledger, flowOf, owedShares]);
 
   // ── Aggregates ────────────────────────────────────────────────────────────
   // Recomputed only when data changes (audit Phase 2.3). The balance counts
@@ -1289,6 +1328,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       payeeRules,
       flowOf,
       counted,
+      ledger,
+      hubSharesOn,
+      setHubSharesOn,
       dailyLimit,
       mfaEnabled,
       isOnline,
@@ -1335,7 +1377,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       refresh,
       lastLoginTime
   }), [
-      shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, counted, dailyLimit, mfaEnabled, isOnline,
+      shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, counted, ledger, hubSharesOn, setHubSharesOn, dailyLimit, mfaEnabled, isOnline,
       isBackendReady, walletLoaded, openingBalance, walletOpening, openingBalanceAsOf, accounts, budgets, savingsGoal,
       setCurrency, setDailyLimit, setMfaEnabled, setBudget, setSavingsGoal,
       setOpeningBalance, addTransaction, addTransactions, editTransaction, deleteTransaction,

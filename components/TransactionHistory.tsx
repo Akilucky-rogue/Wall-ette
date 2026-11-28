@@ -20,6 +20,11 @@ import { takeVaultAccount } from '../utils/vaultAccount';
 import { moneyInPayer, viaName } from '../services/paymentAlerts';
 import { bankReference } from '../services/statementImport';
 import Garden from './ui/Garden';
+import { useAuth } from '../context/AuthContext';
+import { groupTitle } from '../services/hub';
+import { hubById, linkState, shareOf } from '../services/hubLedger';
+import { useHub } from './hub/useHub';
+import SplitEntrySheet from './hub/SplitEntrySheet';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -85,6 +90,15 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   // account, reads but doesn't change (services/planRules.ts).
   const limits = useLimits(accounts);
   const canEdit = (t: Transaction) => editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
+  // Hub (from 1.7.0): a payment split with friends, or money paid back.
+  const { user } = useAuth();
+  const hub = useHub(user?.uid);
+  const [splitting, setSplitting] = useState<Transaction | null>(null);
+  const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
+  const hubPlace = (groupId: string): string | null => {
+    const g = hub.groups.find(x => x.group.id === groupId)?.group;
+    return g && user ? groupTitle(g, user.uid) : null;
+  };
   const [sortBy, setSortBy] = useState<'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'AMOUNT_ASC'>('DATE_DESC');
   const [minAmount, setMinAmount] = useState<string>('');
   const [maxAmount, setMaxAmount] = useState<string>('');
@@ -872,6 +886,35 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         </>
                                     );
                                 })()}
+                                {t.hub?.kind === 'expense' && (() => {
+                                    // Split in Hub: your share is spending, the rest is owed to you.
+                                    const link = linkState(t, hubViews);
+                                    const share = link.state === 'live' && user ? shareOf(link.group, link.item, user.uid) ?? t.hub.share : t.hub.share;
+                                    const where = hubPlace(t.hub.group);
+                                    if (link.state === 'gone') return (
+                                        <p className="flex items-start gap-1.5 text-[12px] text-muted-taupe font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">link_off</span>
+                                            <span className="flex-1">
+                                                Its expense was deleted in Hub, so all of it counts again.
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); void editTransaction(t.id, { hub: undefined }); }} className="underline underline-offset-2">Unlink</button>
+                                            </span>
+                                        </p>
+                                    );
+                                    return (
+                                        <div className="flex items-start gap-1.5 text-[12px] text-sage font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">call_split</span>
+                                            <span className="flex-1">
+                                                Split{where ? ` in ${where}` : ' in Hub'}
+                                                {share !== undefined && share < t.amount && <> · your share {formatAmount(share)} counts as spending; the rest is owed to you</>}
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.HUB); }} className="underline underline-offset-2">Open Hub</button>
+                                                {' · '}
+                                                <button onClick={(e) => { e.stopPropagation(); void editTransaction(t.id, { hub: undefined }); }} className="underline underline-offset-2 text-muted-taupe">Unlink</button>
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                                 {(() => {
                                     // Money moved isn't spending or income (audit H3): say why
                                     const info = flowOf(t);
@@ -886,7 +929,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                     );
                                     return (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.MONEY_MOVED); }}
+                                            onClick={(e) => { e.stopPropagation(); onNavigate(info.moved === 'hub' ? AppScreen.HUB : AppScreen.MONEY_MOVED); }}
                                             className="flex items-center gap-1.5 text-[12px] text-lavender font-semibold"
                                         >
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">swap_horiz</span>
@@ -915,6 +958,15 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         >
                                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">lock</span>
                                             Read-only
+                                        </button>
+                                        )}
+                                        {canEdit(t) && t.type === TransactionType.EXPENSE && !t.hub && (
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); setSplitting(t); }}
+                                            className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft flex items-center gap-1"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">call_split</span>
+                                            Split
                                         </button>
                                         )}
                                         <button
@@ -949,6 +1001,20 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
           </div>
         )}
       </main>
+
+      {splitting && (
+        <SplitEntrySheet
+          entry={splitting}
+          onClose={() => setSplitting(null)}
+          onOpenHub={() => { setSplitting(null); onNavigate(AppScreen.HUB); }}
+          onSplit={(where) => {
+            setSplitting(null);
+            setToastMsg(`Split in ${where}: only your share counts as spending`);
+            setShowToast(true);
+            setTimeout(() => setShowToast(false), 3000);
+          }}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       {deleteId && (

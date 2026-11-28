@@ -20,6 +20,12 @@ export function dayLabel(day: string): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) });
 }
 
+/** A day inside a sentence: "today", "yesterday" or "on 28 Nov". */
+export function onDay(day: string): string {
+  const label = dayLabel(day);
+  return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : `on ${label}`;
+}
+
 /** A member as you see them: "You" for yourself. */
 export const who = (group: HubGroup, id: MemberId, me: MemberId | null): string =>
   id === me ? 'You' : group.members[id]?.name ?? 'Someone';

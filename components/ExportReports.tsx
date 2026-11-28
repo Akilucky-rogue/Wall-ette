@@ -21,7 +21,7 @@ type Period = ReportPeriod;
 
 const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
   const {
-    transactions, storedTransactions, flowOf, openingBalance, unassignedOpening, openingBalanceAsOf, accounts, formatWhole, formatAmountCompact, shownCurrency,
+    transactions, ledger, storedTransactions, flowOf, openingBalance, unassignedOpening, openingBalanceAsOf, accounts, formatWhole, formatAmountCompact, shownCurrency,
     budgets, savingsGoal, dailyLimit, payeeRules, importTransactions, restoreSettings,
   } = useWallet();
   const [period, setPeriod] = useState<Period>('MONTH');
@@ -43,14 +43,15 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const start = period === 'MONTH' ? key(now) : period === 'QUARTER' ? key(new Date(now.getFullYear(), now.getMonth() - 2, 1)) : '';
     let entries = 0, cameIn = 0, spent = 0;
-    for (const t of transactions) {
+    // The ledger: a payment split in Hub as your share and the part lent.
+    for (const t of ledger) {
       if (start && t.date.slice(0, 7) < start) continue;
       entries++;
       if (isMoved(t)) continue;
       if (t.type === TransactionType.INCOME) cameIn += t.amount; else spent += t.amount;
     }
     return { entries, cameIn, spent };
-  }, [transactions, isMoved, period]);
+  }, [ledger, isMoved, period]);
 
   const stamp = localDay();
   const periodSlug = period.toLowerCase();
@@ -61,7 +62,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     if (busy) return;
     setBusy('csv');
     try {
-      const { csv } = transactionsCsv(transactions, isMoved, period);
+      const { csv } = transactionsCsv(ledger, isMoved, period);
       const outcome = await exportFile(`wall-ette-transactions-${periodSlug}-${stamp}.csv`, 'text/csv;charset=utf-8;', csv);
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Spreadsheet downloaded');
     } catch {
@@ -77,7 +78,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     setBusy('statement');
     try {
       const { html } = buildStatementHtml({
-        transactions, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance, budgets,
+        transactions: ledger, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance, budgets,
       });
       const outcome = await exportFile(`wall-ette-statement-${periodSlug}-${stamp}.html`, 'text/html;charset=utf-8;', html);
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Statement downloaded — open it, then print to PDF if needed');

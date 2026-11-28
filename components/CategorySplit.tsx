@@ -38,7 +38,14 @@ const pct = (share: number): string => {
 };
 
 const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate }) => {
-  const { transactions, flowOf, formatAmount, formatWhole, formatAmountCompact } = useWallet();
+  const { transactions, counted, ledger, flowOf, formatAmount, formatWhole, formatAmountCompact } = useWallet();
+  // Spending as it counts, and money moved: of a payment split in Hub, your
+  // share is spending and the rest is lent; your shares of what friends paid
+  // are spending too (services/hubLedger.ts).
+  const entries = useMemo(
+    () => [...counted, ...ledger.filter(t => flowOf(t).flow === 'moved')],
+    [counted, ledger, flowOf],
+  );
   const [timeRange, setTimeRange] = useState<TimeRange>('MONTH');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [view, setView] = useState<View>('SPEND');
@@ -63,7 +70,7 @@ const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate }) => {
 
   // Filter expenses for the period
   const filtered = useMemo(() => {
-    return transactions.filter(t => {
+    return entries.filter(t => {
       if (t.type !== TransactionType.EXPENSE) return false;
       const txDate = parseDay(t.date);
       if (timeRange === 'WEEK') {
@@ -79,7 +86,7 @@ const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate }) => {
       }
       return txDate.getFullYear() === selectedDate.getFullYear();
     });
-  }, [transactions, selectedDate, timeRange]);
+  }, [entries, selectedDate, timeRange]);
 
   // One pass: split spend vs moved, aggregate per category with merchants
   const data = useMemo(() => {

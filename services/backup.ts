@@ -138,6 +138,8 @@ const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore'
 const CURRENCY = /^[A-Z]{3}$/;
 const ACCOUNT_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*:\d{4}$/;
 const VIA = /^[a-z][a-z0-9]{1,19}$/;
+/** A Hub group's or item's id (Firestore's own). */
+const HUB_ID = /^[A-Za-z0-9]{1,40}$/;
 /** Far above any real entry; guards against nonsense, not against big spenders. */
 const MAX_AMOUNT = 1e12;
 
@@ -170,6 +172,15 @@ export function asEntry(raw: unknown): Transaction | null {
   if (typeof raw.account === 'string' && ACCOUNT_KEY.test(raw.account)) entry.account = raw.account;
   // The app it was read from ("gpay"), or "share" (from 1.6.0).
   if (typeof raw.via === 'string' && VIA.test(raw.via)) entry.via = raw.via;
+
+  // Linked to Hub (from 1.7.0): the group and item, and your share of a split payment.
+  if (isObject(raw.hub)) {
+    const { group, item, kind, share } = raw.hub;
+    if (typeof group === 'string' && HUB_ID.test(group) && typeof item === 'string' && HUB_ID.test(item) && (kind === 'expense' || kind === 'settle')) {
+      entry.hub = { group, item, kind };
+      if (kind === 'expense' && isFiniteNumber(share) && share >= 0 && share <= MAX_AMOUNT) entry.hub.share = share;
+    }
+  }
 
   const { typedAmount, typedCurrency } = raw;
   if (typedAmount !== undefined || typedCurrency !== undefined) {

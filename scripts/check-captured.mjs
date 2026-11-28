@@ -126,6 +126,7 @@ console.log('Statement rows');
   eq('a category that only says money moved isn\'t carried', C.carryOver({ ...rows[3], category: 'Tea' }, wallet[3]).category, 'Tea');
   eq('the row\'s own note stays', C.carryOver({ ...rows[0], note: 'bank note' }, wallet[0]).note, 'bank note');
   ok('no time of day is carried (statement rows have none)', !('createdAt' in C.carryOver(rows[0], { ...wallet[0], createdAt: '2026-11-24T14:45:00.000Z' })));
+  eq('a link to Hub is carried (a split payment, or money paid back)', C.carryOver(rows[0], { ...wallet[0], hub: { group: 'G1', item: 'I1', kind: 'expense', share: 100 } }).hub, { group: 'G1', item: 'I1', kind: 'expense', share: 100 });
 
   // The import: rows in, the entries they stand for out, in one step.
   const ledger = { transactions: wallet, openingBalance: 10000, openingBalanceAsOf: '2026-11-01' };

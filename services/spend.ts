@@ -13,6 +13,8 @@
 //   1. (as above)
 //   2. Investments (debits filed as Investment, credits from a broker or a
 //      fund redemption) and balance adjustments are money moved.
+//   Hub (from 1.7.0): money paid back between friends, and the part of a
+//   split payment they owe you (services/hubLedger.ts), are money moved.
 //   3. Everything else counts: debits as spending, credits as income.
 // Money moved stays in the balance but is neither spending nor income. Every
 // screen reads totals through flowClassifier (via the wallet's flowOf and
@@ -23,7 +25,7 @@ import { INVESTMENT_PLATFORM } from './categorize';
 import { payeeFields } from './narration';
 
 export type Flow = 'spend' | 'income' | 'moved';
-export type MovedKind = 'mine' | 'family' | 'investment' | 'ignore' | 'adjustment' | 'reversal';
+export type MovedKind = 'mine' | 'family' | 'investment' | 'ignore' | 'adjustment' | 'reversal' | 'hub';
 
 export interface FlowInfo {
   flow: Flow;
@@ -40,6 +42,7 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   ignore: 'Not counted',
   adjustment: 'Adjustments',
   reversal: 'Reversed',
+  hub: 'Split with friends',
 };
 
 const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore']);
@@ -85,6 +88,10 @@ export function flowClassifier(
     const match = reversed.has(t.id) ? undefined : compiled.find(c => haystack.includes(c.needle));
     if (reversed.has(t.id)) {
       info = { flow: 'moved', moved: 'reversal', rule: null };
+    } else if (t.hub?.kind === 'settle' || t.hubPart === 'lent') {
+      info = { flow: 'moved', moved: 'hub', rule: null };
+    } else if (t.hubPart === 'owed') {
+      info = { flow: 'spend', moved: null, rule: null };
     } else if (match) {
       const kind = match.rule.kind;
       info = MOVED_KINDS.has(kind)

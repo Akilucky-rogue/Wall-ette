@@ -141,6 +141,8 @@ Each step below needs the go-ahead when its time comes:
    (no new indexes: Hub's queries use single-field ones). Hub can't work
    on a phone until then, so try it on a test build afterwards: two
    accounts, a group, an invite, a split from the Vault, settling up.
+   Done on 28 November 2026; the test build (1.7.0) is on the phone for
+   that try-out.
 2. The website with the new privacy policy and terms (Hub sections): set
    the "Last updated" date in LegalPage.tsx and `TERMS_VERSION` (app and
    site) to the deploy day, then `npm run deploy`. The site's plan lists

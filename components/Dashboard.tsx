@@ -6,14 +6,13 @@ import { prettyMerchant } from '../services/analyticsService';
 import { paymentRail } from '../utils/names';
 import { openAt } from '../utils/screenSection';
 import { tick } from '../utils/haptics';
-import CurrencySelector from './CurrencySelector';
 import UnsortedTransfers from './UnsortedTransfers';
 import PaymentsToCheckCard from './PaymentsToCheckCard';
-import NotificationCenter from './NotificationCenter';
+import HomeBar from './HomeBar';
 import LeftToSpendCard from './LeftToSpendCard';
 import WalletArriving from './WalletArriving';
 import { markTiming } from '../utils/timing';
-import { BrandIcon, Mascot, Wordmark } from './ui/Brand';
+import { Mascot } from './ui/Brand';
 import styles from './Dashboard.module.css';
 import Garden from './ui/Garden';
 
@@ -310,19 +309,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto overflow-x-hidden pb-24 lg:pb-12 bg-zen-bg">
       <Garden />
-      {/* Header */}
-      <div className="flex items-center bg-zen-bg/80 backdrop-blur-md p-6 lg:px-8 pb-2 sticky top-0 z-30">
-        {/* Left: Logo and Name */}
-        <div className="flex items-center gap-3 min-w-0">
-          <BrandIcon size={36} />
-          <Wordmark height={17} />
-        </div>
-        {/* Right: currency and the notification bell */}
-        <div className="relative flex items-center ml-auto min-w-0 gap-2">
-          <CurrencySelector />
-          <NotificationCenter onNavigate={onNavigate} />
-        </div>
-      </div>
+      {/* Header: the brand, Personal or Hub, and the bell */}
+      <HomeBar mode="personal" onNavigate={onNavigate} />
 
       {/* The wallet: the balance for the period picked, with what came in and
           went out in its two pockets (styles.css .wallet) */}

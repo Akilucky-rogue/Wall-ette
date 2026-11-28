@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { useAuth } from '../../context/AuthContext';
 import { useBackHandler } from '../../utils/backStack';
 import type { HubItem, MemberId } from '../../services/hub';
+import type { AppScreen } from '../../types';
 import { clearPendingInvite, onPendingInvite, pendingInvite } from '../../services/hubInvites';
 import { useHub } from './useHub';
 import HubHome from './HubHome';
@@ -10,9 +11,10 @@ import ExpenseForm from './ExpenseForm';
 import JoinSheet from './JoinSheet';
 
 /**
- * The Hub tab (1.7.0): your groups and the people you share them with, a
- * group's balances and activity, and the expense form. Moving inside Hub
- * keeps the tab: the back button (and back gesture) steps out one level.
+ * Hub (1.7.0), Home's other mode: your groups and the people you share them
+ * with, a group's balances and activity, and the expense form. Moving inside
+ * Hub keeps the screen: the back button (and back gesture) steps out one
+ * level, and from Hub's home to Personal.
  */
 type View =
   | { at: 'home' }
@@ -20,7 +22,8 @@ type View =
 
 export interface ExpenseTarget { groupId: string; item?: HubItem; paidBy?: MemberId }
 
-const Hub: React.FC = () => {
+/** Home in Hub mode (App.tsx: AppScreen.HUB); `onNavigate` switches back to Personal. */
+const Hub: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const hub = useHub(uid);
@@ -65,6 +68,7 @@ const Hub: React.FC = () => {
           uid={uid}
           hub={hub}
           onOpenGroup={(groupId) => setView({ at: 'group', groupId })}
+          onNavigate={onNavigate}
         />
       )}
       {invite && (

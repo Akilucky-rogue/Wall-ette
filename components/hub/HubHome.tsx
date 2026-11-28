@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import PageHeader from '../ui/PageHeader';
+import HomeBar from '../HomeBar';
+import type { AppScreen } from '../../types';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';
 import Garden from '../ui/Garden';
@@ -22,7 +23,9 @@ const HubHome: React.FC<{
   uid: string;
   hub: HubState;
   onOpenGroup: (groupId: string) => void;
-}> = ({ uid, hub, onOpenGroup }) => {
+  /** Home's bar: switching back to Personal, and the bell. */
+  onNavigate: (screen: AppScreen) => void;
+}> = ({ uid, hub, onOpenGroup, onNavigate }) => {
   const [sheet, setSheet] = useState<null | 'group' | 'pair' | 'upi'>(null);
   const { hubSharesOn, setHubSharesOn } = useWallet();
   // Without a plan: groups stay readable, nothing new is split.
@@ -52,23 +55,12 @@ const HubHome: React.FC<{
   const empty = !hub.loading && hub.groups.length === 0;
 
   return (
-    <div className="relative min-h-page pb-36 lg:pb-12">
+    // Home's width, so the bar (and its switch) stays put between Personal and Hub.
+    <div className="relative w-full min-h-page max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto pb-36 lg:pb-12">
       <Garden />
-      <PageHeader
-        title="Hub"
-        subtitle="Split costs with friends"
-        right={hub.groups.length > 0 ? (
-          <button
-            onClick={() => { tick(); gate(() => setSheet('group'))(); }}
-            className="px-4 py-2 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">group_add</span>
-            New group
-          </button>
-        ) : undefined}
-      />
+      <HomeBar mode="hub" onNavigate={onNavigate} />
 
-      <div className="px-5 lg:px-8 space-y-5 max-w-3xl">
+      <div className="px-5 lg:px-8 pt-3 space-y-5 max-w-3xl">
         {hub.loading && hub.groups.length === 0 && (
           <Card className="flex items-center gap-3" aria-live="polite">
             <span className="material-symbols-outlined text-sage animate-spin" aria-hidden="true">progress_activity</span>
@@ -126,7 +118,7 @@ const HubHome: React.FC<{
 
         {groups.length > 0 && (
           <section>
-            <SectionTitle as="h2">Groups</SectionTitle>
+            <SectionTitle as="h2" action={{ label: 'New group', onClick: () => { tick(); gate(() => setSheet('group'))(); } }}>Groups</SectionTitle>
             <Card flush>
               <ul className="divide-y divide-black/[0.04]">
                 {groups.map(({ group, items, ready }) => {

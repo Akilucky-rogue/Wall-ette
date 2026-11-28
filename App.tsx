@@ -52,11 +52,12 @@ const SIGN_IN_HASH = '#signin';
 const WEBSITE_URL = '/';
 
 // ── Swipe navigation ──────────────────────────────────────────────────────
-// Swipe left/right on the five main tabs to move between them; swipe right
-// on a sub-screen to go back. Swipes that start on horizontally scrollable
-// strips, charts, text fields or anything marked data-noswipe (Hub's group
-// pages and sheets) are ignored so nothing fights the content.
-const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.HUB, AppScreen.ANALYSIS, AppScreen.SELF];
+// Swipe left/right on the four main tabs to move between them; swipe right
+// on a sub-screen to go back (Hub, Home's other mode, back to Personal).
+// Swipes that start on horizontally scrollable strips, charts, text fields
+// or anything marked data-noswipe (Hub's group pages and sheets) are
+// ignored so nothing fights the content.
+const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.SELF];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,
   [AppScreen.EXPORT]: AppScreen.DASHBOARD,
@@ -79,6 +80,8 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
+  // Hub is Home's other mode (the switch at the top of Home): back is Personal.
+  [AppScreen.HUB]: AppScreen.DASHBOARD,
 };
 
 // How a screen enters (tailwind animations, motion-safe only): deeper pages
@@ -86,6 +89,10 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
 // a little into place.
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
+  // Switching Home between Personal and Hub: one place, so no slide.
+  if ((prev === AppScreen.DASHBOARD && next === AppScreen.HUB) || (prev === AppScreen.HUB && next === AppScreen.DASHBOARD)) {
+    return 'motion-safe:animate-tab-in';
+  }
   if (backOf(next) === prev || next === AppScreen.NEW_ENTRY || next === AppScreen.IMPORT) return 'motion-safe:animate-page-in';
   if (backOf(prev) === next) return 'motion-safe:animate-page-back';
   return 'motion-safe:animate-tab-in';
@@ -140,8 +147,8 @@ function AppContent() {
   }, [user, loading]);
 
   // A Hub invite link opened the Android app (wallette://join/<CODE>), at
-  // launch or while it runs. It waits for sign-in (and the lock), then the
-  // Hub tab shows it.
+  // launch or while it runs. It waits for sign-in (and the lock), then Hub
+  // (Home's other mode) shows it.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => void } | null = null;
@@ -402,7 +409,7 @@ function AppContent() {
       case AppScreen.HISTORY:
         return <TransactionHistory onNavigate={handleNavigate} />;
       case AppScreen.HUB:
-        return <Hub />;
+        return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
         return (
           <PlanGate adds="add" title="New entry" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>

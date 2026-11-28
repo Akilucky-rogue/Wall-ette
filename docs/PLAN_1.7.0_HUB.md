@@ -15,6 +15,11 @@ expenses, who owes whom, and settling up, tied to your own wallet.
   the rest of what you paid is owed to you (money moved, not spending), and
   money friends pay you back is not income. Pulse, Home and Rewind count
   your share only.
+- **Where it lives.** Hub is Home's other mode: a Personal / Hub switch at
+  the top of Home, where the currency pill was (decided 28 November 2026).
+  The dock keeps four tabs, with Home lit in both modes; Android's back and
+  a swipe right from Hub go to Personal. The currency is chosen only in
+  Self → Appearance.
 - **No contacts permission.** Friends start as name-only placeholders. You
   invite them with a link you send yourself (WhatsApp or the share sheet),
   so their number never reaches Wall·ette. A friend who opens the link signs
@@ -114,7 +119,7 @@ straight away) need the Play app signing certificate's SHA-256 in
    `scripts/check-hub.mjs`.
 2. `services/hubStore.ts`: Firestore reads and writes, rules in
    `firestore.rules`, `scripts/check-hub-rules.mjs` on the emulator.
-3. Screens: Hub tab (groups, people, your total), a group (balances,
+3. Screens: Hub on Home (groups, people, your total), a group (balances,
    activity, add expense, settle up), the expense form, members and invites.
 4. Functions: invite, join, revoke; the join screen on web and Android.
 5. Wallet link: Split this, your shares as spending, settlements linked.

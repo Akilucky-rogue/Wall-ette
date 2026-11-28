@@ -1,0 +1,93 @@
+# 1.7.0 plan: Hub, splitting with friends
+
+Agreed on 28 November 2026: 1.6.1 ships the fixes first, and Hub comes in
+1.7.0. Hub is Wall·ette's Splitwise-style mode: groups and friends, shared
+expenses, who owes whom, and settling up, tied to your own wallet.
+
+## Decisions
+
+- **Who gets it.** Essential and Plus, with the free first month every new
+  member gets. While paid plans are off, Hub is open to everyone, like the
+  rest of the app (`planRules.ts` `opens(access, 'hub')`).
+- **Linked to the wallet.** Your share of a shared expense is your spending;
+  the rest of what you paid is owed to you (money moved, not spending), and
+  money friends pay you back is not income. Pulse, Home and Rewind count
+  your share only.
+- **No contacts permission.** Friends start as name-only placeholders. You
+  invite them with a link you send yourself (WhatsApp or the share sheet),
+  so their number never reaches Wall·ette. A friend who opens the link signs
+  in and claims their placeholder, adding their own UPI ID if they want to be
+  paid back by UPI. Links are scoped to one group, expire after 14 days and
+  can be revoked. Nothing about a member (UPI ID included) is shown to anyone
+  outside the group. Research: Play's Contacts Permission policy (27 January
+  2027) says invite and transact flows "typically should not request" the
+  permission; India's DPDP Act covers non-users' numbers.
+- **Settling up is push-only.** "Pay ₹X" opens a `upi://pay` intent to the
+  friend's UPI ID (NPCI ended P2P collect requests on 1 October 2025). The
+  UPI app's answer is only a hint, so a UPI settlement stays pending until
+  the person paid confirms it. Cash and other settlements are recorded
+  directly.
+- **No interest, no lending.** Hub records splits and repayments only. No
+  interest-bearing IOUs: Play's Financial Services policy treats P2P lending
+  as a personal loan.
+- **Money in paise.** Amounts are whole paise in Hub documents, and every
+  split adds up to the expense exactly (the odd paise go to the first
+  members, in order).
+
+## What it does
+
+- **Groups** (a trip, a flat) and **people** (a group of two, shown under
+  People). Up to 50 members.
+- **Expenses**: who paid, the amount, the date, a title, a category, and the
+  split: equally (among chosen members), exact amounts, percentages or
+  shares. Edit and delete (deleted items stay in the activity, struck out).
+- **Balances**: each member's net in each group, your total across groups,
+  and per person across every group. **Simplify debts** (on by default)
+  turns a group's balances into the fewest payments.
+- **Settle up**: record a payment (cash, UPI, other) between two members; or
+  Pay by UPI, which records it as pending until confirmed.
+- **Activity**: every expense and settlement, newest first.
+- **Wallet link**: "Split this" on a Vault entry starts a Hub expense with
+  its amount, date and payee, and links the two; your shares of expenses
+  others paid can go into your wallet as spending; a settlement can be
+  linked to the payment in your wallet that made it.
+
+## Data (Firestore)
+
+```
+hubGroups/{groupId}
+  name, kind: 'group' | 'pair', createdBy, createdAt, updatedAt,
+  memberUids: [uid…]            // who can read and write
+  members: { [memberId]: { name, uid?, upi?, joinedAt?, left? } }
+  simplify: boolean
+hubGroups/{groupId}/items/{itemId}
+  kind: 'expense' | 'settle', title, amount (paise), date ('YYYY-MM-DD'),
+  paidBy (memberId), to? (settle), split? { how, parts }, owed { memberId: paise },
+  category?, note?, status? ('pending' | 'confirmed'), deleted?,
+  createdBy, createdAt, updatedAt
+hubInvites/{code}               // server only
+  groupId, memberId?, createdBy, createdAt, expiresAt, revoked?
+```
+
+Member ids are random and stay put; a placeholder that is claimed keeps its
+id and gains a `uid`, so no expense has to be rewritten.
+
+Functions (us-central1, beside the database): `hubInvite` (a link for a
+group, optionally for one placeholder), `hubJoin` (claim a placeholder or
+join as a new member), `hubRevokeInvite`. Rules: members read and write
+their groups and items; anyone else, nothing; invites are server-only.
+
+## Order of work
+
+1. `services/hub.ts`: splits, balances, simplify, in paise, with
+   `scripts/check-hub.mjs`.
+2. `services/hubStore.ts`: Firestore reads and writes, rules in
+   `firestore.rules`, `scripts/check-hub-rules.mjs` on the emulator.
+3. Screens: Hub tab (groups, people, your total), a group (balances,
+   activity, add expense, settle up), the expense form, members and invites.
+4. Functions: invite, join, revoke; the join screen on web and Android.
+5. Wallet link: Split this, your shares as spending, settlements linked.
+6. Plan gate, privacy policy and Data safety (other members' names and the
+   UPI IDs members add), release notes, checks, emulator and phone tests.
+
+Deploying rules, functions and hosting needs the go-ahead each time.

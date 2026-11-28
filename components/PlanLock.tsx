@@ -5,7 +5,7 @@ import { Card } from './ui/Paper';
 /** Why something is locked: a Plus page, or what Essential or no plan doesn't do. */
 export type LockReason =
   | 'flow-story' | 'rewind' | 'recurring'
-  | 'add' | 'import' | 'second-account' | 'history' | 'read-only' | 'payments-paused';
+  | 'add' | 'import' | 'second-account' | 'history' | 'read-only' | 'payments-paused' | 'hub';
 
 const WHAT: Record<LockReason, { icon: string; title: string; line: string; plus: boolean }> = {
   'flow-story': {
@@ -47,6 +47,11 @@ const WHAT: Record<LockReason, { icon: string; title: string; line: string; plus
     icon: 'lock', plus: true,
     title: 'Read-only on Essential',
     line: "It's from before Essential's 12 months, or from a second bank account. It stays saved; Plus makes it editable again.",
+  },
+  hub: {
+    icon: 'groups', plus: false,
+    title: 'Choose a plan to split costs',
+    line: 'Your groups stay here: you can still see them, open invites and settle up.',
   },
   'payments-paused': {
     icon: 'bolt', plus: false,

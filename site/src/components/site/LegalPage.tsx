@@ -66,6 +66,17 @@ const documents = {
         ],
       },
       {
+        id: "hub",
+        title: "Hub: splitting costs with friends",
+        paragraphs: [
+          "From version 1.7.0, Hub lets you split costs with friends, in a group (a trip, a flat) or with one person. A group keeps its name; the people in it, by the names you or they type; and its expenses and payments: what for, the amount, the day, who paid, how it’s split, a category and a note. Unlike the rest of your wallet, a group is shared: everyone who has joined it can see it and add to it, and no one else can.",
+          "Friends are added by name only. Wall·ette doesn’t read your contacts, doesn’t ask for anyone’s phone number or email address, and never contacts the people you add. To let someone into a group, you send them an invite link yourself, on WhatsApp for example. A link works for 14 days and any member can turn the group’s links off. Anyone who has a link and signs in can see the group’s name, who invited them and the names of the friends who haven’t joined, and can join. Add other people’s names only if they would expect you to.",
+          "Your UPI ID, if you add it, is kept on your place in each of your groups so the others can pay you back: their UPI app opens with your UPI ID and the amount. Only you can change it, and only the people in your groups see it. Wall·ette doesn’t move money or see your payments: a payment by UPI counts once the person paid confirms it arrived.",
+          "Linking Hub to your wallet is up to you. A payment you split counts only your share as your spending, and your shares of what friends paid count too unless you turn that off (Hub → Your shares in Pulse). That is worked out on your device from data the app already holds.",
+          "Leaving a group takes your account and your UPI ID out of it; your name stays in its history for the others. Deleting your account deletes the groups only you were in, and in the others leaves just your name, marked as someone who has left, so the people you shared costs with keep their records. Invite links you made are deleted with it.",
+        ],
+      },
+      {
         id: "information-we-use",
         title: "Everything else we keep",
         paragraphs: [
@@ -94,7 +105,7 @@ const documents = {
         title: "Services we use",
         paragraphs: [
           "Google, through Firebase, is our data processor: Firebase Authentication runs sign-in, including Sign in with Google; Cloud Firestore stores your wallet (entries, settings, security log) and what you send through this website’s forms; Firebase Hosting serves this website and the web app; and Firebase Crashlytics receives the crash reports described above and deletes them after 90 days.",
-          "Google Play distributes the Android app and, on Android, says whether a newer version is available; it receives the app version and device details for that, as it does when it updates apps. When paid plans start, purchases in the Android app go through Google Play’s billing: Google Play takes the payment under its own terms and privacy policy, and tells our server, through Cloud Functions for Firebase, when a subscription starts, renews, changes or ends.",
+          "Google Play distributes the Android app and, on Android, says whether a newer version is available; it receives the app version and device details for that, as it does when it updates apps. When paid plans start, purchases in the Android app go through Google Play’s billing: Google Play takes the payment under its own terms and privacy policy, and tells our server, through Cloud Functions for Firebase, when a subscription starts, renews, changes or ends. Hub’s invite links are made and checked by our server through Cloud Functions for Firebase too.",
           "If student checks by institution email open, the code is sent by Firebase’s Trigger Email extension through an email delivery service; we will name that service here before the check opens.",
           "The app fetches public currency exchange rates from exchangerate-api.com; that request carries no personal or financial information. The app and this website load fonts from Google Fonts, which sees the usual web-request details such as your IP address. Email you send us is handled by Google (Gmail).",
           "We share data only with these providers, for these purposes, or where the law requires it. Google’s servers may be outside India; any transfer follows Indian law. Ask us for details of the providers handling your data.",
@@ -104,7 +115,7 @@ const documents = {
         id: "how-we-protect",
         title: "How we keep your data private",
         paragraphs: [
-          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t, and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
+          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Hub groups you’re in, which their members share), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
           "No system can be guaranteed completely secure. Use a device you trust, keep your password to yourself, and tell us at once if you suspect someone else has used your account. If a breach affects your personal data, we will tell you and the authorities as the law requires.",
         ],
       },
@@ -126,6 +137,7 @@ const documents = {
           "Contact messages are kept while we need them to answer you. Newsletter addresses are kept until you unsubscribe. Crash reports are deleted after 90 days.",
           "Deleted data doesn’t vanish from every copy at the same moment. Google, which runs our database, then removes it from its active systems and backups on its own deletion timeline, which it states takes no more than about six months; until then those copies can’t be opened in Wall·ette.",
           "Records are never deleted because a plan ends, lapses or moves down. Only you delete them, or we do when you ask us to.",
+          "Hub groups are shared with their members, so they follow their own rule, described under Hub above: leaving a group or deleting your account takes you out of it, and a group is deleted when the last person who joined it deletes it or their account.",
           "Your plan details, invite code and student-check records are kept while your account exists and are deleted with it. A gift or student code you used stays marked as used, without saying by whom. Google Play keeps its own record of your purchases under its terms; cancel a subscription in Google Play, because deleting your Wall·ette account doesn’t stop it renewing.",
         ],
       },
@@ -201,6 +213,14 @@ const documents = {
         paragraphs: [
           "Do not use Wall·ette unlawfully, commit fraud, launder money, infringe rights, harass others, upload malicious files, access another account without permission, scrape private information or get around security and access controls. Do not overload or disrupt the service or reverse-engineer it.",
           "Do not present Wall·ette’s output as a bank-certified record or a regulated professional recommendation. Report security problems to us privately rather than accessing, copying or exposing anyone else’s information.",
+        ],
+      },
+      {
+        id: "hub",
+        title: "Hub: splitting with friends",
+        paragraphs: [
+          "Hub records what friends spent together, who paid and who owes whom, so you can settle up. It is not a lending, credit or payment service: Wall·ette doesn’t lend, charge interest, hold or move money. Payments happen in your own UPI app, in cash or however you choose, and Wall·ette only records what members tell it.",
+          "Amounts, splits and payments in a group are what its members enter; check them before you pay. Any member can add, change or delete a group’s expenses and payments, and Hub keeps deleted ones visible. Add people only with their knowledge, share invite links only with the people they’re for, and don’t use Hub to pressure, shame or harass anyone about money.",
         ],
       },
       {

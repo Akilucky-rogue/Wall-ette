@@ -122,6 +122,13 @@ export const opens = (access: Access, _feature: PlusFeature): boolean => access 
 /** New entries, imports and payments from apps. Export and deletion never depend on a plan. */
 export const canAdd = (access: Access): boolean => access !== 'none';
 
+/**
+ * Hub (from 1.7.0): Essential and Plus make groups and add expenses. Without
+ * a plan, groups stay readable, invites can be opened and debts can still be
+ * settled up; nothing new is split.
+ */
+export const canSplit = (access: Access): boolean => access !== 'none';
+
 // ── Essential's limits ───────────────────────────────────────────────────────
 
 /** First day (YYYY-MM-DD) of Essential's history: this month and the 11 before it. */

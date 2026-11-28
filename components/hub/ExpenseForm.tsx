@@ -13,7 +13,7 @@ import { deleteItem, newItemId, saveExpense, type HubGroupState } from '../../se
 import { useBackHandler } from '../../utils/backStack';
 import { localDay } from '../../utils/dates';
 import { done, removed, tick } from '../../utils/haptics';
-import { Avatar, Label, fieldClass, money, onDay, primaryButton, who, writeError, written } from './common';
+import { Avatar, Label, fieldClass, money, onDay, primaryButton, useSplitGate, who, writeError, written } from './common';
 import { prettyMerchant } from '../../services/analyticsService';
 
 const HOWS: readonly { value: SplitHow; label: string }[] = [
@@ -144,8 +144,11 @@ const ExpenseForm: React.FC<{
     setError(null);
   };
 
+  const { allowed, gate } = useSplitGate();
+
   const save = async () => {
     if (!canSave || !result?.ok || amount === null) return;
+    if (!allowed) { gate(() => {})(); return; }
     setBusy(true);
     setError(null);
     try {

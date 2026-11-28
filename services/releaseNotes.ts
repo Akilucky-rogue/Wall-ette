@@ -19,6 +19,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    versionCode: 20,
+    version: '1.7.0',
+    items: [
+      'Hub: split costs with friends, in groups or with one person. See who owes whom, in the fewest payments.',
+      'Settle up by UPI: your UPI app opens with the amount, and it counts once your friend confirms it arrived.',
+      'Invite friends with a link you send yourself. Wall·ette never reads your contacts.',
+      'Split a payment from the Vault: only your share counts as your spending.',
+    ],
+  },
+  {
     versionCode: 19,
     version: '1.6.1',
     items: [

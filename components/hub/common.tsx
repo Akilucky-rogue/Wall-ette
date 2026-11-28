@@ -1,9 +1,24 @@
 import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../../utils/backStack';
+import { usePlan } from '../../services/plan';
+import { canSplit } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
 import { getCurrencyFormatter } from '../../utils/currencyUtils';
 import { parseDay, localDay } from '../../utils/dates';
 import type { HubGroup, MemberId } from '../../services/hub';
+
+/**
+ * Whether this member can split (Essential, Plus, or while paid plans are
+ * off), and `gate(fn)`: fn, or the plans sheet when they can't
+ * (services/planRules.ts canSplit). Reading, invites and settling up stay
+ * open either way.
+ */
+export function useSplitGate(): { allowed: boolean; gate: (fn: () => void) => () => void } {
+  const { access } = usePlan();
+  const allowed = canSplit(access);
+  return { allowed, gate: fn => () => { if (allowed) fn(); else openPlans('hub'); } };
+}
 
 /** Hub keeps every amount in rupees (paise inside), whatever the wallet's currency. */
 const inr = getCurrencyFormatter('INR');

@@ -137,6 +137,23 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 - Testers: `node scripts/plans-admin.mjs tester <email>`, then sign out and in. Buy, move up, move to yearly, cancel and restore on the closed-test build; Self → Your plan shows the state.
 - Production: Firebase console → Firestore → `config/app` → boolean `plansLive` = true, with the release that announces paid plans. Everything stays as it is for members until then.
 
+## 5d. Hub: splitting with friends (from 1.7.0)
+
+Hub keeps shared groups in Firestore (`hubGroups`), readable only by the accounts that joined each one; invite links are made and checked by Cloud Functions (`hubInvite`, `hubInvitePeek`, `hubJoin`, `hubRevokeInvite`; `forgetHub` on account deletion). docs/PLAN_1.7.0_HUB.md has the design.
+
+**Data safety (update with the 1.7.0 release):**
+
+| Question | Answer |
+|---|---|
+| Personal info → "Name" | Already declared (optional, App functionality, not shared). Also the names people type in Hub for themselves and for friends they add. |
+| Financial info → "Other financial info" | Already declared. Also Hub's expenses and payments: what for, amount, day, who paid, how it's split, category, note. |
+| Financial info → "User payment info" | Collected, **optional** · App functionality · Not shared: a member's own UPI ID, added to be paid back by UPI. (The cautious category: a UPI ID can carry a phone number.) |
+| Shared? | Still **no**. Group members see a group's data because a member put them in it and they joined: a transfer the user starts and expects, which Play doesn't count as sharing. |
+| Contacts | **Not collected.** No contacts permission or picker: friends are added by name, and invite links are sent by the person from their own phone. |
+| Deletion | Unchanged URL. Deleting the account deletes the groups only that account was in; in shared groups it leaves just the name, marked as left (privacy policy, Hub). |
+
+**Other Play points:** the new intent filter (`wallette://join/<CODE>`) needs no permission or declaration. Hub records splits and repayments only, with no interest or lending (Financial Services policy: personal loans don't apply). The release notes say what's new in plain words (services/releaseNotes.ts 1.7.0).
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

@@ -9,7 +9,7 @@ import {
 import { yourUpi, type HubState } from '../../services/hubStore';
 import { tick } from '../../utils/haptics';
 import { useWallet } from '../../context/WalletContext';
-import { Avatar, balanceWords, money } from './common';
+import { Avatar, balanceWords, money, useSplitGate } from './common';
 import NewGroupSheet from './NewGroupSheet';
 import UpiSheet from './UpiSheet';
 import PersonSheet from './PersonSheet';
@@ -25,6 +25,8 @@ const HubHome: React.FC<{
 }> = ({ uid, hub, onOpenGroup }) => {
   const [sheet, setSheet] = useState<null | 'group' | 'pair' | 'upi'>(null);
   const { hubSharesOn, setHubSharesOn } = useWallet();
+  // Without a plan: groups stay readable, nothing new is split.
+  const { gate } = useSplitGate();
   const [person, setPerson] = useState<Counterpart | null>(null);
 
   const totals = useMemo(() => yourTotals(hub.groups, uid), [hub.groups, uid]);
@@ -57,7 +59,7 @@ const HubHome: React.FC<{
         subtitle="Split costs with friends"
         right={hub.groups.length > 0 ? (
           <button
-            onClick={() => { tick(); setSheet('group'); }}
+            onClick={() => { tick(); gate(() => setSheet('group'))(); }}
             className="px-4 py-2 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">group_add</span>
@@ -92,10 +94,10 @@ const HubHome: React.FC<{
               Add what each of you paid. Hub works out who owes whom, and you settle up in cash or by UPI.
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
-              <button onClick={() => { tick(); setSheet('group'); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">
+              <button onClick={() => { tick(); gate(() => setSheet('group'))(); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">
                 New group
               </button>
-              <button onClick={() => { tick(); setSheet('pair'); }} className="bg-white border border-sage-border text-premium-charcoal py-3 rounded-2xl font-semibold shadow-sm active:scale-[0.98] transition-all">
+              <button onClick={() => { tick(); gate(() => setSheet('pair'))(); }} className="bg-white border border-sage-border text-premium-charcoal py-3 rounded-2xl font-semibold shadow-sm active:scale-[0.98] transition-all">
                 Add a person
               </button>
             </div>
@@ -152,7 +154,7 @@ const HubHome: React.FC<{
 
         {(people.length > 0 || pairs.length > 0) && (
           <section>
-            <SectionTitle as="h2" action={{ label: 'Add a person', onClick: () => { tick(); setSheet('pair'); } }}>People</SectionTitle>
+            <SectionTitle as="h2" action={{ label: 'Add a person', onClick: () => { tick(); gate(() => setSheet('pair'))(); } }}>People</SectionTitle>
             <Card flush>
               <ul className="divide-y divide-black/[0.04]">
                 {people.map(c => (

@@ -13,6 +13,7 @@ const HOLDS: Record<PlanId, string[]> = {
   essential: [
     'Statement imports, Vault, Pulse and categories',
     'Transfers, Left to spend, budgets and your savings goal',
+    'Hub: split costs with friends and settle up by UPI',
     '1 bank account · 12 months of history',
   ],
   plus: [

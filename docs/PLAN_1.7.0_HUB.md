@@ -120,3 +120,28 @@ straight away) need the Play app signing certificate's SHA-256 in
    UPI IDs members add), release notes, checks, emulator and phone tests.
 
 Deploying rules, functions and hosting needs the go-ahead each time.
+
+## Shipping 1.7.0
+
+Done on `feature/hub`: everything above, with its checks (check-hub,
+check-hub-rules, check-hub-server, check-hub-invites, check-hub-ledger,
+check-plans) and the 1.7.0 notes (versionCode 20).
+
+Each step below needs the go-ahead when its time comes:
+
+1. Deploy the Firestore rules and the functions:
+   `npx firebase-tools deploy --only firestore:rules,functions --project wall-e-7a113`
+   (no new indexes: Hub's queries use single-field ones). Hub can't work
+   on a phone until then, so try it on a test build afterwards: two
+   accounts, a group, an invite, a split from the Vault, settling up.
+2. The website with the new privacy policy and terms (Hub sections): set
+   the "Last updated" date in LegalPage.tsx and `TERMS_VERSION` (app and
+   site) to the deploy day, then `npm run deploy`. The site's plan lists
+   (pricing, features, FAQ) should say Essential includes Hub once 1.7.0
+   is out.
+3. Play Console: Data safety as in PLAY_SUBMISSION.md 5d; the release notes
+   from services/releaseNotes.ts.
+4. Later, optional: verified App Links, so the https invite link opens the
+   app straight away. Needs the Play app signing certificate's SHA-256
+   (Play Console → App integrity) in `/.well-known/assetlinks.json` and an
+   `autoVerify` intent filter for wall-ette.com/app/join.

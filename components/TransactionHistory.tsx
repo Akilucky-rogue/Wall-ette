@@ -25,6 +25,7 @@ import { groupTitle } from '../services/hub';
 import { hubById, linkState, shareOf } from '../services/hubLedger';
 import { useHub } from './hub/useHub';
 import SplitEntrySheet from './hub/SplitEntrySheet';
+import { canSplit } from '../services/planRules';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -962,7 +963,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         )}
                                         {canEdit(t) && t.type === TransactionType.EXPENSE && !t.hub && (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); setSplitting(t); }}
+                                            onClick={(e) => { e.stopPropagation(); if (canSplit(limits.access)) setSplitting(t); else openPlans('hub'); }}
                                             className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft flex items-center gap-1"
                                         >
                                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">call_split</span>

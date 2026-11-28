@@ -9,7 +9,7 @@ import {
 } from '../../services/hub';
 import type { HubGroupState } from '../../services/hubStore';
 import { tick } from '../../utils/haptics';
-import { dayLabel, money, who, whoLower } from './common';
+import { dayLabel, money, useSplitGate, who, whoLower } from './common';
 import SettleSheet, { type SettleStart } from './SettleSheet';
 import GroupSettingsSheet from './GroupSettingsSheet';
 import { useInvite } from './useInvite';
@@ -46,6 +46,7 @@ const GroupPage: React.FC<{
   // Friends who haven't joined yet: an invite brings them in.
   const waiting = activeMembers(group).filter(id => !group.members[id].uid);
   const invites = useInvite(group);
+  const { gate } = useSplitGate();
 
   // Yours first, then the rest.
   const shown = [...debts].sort((a, b) => Number(b.from === me || b.to === me) - Number(a.from === me || a.to === me));
@@ -85,7 +86,7 @@ const GroupPage: React.FC<{
             {!ready ? '…' : net === 0 ? 'Settled up' : money(net)}
           </p>
           <div className="grid grid-cols-2 gap-3 mt-4">
-            <button onClick={() => { tick(); onAddExpense(me ?? undefined); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+            <button onClick={() => { tick(); gate(() => onAddExpense(me ?? undefined))(); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
               Add expense
             </button>
@@ -228,8 +229,10 @@ const SettleRow: React.FC<{ item: HubItem; state: HubGroupState; me: MemberId | 
           {who(group, item.paidBy, me)} paid {whoLower(group, to, me)}
         </span>
         <span className="block text-[12px] text-muted-taupe truncate">
-          {dayLabel(item.date)} · {item.method === 'upi' ? 'UPI' : item.method === 'cash' ? 'Cash' : 'Paid'}
-          {pending && (yoursToConfirm ? <> · <span className="text-sand-ink font-semibold">tap to confirm</span></> : ' · not confirmed yet')}
+          {dayLabel(item.date)} · {pending
+            // Only UPI payments wait, so "UPI" goes without saying here.
+            ? (yoursToConfirm ? <span className="text-sand-ink font-semibold">tap to confirm</span> : 'not confirmed yet')
+            : item.method === 'upi' ? 'UPI' : item.method === 'cash' ? 'Cash' : 'Paid'}
         </span>
       </span>
       <span className={`shrink-0 text-right ${item.deleted ? 'text-muted-taupe' : pending ? 'text-sand-ink' : 'text-premium-charcoal'}`}>

@@ -7,7 +7,7 @@ import {
 } from '../../services/hubStore';
 import { done, removed, tick } from '../../utils/haptics';
 import { useInvite } from './useInvite';
-import { Avatar, Label, Sheet, fieldClass, money, primaryButton, secondaryButton, writeError, written } from './common';
+import { Avatar, Label, Sheet, fieldClass, money, useSplitGate, primaryButton, secondaryButton, writeError, written } from './common';
 
 /**
  * A group's people and settings: its name, Simplify, who's in it (rename or
@@ -39,6 +39,8 @@ const GroupSettingsSheet: React.FC<{
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const invites = useInvite(group);
+  // Adding people is setting up a split: Essential and Plus.
+  const { gate } = useSplitGate();
 
   // People from your other groups, by name, to add here in a tap.
   const known = useMemo(() => {
@@ -84,7 +86,7 @@ const GroupSettingsSheet: React.FC<{
   const add = (names: string[]) => {
     const list = names.map(n => n.trim()).filter(Boolean);
     if (list.length === 0 || active.length + list.length > LIMITS.members) return;
-    run(() => addPeople(db, uid, group.id, list), () => { done(); setAdding(''); });
+    gate(() => run(() => addPeople(db, uid, group.id, list), () => { done(); setAdding(''); }))();
   };
 
   const leave = () => run(() => leaveGroup(db, uid, group), () => { removed(); onGone(); });

@@ -106,6 +106,7 @@ service cloud.firestore {
     }
 
     // ========== HUB: SPLITTING WITH FRIENDS (from 1.7.0) ==========
+    // Checked by scripts/check-hub-rules.mjs on the emulator.
     // docs/PLAN_1.7.0_HUB.md. hubGroups/{groupId} is shared by the accounts
     // in its memberUids; its members/ are people in the group (a placeholder
     // has no uid until its friend claims it through an invite), items/ its
@@ -151,7 +152,9 @@ service cloud.firestore {
                     && request.resource.data.kind == resource.data.kind
                     && (request.resource.data.memberUids == resource.data.memberUids
                         || request.resource.data.memberUids == resource.data.memberUids.removeAll([request.auth.uid]));
-      allow delete: if false;
+      // A group nobody else has joined can be deleted by its one account
+      // (its items and members first: see the deletes below).
+      allow delete: if request.auth != null && resource.data.memberUids == [request.auth.uid];
 
       match /members/{memberId} {
         allow read: if inHub(groupId);
@@ -179,7 +182,7 @@ service cloud.firestore {
                           || resource.data.get('uid', null) == request.auth.uid)
                       && (!('upi' in request.resource.data) || hubText(request.resource.data.upi, 100))
                       && (!('left' in request.resource.data) || request.resource.data.left is bool);
-        allow delete: if false;
+        allow delete: if hubSoleAccount(groupId);
       }
 
       match /items/{itemId} {
@@ -200,8 +203,12 @@ service cloud.firestore {
                           || (resource.data.get('status', null) == 'pending'
                               && request.resource.data.status == 'confirmed'
                               && hubCanConfirm(groupId, resource.data)));
-        allow delete: if false;
+        allow delete: if hubSoleAccount(groupId);
       }
+    }
+    // The caller is the group's one account: nobody else can see what's deleted.
+    function hubSoleAccount(groupId) {
+      return request.auth != null && get(hubGroupPath(groupId)).data.memberUids == [request.auth.uid];
     }
     function hubItemShape(d) {
       return d.keys().hasOnly(['kind', 'title', 'amount', 'date', 'paidBy', 'to', 'split', 'owed', 'category',

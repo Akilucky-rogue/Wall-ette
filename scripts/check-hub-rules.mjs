@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+/**
+ * Hub in Firestore (1.7.0): services/hubStore.ts against firestore.rules
+ * (HUB), on the emulator, with three accounts: u1 makes a group, u2 is a
+ * friend who joined it (as the server's hubJoin would do), u3 is outside it.
+ *
+ * Checks that the store's own writes are allowed, and that the rules refuse:
+ * reading a group you're not in; adding an account to a group, or tying a
+ * member to an account, from the app; changing someone else's name or UPI
+ * ID; items in the wrong shape or under someone else's name; confirming
+ * your own UPI payment; removing anything while others are in the group;
+ * and any use of invites. Also that listenHub delivers the group, its
+ * members in order and its items newest first.
+ *
+ * Needs the Firestore emulator:
+ *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-hub-rules.mjs"
+ */
+import { build } from 'esbuild'; // installed with Vite
+import { mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const host = process.env.FIRESTORE_EMULATOR_HOST;
+if (!host) {
+  console.log('Firestore emulator not running: start this with firebase emulators:exec (see the top of the file).');
+  process.exit(1);
+}
+const [hostname, port] = host.split(':');
+const projectId = process.env.GCLOUD_PROJECT || 'demo-wallette';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// The store, built where Node finds the same firebase package as this script.
+const outDir = join(root, 'node_modules', '.cache', 'check-hub-rules');
+mkdirSync(outDir, { recursive: true });
+const outfile = join(outDir, 'hubStore.mjs');
+await build({
+  entryPoints: [join(root, 'services', 'hubStore.ts')],
+  bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'error',
+  external: ['firebase', 'firebase/*'],
+});
+const store = await import(pathToFileURL(outfile).href);
+const { initializeApp, deleteApp } = await import('firebase/app');
+const F = await import('firebase/firestore');
+F.setLogLevel('silent'); // the refusals below are on purpose
+
+let failures = 0;
+let checks = 0;
+const eq = (label, actual, expected) => {
+  checks++;
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a !== e) { failures++; console.log(`  FAIL ${label}: got ${a}, expected ${e}`); }
+};
+const allowed = async (label, p) => {
+  try { const v = await p; eq(label, 'allowed', 'allowed'); return v; } catch (e) { eq(label, e?.code ?? e?.message, 'allowed'); return undefined; }
+};
+const refused = async (label, p) => {
+  try { await p; eq(`${label} (should be refused)`, 'allowed', 'permission-denied'); } catch (e) { eq(`${label} refused`, e?.code ?? e?.message, 'permission-denied'); }
+};
+
+// The emulator's owner (no rules) stands in for the server.
+const base = `http://${host}/v1/projects/${projectId}/databases/(default)/documents`;
+const value = v => {
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (v === null) return { nullValue: null };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(value) } };
+  if (typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, value(x)])) } };
+  return { stringValue: String(v) };
+};
+const serverSets = async (path, fields) => {
+  const mask = Object.keys(fields).map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+  const res = await fetch(`${base}/${path}?${mask}`, {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, value(v)])) }),
+  });
+  if (!res.ok) throw new Error(`server write ${path}: ${res.status} ${await res.text()}`);
+};
+await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+
+const client = (uid) => {
+  const app = initializeApp({ projectId, apiKey: 'demo' }, uid);
+  const db = F.initializeFirestore(app, {});
+  F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
+  return { app, db };
+};
+const u1 = client('u1'), u2 = client('u2'), u3 = client('u3');
+const today = '2026-11-28';
+const at = '2026-11-28T09:00:00.000Z';
+
+try {
+  // ── Making a group ─────────────────────────────────────────────────────────
+  const gid = await allowed('u1 makes a group with two friends by name', store.createGroup(u1.db, 'u1', {
+    name: 'Goa trip', kind: 'group', yourName: 'Asha', friends: ['Ravi', 'Meera'],
+  }));
+  const membersOf = async (db, g) => {
+    const snap = await F.getDocs(F.collection(db, `hubGroups/${g}/members`));
+    return Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+  };
+  const m = await membersOf(u1.db, gid);
+  const idOf = name => Object.keys(m).find(id => m[id].name === name);
+  const asha = idOf('Asha'), ravi = idOf('Ravi'), meera = idOf('Meera');
+  eq('the group has you and two placeholders', [Boolean(asha), Boolean(ravi), Boolean(meera), m[asha]?.uid, m[ravi]?.uid ?? null], [true, true, true, 'u1', null]);
+
+  const g1 = F.doc(u1.db, `hubGroups/${gid}`);
+  await refused('making a group that lists someone else', F.setDoc(F.doc(F.collection(u1.db, 'hubGroups')), {
+    name: 'Sneaky', kind: 'group', createdBy: 'u1', memberUids: ['u1', 'u2'], simplify: true,
+  }));
+  await refused('making a group in someone else\'s name', F.setDoc(F.doc(F.collection(u1.db, 'hubGroups')), {
+    name: 'Sneaky', kind: 'group', createdBy: 'u2', memberUids: ['u1'], simplify: true,
+  }));
+  await refused('a second member tied to your account', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/members`)), {
+    name: 'Me again', uid: 'u1', addedBy: 'u1', addedAt: at,
+  }));
+  await refused('a member tied to someone else\'s account', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/members`)), {
+    name: 'Ravi', uid: 'u2', addedBy: 'u1', addedAt: at,
+  }));
+  await refused('an outsider adding a member', F.setDoc(F.doc(F.collection(u3.db, `hubGroups/${gid}/members`)), {
+    name: 'Me', addedBy: 'u3', addedAt: at,
+  }));
+  await allowed('u1 adds a friend by name', store.addPeople(u1.db, 'u1', gid, ['Kabir']));
+
+  // ── Reading ────────────────────────────────────────────────────────────────
+  const mine = await allowed('u1 lists their groups', F.getDocs(F.query(F.collection(u1.db, 'hubGroups'), F.where('memberUids', 'array-contains', 'u1'))));
+  eq('…and finds this one', mine?.docs.map(d => d.id), [gid]);
+  const theirs = await allowed('u3 lists their own groups', F.getDocs(F.query(F.collection(u3.db, 'hubGroups'), F.where('memberUids', 'array-contains', 'u3'))));
+  eq('…and finds none', theirs?.size, 0);
+  await refused('listing every group', F.getDocs(F.collection(u3.db, 'hubGroups')));
+  await refused('an outsider reading a group', F.getDoc(F.doc(u3.db, `hubGroups/${gid}`)));
+  await refused('an outsider reading its members', F.getDocs(F.collection(u3.db, `hubGroups/${gid}/members`)));
+  await refused('an outsider reading its items', F.getDocs(F.collection(u3.db, `hubGroups/${gid}/items`)));
+
+  // u2 opens an invite for Ravi: the server ties Ravi to u2 and adds u2.
+  await serverSets(`hubGroups/${gid}/members/${ravi}`, { uid: 'u2' });
+  await serverSets(`hubGroups/${gid}`, { memberUids: ['u1', 'u2'] });
+  await allowed('u2 reads the group they joined', F.getDoc(F.doc(u2.db, `hubGroups/${gid}`)));
+  await allowed('…its members', F.getDocs(F.collection(u2.db, `hubGroups/${gid}/members`)));
+  await allowed('…and its items', F.getDocs(F.collection(u2.db, `hubGroups/${gid}/items`)));
+
+  // ── Members ────────────────────────────────────────────────────────────────
+  await allowed('u1 renames a placeholder', store.renameMember(u1.db, gid, meera, 'Meera S'));
+  await refused('u1 renaming u2', store.renameMember(u1.db, gid, ravi, 'Ravi K'));
+  await allowed('u2 renames themselves', store.renameMember(u2.db, gid, ravi, 'Ravi K'));
+  await refused('u1 setting u2\'s UPI ID', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${ravi}`), { upi: 'thief@upi' }));
+  await refused('u1 setting a placeholder\'s UPI ID', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${meera}`), { upi: 'thief@upi' }));
+  const groupNow = async (db) => {
+    const [g, mem] = await Promise.all([F.getDoc(F.doc(db, `hubGroups/${gid}`)), membersOf(db, gid)]);
+    return { id: gid, ...g.data(), members: mem };
+  };
+  await allowed('u2 sets their own UPI ID', store.setYourUpi(u2.db, 'u2', [await groupNow(u2.db)], 'ravi@okbank'));
+  await refused('claiming a placeholder from the app', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${meera}`), { uid: 'u1' }));
+  await refused('untying u2 from their member', F.updateDoc(F.doc(u1.db, `hubGroups/${gid}/members/${ravi}`), { uid: F.deleteField() }));
+  await refused('deleting a member while others are in the group', F.deleteDoc(F.doc(u1.db, `hubGroups/${gid}/members/${meera}`)));
+
+  // ── The group ──────────────────────────────────────────────────────────────
+  await allowed('u1 renames the group', store.renameGroup(u1.db, gid, 'Goa, December'));
+  await allowed('u2 turns Simplify off', store.setSimplify(u2.db, gid, false));
+  await refused('adding an account to the group', F.updateDoc(g1, { memberUids: ['u1', 'u2', 'u3'] }));
+  await refused('taking someone else off it', F.updateDoc(g1, { memberUids: ['u1'] }));
+  await refused('changing what kind of group it is', F.updateDoc(g1, { kind: 'pair' }));
+  await refused('changing who made it', F.updateDoc(g1, { createdBy: 'u2' }));
+  await refused('deleting it while others are in it', F.deleteDoc(g1));
+
+  // ── Expenses ───────────────────────────────────────────────────────────────
+  const split = { how: 'equal', parts: { [asha]: 1, [ravi]: 1, [meera]: 1 } };
+  const dinner = { title: 'Dinner', amount: 150000, date: today, paidBy: asha, split, owed: { [asha]: 50000, [ravi]: 50000, [meera]: 50000 }, category: 'Dining' };
+  const dinnerId = await allowed('u1 adds an expense', store.saveExpense(u1.db, 'u1', gid, dinner));
+  const itemRef = (db, id) => F.doc(db, `hubGroups/${gid}/items/${id}`);
+  const raw = { kind: 'expense', title: 'Taxi', amount: 60000, date: today, paidBy: asha, owed: { [asha]: 30000, [ravi]: 30000 }, createdBy: 'u1', createdAt: at };
+  await refused('an expense in someone else\'s name', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, createdBy: 'u2' }));
+  await refused('an amount in rupees with paise as a fraction', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, amount: 600.5 }));
+  await refused('an amount of nothing', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, amount: 0 }));
+  await refused('a date that isn\'t a day', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, date: '28/11/2026' }));
+  await refused('an expense with no shares', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, owed: {} }));
+  await refused('a field the app doesn\'t use', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, interest: 12 }));
+  await refused('an outsider adding an expense', F.setDoc(F.doc(F.collection(u3.db, `hubGroups/${gid}/items`)), { ...raw, createdBy: 'u3' }));
+  const items1 = (await F.getDocs(F.collection(u1.db, `hubGroups/${gid}/items`))).docs.map(d => ({ id: d.id, ...d.data() }));
+  const dinnerItem = items1.find(i => i.id === dinnerId);
+  await allowed('u2 edits u1\'s expense', store.saveExpense(u2.db, 'u2', gid, { ...dinner, title: 'Dinner at Thalassa' }, dinnerItem));
+  await refused('u2 taking the expense over', F.updateDoc(itemRef(u2.db, dinnerId), { createdBy: 'u2' }));
+  await refused('removing an expense outright while others are in the group', F.deleteDoc(itemRef(u1.db, dinnerId)));
+  const taxiId = await allowed('u2 adds an expense', store.saveExpense(u2.db, 'u2', gid, { ...dinner, title: 'Taxi', amount: 60000, paidBy: ravi, owed: { [asha]: 20000, [ravi]: 20000, [meera]: 20000 } }));
+  const taxi = (await F.getDoc(itemRef(u1.db, taxiId))).data();
+  await allowed('u1 deletes it (it stays, struck out)', store.deleteItem(u1.db, 'u1', gid, { id: taxiId, ...taxi }));
+  eq('…marked deleted', (await F.getDoc(itemRef(u1.db, taxiId))).data()?.deleted, true);
+  await allowed('…and brings it back', store.deleteItem(u1.db, 'u1', gid, { id: taxiId, ...taxi }, false));
+
+  // ── Settling up ────────────────────────────────────────────────────────────
+  const upi = await allowed('u2 records paying u1 by UPI (pending)', store.recordSettlement(u2.db, 'u2', gid, {
+    amount: 50000, date: today, paidBy: ravi, to: asha, method: 'upi', status: 'pending',
+  }));
+  const upiItem = { id: upi, ...(await F.getDoc(itemRef(u1.db, upi))).data() };
+  await refused('u2 confirming their own payment', store.confirmSettlement(u2.db, 'u2', gid, upiItem));
+  await allowed('u1, who was paid, confirms it', store.confirmSettlement(u1.db, 'u1', gid, upiItem));
+  await refused('paying yourself', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), {
+    kind: 'settle', title: 'Settled up', amount: 100, date: today, paidBy: asha, to: asha, status: 'confirmed', createdBy: 'u1', createdAt: at,
+  }));
+  const cash = await allowed('u1 records Meera paying them in cash', store.recordSettlement(u1.db, 'u1', gid, {
+    amount: 20000, date: today, paidBy: meera, to: asha, method: 'cash', status: 'confirmed',
+  }));
+  eq('…which counts at once', (await F.getDoc(itemRef(u1.db, cash))).data()?.status, 'confirmed');
+  const toMeera = await allowed('u1 records paying a placeholder, pending', store.recordSettlement(u1.db, 'u1', gid, {
+    amount: 10000, date: today, paidBy: asha, to: meera, method: 'other', status: 'pending',
+  }));
+  const toMeeraItem = { id: toMeera, ...(await F.getDoc(itemRef(u1.db, toMeera))).data() };
+  await refused('u2 confirming a payment to someone else', store.confirmSettlement(u2.db, 'u2', gid, toMeeraItem));
+  await allowed('u1 confirms it (a placeholder can\'t)', store.confirmSettlement(u1.db, 'u1', gid, toMeeraItem));
+
+  // ── Live ───────────────────────────────────────────────────────────────────
+  const state = await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error('listenHub never settled')), 8000);
+    const stop = store.listenHub(u1.db, 'u1', (s) => {
+      const g = s.groups[0];
+      if (!s.loading && g?.ready && g.items.length >= 5) { clearTimeout(timer); stop(); done(s); }
+    });
+  });
+  const gs = state.groups[0];
+  eq('listenHub: one group, named as renamed', [state.groups.length, gs.group.name], [1, 'Goa, December']);
+  eq('…members in the order they were added', gs.group.order.map(id => gs.group.members[id].name), ['Asha', 'Ravi K', 'Meera S', 'Kabir']);
+  eq('…Simplify as u2 left it', gs.group.simplify, false);
+  eq('…items newest first, ties by when added', gs.items.slice(0, 2).map(i => i.title), ['Settled up', 'Settled up']);
+  eq('…u2\'s UPI ID visible inside the group', gs.group.members[ravi].upi, 'ravi@okbank');
+  eq('…your UPI ID: none yet', store.yourUpi(state.groups.map(x => x.group), 'u1'), null);
+
+  // ── Leaving and deleting ───────────────────────────────────────────────────
+  await allowed('u2 leaves', store.leaveGroup(u2.db, 'u2', await groupNow(u2.db)));
+  await refused('…and can no longer read it', F.getDoc(F.doc(u2.db, `hubGroups/${gid}`)));
+  await refused('…or put themselves back', F.updateDoc(F.doc(u2.db, `hubGroups/${gid}`), { memberUids: ['u1', 'u2'] }));
+  eq('…their member stays, marked as left', (await F.getDoc(F.doc(u1.db, `hubGroups/${gid}/members/${ravi}`))).data()?.left, true);
+  await allowed('u1, now its one account, deletes the group', store.deleteGroup(u1.db, 'u1', await groupNow(u1.db)));
+  eq('…and it\'s gone, items and all', (await F.getDocs(F.collection(u1.db, `hubGroups/${gid}/items`)).catch(e => e.code))?.size ?? 'refused', 'refused');
+
+  // ── Pairs and invites ──────────────────────────────────────────────────────
+  const pair = await allowed('u1 starts a pair with one friend', store.createGroup(u1.db, 'u1', {
+    name: 'Ravi', kind: 'pair', yourName: 'Asha', yourUpi: 'asha@okbank', friends: ['Ravi'],
+  }));
+  const pm = await membersOf(u1.db, pair);
+  eq('…with u1\'s UPI ID on their own member', Object.values(pm).find(x => x.uid === 'u1')?.upi, 'asha@okbank');
+  await refused('reading an invite', F.getDoc(F.doc(u1.db, 'hubInvites/ABCD2345')));
+  await refused('making an invite from the app', F.setDoc(F.doc(u1.db, 'hubInvites/ABCD2345'), { groupId: pair, createdBy: 'u1' }));
+} finally {
+  await Promise.all([deleteApp(u1.app), deleteApp(u2.app), deleteApp(u3.app)]);
+}
+console.log(failures ? `\n${failures} of ${checks} Hub rules checks failed` : `\nAll ${checks} Hub rules checks passed`);
+process.exit(failures ? 1 : 0);

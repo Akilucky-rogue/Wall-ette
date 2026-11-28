@@ -23,6 +23,9 @@ export interface HubMember {
   upi?: string;
   /** Left the group: kept for its history, no longer in new splits. */
   left?: boolean;
+  /** Who added this member, and when (ISO 8601): members are listed in that order. */
+  addedBy?: string;
+  addedAt?: string;
 }
 
 export interface HubGroup {
@@ -37,6 +40,8 @@ export interface HubGroup {
   simplify: boolean;
   /** Members in the order they were added (Firestore maps keep no order). */
   order?: MemberId[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface HubSplit {
@@ -100,6 +105,19 @@ export function memberOrder(group: Pick<HubGroup, 'members' | 'order'>): MemberI
 /** Members still in the group (not left), in order. */
 export const activeMembers = (group: Pick<HubGroup, 'members' | 'order'>): MemberId[] =>
   memberOrder(group).filter(id => !group.members[id].left);
+
+/** Member ids in the order they were added (then by id), for `HubGroup.order`. */
+export function orderByAdded(members: Record<MemberId, HubMember>): MemberId[] {
+  return Object.keys(members).sort((a, b) =>
+    (members[a].addedAt ?? '').localeCompare(members[b].addedAt ?? '') || a.localeCompare(b));
+}
+
+/** The name a group goes by for this account: a pair is named after the other person. */
+export function groupTitle(group: Pick<HubGroup, 'kind' | 'name' | 'members'>, uid: string | null | undefined): string {
+  if (group.kind !== 'pair') return group.name;
+  const other = Object.values(group.members).find(m => m.uid !== uid && !m.left);
+  return other?.name ?? group.name;
+}
 
 /** This account's member in the group, if it's in it. */
 export function memberOf(group: Pick<HubGroup, 'members'>, uid: string | null | undefined): MemberId | null {

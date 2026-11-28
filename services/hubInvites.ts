@@ -13,6 +13,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { callError, callFunction } from './functions';
+import { skipLockOnce } from '../utils/externalFlow';
 
 export const INVITE_DAYS = 14;
 const CODE_LENGTH = 10;
@@ -174,6 +175,9 @@ export async function shareInvite(text: string): Promise<'shared' | 'copied' | '
   try {
     if (Capacitor.isNativePlatform()) {
       const { Share } = await import('@capacitor/share');
+      // The share sheet and the app picked from it put Wall·ette in the
+      // background: coming back from sending the link doesn't lock it.
+      skipLockOnce();
       await Share.share({ text, dialogTitle: 'Send the invite' });
       return 'shared';
     }

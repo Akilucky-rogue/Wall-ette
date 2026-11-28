@@ -234,6 +234,9 @@ interface WalletContextType {
   lastLoginTime: Date | null;
 }
 
+/** No Hub shares: one empty list, so `counted` keeps its identity while there are none. */
+const NO_SHARES: Transaction[] = [];
+
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
 export const useWallet = () => {
@@ -1000,10 +1003,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const hub = useHub(user?.uid);
   const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
   const ledger = useMemo(() => withHub(shown, hubViews, user?.uid ?? null, hubSharesOn), [shown, hubViews, user, hubSharesOn]);
-  const owedShares = useMemo(
-    () => (hubSharesOn && user ? hubShares(hub.groups, user.uid) : []),
-    [hubSharesOn, hub.groups, user]
-  );
+  const owedShares = useMemo(() => {
+    const list = hubSharesOn && user ? hubShares(hub.groups, user.uid) : NO_SHARES;
+    return list.length ? list : NO_SHARES;
+  }, [hubSharesOn, hub.groups, user]);
   const counted = useMemo(() => {
     const kept = ledger.filter(t => flowOf(t).flow !== 'moved');
     return owedShares.length ? [...kept, ...owedShares].sort(byNewest) : kept;

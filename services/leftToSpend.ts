@@ -66,6 +66,12 @@ export interface LeftToSpend {
 
 export interface LeftToSpendInput {
   transactions: Transaction[];
+  /**
+   * The same entries as they count (the wallet's ledger: a payment split in
+   * Hub as your share and the part lent), for what was spent and moved.
+   * Bills still come from `transactions`: what leaves your account.
+   */
+  ledger?: Transaction[];
   flowOf: (t: Transaction) => FlowInfo;
   savingsGoal: number;
   now?: Date;
@@ -88,17 +94,22 @@ const daysBetween = (from: string, to: string): number =>
 const STEP_DAYS: Record<string, number> = { WEEKLY: 7, BIWEEKLY: 14 };
 
 /** Null when nothing came in during the period yet: there's nothing to divide. */
-export function leftToSpend({ transactions, flowOf, savingsGoal, now = new Date() }: LeftToSpendInput): LeftToSpend | null {
+export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, now = new Date() }: LeftToSpendInput): LeftToSpend | null {
   if (transactions.length === 0) return null;
   const today = localDay(now);
 
   // What counts: everything except your own accounts and entries set to not count.
-  const kept: { t: Transaction; info: FlowInfo }[] = [];
-  for (const t of transactions) {
-    const info = flowOf(t);
-    if (info.moved === 'mine' || info.moved === 'ignore' || info.moved === 'adjustment') continue;
-    kept.push({ t, info });
-  }
+  const keep = (list: readonly Transaction[]) => {
+    const out: { t: Transaction; info: FlowInfo }[] = [];
+    for (const t of list) {
+      const info = flowOf(t);
+      if (info.moved === 'mine' || info.moved === 'ignore' || info.moved === 'adjustment') continue;
+      out.push({ t, info });
+    }
+    return out;
+  };
+  const real = keep(transactions);
+  const kept = ledger ? keep(ledger) : real;
 
   // The period: your pay, when Wall-ette knows it and it's recent.
   const counted = kept.filter(k => k.info.flow !== 'moved').map(k => k.t);
@@ -149,7 +160,7 @@ export function leftToSpend({ transactions, flowOf, savingsGoal, now = new Date(
 
   // Bills expected from today up to the end of the period: spending, family
   // and investments that repeat.
-  const outgoing = kept.filter(k => k.t.type === TransactionType.EXPENSE).map(k => k.t);
+  const outgoing = real.filter(k => k.t.type === TransactionType.EXPENSE).map(k => k.t);
   const bills: UpcomingBill[] = [];
   for (const r of detectRecurringCharges(outgoing, now, Infinity)) {
     const step = STEP_DAYS[r.cadence];

@@ -62,6 +62,8 @@ export function linkState(t: Pick<Transaction, 'hub'>, hub: ReadonlyMap<string, 
  * counts instead.
  */
 export function withHub(entries: readonly Transaction[], hub: ReadonlyMap<string, HubView>, uid: string | null, sharesOn = true): Transaction[] {
+  // Nothing linked (most wallets): the same list, so nothing downstream redoes its sums.
+  if (!entries.some(t => t.hub)) return entries as Transaction[];
   const out: Transaction[] = [];
   for (const t of entries) {
     if (!t.hub) { out.push(t); continue; }

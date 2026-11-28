@@ -29,6 +29,7 @@ writeFileSync(entry, [
   `export * from ${src('hubLedger.ts')};`,
   `export { flowClassifier } from ${src('spend.ts')};`,
   `export { asEntry } from ${src('backup.ts')};`,
+  `export { leftToSpend } from ${src('leftToSpend.ts')};`,
 ].join('\n'));
 const bundle = join(tmp, 'ledger.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
@@ -88,6 +89,8 @@ eq('the parts are in rupees, not the amount as typed', [mine.typedAmount, lent.t
 eq('the balance is the same', sum(led), sum(wallet));
 eq('spending: your share and the coffee', spent(led), 1850);
 eq('entries with no link come through as they are', led.find(t => t.id === 'w-coffee') === wallet[2], true);
+const plain = [wallet[2]];
+eq('a wallet with nothing linked comes back as the same list (nothing to recount)', L.withHub(plain, ready, 'u1') === plain, true);
 eq('money paid back to you is money moved, not income', [flowOf(led.find(t => t.id === 'w-back')).flow, flowOf(led.find(t => t.id === 'w-back')).moved], ['moved', 'hub']);
 
 eq('before the group loads, the saved share', L.withHub(wallet, notLoaded, 'u1').find(t => t.id === 'w-dinner').amount, 1200);
@@ -104,6 +107,17 @@ const payBack = [{ id: 'w-pay', amount: 800, type: EXPENSE, category: 'Transfer 
 eq('paying a friend back is money moved while your shares count', flowOf(L.withHub(payBack, notLoaded, 'u1', true)[0]).flow, 'moved');
 eq('…and spending when they don\'t', flowOf(L.withHub(payBack, notLoaded, 'u1', false)[0]).flow, 'spend');
 eq('money paid back to you stays money moved either way', flowOf(L.withHub([wallet[1]], notLoaded, 'u1', false)[0]).flow, 'moved');
+
+// Left to spend: the same money left either way; your share is what was spent.
+const month = [
+  { id: 'pay', amount: 50000, type: INCOME, category: 'Salary', date: '2026-11-01', merchant: 'EMPLOYER' },
+  { id: 'rent', amount: 30000, type: EXPENSE, category: 'Rent', date: '2026-11-05', merchant: 'LANDLORD', hub: { group: 'G9', item: 'rent', kind: 'expense', share: 15000 } },
+];
+const now = new Date('2026-11-28T12:00:00');
+const flat = L.leftToSpend({ transactions: month, flowOf, savingsGoal: 0, now });
+const split = L.leftToSpend({ transactions: month, ledger: L.withHub(month, notLoaded, 'u1'), flowOf, savingsGoal: 0, now });
+eq('left to spend: the same money left, split or not', split?.left, flat?.left);
+eq('…spent is your share, the rest lent (money moved)', [split?.spent, split?.moved], [15000, 15000]);
 
 // ── Your shares of what friends paid ─────────────────────────────────────────
 const shares = L.hubShares([{ group, items, ready: true }], 'u1');

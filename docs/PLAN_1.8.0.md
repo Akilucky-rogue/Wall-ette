@@ -178,8 +178,10 @@ Android app straight away when it's installed:
 
 ## Status (29 November 2026)
 
-1.8.0 is built (versionCode 21) in the cloud copy of the repo, not yet
-committed or on the PC:
+1.8.0 (versionCode 21) is committed on `feature/1.8.0` and on the PC:
+4f2b323, and b8c2359, which fixes set-up never showing on a device that
+already had the settings cached (it now asks the server once). The test
+build is on the test emulator, where set-up shows for an empty wallet.
 
 - **Two-factor:** TOTP switched on in Identity Platform; the sheet in Self →
   Account (email check, recent sign-in, QR or key, code), the code step at
@@ -204,7 +206,14 @@ committed or on the PC:
 - **Docs:** release notes, TECH_SPEC, PLAY_SUBMISSION's Data safety rows
   (two-factor, the name, accounts), the privacy page's text.
 
-Waiting on the owner: committing and moving it to the PC, a test build on
-the emulator and phone, a hosting deploy (the site's privacy text, the web
-app and `assetlinks.json`; invite links open the app only after it), then
-Play. Family mode (1.9.0) comes after.
+Waiting on the owner:
+
+- A real two-factor enrolment, with an account whose email is verified.
+  Versions up to 1.7.0 can't answer the code step, so a spare account is
+  safer until 1.8.0 is everywhere.
+- The test build on the phone, once it's connected.
+- A hosting deploy, `npm run deploy` on the PC: the site's privacy text, the
+  web app and `assetlinks.json`. Invite links open the app only after it.
+- Play's Data safety: Name is now anyone's (still optional, not shared),
+  with Personalization added to its purposes. Two-factor adds nothing.
+- Then the release bundle and Play. Family mode (1.9.0) comes after.

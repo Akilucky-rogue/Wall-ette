@@ -1,7 +1,7 @@
 import { StatementDemo } from "@/components/site/StatementDemo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
-import { ArrowLeftRight, ArrowRight, Check, CheckCircle2, Download, FileUp, IndianRupee, Landmark, Lock, Moon, Plus, ReceiptText, Repeat, Search, ShieldCheck, Smartphone, StickyNote, Wallet } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check, CheckCircle2, Download, FileUp, IndianRupee, Landmark, Lock, Plus, ReceiptText, Repeat, Search, ShieldCheck, Smartphone, StickyNote, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { PageHeader, breadcrumbJsonLd } from "@/components/site/PageHeader";
@@ -30,7 +30,7 @@ const FAQ = [
   { q: "What happens if I import the same statement twice?", a: "Rows already recorded are skipped using the bank’s reference, so overlapping imports do not create a second copy. Unreadable rows are named rather than silently omitted." },
   { q: "Are categories and transfers always classified correctly?", a: "No classification should be treated as infallible. Review suggested categories and mark your own-account and investment payees. Money sent to family is a real outflow for you; you decide how it should count." },
   { q: "Is Left to spend my live bank balance?", a: "No. It is a planning figure: came in minus spent, bills still due and your savings goal. Missing entries or changed commitments can affect it, so check your bank before making a payment." },
-  { q: "Which features are in Essential and Plus?", a: "Essential includes statement imports, Vault, Pulse, categories, transfer classification and Left to spend, with 1 bank account and 12 months of history. Plus adds unlimited accounts, full history, Flow, Rewind, recurring tracking and priority support. Privacy and accuracy checks are identical." },
+  { q: "Which features are in Essential and Plus?", a: "Essential includes statement imports, Vault, Pulse, categories, transfer classification, Left to spend and Hub for splitting costs with friends, with 1 bank account and 12 months of history. Plus adds unlimited accounts, full history, Flow, Rewind, recurring tracking and priority support. Privacy and accuracy checks are identical." },
 ];
 
 export const Route = createFileRoute("/features/")({
@@ -216,7 +216,7 @@ const EXTRAS = [
   { icon: StickyNote, title: "Notes on entries", body: "Remember why a payment happened.", plan: "Both" },
   { icon: Download, title: "Export anytime", body: "Your records leave with you.", plan: "Both" },
   { icon: Landmark, title: "Multiple accounts", body: "Every bank account in one picture.", plan: "Plus" },
-  { icon: Moon, title: "Light and dark", body: "Easy on the eyes, day or night.", plan: "Both" },
+  { icon: Users, title: "Hub: split with friends", body: "Trips, flats and dinners: who owes whom, settled in cash or by UPI.", plan: "Both" },
 ];
 function Extras() {
   return (

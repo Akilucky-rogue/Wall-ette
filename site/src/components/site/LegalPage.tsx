@@ -620,7 +620,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-11-28">28 November 2026</time>
+              <time dateTime="2026-11-29">29 November 2026</time>
             </p>
 
             <div

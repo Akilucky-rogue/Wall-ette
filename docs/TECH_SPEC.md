@@ -64,7 +64,12 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   motion-safe entrance: deeper pages slide in from the right, Back slides the other way, tabs
   rise into place (`motionFor` in `App.tsx`; tailwind `page-in`, `page-back`, `tab-in`).
 - **Splash & lock flow** — cold start on native boots into `SecurityLock` (biometric prompt)
-  before the app renders; 15-minute inactivity and app-backgrounding re-lock the session.
+  before the app renders; 15-minute inactivity re-locks the session, and so does leaving the
+  app: straight away, or once it has been in the background for the wait chosen in Self →
+  Account ("Lock after you leave": 15 s, 30 s, 1, 2 or 5 minutes; five minutes is the most).
+  The wait is per device and account (`utils/lockAfter.ts`, like biometric unlock); `App.tsx`
+  checks the time away on return, since timers can sleep in the background. The test build
+  also offers Never and starts there, its old behaviour.
 
 ### 2.2 Theme engine (`utils/theme.ts`)
 - Every color in the app resolves through **CSS variables** set on `<html>`:

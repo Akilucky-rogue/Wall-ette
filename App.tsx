@@ -20,6 +20,7 @@ import { breadcrumb } from './services/crashReports';
 import { onPhoneNoteTap } from './services/phoneNotifier';
 import { openAt } from './utils/screenSection';
 import { lockHeld, resumed } from './utils/externalFlow';
+import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
 import { watchPlan } from './services/plan';
 import { closeNewestPanel } from './utils/backStack';
 import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
@@ -181,27 +182,46 @@ function AppContent() {
   // plans are switched on; until then everything stays open.
   useEffect(() => { watchPlan(user?.uid ?? null); }, [user]);
 
-  // Lock the app when it goes to background on native (Mobile Security).
-  // We lock (requiring re-authentication on resume) rather than sign the user
-  // out, so returning from a notification or quick context switch doesn't
-  // nuke in-progress work. The IMPORT screen is exempt because the native
-  // file picker briefly backgrounds the app.
+  // Lock the app when it goes to background on native (Mobile Security):
+  // straight away, or once it has been away as long as Self → Account says
+  // (utils/lockAfter.ts, five minutes at most). We lock (requiring
+  // re-authentication on resume) rather than sign the user out, so returning
+  // from a notification or quick context switch doesn't nuke in-progress
+  // work. The IMPORT screen is exempt because the native file picker briefly
+  // backgrounds the app.
   useEffect(() => {
     if (!user) return;
     if (!Capacitor.isNativePlatform()) return;
 
     let listenerHandle: any = null;
     let backHandle: any = null;
+    // Away with a wait before the lock: since when, and for how long.
+    let away: { at: number; seconds: number } | null = null;
+    let lockTimer: ReturnType<typeof setTimeout> | null = null;
+    const stopLockTimer = () => { if (lockTimer) { clearTimeout(lockTimer); lockTimer = null; } };
     (async () => {
       listenerHandle = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) { resumed(); return; }
+        if (isActive) {
+          stopLockTimer();
+          // Timers can sleep while the app is in the background, so the
+          // time away decides, not the timer.
+          if (away && lockOnReturn(Date.now() - away.at, away.seconds)) setIsLocked(true);
+          away = null;
+          resumed();
+          return;
+        }
         // Android's notification access screen, opened from Payments from
         // your apps, backgrounds the app the same way the file picker does;
         // so do Google Play's purchase sheet and subscriptions page
         // (utils/externalFlow.ts).
-        if (!__QA_BUILD__ && !lockHeld() && currentScreenRef.current !== AppScreen.IMPORT && currentScreenRef.current !== AppScreen.PAYMENT_APPS) {
-          setIsLocked(true);
-        }
+        if (lockHeld() || currentScreenRef.current === AppScreen.IMPORT || currentScreenRef.current === AppScreen.PAYMENT_APPS) return;
+        const seconds = lockAfterSeconds(user.uid);
+        if (seconds === LOCK_NEVER) return;
+        if (seconds === 0) { setIsLocked(true); return; }
+        away = { at: Date.now(), seconds };
+        stopLockTimer();
+        // Locked already if the wait runs out before they're back.
+        lockTimer = setTimeout(() => setIsLocked(true), seconds * 1000);
       });
 
       // System back gesture / back button: navigate WITHIN the app instead
@@ -228,6 +248,7 @@ function AppContent() {
       });
     })();
     return () => {
+      stopLockTimer();
       if (listenerHandle && typeof listenerHandle.remove === 'function') {
         listenerHandle.remove();
       }

@@ -22,11 +22,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     versionCode: 20,
     version: '1.7.0',
     items: [
-      'Hub, at the top of Home: split costs with friends, in groups or with one person, and see who owes whom in the fewest payments.',
-      'Settle up by UPI: your UPI app opens with the amount, and it counts once your friend confirms it arrived.',
-      'Invite friends with a link you send yourself. Wall·ette never reads your contacts.',
-      'Split a payment from the Vault: only your share counts as your spending.',
-      'The currency is chosen in Self → Appearance.',
+      'Hub, at the top of Home: split costs with friends, in a group or with one person, and see who owes whom in the fewest payments.',
+      'Settle up by UPI: your UPI app opens with the amount; it counts once your friend confirms.',
+      'Invite friends with a link you send. Wall·ette never reads your contacts.',
+      'Split a payment from the Vault: only your share counts as spending.',
+      'Choose how long Wall·ette waits to lock after you leave it, up to 5 minutes (Self → Account).',
+      'Currency is now set in Self → Appearance.',
     ],
   },
   {

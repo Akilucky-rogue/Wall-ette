@@ -13,6 +13,7 @@ import {
   type TotpEnrollmentStart,
 } from '../services/mfa';
 import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled, authenticateBiometric, isNative } from '../utils/biometric';
+import { LOCK_NEVER, lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../utils/lockAfter';
 import { log } from '../utils/log';
 import { PRIVACY_URL, TERMS_URL } from '../utils/site';
 import { BrandIcon, TAGLINE, Wordmark } from './ui/Brand';
@@ -294,6 +295,16 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       const ok = await authenticateBiometric('Confirm to enable biometric unlock');
       if (ok) { setBiometricEnabled(user.uid, true); setBioOn(true); }
     }
+  };
+
+  // ── How long away before the app locks (this device, utils/lockAfter.ts) ──
+  const [lockAfter, setLockAfter] = useState(() => (user ? lockAfterSeconds(user.uid) : 0));
+  useEffect(() => { if (user) setLockAfter(lockAfterSeconds(user.uid)); }, [user]);
+  const chooseLockAfter = (seconds: number) => {
+    if (!user || seconds === lockAfter) return;
+    tick();
+    setLockAfterSeconds(user.uid, seconds);
+    setLockAfter(lockAfterSeconds(user.uid));
   };
 
   // ── Vibration on taps (Android, this device) ──
@@ -580,6 +591,47 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                    sub={bioSupported ? 'Use your fingerprint or face to unlock Wall-ette' : 'No fingerprint or face is set up on this phone'}>
                 {bioSupported && <Toggle checked={bioOn} onChange={toggleBiometric} label="Biometric unlock" />}
               </Row>
+            )}
+            {isNative() && (
+              <div className="px-4 py-3.5">
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 bg-sand-light text-sand-ink">
+                    <span className="material-symbols-outlined icon-fill text-[20px]" aria-hidden="true">timer</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span id="lock-after-title" className="block text-[14px] font-semibold text-premium-charcoal">Lock after you leave</span>
+                    <span className="block text-[12px] text-muted-taupe leading-snug">
+                      {lockAfter === LOCK_NEVER
+                        ? "This test build doesn't lock when you leave it. Pick a time to try the lock."
+                        : lockAfter === 0
+                          ? 'Wall-ette locks as soon as you leave it.'
+                          : `Back within ${lockAfterWords(lockAfter)}, you carry on without unlocking.`}
+                    </span>
+                  </span>
+                </span>
+                <div role="radiogroup" aria-labelledby="lock-after-title" className="mt-3 flex flex-wrap gap-2">
+                  {lockAfterChoices().map(sec => {
+                    const on = sec === lockAfter;
+                    return (
+                      <button
+                        key={sec}
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={lockAfterWords(sec)}
+                        onClick={() => chooseLockAfter(sec)}
+                        className={`px-3.5 py-2 rounded-full text-[12px] font-semibold transition-all min-h-[36px] ${
+                          on ? 'bg-sage text-white shadow-soft' : 'bg-zen-bg text-muted-taupe shadow-pressed hover:text-premium-charcoal'
+                        }`}
+                      >
+                        {lockAfterChip(sec)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-taupe">
+                  Five minutes at most.{__QA_BUILD__ ? '' : ' Once Wall-ette has been closed, opening it always asks to unlock.'}
+                </p>
+              </div>
             )}
             {hasPassword(user) && (
               <Row icon="password" iconCls="bg-lavender-light text-lavender" title="Change password"

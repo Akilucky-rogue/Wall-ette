@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef, ReactNode } from 'react';
 import { Transaction, TransactionType, CurrencyCode, PayeeKind, PayeeRule, CATEGORIES, canonicalCategory } from '../types';
 import app, { auth, db, firestoreRestBase } from '../services/firebase';
-import { collection, query, onSnapshot, doc, setDoc, getDoc, getDocsFromServer, serverTimestamp, writeBatch, getDocs, orderBy, DocumentReference, deleteField } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc, setDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch, getDocs, orderBy, DocumentReference, deleteField } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
 import { FALLBACK_RATES, getCurrencyFormatter, getCompactCurrencyFormatter, getWholeCurrencyFormatter, isCurrencyCode } from '../utils/currencyUtils';
 import { byNewest, fromTimestamp, isDay, localDay } from '../utils/dates';
@@ -826,10 +826,30 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
 
       let unsubscribe = () => {};
+      let live = true;
+      // The listener has given the server's answer, or a change made here,
+      // since the read below began: that's newer than what the read returns.
+      let listenerNewer = false;
 
       try {
           const settingsRef = doc(db, `users/${user.uid}/settings/preferences`);
+          // Set-up (services/onboarding.ts) decides on the server's answer.
+          // A listener on a document this device has cached gives the copy
+          // and then nothing more when the server agrees (only its metadata
+          // changes), so ask the server once; offline, this copy decides.
+          getDocFromServer(settingsRef)
+              .then(snap => {
+                  if (!live) return;
+                  if (!listenerNewer) {
+                      const record = asOnboarding(snap.exists() ? snap.data().onboarding : null);
+                      setOnboardingState(record);
+                      saveToLocal('onboarding', record);
+                  }
+                  setOnboardingKnown(true);
+              })
+              .catch(() => { if (live) setOnboardingKnown(true); });
           unsubscribe = onSnapshot(settingsRef, (docSnap) => {
+              if (!docSnap.metadata.fromCache || docSnap.metadata.hasPendingWrites) listenerNewer = true;
               if (docSnap.exists()) {
                   const data = docSnap.data();
                   // Another device moved this wallet to month storage while
@@ -911,8 +931,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                   }, { merge: true })
                   .catch(() => log.warn('Failed to init settings on backend'));
               }
-              // Set-up (services/onboarding.ts) decides only on the server's
-              // answer, or offline on this device's copy.
+              // The server's answer also settles set-up (above), and so
+              // does this device's copy when it's offline.
               if (!docSnap.metadata.fromCache || !navigator.onLine) setOnboardingKnown(true);
           }, (error) => {
               log.warn('Settings listener error, falling back to localStorage:', error.message);
@@ -946,7 +966,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
            setAccountsState(asAccountAnchors(loadFromLocal('accounts')));
       }
 
-      return () => unsubscribe();
+      return () => { live = false; unsubscribe(); };
   }, [user, isBackendReady, refreshNonce, loadFromLocal, saveToLocal]);
 
   const retryCloudConnection = useCallback(() => {

@@ -251,6 +251,32 @@ try {
     await deleteApp(fresh.app);
   }
 
+  // The person who made the group adds friends one after another, later, and
+  // their own UPI ID, while Hub is open: the open listener shows all of it.
+  const later = await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error('listenHub never showed the friends added later and the UPI ID')), 8000);
+    let sent = false;
+    const stop = store.listenHub(u1.db, 'u1', (s) => {
+      const g = s.groups.find(x => x.group.id === gid);
+      if (!g?.ready) return;
+      if (!sent) {
+        sent = true;
+        (async () => {
+          await store.addPeople(u1.db, 'u1', gid, ['Dev']);
+          await store.addPeople(u1.db, 'u1', gid, ['Isha']);
+          await store.setYourUpi(u1.db, 'u1', s.groups.map(x => x.group), 'asha@okaxis');
+        })().catch(e => { clearTimeout(timer); stop(); fail(e); });
+        return;
+      }
+      const names = Object.values(g.group.members).map(x => x.name);
+      if (names.includes('Dev') && names.includes('Isha') && store.yourUpi(s.groups.map(x => x.group), 'u1') === 'asha@okaxis') {
+        clearTimeout(timer); stop(); done(s);
+      }
+    });
+  }).catch(e => e);
+  eq('u1 adds two more friends later, then their own UPI ID, and Hub shows them',
+    later instanceof Error ? later.message : 'shown', 'shown');
+
   // ── Leaving and deleting ───────────────────────────────────────────────────
   await allowed('u2 leaves', store.leaveGroup(u2.db, 'u2', await groupNow(u2.db)));
   await refused('…and can no longer read it', F.getDoc(F.doc(u2.db, `hubGroups/${gid}`)));

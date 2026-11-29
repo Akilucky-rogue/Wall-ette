@@ -40,11 +40,19 @@ const GroupPage: React.FC<{
   const net = yourNet(group, items, uid);
   const debts = useMemo(() => groupDebts(group, items), [group, items]);
   const [settle, setSettle] = useState<SettleStart | null>(null);
-  const [settings, setSettings] = useState(false);
+  // Members and settings, opened at the top or straight at "Add someone".
+  const [settings, setSettings] = useState<null | 'all' | 'add'>(null);
   const [settlement, setSettlement] = useState<HubItem | null>(null);
-  const people = activeMembers(group).length;
+  const active = activeMembers(group);
+  const people = active.length;
+  // "You, Ravi and Meera", "You, Ravi, Meera and 3 more".
+  const names = useMemo(() => {
+    const list = [...active].sort((a, b) => Number(b === me) - Number(a === me)).map(id => who(group, id, me));
+    if (list.length <= 3) return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list.join('');
+    return `${list.slice(0, 3).join(', ')} and ${list.length - 3} more`;
+  }, [active, group, me]);
   // Friends who haven't joined yet: an invite brings them in.
-  const waiting = activeMembers(group).filter(id => !group.members[id].uid);
+  const waiting = active.filter(id => !group.members[id].uid);
   const invites = useInvite(group);
   const { gate } = useSplitGate();
 
@@ -70,7 +78,7 @@ const GroupPage: React.FC<{
         backLabel="Back to Hub"
         right={
           <button
-            onClick={() => { tick(); setSettings(true); }}
+            onClick={() => { tick(); setSettings('all'); }}
             className="w-10 h-10 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
             aria-label={group.kind === 'pair' ? 'People and settings' : 'Members and settings'}
           >
@@ -97,6 +105,28 @@ const GroupPage: React.FC<{
           </div>
         </Card>
 
+        {group.kind === 'group' && (
+          <Card flush>
+            <div className="flex items-center gap-3 px-4 py-3">
+              <button
+                onClick={() => { tick(); setSettings('all'); }}
+                className="min-w-0 flex-1 text-left"
+                aria-label={`${names}. Members and settings`}
+              >
+                <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{names}</span>
+                <span className="block text-[12px] text-muted-taupe">{people} {people === 1 ? 'person' : 'people'} in the group</span>
+              </button>
+              <button
+                onClick={() => { tick(); gate(() => setSettings('add'))(); }}
+                className="shrink-0 px-3.5 py-2 rounded-xl bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal flex items-center gap-1.5 shadow-sm"
+              >
+                <span className="material-symbols-outlined text-[18px] text-sage" aria-hidden="true">person_add</span>
+                Add people
+              </button>
+            </div>
+          </Card>
+        )}
+
         {waiting.length > 0 && (
           <div className="flex items-center gap-3 bg-white/70 border border-sage-border rounded-2xl px-4 py-3">
             <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">mail</span>
@@ -107,7 +137,7 @@ const GroupPage: React.FC<{
               {invites.note && <span className={`block ${invites.note.tone === 'error' ? 'text-rose' : 'text-muted-taupe'} break-words`}>{invites.note.text}</span>}
             </p>
             <button
-              onClick={() => { tick(); if (waiting.length === 1) invites.send(waiting[0]); else setSettings(true); }}
+              onClick={() => { tick(); if (waiting.length === 1) invites.send(waiting[0]); else setSettings('all'); }}
               disabled={invites.busy !== null}
               className="shrink-0 px-3.5 py-2 rounded-xl bg-sage text-white text-[13px] font-semibold disabled:opacity-50"
             >
@@ -175,7 +205,14 @@ const GroupPage: React.FC<{
 
       {settle && <SettleSheet uid={uid} state={state} start={settle} onClose={() => setSettle(null)} />}
       {settings && (
-        <GroupSettingsSheet uid={uid} state={state} allGroups={allGroups} onClose={() => setSettings(false)} onGone={() => { setSettings(false); onBack(); }} />
+        <GroupSettingsSheet
+          uid={uid}
+          state={state}
+          allGroups={allGroups}
+          startAt={settings === 'add' ? 'add' : undefined}
+          onClose={() => setSettings(null)}
+          onGone={() => { setSettings(null); onBack(); }}
+        />
       )}
       {settlement && <SettlementSheet uid={uid} state={state} item={settlement} onClose={() => setSettlement(null)} />}
     </div>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../../services/firebase';
 import { groupNets, memberOf, memberOrder, type MemberId } from '../../services/hub';
 import {
@@ -17,10 +17,12 @@ const GroupSettingsSheet: React.FC<{
   uid: string;
   state: HubGroupState;
   allGroups: HubGroupState[];
+  /** Open at "Add someone", with its field ready to type in. */
+  startAt?: 'add';
   onClose: () => void;
   /** You left or deleted the group: it's gone from your Hub. */
   onGone: () => void;
-}> = ({ uid, state, allGroups, onClose, onGone }) => {
+}> = ({ uid, state, allGroups, startAt, onClose, onGone }) => {
   const { group, items } = state;
   const pair = group.kind === 'pair';
   const me = memberOf(group, uid);
@@ -35,6 +37,15 @@ const GroupSettingsSheet: React.FC<{
   const [name, setName] = useState(group.name);
   const [editing, setEditing] = useState<{ id: MemberId; name: string } | null>(null);
   const [adding, setAdding] = useState('');
+  // Who was just added, so it's clear it worked while the list is out of view.
+  const [added, setAdded] = useState<string | null>(null);
+  const addField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (startAt !== 'add') return;
+    const field = addField.current;
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus();
+  }, [startAt]);
   const [confirm, setConfirm] = useState<null | 'leave' | 'delete'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +97,14 @@ const GroupSettingsSheet: React.FC<{
   const add = (names: string[]) => {
     const list = names.map(n => n.trim()).filter(Boolean);
     if (list.length === 0 || active.length + list.length > LIMITS.members) return;
-    gate(() => run(() => addPeople(db, uid, group.id, list), () => { done(); setAdding(''); }))();
+    setAdded(null);
+    gate(() => run(() => addPeople(db, uid, group.id, list), () => {
+      done();
+      setAdding('');
+      setAdded(list.join(', '));
+      // Ready for the next name.
+      addField.current?.focus();
+    }))();
   };
 
   const leave = () => run(() => leaveGroup(db, uid, group), () => { removed(); onGone(); });
@@ -210,6 +228,11 @@ const GroupSettingsSheet: React.FC<{
               Send {active.map(id => group.members[id]).find(m => !m.uid)?.name} an invite to let them see this and add expenses too.
             </p>
           )}
+          {pair && (
+            <p className="mt-2 text-[12px] text-muted-taupe">
+              This is just the two of you. To split with more people, make a group: New group, on Hub's home.
+            </p>
+          )}
         </div>
 
         {!pair && (
@@ -239,17 +262,25 @@ const GroupSettingsSheet: React.FC<{
             <div className="flex gap-2">
               <input
                 id="hub-settings-add"
+                ref={addField}
                 value={adding}
-                onChange={e => setAdding(e.target.value)}
+                onChange={e => { setAdding(e.target.value); setAdded(null); }}
                 onKeyDown={e => { if (e.key === 'Enter') add([adding]); }}
                 maxLength={LIMITS.memberName}
                 placeholder="Their name"
+                enterKeyHint="done"
+                autoCapitalize="words"
                 className={fieldClass}
               />
               <button onClick={() => add([adding])} disabled={busy || !adding.trim()} className="shrink-0 px-4 rounded-2xl bg-sage text-white font-semibold text-[14px] disabled:opacity-50">
                 Add
               </button>
             </div>
+            {added && (
+              <p className="mt-2 text-[12px] text-sage font-semibold" role="status">
+                {added} {added.includes(', ') ? 'are' : 'is'} in the group. Add someone else, or send an invite above.
+              </p>
+            )}
             {known.length > 0 && (
               <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="From your other groups">
                 {known.map(n => (

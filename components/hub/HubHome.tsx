@@ -113,12 +113,23 @@ const HubHome: React.FC<{
                 </div>
               </div>
             )}
+            {/* Always here, whatever you have so far: a group, or one person. */}
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <button onClick={() => { tick(); gate(() => setSheet('group'))(); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">group_add</span>
+                New group
+              </button>
+              <button onClick={() => { tick(); gate(() => setSheet('pair'))(); }} className="bg-white border border-sage-border text-premium-charcoal py-3 rounded-2xl font-semibold shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">person_add</span>
+                Add a person
+              </button>
+            </div>
           </Card>
         )}
 
         {groups.length > 0 && (
           <section>
-            <SectionTitle as="h2" action={{ label: 'New group', onClick: () => { tick(); gate(() => setSheet('group'))(); } }}>Groups</SectionTitle>
+            <SectionTitle as="h2">Groups</SectionTitle>
             <Card flush>
               <ul className="divide-y divide-black/[0.04]">
                 {groups.map(({ group, items, ready }) => {
@@ -146,7 +157,7 @@ const HubHome: React.FC<{
 
         {(people.length > 0 || pairs.length > 0) && (
           <section>
-            <SectionTitle as="h2" action={{ label: 'Add a person', onClick: () => { tick(); gate(() => setSheet('pair'))(); } }}>People</SectionTitle>
+            <SectionTitle as="h2">People</SectionTitle>
             <Card flush>
               <ul className="divide-y divide-black/[0.04]">
                 {people.map(c => (

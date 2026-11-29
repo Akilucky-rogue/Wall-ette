@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../../utils/backStack';
 import { usePlan } from '../../services/plan';
@@ -69,6 +69,24 @@ export const Sheet: React.FC<{
 }> = ({ title, onClose, busy = false, children, icon }) => {
   const id = useId();
   const close = () => { if (!busy) onClose(); };
+  // A tap outside while typing only puts the keyboard away: what you typed
+  // stays, and the next tap outside closes.
+  const panel = useRef<HTMLDivElement>(null);
+  const typing = useRef(false);
+  const onScrimDown = (e: React.PointerEvent) => {
+    if (e.target !== e.currentTarget) return;
+    const a = document.activeElement;
+    typing.current = !!a && !!panel.current?.contains(a) && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement);
+  };
+  const onScrimClick = (e: React.MouseEvent) => {
+    if (e.target !== e.currentTarget) return;
+    if (typing.current) {
+      typing.current = false;
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    close();
+  };
   useBackHandler(true, close);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
@@ -76,8 +94,9 @@ export const Sheet: React.FC<{
     return () => window.removeEventListener('keydown', onKey);
   });
   return createPortal(
-    <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[100]" onClick={close} data-noswipe>
+    <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[100]" onPointerDown={onScrimDown} onClick={onScrimClick} data-noswipe>
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}

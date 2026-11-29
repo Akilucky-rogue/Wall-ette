@@ -32,7 +32,11 @@ const UpiSheet: React.FC<{ uid: string; groups: HubGroup[]; onClose: () => void 
 
   return (
     <Sheet title="Your UPI ID" icon="qr_code_2" onClose={onClose} busy={busy}>
-      <div className="space-y-4">
+      {/* A form, so the keyboard's Done saves too. */}
+      <form
+        className="space-y-4"
+        onSubmit={e => { e.preventDefault(); if (upi && changed && !busy) save(upi); }}
+      >
         <div>
           <Label htmlFor="hub-upi">UPI ID</Label>
           <input
@@ -44,6 +48,7 @@ const UpiSheet: React.FC<{ uid: string; groups: HubGroup[]; onClose: () => void 
             autoCorrect="off"
             spellCheck={false}
             inputMode="email"
+            enterKeyHint="done"
             className={fieldClass}
             aria-invalid={text.trim() !== '' && !upi}
             aria-describedby="hub-upi-help"
@@ -54,15 +59,15 @@ const UpiSheet: React.FC<{ uid: string; groups: HubGroup[]; onClose: () => void 
           Friends in your groups see it, so "Settle up" can open their UPI app to pay you. Nobody else sees it, and only you can change it.
         </p>
         {error && <p className="text-[13px] text-rose font-semibold" role="alert">{error}</p>}
-        <button onClick={() => upi && save(upi)} disabled={!upi || !changed || busy} className={primaryButton}>
+        <button type="submit" disabled={!upi || !changed || busy} className={primaryButton}>
           {busy ? 'Saving…' : 'Save'}
         </button>
         {current && (
-          <button onClick={() => { tick(); save(null); }} disabled={busy} className={secondaryButton}>
+          <button type="button" onClick={() => { tick(); save(null); }} disabled={busy} className={secondaryButton}>
             Remove it
           </button>
         )}
-      </div>
+      </form>
     </Sheet>
   );
 };

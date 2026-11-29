@@ -147,9 +147,13 @@ Each step below needs the go-ahead when its time comes:
    the "Last updated" date in LegalPage.tsx and `TERMS_VERSION` (app and
    site) to the deploy day, then `npm run deploy`. The site's plan lists
    (pricing, features, FAQ) should say Essential includes Hub once 1.7.0
-   is out.
+   is out. Done on 29 November 2026: both pages dated that day,
+   `TERMS_VERSION` 2026-11-29, Essential's lists name Hub, and the web app
+   at /app is 1.7.0.
 3. Play Console: Data safety as in PLAY_SUBMISSION.md 5d; the release notes
-   from services/releaseNotes.ts.
+   from services/releaseNotes.ts. Done on 29 November 2026: 1.7.0
+   (versionCode 20) uploaded with its notes, Data safety updated, and
+   `release/1.7.0` pushed to GitHub.
 4. Later, optional: verified App Links, so the https invite link opens the
    app straight away. Needs the Play app signing certificate's SHA-256
    (Play Console → App integrity) in `/.well-known/assetlinks.json` and an

@@ -4,8 +4,9 @@
  * page, components/LeftToSpend.tsx).
  *
  * The period runs from your last pay to the next one when Wall-ette knows
- * your pay (a confirmed salary stream, services/analyticsService.ts), or
- * through the calendar month otherwise. Within it:
+ * your pay (a confirmed salary stream, services/analyticsService.ts); until
+ * then from the pay day you gave (from 1.8.0) to the next; or through the
+ * calendar month otherwise. Within it:
  *
  *   came in      every credit except money from your own accounts
  *   spent        your spending
@@ -14,8 +15,8 @@
  *   to set aside the savings goal, less what you already invested this period
  *   left         came in − spent − moved − bills − to set aside
  *
- * Money between your own accounts, and entries you marked not to count, are
- * left out both ways. No React, no Firebase: scripts/check-left-to-spend.mjs
+ * Money between your own accounts (and, from 1.8.0, between a bank and Cash),
+ * and entries you marked not to count, are left out both ways. No React, no Firebase: scripts/check-left-to-spend.mjs
  * runs it in Node.
  */
 import { Transaction, TransactionType } from '../types';
@@ -33,8 +34,12 @@ export interface UpcomingBill {
 }
 
 export interface LeftToSpend {
-  /** 'pay': last pay to next pay; 'month': the calendar month. */
-  basis: 'pay' | 'month';
+  /**
+   * 'pay': last pay to next pay, as the pay shows in the entries; 'payday':
+   * from the pay day you gave to the next (from 1.8.0, until Wall-ette sees
+   * your pay); 'month': the calendar month.
+   */
+  basis: 'pay' | 'payday' | 'month';
   /** First day of the period, 'YYYY-MM-DD'. */
   from: string;
   /** The day the period ends (next pay, or the 1st of next month), 'YYYY-MM-DD'. */
@@ -74,6 +79,8 @@ export interface LeftToSpendInput {
   ledger?: Transaction[];
   flowOf: (t: Transaction) => FlowInfo;
   savingsGoal: number;
+  /** The day of the month your pay comes (1–31), used until a confirmed pay shows. */
+  payDay?: number | null;
   now?: Date;
 }
 
@@ -94,16 +101,18 @@ const daysBetween = (from: string, to: string): number =>
 const STEP_DAYS: Record<string, number> = { WEEKLY: 7, BIWEEKLY: 14 };
 
 /** Null when nothing came in during the period yet: there's nothing to divide. */
-export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, now = new Date() }: LeftToSpendInput): LeftToSpend | null {
+export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay = null, now = new Date() }: LeftToSpendInput): LeftToSpend | null {
   if (transactions.length === 0) return null;
   const today = localDay(now);
 
-  // What counts: everything except your own accounts and entries set to not count.
+  // What counts: everything except your own accounts (Cash among them, from
+  // 1.8.0: a withdrawal is still yours until it's spent from Cash) and
+  // entries set to not count.
   const keep = (list: readonly Transaction[]) => {
     const out: { t: Transaction; info: FlowInfo }[] = [];
     for (const t of list) {
       const info = flowOf(t);
-      if (info.moved === 'mine' || info.moved === 'ignore' || info.moved === 'adjustment') continue;
+      if (info.moved === 'mine' || info.moved === 'cash' || info.moved === 'ignore' || info.moved === 'adjustment') continue;
       out.push({ t, info });
     }
     return out;
@@ -118,7 +127,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, now = n
     if (rule?.kind === 'salary' || t.category === 'Salary') return true;
     return rule ? false : null;
   }).salary;
-  let basis: 'pay' | 'month' = 'month';
+  let basis: LeftToSpend['basis'] = 'month';
   let from = `${today.slice(0, 7)}-01`;
   let until = localDay(new Date(now.getFullYear(), now.getMonth() + 1, 1));
   let pay: number | null = null;
@@ -140,6 +149,16 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, now = n
         until = localDay(salary.nextExpected);
       }
     }
+  }
+  // Not seen yet: the pay day you gave, this month's or last (the 31st is a
+  // short month's last day).
+  if (basis === 'month' && payDay && payDay >= 1 && payDay <= 31) {
+    const y = now.getFullYear(), m = now.getMonth();
+    const payOn = (month: number) => localDay(new Date(y, month, Math.min(payDay, new Date(y, month + 1, 0).getDate())));
+    const thisMonth = payOn(m);
+    basis = 'payday';
+    if (today >= thisMonth) { from = thisMonth; until = payOn(m + 1); }
+    else { from = payOn(m - 1); until = thisMonth; }
   }
 
   let cameIn = 0, spent = 0, moved = 0, invested = 0;

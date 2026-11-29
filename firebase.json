@@ -23,7 +23,11 @@
     "public": "hosting",
     "ignore": [
       "firebase.json",
-      "**/.*",
+      "**/.DS_Store",
+      "**/.git/**",
+      "**/.gitignore",
+      "**/.vite/**",
+      "**/.env*",
       "**/node_modules/**"
     ],
     "cleanUrls": true,

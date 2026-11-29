@@ -6,8 +6,10 @@
  * hubRevokeInvite); its refusals are written for people and shown as they
  * are.
  *
- * A link is https://wall-ette.com/app/join/<CODE>: it opens the web app,
- * which offers the Android app when it's on the phone (wallette://join/<CODE>,
+ * A link is https://wall-ette.com/app/join/<CODE>. From 1.8.0 it opens the
+ * Android app straight away when it's on the phone (Android App Links:
+ * android/assetlinks.json, served at wall-ette.com/.well-known/); otherwise
+ * the web app, which offers the Android app (wallette://join/<CODE>,
  * AndroidManifest.xml). Either way the code waits here until the person has
  * signed in, then Hub shows the invite.
  */

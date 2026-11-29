@@ -131,5 +131,39 @@ const rent = d => out(d, 22000, 'Rent', 'IMPS/P2A/512000000005/SUNRISE HOMES/ICI
   eq('empty wallet', leftToSpend({ transactions: [], flowOf, savingsGoal: 0, now: NOW }), null);
 }
 
+// ── Cash (1.8.0) ───────────────────────────────────────────────────────────
+{
+  // A withdrawal moves money to Cash, and its Cash side comes in there: both
+  // are money between your own places. What's spent from Cash counts.
+  const cashFlow = t => (t.cashOf || t.category === 'Cash Withdrawal'
+    ? { flow: 'moved', moved: 'cash', rule: null }
+    : flowOf(t));
+  const withdrawal = { ...out('2026-11-05', 3000, 'Cash Withdrawal', 'ATM WDL'), account: 'hdfc-bank:1234' };
+  const side = { ...inc('2026-11-05', 3000, 'Cash Withdrawal', 'From HDFC Bank ••1234'), id: `cash-${withdrawal.id}`, account: 'cash', cashOf: withdrawal.id };
+  const tea = { ...out('2026-11-06', 60, 'Coffee', 'Tea stall'), account: 'cash' };
+  const base = [salary('2026-11-01'), out('2026-11-02', 1000, 'Dining', 'x')];
+  const without = leftToSpend({ transactions: base, flowOf: cashFlow, savingsGoal: 0, now: NOW });
+  const withCash = leftToSpend({ transactions: [...base, withdrawal, tea], ledger: [...base, withdrawal, tea, side], flowOf: cashFlow, savingsGoal: 0, now: NOW });
+  eq('cash: a withdrawal and its Cash side change nothing; spending from Cash counts',
+    [withCash.cameIn, withCash.spent, withCash.moved, withCash.left], [without.cameIn, without.spent + 60, without.moved, without.left - 60]);
+}
+
+// ── Pay day (1.8.0) ────────────────────────────────────────────────────────
+{
+  const list = [inc('2026-10-25', 60000, 'Transfer In', 'NEFT/EMPLOYER'), out('2026-11-02', 1000, 'Dining', 'x')];
+  const l = leftToSpend({ transactions: list, flowOf, savingsGoal: 0, payDay: 25, now: NOW });
+  eq('pay day: from the last one to the next', [l.basis, l.from, l.until, l.daysLeft], ['payday', '2026-10-25', '2026-11-25', 2]);
+  eq('pay day: what came in since then counts', l.cameIn, 60000);
+  const first = leftToSpend({ transactions: [inc('2026-11-01', 5000, 'Transfer In', 'x')], flowOf, savingsGoal: 0, payDay: 1, now: NOW });
+  eq('pay day on the 1st: this month to next', [first.basis, first.from, first.until], ['payday', '2026-11-01', '2026-12-01']);
+  const feb = leftToSpend({ transactions: [inc('2027-01-31', 5000, 'Transfer In', 'x')], flowOf, savingsGoal: 0, payDay: 31, now: new Date(2027, 1, 10, 12) });
+  eq('pay day 31: a short month pays on its last day', [feb.from, feb.until], ['2027-01-31', '2027-02-28']);
+  const dec = leftToSpend({ transactions: [inc('2026-12-20', 5000, 'Transfer In', 'x')], flowOf, savingsGoal: 0, payDay: 20, now: new Date(2026, 11, 28, 12) });
+  eq('pay day in December: until January', [dec.from, dec.until], ['2026-12-20', '2027-01-20']);
+  const seen = [salary('2026-09-01'), salary('2026-10-01'), salary('2026-11-01'), out('2026-11-03', 500, 'Dining', 'x')];
+  eq('a confirmed pay wins over the day given', leftToSpend({ transactions: seen, flowOf, savingsGoal: 0, payDay: 25, now: NOW }).basis, 'pay');
+  eq('no pay day: the calendar month', leftToSpend({ transactions: list.slice(1).concat(inc('2026-11-01', 100, 'Transfer In', 'x')), flowOf, savingsGoal: 0, payDay: null, now: NOW }).basis, 'month');
+}
+
 console.log(`${checks - failures}/${checks} left-to-spend checks passed`);
 if (failures) process.exit(1);

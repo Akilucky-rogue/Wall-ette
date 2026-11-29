@@ -48,6 +48,8 @@ export interface EntryForm {
   note: string;
   /** The day picked, 'YYYY-MM-DD'. */
   day: string;
+  /** The account the money left or came into (services/accounts.ts key), or none. */
+  account?: string;
 }
 
 /**
@@ -69,6 +71,7 @@ export function entryFromForm(form: EntryForm, id: string, now: Date): Transacti
     createdAt: now.toISOString(),
     note: form.note,
     merchant: payee,
+    ...(form.account ? { account: form.account } : {}),
   };
   // Typed in another currency: keep what was typed, so it reads back exactly.
   if (form.currency !== 'INR') {

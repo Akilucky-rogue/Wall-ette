@@ -19,6 +19,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    versionCode: 21,
+    version: '1.8.0',
+    items: [
+      'Cash: withdrawals move into your Cash instead of counting as spending.',
+      'Add and name your bank accounts, and pick one on each entry. Home shows what each holds.',
+      'Transfers between your own accounts no longer count as spending.',
+      'Pulse shows the money you send family, against last month.',
+      'Two-factor sign-in with an authenticator app (Self → Account).',
+      'Invite links open the app straight away.',
+    ],
+  },
+  {
     versionCode: 20,
     version: '1.7.0',
     items: [

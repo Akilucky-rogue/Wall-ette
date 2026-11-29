@@ -16,6 +16,9 @@
  *   - each account's opening balance (1.5.9, version 3) and the account an
  *     entry came from come back as saved, and malformed ones are left out;
  *     a version 2 file (1.5.8) still reads
+ *   - (1.8.0) Cash, accounts' names and the day Cash was counted, entries
+ *     in Cash, entries refused as transfers between your accounts and the
+ *     name you gave Wall·ette come back; malformed ones are left out
  *   - 20,000 entries read and plan in well under two seconds
  *
  * Usage (after `npm ci`):
@@ -271,6 +274,31 @@ console.log('Accounts');
 
   const v2 = B.readBackup(JSON.stringify({ app: 'Wall-ette', version: 2, transactions: rows.slice(0, 1), settings: { openingBalance: 2500, openingBalanceAsOf: '2025-04-01' } }));
   ok('a version 2 backup (1.5.8) still reads', v2.ok && v2.backup.settings.openingBalance === 2500 && v2.backup.settings.accounts === undefined);
+}
+
+// ── Cash, names and refused pairs (1.8.0) ───────────────────────────────────
+console.log('Cash, names and refused pairs');
+{
+  const w = wallet(40);
+  w.accounts = {
+    'hdfc-bank:1234': { bank: 'HDFC Bank', last4: '1234', opening: 100, asOf: '2025-04-01', name: 'Salary', added: true },
+    cash: { bank: 'Cash', last4: '', opening: 1500, asOf: '2026-10-01', added: true, counted: '2026-11-01' },
+  };
+  w.transactions[0].account = 'cash';
+  w.notPaired = ['import-1', 'import-2'];
+  w.profileName = 'Sample Person';
+  w.payDay = 25;
+  const r = B.readBackup(JSON.stringify(B.buildBackup(w)));
+  ok('reads', r.ok);
+  eq('Cash and named accounts come back as saved', r.backup.settings.accounts, w.accounts);
+  eq('an entry in Cash keeps its account', r.backup.entries.find(t => t.id === w.transactions[0].id)?.account, 'cash');
+  eq('refused pairs, the name and the pay day come back', [r.backup.settings.notPaired, r.backup.settings.profileName, r.backup.settings.payDay], [['import-1', 'import-2'], 'Sample Person', 25]);
+  eq('a pay day out of range is left out', B.readBackup(JSON.stringify({ app: 'Wall-ette', version: 3, transactions: [], settings: { payDay: 32, budgets: { Dining: 10 } } })).backup.settings.payDay, undefined);
+  const odd = B.readBackup(JSON.stringify({ app: 'Wall-ette', version: 3, transactions: [], settings: { notPaired: ['ok-1', 'bad/id', 7, 'ok-1'], profileName: '  Sample    Person  ' } }));
+  eq('only usable ids, once; the name tidied', [odd.backup.settings.notPaired, odd.backup.settings.profileName], [['ok-1'], 'Sample Person']);
+  ok('… and that is something to restore', B.planRestore(odd.backup, new Set()).hasSettings);
+  const none = B.buildBackup(wallet(1));
+  ok('a wallet without them writes neither', !('notPaired' in none.settings) && !('profileName' in none.settings));
 }
 
 // ── Size ─────────────────────────────────────────────────────────────────────

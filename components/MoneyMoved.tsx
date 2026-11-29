@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppScreen, PayeeKind, TransactionType } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { flowClassifier, matchText, MIN_MATCH, suggestPayees } from '../services/spend';
 import { parseDay } from '../utils/dates';
+import { takeSection } from '../utils/screenSection';
 import ReviewPayees from './ReviewPayees';
 import Garden from './ui/Garden';
 
@@ -43,6 +44,11 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
   const [showAll, setShowAll] = useState(false);
   const [newMatch, setNewMatch] = useState('');
   const [newKind, setNewKind] = useState<PayeeKind>('family');
+  // Pulse's "Sent to family" opens on the Family payees (from 1.8.0).
+  const [only, setOnly] = useState<PayeeKind | null>(null);
+  const rulesRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { if (takeSection('family')) setOnly('family'); }, []);
+  useEffect(() => { if (only) rulesRef.current?.scrollIntoView({ block: 'start' }); }, [only]);
 
   // Payees only money comes in from, still counted as income (money out is reviewed above them)
   const incoming = useMemo(() => suggestPayees(transactions, flowOf).filter(s => s.out === 0), [transactions, flowOf]);
@@ -78,9 +84,10 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
   }, [newMatch, newKind, transactions]);
 
   const rules = useMemo(
-    () => [...payeeRules].sort((a, b) =>
-      RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind) || a.match.localeCompare(b.match)),
-    [payeeRules]
+    () => [...payeeRules]
+      .filter(r => !only || r.kind === only)
+      .sort((a, b) => RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind) || a.match.localeCompare(b.match)),
+    [payeeRules, only]
   );
 
   const addRule = () => {
@@ -178,12 +185,24 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
         </section>
       )}
 
-      {/* Your rules */}
-      <section className="px-6 pt-6">
-        <h3 className="text-muted-taupe text-[11px] font-bold uppercase tracking-[0.2em] mb-3 pl-1">Your rules</h3>
+      {/* Your rules (or one kind's, opened from Pulse) */}
+      <section ref={rulesRef} className="px-6 pt-6 scroll-mt-24">
+        <div className="flex items-baseline justify-between gap-3 mb-3 pl-1">
+          <h3 className="text-muted-taupe text-[11px] font-bold uppercase tracking-[0.2em]">{only ? `${KIND_INFO[only].label} payees` : 'Your rules'}</h3>
+          {only && (
+            <button onClick={() => setOnly(null)} className="text-[11px] text-sage font-semibold hover:underline">All rules</button>
+          )}
+        </div>
+        {only === 'family' && (
+          <p className="text-muted-taupe text-[12px] mb-3 pl-1">
+            Money sent to these payees is money moved: Pulse shows it as Sent to family, out of your spending.
+          </p>
+        )}
         {rules.length === 0 ? (
           <p className="text-muted-taupe text-[13px] italic pl-1">
-            No rules yet. Sort a payee above, or add a word that appears in its payments below.
+            {only === 'family'
+              ? 'No Family payees yet. Sort a payee above as Family, or add a name below.'
+              : 'No rules yet. Sort a payee above, or add a word that appears in its payments below.'}
           </p>
         ) : (
           <div className="bg-white rounded-3xl border border-black/[0.02] shadow-soft divide-y divide-premium-charcoal/[0.06]">

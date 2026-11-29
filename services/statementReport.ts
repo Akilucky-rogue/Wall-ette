@@ -361,15 +361,26 @@ function incomeSection(input: ReportInput, m: (n: number) => string): string {
     </table></section>`;
 }
 
-/** The CSV of a period's entries: ISO dates, rupees to the paisa, and how each one counts. */
-export function transactionsCsv(transactions: Transaction[], isMoved: (t: Transaction) => boolean, period: ReportPeriod, now = new Date()): { csv: string; rows: number } {
+/**
+ * The CSV of a period's entries: ISO dates, rupees to the paisa, and how each
+ * one counts. With `accountOf` (a wallet with accounts), a last column names
+ * each entry's account, Cash included; it stays last so older sheets keep
+ * their columns.
+ */
+export function transactionsCsv(
+  transactions: Transaction[],
+  isMoved: (t: Transaction) => boolean,
+  period: ReportPeriod,
+  now = new Date(),
+  accountOf?: (t: Transaction) => string,
+): { csv: string; rows: number } {
   const todayKey = monthKey(now);
   const startKey = period === 'MONTH' ? todayKey : period === 'QUARTER' ? monthKey(new Date(now.getFullYear(), now.getMonth() - 2, 1)) : '';
   const cell = (s: string) => `"${s.replace(/"/g, '""')}"`;
   // A cell that starts like a formula is written as text (CSV injection).
   const safe = (s: string) => cell(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
   const list = transactions.filter(t => !startKey || t.date.slice(0, 7) >= startKey).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const head = ['Date', 'Payee', 'Category', 'Type', 'Amount (INR)', 'Counts as', 'Note'];
+  const head = ['Date', 'Payee', 'Category', 'Type', 'Amount (INR)', 'Counts as', 'Note', ...(accountOf ? ['Account'] : [])];
   const rows = list.map(t => [
     t.date,
     safe(t.merchant || ''),
@@ -378,6 +389,7 @@ export function transactionsCsv(transactions: Transaction[], isMoved: (t: Transa
     t.amount.toFixed(2),
     isMoved(t) ? 'Money moved' : t.type === TransactionType.INCOME ? 'Income' : 'Spending',
     safe(t.note || ''),
+    ...(accountOf ? [safe(accountOf(t))] : []),
   ].join(','));
   return { csv: [head.join(','), ...rows].join('\n'), rows: rows.length };
 }

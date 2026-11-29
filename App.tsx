@@ -8,6 +8,7 @@ import PhoneNotifications from './components/PhoneNotifications';
 import PaymentIntake from './components/PaymentIntake';
 import PlanGate from './components/PlanGate';
 import PlansHost from './components/PlansHost';
+import SetupHost from './components/SetupHost';
 import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
 import Navigation from './components/Navigation';
@@ -524,6 +525,8 @@ function AppContent() {
       <PhoneNotifications />
       <PaymentIntake />
       <PlansHost />
+      {/* Set-up for a new member's empty wallet (from 1.8.0) */}
+      <SetupHost onNavigate={handleNavigate} />
     </WalletProvider>
   );
 }

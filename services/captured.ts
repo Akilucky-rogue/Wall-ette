@@ -176,7 +176,11 @@ export function planIntake(
   wallet: readonly Transaction[],
   waiting: readonly ToCheck[],
   seen: readonly Seen[],
-  options: { askFirst: boolean },
+  options: {
+    askFirst: boolean;
+    /** The wallet's account an alert's last digits name (accountByDigits), from 1.8.0. */
+    accountFor?: (digits: string) => string | undefined;
+  },
 ): IntakePlan {
   const plan: IntakePlan = { add: [], check: [], read: [], seen: [] };
   const ids = new Set([...wallet.map(t => t.id), ...waiting.map(w => w.entry.id)]);
@@ -193,6 +197,8 @@ export function planIntake(
     if (!p) continue;
     const id = noticeEntryId(n, p);
     const entry = paymentEntry(p, id);
+    const account = p.account ? options.accountFor?.(p.account) : undefined;
+    if (account) entry.account = account;
     const amount = paise(entry.amount);
     const remember = (): void => {
       const s: Seen = { app: p.app, key: n.key ?? n.id, type: entry.type, amount: entry.amount, at: p.at, entryId: id };
@@ -226,10 +232,12 @@ export function planIntake(
 }
 
 /** Shared text as a payment to check, or null when it holds none. */
-export function sharedToCheck(text: string, at: Date): ToCheck | null {
+export function sharedToCheck(text: string, at: Date, accountFor?: (digits: string) => string | undefined): ToCheck | null {
   const p: AppPayment | null = readShared(text, at);
   if (!p) return null;
   const entry = paymentEntry(p, sharedEntryId(text));
+  const account = p.account ? accountFor?.(p.account) : undefined;
+  if (account) entry.account = account;
   return { entry, text: text.replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX), reason: 'shared', at: at.getTime() };
 }
 

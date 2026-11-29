@@ -10,11 +10,15 @@ import UnsortedTransfers from './UnsortedTransfers';
 import PaymentsToCheckCard from './PaymentsToCheckCard';
 import HomeBar from './HomeBar';
 import LeftToSpendCard from './LeftToSpendCard';
+import GettingStarted from './GettingStarted';
 import WalletArriving from './WalletArriving';
 import { markTiming } from '../utils/timing';
 import { Mascot } from './ui/Brand';
 import styles from './Dashboard.module.css';
 import Garden from './ui/Garden';
+import { useAccountPlaces } from './AccountSheets';
+import { CASH_KEY } from '../services/accounts';
+import { showAccountInVault } from '../utils/vaultAccount';
 
 interface DashboardProps {
   onNavigate: (screen: AppScreen) => void;
@@ -24,8 +28,10 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const {
     getDailyIncome, getDailyExpense, transactions, counted, flowOf, formatAmount, formatWhole, formatEntry,
     formatAmountCompact, isCloudSyncing, isOnline, refresh, openingBalance, budgets, walletLoaded,
+    cashMoves,
   } = useWallet();
 
+  const { places } = useAccountPlaces();
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = () => {
     if (refreshing) return;
@@ -72,7 +78,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       const txDate = parseDay(t.date);
       return all || (txDate.getMonth() === month && txDate.getFullYear() === year);
     };
-    for (const t of transactions) {
+    // Cash's side of withdrawals counts too: that money is still yours.
+    for (const t of [...transactions, ...cashMoves]) {
       const txDate = parseDay(t.date);
       if (!inPeriodOf(t) && txDate >= monthStart) continue; // after the selected month
       net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
@@ -93,7 +100,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       balance: openingBalance + net,
       periodLabel: all ? 'All Time' : `${selectedDate.toLocaleString('default', { month: 'short' })} ${year}`,
     };
-  }, [transactions, counted, openingBalance, periodMode, selectedDate]);
+  }, [transactions, cashMoves, counted, openingBalance, periodMode, selectedDate]);
 
   // Today's figures belong under the cards only while they show this month.
   const showingThisMonth = periodMode === 'MONTH' && selectedDate.getTime() === currentMonthStart.getTime();
@@ -349,6 +356,27 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             )}
           </div>
 
+          {/* Each account's balance, Cash last (from 1.8.0), once there's more than one */}
+          {places.length > 1 && (
+            <div className="relative flex gap-1.5 mt-3 overflow-x-auto no-scrollbar -mx-6 px-6" role="list" aria-label="Your accounts">
+              {places.map(p => (
+                <button
+                  key={p.key}
+                  role="listitem"
+                  onClick={() => { showAccountInVault(p.key); onNavigate(AppScreen.HISTORY); }}
+                  aria-label={`${p.label}, ${formatAmountCompact(p.balance)}`}
+                  className="wallet-pocket shrink-0 rounded-2xl px-3 py-2 text-left max-w-[170px]"
+                >
+                  <span className="flex items-center gap-1 text-[11px] font-medium truncate" style={{ color: 'var(--wallet-mut)' }}>
+                    <span className="material-symbols-outlined text-[13px]" aria-hidden="true">{p.key === CASH_KEY ? 'payments' : 'account_balance'}</span>
+                    <span className="truncate">{p.short}</span>
+                  </span>
+                  <span className="block text-[14px] font-semibold tabular-nums truncate">{formatAmountCompact(p.balance)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* The period the two pockets below cover */}
           <div className="relative flex items-center justify-between gap-2 mt-4 min-h-[30px]">
             <div className="flex items-center rounded-full bg-black/20 shadow-pressed p-0.5 text-[11px] font-semibold" role="group" aria-label="Income and spending for">
@@ -426,6 +454,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           phones/APK keep the single column (CSS columns are inert below md). */}
       <div className="md:columns-2 md:gap-x-0 lg:columns-3 lg:px-2">
       {transactions.length === 0 && !isNewWallet && !arriving && <div className="break-inside-avoid">{startPanel}</div>}
+
+      {/* After set-up, what's left to do (or what's new, for members from before it) */}
+      {!arriving && <GettingStarted onNavigate={onNavigate} className="px-6 pt-2 break-inside-avoid" />}
 
       {/* Payments read from your apps that wait for a tap (Android): first, as they need you */}
       <PaymentsToCheckCard className="px-6 pt-2 break-inside-avoid" />

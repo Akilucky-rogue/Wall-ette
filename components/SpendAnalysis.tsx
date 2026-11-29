@@ -6,7 +6,7 @@ import { Mascot } from './ui/Brand';
 import { pulseView, usePulseView } from './pulseView';
 import { tick } from '../utils/haptics';
 import { openAt, type ScreenSection } from '../utils/screenSection';
-import { analyzePulse, keptShare, type Insight, type PulseResult } from '../services/pulseAnalysis';
+import { analyzePulse, familyMoney, keptShare, type FamilyMoney, type Insight, type PulseResult } from '../services/pulseAnalysis';
 import { detectRecurringCharges, priceRises, prettyMerchant } from '../services/analyticsService';
 import UnsortedTransfers from './UnsortedTransfers';
 import PageHeader from './ui/PageHeader';
@@ -45,7 +45,7 @@ const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', mo
 const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' }) => {
   // Pulse analyses real spending and income only: money moved to your own
   // accounts, family or investments is left out (audit H3).
-  const { counted: all, formatWhole, formatAmountCompact, budgets, dailyLimit, accounts } = useWallet();
+  const { counted: all, transactions, flowOf, formatWhole, formatAmountCompact, budgets, dailyLimit, accounts } = useWallet();
   // Essential (and no plan) look at the last 12 months; older entries stay
   // saved, in Vault, read-only (services/planRules.ts).
   const limits = useLimits(accounts);
@@ -83,6 +83,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     () => analyzePulse({ counted, month: selected, money: formatWhole, budgets }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [counted, selKey, formatWhole, budgets],
+  );
+
+  // Money moved to Family payees: out of spending, shown on its own (from 1.8.0).
+  const family = useMemo(
+    () => familyMoney(transactions, flowOf, selected),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [transactions, flowOf, selKey],
   );
 
   // Recurring charges for the hub's preview (hooks stay above the pages' early returns).
@@ -231,6 +238,18 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       <MoneyInOut className="lg:col-span-7" months={r.months} selectedKey={r.key} liveKey={nowKey} />
       <SplitBar className="lg:col-span-5" split={r.split} spent={r.spent} />
 
+      {(family.out > 0 || family.prevOut > 0) && (
+        <FamilyCard
+          className="lg:col-span-12"
+          family={family}
+          name={r.name}
+          prevName={r.prevName}
+          isCurrent={r.isCurrent}
+          money={formatWhole}
+          onOpen={() => open(AppScreen.MONEY_MOVED, 'family')}
+        />
+      )}
+
       {/* Pages: each topic on its own screen */}
       <nav className="lg:col-span-12" aria-label="More in Pulse">
         <ul className="bg-white rounded-3xl shadow-soft border border-black/[0.02] overflow-hidden divide-y lg:divide-y-0 lg:grid lg:grid-cols-4 divide-premium-charcoal/[0.06]">
@@ -253,6 +272,64 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
 
       <AskSoon className="lg:col-span-12" />
     </div>,
+  );
+};
+
+/**
+ * Sent to family (from 1.8.0): money moved to Family payees in the month,
+ * against the month before, and who it went to. It's out of spending, so it
+ * gets its own card; tapping opens Money moved's Family list.
+ */
+const FamilyCard: React.FC<{
+  family: FamilyMoney;
+  name: string;
+  prevName: string;
+  isCurrent: boolean;
+  money: (n: number) => string;
+  onOpen: () => void;
+  className?: string;
+}> = ({ family, name, prevName, isCurrent, money, onOpen, className = '' }) => {
+  const diff = Math.round(family.out - family.prevOut);
+  const compare = family.prevOut === 0
+    ? `Nothing in ${prevName}`
+    : diff === 0 ? `The same as ${prevName}`
+    : `${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${prevName}`;
+  const shown = family.people.slice(0, 3);
+  const rest = family.people.length - shown.length;
+  const widest = shown[0]?.amount ?? 0;
+  return (
+    <Card className={className}>
+      <SectionTitle action={{ label: 'Family payees', onClick: onOpen }}>Sent to family</SectionTitle>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-8">
+        <div>
+          <p className="text-[28px] font-display font-bold text-premium-charcoal tabular-nums leading-tight">{money(family.out)}</p>
+          <p className="text-[13px] text-muted-taupe mt-1">
+            {family.out === 0 ? `Nothing ${isCurrent ? 'yet ' : ''}in ${name}. ${prevName}: ${money(family.prevOut)}.` : `${compare}.`}
+          </p>
+          <p className="text-[12px] text-muted-taupe mt-2 leading-relaxed">
+            Money moved, not spent: it stays out of your spending and budgets.
+            {family.in > 0 && <> {money(family.in)} came from family, which isn't income either.</>}
+          </p>
+        </div>
+        {shown.length > 0 && (
+          <ul className="mt-4 lg:mt-0 space-y-2.5" aria-label={`Sent to family in ${name}`}>
+            {shown.map(p => (
+              <li key={p.name}>
+                <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span className="font-semibold text-premium-charcoal truncate">{p.name}</span>
+                  <span className="tabular-nums text-premium-charcoal shrink-0">{money(p.amount)}</span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-premium-charcoal/[0.06] overflow-hidden" aria-hidden="true">
+                  <div className="h-full rounded-full bg-lavender" style={{ width: `${widest > 0 ? Math.max(4, (p.amount / widest) * 100) : 0}%` }} />
+                </div>
+                <p className="text-[11px] text-muted-taupe mt-0.5">{p.count} {p.count === 1 ? 'payment' : 'payments'}</p>
+              </li>
+            ))}
+            {rest > 0 && <li className="text-[12px] text-muted-taupe">and {rest} more</li>}
+          </ul>
+        )}
+      </div>
+    </Card>
   );
 };
 

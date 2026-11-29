@@ -7,7 +7,7 @@ import { googleErrorMessage, isGoogleCancel, signInWithGoogle } from '../service
 import { sendResetLink } from '../services/passwordReset';
 import { isEmailLike, suggestEmail } from '../utils/emailHints';
 import { log } from '../utils/log';
-import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, TERMS_URL } from '../utils/site';
+import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../utils/site';
 import { Mascot, TAGLINE, Wordmark } from './ui/Brand';
 import { GoogleButton } from './ui/GoogleButton';
 import { RangoliCorner, SplashGarden } from './ui/Decor';
@@ -289,6 +289,11 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
           >
             Back
           </button>
+          <p className="text-center text-[12px] text-muted-taupe leading-relaxed">
+            Lost your authenticator app? Add Wall·ette to a new one with the key you kept, or write to{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-sage hover:underline underline-offset-2">{SUPPORT_EMAIL}</a>{' '}
+            from this account's email.
+          </p>
         </form>
         ) : resetMode ? (
         <div className="space-y-4">

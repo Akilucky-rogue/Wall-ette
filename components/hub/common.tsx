@@ -126,6 +126,10 @@ export const Sheet: React.FC<{
 export const fieldClass =
   'w-full bg-zen-bg border border-black/[0.06] rounded-2xl px-4 py-3 text-[15px] text-premium-charcoal placeholder:text-muted-taupe/70 focus:outline-none focus:ring-2 focus:ring-sage/30';
 
+/** A field on the page itself (set-up), not in a sheet: white, so it stands out from the page. */
+export const pageFieldClass =
+  'w-full bg-white border border-black/[0.08] shadow-soft rounded-2xl px-4 py-3 text-[15px] text-premium-charcoal placeholder:text-muted-taupe/70 focus:outline-none focus:ring-2 focus:ring-sage/30';
+
 export const primaryButton =
   'w-full bg-sage text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2';
 

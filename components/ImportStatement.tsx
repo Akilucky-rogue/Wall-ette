@@ -4,7 +4,7 @@ import { AppScreen, Transaction, TransactionType, categoryOptions } from '../typ
 import { parseStatementPdf, StatementLockedError } from '../services/idfcParser';
 import IDFCBankParser from '../services/IDFCBankParser';
 import { accountView, bridgeAdjustment, findDuplicates, fromExcel, importTally, mergeImport, staleAdjustments, suggestLegacy, tallyTone as tallyToneOf, toTransactions, unreadableRows, type StatementAccount, type StatementRow, type WalletLedger } from '../services/statementImport';
-import { accountKey, accountLabel } from '../services/accounts';
+import { accountChoices, accountKey, accountLabel } from '../services/accounts';
 import { useWallet } from '../context/WalletContext';
 import { log } from '../utils/log';
 import { parseDay } from '../utils/dates';
@@ -115,6 +115,13 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
       unassignedOpening, openingBalanceAsOf, accounts, formatAmount,
       flowOf, importReceipts, saveImportReceipt,
   } = useWallet();
+  // An account as the wallet names it (its name, if it has one).
+  const labelOf = (a: { bank: string; last4: string }): string => {
+    const known = accounts[accountKey(a.bank, a.last4)];
+    return known ? accountLabel(known) : accountLabel(a);
+  };
+  // Bank accounts a statement without a number could be from.
+  const bankChoices = useMemo(() => accountChoices(accounts).filter(c => !c.cash), [accounts]);
   // Essential's limits (services/planRules.ts): one bank account, and rows
   // older than its 12 months saved read-only. Open everything until paid
   // plans are switched on.
@@ -156,6 +163,8 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
   // its number), when it shows the number. Each account keeps its own
   // opening balance, so a wallet with several tallies each one.
   const [statementAccount, setStatementAccount] = useState<{ bank: string; last4: string } | null>(null);
+  // The statement didn't show its account number: Review asks which account it's from.
+  const [noAccountRead, setNoAccountRead] = useState(false);
   // Whether the opening balance the wallet kept from before 1.5.9 is this
   // account's; null goes by the suggestion.
   const [legacyChoice, setLegacyChoice] = useState<'same' | 'separate' | null>(null);
@@ -337,7 +346,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
     if (tallyTone === 'ok') {
       if (tallyBridged) return '✓ Bridged: with the adjustment entry, your balance will match the bank.';
       if (account) {
-        return `✓ ${accountLabel(account)} tallies with the bank${tally.hasNewer ? ` as of ${showDay(tally.endDate)}` : ''}. Your wallet's balance after import: ${formatAmount(tally.projectedFinal)}.`;
+        return `✓ ${labelOf(account)} tallies with the bank${tally.hasNewer ? ` as of ${showDay(tally.endDate)}` : ''}. Your wallet's balance after import: ${formatAmount(tally.projectedFinal)}.`;
       }
       if (tally.hasNewer) return `✓ Tallies with the bank as of ${showDay(tally.endDate)}. Final balance after import: ${formatAmount(tally.projectedFinal)}.`;
       return '✓ Tallies with the statement. Your balance will be accurate after import.';
@@ -358,7 +367,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
       // Checked on this account's own entries: other accounts and entries
       // typed in don't count, so a gap is this account's.
       const g = tally.gap;
-      const label = accountLabel(account);
+      const label = labelOf(account);
       if (g.direction === 'after') {
         return `${checked}${label} stands at ${formatAmount(parsedOpeningBalance! - g.amount)} in your wallet on ${showDay(g.from)}, but the bank opened this statement at ${formatAmount(parsedOpeningBalance!)}. ${amount(g.amount)} of this account's activity between ${showDay(g.from)} and ${showDay(g.to)} hasn't been imported: import that period's statement (any order works).`;
       }
@@ -373,7 +382,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
     }
     const side = tally.diff > 0 ? 'higher' : 'lower';
     if (account) {
-      const label = accountLabel(account);
+      const label = labelOf(account);
       const why = legacy === 'same'
         ? " It counts the entries imported before 1.5.9 as this account's: if some are another account's, choose \"Another account\" above."
         : ' Check the rows left unticked, or import the statements on either side of this one.';
@@ -497,6 +506,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
         const known = bank && bank !== 'Generic (auto-detected)' ? bank : null;
         setSource({ bank: known, format: 'PDF' });
         setStatementAccount(known && result.header.accountLast4 ? { bank: known, last4: result.header.accountLast4 } : null);
+        setNoAccountRead(!(known && result.header.accountLast4));
         await stageForReview(result.transactions,
             bank === 'Generic (auto-detected)'
                 ? 'Generic PDF parser (verify amounts)'
@@ -540,6 +550,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
         );
         setSource({ bank: result.bank || null, format: 'Excel' });
         setStatementAccount(result.bank && result.account ? { bank: result.bank, last4: result.account } : null);
+        setNoAccountRead(!(result.bank && result.account));
         await stageForReview(fromExcel(result.transactions),
             `${result.bank} Excel${!result.validation.isValid ? ' (verify amounts)' : result.balancesFrom === 'rows' ? ' · every row matches its balance' : ' · totals match the bank'}`);
     } catch (err: any) {
@@ -562,6 +573,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
         setPdfPassword('');
         setExtractedData([]);
         setStatementAccount(null);
+        setNoAccountRead(false);
         setLegacyChoice(null);
         updateProgress('Reading file...');
 
@@ -1014,12 +1026,39 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
                     </div>
                 )}
 
+                {/* No account number on the statement: which of yours is it? */}
+                {noAccountRead && bankChoices.length > 0 && (
+                    <fieldset className="mb-4 p-4 rounded-2xl bg-white/70 border border-sage/20 animate-slide-up">
+                        <legend className="sr-only">Which account is this statement from?</legend>
+                        <p className="text-[13px] font-semibold text-premium-charcoal" aria-hidden="true">Which account is this statement from?</p>
+                        <p className="text-[12px] text-muted-taupe mt-1 leading-relaxed">It doesn't show its account number. Pick one, and its rows and balance check go with that account.</p>
+                        <div className="flex flex-wrap gap-1.5 mt-3">
+                            {[...bankChoices.map(c => ({ key: c.key, label: c.label })), { key: '', label: 'None of these' }].map(c => {
+                                const a = c.key ? accounts[c.key] : null;
+                                const on = c.key ? !!statementAccount && accountKey(statementAccount.bank, statementAccount.last4) === c.key : !statementAccount;
+                                return (
+                                    <label key={c.key || 'none'} className={`px-3 py-2 rounded-xl text-[12px] font-semibold cursor-pointer border transition-colors focus-within:ring-2 focus-within:ring-sage ${on ? 'bg-sage text-white border-sage' : 'bg-white text-premium-charcoal border-sage/20'}`}>
+                                        <input
+                                            type="radio"
+                                            name="statement-account"
+                                            checked={on}
+                                            onChange={() => { setStatementAccount(a ? { bank: a.bank, last4: a.last4 } : null); setLegacyChoice(null); }}
+                                            className="sr-only"
+                                        />
+                                        {c.label}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
+                )}
+
                 {/* The statement's account, and what the import does to it */}
                 {statementAccount && (
                     <div className="mb-4 p-4 rounded-2xl bg-white/70 border border-sage/20 animate-slide-up">
                         <p className="text-[13px] font-semibold text-premium-charcoal flex items-center gap-2">
                             <span className="material-symbols-outlined text-sage text-[18px]" aria-hidden="true">account_balance</span>
-                            {accountLabel(statementAccount)}
+                            {labelOf(statementAccount)}
                         </p>
                         {!legacySuggestion && <p className="text-[12px] text-muted-taupe mt-1 leading-relaxed">{accountNote()}</p>}
                         {legacySuggestion && (

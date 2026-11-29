@@ -290,6 +290,24 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('state: damaged storage reads as empty', N.loadState('uid123', storage), N.emptyState());
 }
 
+// ── Count your cash (1.8.0) ────────────────────────────────────────────────
+{
+  const cash = (asOf, counted) => ({ cash: { bank: 'Cash', last4: '', opening: 1000, asOf, added: true, ...(counted ? { counted } : {}) } });
+  const spentInCash = { ...out('2026-11-01', 120, 'Groceries', 'Vegetable market'), account: 'cash' };
+  const note = over => byPrefix(build_(over), 'cash-count:');
+  eq('cash: none without Cash', note({ transactions: [spentInCash] }).length, 0);
+  eq('cash: none within a month of adding it', note({ transactions: [spentInCash], accounts: cash('2026-10-25') }).length, 0);
+  eq('cash: none when nothing went in or out since', note({ transactions: [], accounts: cash('2026-10-01') }).length, 0);
+  const [n] = note({ transactions: [spentInCash], accounts: cash('2026-10-01') });
+  ok('cash: a month on, with spending from Cash, a reminder', n && n.title === 'Count your cash' && /Last counted on 1 Oct/.test(n.body));
+  eq('cash: … that opens Accounts on Cash', n?.action, { kind: 'screen', screen: 'BANK_ACCOUNTS', section: 'cash' });
+  const side = { ...inc('2026-11-03', 2000, 'Cash Withdrawal', 'From HDFC Bank ••1234'), account: 'cash', cashOf: 'w1' };
+  eq('cash: a withdrawal into Cash counts as use', note({ transactions: [], cashMoves: [side], accounts: cash('2026-10-01') }).length, 1);
+  eq('cash: counting starts it over', note({ transactions: [spentInCash], accounts: cash('2026-09-01', '2026-11-10') }).length, 0);
+  const later = N.buildNotifications(base({ now: new Date(2026, 11, 2, 9, 0), transactions: [spentInCash], counted: [spentInCash], accounts: cash('2026-10-01') }));
+  ok('cash: a new reminder each month it isn\'t counted', byPrefix(later, 'cash-count:')[0]?.id !== n?.id);
+}
+
 // ── Everything together ────────────────────────────────────────────────────
 {
   ok('whenSaid: another day', N.whenSaid(new Date(2026, 10, 12, 18, 40), NOW) === 'on 12 Nov at 18:40');

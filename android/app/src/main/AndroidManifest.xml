@@ -46,6 +46,18 @@
                 <data android:scheme="wallette" android:host="join" />
             </intent-filter>
 
+            <!-- From 1.8.0, the invite link itself opens the app (Android
+                 App Links): Android checks wall-ette.com/.well-known/
+                 assetlinks.json (android/assetlinks.json) and then opens
+                 https://wall-ette.com/app/join/<CODE> here, not in the
+                 browser. wallette:// above stays for older links. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/join/" />
+            </intent-filter>
+
         </activity>
 
         <!-- Payments from your apps (from 1.6.0): reads payment and bank apps'

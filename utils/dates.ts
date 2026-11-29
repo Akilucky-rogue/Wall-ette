@@ -65,3 +65,10 @@ export const byNewest = (
   const ta = a.createdAt ?? '', tb = b.createdAt ?? '';
   return ta === tb ? 0 : ta < tb ? 1 : -1;
 };
+
+/** A day of the month in words: "1st", "2nd", "23rd", "31st". */
+export const ordinal = (n: number): string => {
+  const tens = n % 100;
+  const end = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${end}`;
+};

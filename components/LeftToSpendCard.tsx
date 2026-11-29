@@ -17,8 +17,8 @@ export const periodLabel = (left: Left) =>
 export function useLeftToSpend(): Left | null {
   // The ledger for what was spent and moved (a payment split in Hub as your
   // share and the part lent); bills from the payments themselves.
-  const { transactions, ledger, flowOf, savingsGoal } = useWallet();
-  return useMemo(() => leftToSpend({ transactions, ledger, flowOf, savingsGoal }), [transactions, ledger, flowOf, savingsGoal]);
+  const { transactions, ledger, flowOf, savingsGoal, payDay } = useWallet();
+  return useMemo(() => leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay }), [transactions, ledger, flowOf, savingsGoal, payDay]);
 }
 
 /**

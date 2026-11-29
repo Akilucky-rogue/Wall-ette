@@ -10,7 +10,9 @@ import { sendToCloud, setCloudOwner } from '../services/cloudSaves';
 import { log } from '../utils/log';
 import { markTiming } from '../utils/timing';
 import { mergeImport, type StatementAccount } from '../services/statementImport';
-import { type AccountAnchor, asAccountAnchors, totalOpening } from '../services/accounts';
+import { type AccountAnchor, asAccountAnchors, cashMoves as cashSideOf, cashSince, cleanAccountName, totalOpening } from '../services/accounts';
+import { ownTransferPairs } from '../services/ownTransfers';
+import { asOnboarding, cleanPayDay, type OnboardingRecord } from '../services/onboarding';
 import { reversalPairs } from '../services/reversals';
 import { categoryToStore, shownCategory, withShownCategories } from '../services/review';
 import { hubById, hubShares, withHub } from '../services/hubLedger';
@@ -110,6 +112,10 @@ const withListBudgetNames = (budgets: Record<string, number>): Record<string, nu
   return out;
 };
 
+/** A saved list of entry ids (refusePair's), with anything else left out. */
+const asIdList = (raw: unknown): string[] =>
+  Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200).slice(-500) : [];
+
 interface WalletContextType {
   transactions: Transaction[];
   currency: CurrencyCode;
@@ -168,6 +174,36 @@ interface WalletContextType {
   openingBalanceAsOf: string | null;
   /** Each bank account's own opening balance, by accountKey (services/accounts.ts). */
   accounts: Record<string, AccountAnchor>;
+  /**
+   * Adds an account by hand (Cash too), or changes one: its name, whether
+   * it's archived, what it held. Optional fields left off are taken off.
+   */
+  saveAccount: (key: string, anchor: AccountAnchor) => void;
+  /** Takes out an account added by hand that holds no entries. */
+  removeAccount: (key: string) => void;
+  /**
+   * The Cash side of each withdrawal and cash deposit after the day Cash was counted
+   * (services/accounts.ts cashMoves): worked out, never saved. In the
+   * balance, Cash's balance and `ledger`.
+   */
+  cashMoves: Transaction[];
+  /** Transfers between your own accounts, paired (services/ownTransfers.ts): each id to its other half's. */
+  ownPairs: ReadonlyMap<string, string>;
+  /** This entry isn't half of a transfer between your accounts: it and its pair stop pairing. */
+  refusePair: (id: string) => void;
+  /** Entries refused as transfers between your accounts (for backups). */
+  notPaired: string[];
+  /** The name you go by in Wall-ette (set in onboarding; Hub and family show it), or ''. */
+  profileName: string;
+  setProfileName: (name: string) => void;
+  /** Set-up for new members (services/onboarding.ts), or null when none is saved. */
+  onboarding: OnboardingRecord | null;
+  /** Whether `onboarding` is known: the settings came from the server (or this device is offline). */
+  onboardingKnown: boolean;
+  saveOnboarding: (record: OnboardingRecord) => void;
+  /** The day of the month your pay comes (1–31), or null: Left to spend uses it until it sees your pay. */
+  payDay: number | null;
+  setPayDay: (day: number | null) => void;
   setCurrency: (code: CurrencyCode) => void;
   setDailyLimit: (limit: number) => void;
   setMfaEnabled: (enabled: boolean) => void;
@@ -309,6 +345,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [openingBalance, setOpeningBalanceState] = useState<number>(0);
   const [openingBalanceAsOf, setOpeningBalanceAsOfState] = useState<string | null>(null);
   const [accounts, setAccountsState] = useState<Record<string, AccountAnchor>>({});
+  // Entries said not to be a transfer between your accounts (refusePair).
+  const [notPaired, setNotPaired] = useState<string[]>([]);
+  const [profileName, setProfileNameState] = useState<string>('');
+  const [onboarding, setOnboardingState] = useState<OnboardingRecord | null>(null);
+  const [onboardingKnown, setOnboardingKnown] = useState(false);
+  const [payDay, setPayDayState] = useState<number | null>(null);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   // Backend ready state to handle cases where DB doesn't exist
@@ -743,6 +785,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               setMfaEnabledState(false);
               setHubSharesOnState(true);
               setOpeningBalanceState(0);
+              setOnboardingState(null);
+              setOnboardingKnown(false);
+              setPayDayState(null);
           } else {
                const localCurrency = loadFromLocal('currency');
                if (localCurrency) setCurrencyState(localCurrency);
@@ -770,6 +815,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                    setOpeningBalanceState(localOpeningBalance || 0);
                }
                setAccountsState(asAccountAnchors(loadFromLocal('accounts')));
+               setNotPaired(asIdList(loadFromLocal('notPaired')));
+               const localName = loadFromLocal('profileName');
+               if (typeof localName === 'string') setProfileNameState(localName);
+               setOnboardingState(asOnboarding(loadFromLocal('onboarding')));
+               setOnboardingKnown(true);
+               setPayDayState(cleanPayDay(loadFromLocal('payDay')));
           }
           return;
       }
@@ -826,6 +877,23 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                       setAccountsState(anchors);
                       saveToLocal('accounts', anchors);
                   }
+                  if (data.notPaired !== undefined) {
+                      const ids = asIdList(data.notPaired);
+                      setNotPaired(ids);
+                      saveToLocal('notPaired', ids);
+                  }
+                  if (typeof data.profileName === 'string') {
+                      setProfileNameState(data.profileName);
+                      saveToLocal('profileName', data.profileName);
+                  }
+                  {
+                      const record = asOnboarding(data.onboarding);
+                      setOnboardingState(record);
+                      saveToLocal('onboarding', record);
+                      const day = cleanPayDay(data.payDay);
+                      setPayDayState(day);
+                      saveToLocal('payDay', day);
+                  }
                   if (data.budgets) {
                       const budgetsByName = withListBudgetNames(data.budgets);
                       setBudgetsState(budgetsByName);
@@ -843,10 +911,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                   }, { merge: true })
                   .catch(() => log.warn('Failed to init settings on backend'));
               }
+              // Set-up (services/onboarding.ts) decides only on the server's
+              // answer, or offline on this device's copy.
+              if (!docSnap.metadata.fromCache || !navigator.onLine) setOnboardingKnown(true);
           }, (error) => {
               log.warn('Settings listener error, falling back to localStorage:', error.message);
               const localCurrency = loadFromLocal('currency');
               if (localCurrency) setCurrencyState(localCurrency);
+              setOnboardingState(asOnboarding(loadFromLocal('onboarding')));
+              setOnboardingKnown(true);
+              setPayDayState(cleanPayDay(loadFromLocal('payDay')));
 
               setPayeeRules(asPayeeRules(loadFromLocal('payeeRules')));
               setImportReceipts(asImportReceipts(loadFromLocal('importReceipts')));
@@ -986,6 +1060,65 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       saveSetting('accounts', { accounts: next });
   }, [saveToLocal, saveSetting]);
 
+  // An account added or changed by hand. Firestore merges maps field by
+  // field, so optional fields taken off are deleted there by name.
+  const saveAccount = useCallback((key: string, anchor: AccountAnchor) => {
+      const before = accountsRef.current[key];
+      const name = cleanAccountName(anchor.name);
+      const clean = Object.fromEntries(
+          Object.entries({ ...anchor, name }).filter(([, v]) => v !== undefined && v !== false),
+      ) as unknown as AccountAnchor;
+      const next = { ...accountsRef.current, [key]: clean };
+      accountsRef.current = next;
+      setAccountsState(next);
+      saveToLocal('accounts', next);
+      const gone: Record<string, unknown> = {};
+      for (const f of ['name', 'archived', 'added', 'legacy', 'counted'] as const) {
+          if (before && before[f] !== undefined && (clean as unknown as Record<string, unknown>)[f] === undefined) gone[f] = deleteField();
+      }
+      saveSetting('accounts', { accounts: { [key]: { ...clean, ...gone } } });
+  }, [saveToLocal, saveSetting]);
+
+  const removeAccount = useCallback((key: string) => {
+      const { [key]: _gone, ...rest } = accountsRef.current;
+      accountsRef.current = rest;
+      setAccountsState(rest);
+      saveToLocal('accounts', rest);
+      saveSetting('accounts', { accounts: { [key]: deleteField() } });
+  }, [saveToLocal, saveSetting]);
+
+  const refusePair = useCallback((id: string) => {
+      setNotPaired(prev => {
+          if (prev.includes(id)) return prev;
+          const next = [...prev, id].slice(-500);
+          saveToLocal('notPaired', next);
+          saveSetting('notPaired', { notPaired: next });
+          return next;
+      });
+  }, [saveToLocal, saveSetting]);
+
+  const setProfileName = useCallback((name: string) => {
+      const value = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+      setProfileNameState(value);
+      saveToLocal('profileName', value);
+      saveSetting('profileName', { profileName: value });
+  }, [saveToLocal, saveSetting]);
+
+  const saveOnboarding = useCallback((record: OnboardingRecord) => {
+      const clean = asOnboarding(record);
+      if (!clean) return;
+      setOnboardingState(clean);
+      saveToLocal('onboarding', clean);
+      saveSetting('onboarding', { onboarding: clean });
+  }, [saveToLocal, saveSetting]);
+
+  const setPayDay = useCallback((day: number | null) => {
+      const value = cleanPayDay(day);
+      setPayDayState(value);
+      saveToLocal('payDay', value);
+      saveSetting('payDay', { payDay: value ?? deleteField() });
+  }, [saveToLocal, saveSetting]);
+
   // Every account's opening plus the one from before accounts.
   const walletOpening = useMemo(() => totalOpening(openingBalance, accounts), [openingBalance, accounts]);
 
@@ -994,7 +1127,14 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // charts and insights see only real spending and income.
   // A payment and its reversal (same bank reference and amount) cancel out.
   const reversed = useMemo(() => reversalPairs(transactions), [transactions]);
-  const flowOf = useMemo(() => flowClassifier(payeeRules, reversed), [payeeRules, reversed]);
+  // Cash (from 1.8.0): from the day Cash was counted, withdrawals and
+  // deposits move money to and from it; transfers between your own accounts
+  // pair up, except those the person said aren't.
+  const cashFrom = useMemo(() => cashSince(accounts), [accounts]);
+  const refused = useMemo(() => new Set(notPaired), [notPaired]);
+  const ownPairs = useMemo(() => ownTransferPairs(transactions, accounts, refused, profileName), [transactions, accounts, refused, profileName]);
+  const flowOf = useMemo(() => flowClassifier(payeeRules, reversed, { cashSince: cashFrom, ownPairs }), [payeeRules, reversed, cashFrom, ownPairs]);
+  const cashSide = useMemo(() => cashSideOf(transactions, accounts), [transactions, accounts]);
   // Every screen sees each entry under the category it reads as: a transfer
   // nobody has sorted is "To review", a sorted payee's under its category.
   const shown = useMemo(() => withShownCategories(transactions, flowOf), [transactions, flowOf]);
@@ -1002,7 +1142,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // shares of what they paid count too (services/hubLedger.ts).
   const hub = useHub(user?.uid);
   const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
-  const ledger = useMemo(() => withHub(shown, hubViews, user?.uid ?? null, hubSharesOn), [shown, hubViews, user, hubSharesOn]);
+  const ledger = useMemo(() => {
+      const withSplits = withHub(shown, hubViews, user?.uid ?? null, hubSharesOn);
+      return cashSide.length ? [...withSplits, ...cashSide].sort(byNewest) : withSplits;
+  }, [shown, hubViews, user, hubSharesOn, cashSide]);
   const owedShares = useMemo(() => {
     const list = hubSharesOn && user ? hubShares(hub.groups, user.uid) : NO_SHARES;
     return list.length ? list : NO_SHARES;
@@ -1022,6 +1165,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     let net = 0;
     for (const t of transactions) net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
+    // Cash's side of withdrawals: the money is still yours, in your wallet.
+    for (const t of cashSide) net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
 
     let totalIncome = 0, totalExpense = 0;
     let monthlyIncome = 0, monthlyExpense = 0;
@@ -1049,7 +1194,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       todayExpense,
       balance: walletOpening + net,
     };
-  }, [transactions, counted, walletOpening]);
+  }, [transactions, cashSide, counted, walletOpening]);
 
   const getBalance = useCallback(() => aggregates.balance, [aggregates]);
   const getMonthlyIncome = useCallback(() => aggregates.monthlyIncome, [aggregates]);
@@ -1302,6 +1447,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
     if (s.savingsGoal) setSavingsGoal(s.savingsGoal);
     if (s.dailyLimit) setDailyLimit(s.dailyLimit);
+    if (s.notPaired && s.notPaired.length > 0) {
+      setNotPaired(prev => {
+        const next = [...new Set([...prev, ...s.notPaired!])].slice(-500);
+        saveToLocal('notPaired', next);
+        saveSetting('notPaired', { notPaired: next });
+        return next;
+      });
+    }
+    if (s.profileName && !profileName) setProfileName(s.profileName);
+    if (s.payDay && !payDay) setPayDay(s.payDay);
     if (s.payeeRules && s.payeeRules.length > 0) {
       const matches = new Set(payeeRules.map(r => matchText(r.match)));
       const ids = new Set(payeeRules.map(r => r.id));
@@ -1318,7 +1473,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
       if (extra.length > 0) persistPayeeRules([...payeeRules, ...extra]);
     }
-  }, [budgets, payeeRules, setOpeningBalance, setAccountAnchor, setSavingsGoal, setDailyLimit, saveToLocal, saveSetting, persistPayeeRules]);
+  }, [budgets, payeeRules, profileName, payDay, setOpeningBalance, setAccountAnchor, setSavingsGoal, setDailyLimit, setProfileName, setPayDay, saveToLocal, saveSetting, persistPayeeRules]);
 
   // Memoized provider value (audit Phase 2.1) — consumers no longer re-render
   // from identity churn alone.
@@ -1361,6 +1516,19 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       unassignedOpening: openingBalance,
       openingBalanceAsOf,
       accounts,
+      saveAccount,
+      removeAccount,
+      cashMoves: cashSide,
+      ownPairs,
+      refusePair,
+      notPaired,
+      profileName,
+      setProfileName,
+      onboarding,
+      onboardingKnown,
+      saveOnboarding,
+      payDay,
+      setPayDay,
       getBalance,
       getMonthlyIncome,
       getMonthlyExpense,
@@ -1382,6 +1550,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }), [
       shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, counted, ledger, hubSharesOn, setHubSharesOn, dailyLimit, mfaEnabled, isOnline,
       isBackendReady, walletLoaded, openingBalance, walletOpening, openingBalanceAsOf, accounts, budgets, savingsGoal,
+      saveAccount, removeAccount, cashSide, ownPairs, refusePair, notPaired, profileName, setProfileName,
+      onboarding, onboardingKnown, saveOnboarding, payDay, setPayDay,
       setCurrency, setDailyLimit, setMfaEnabled, setBudget, setSavingsGoal,
       setOpeningBalance, addTransaction, addTransactions, editTransaction, deleteTransaction,
       deleteTransactions, clearAllTransactions, importTransactions, restoreSettings, savePayeeRule, deletePayeeRule, getBalance,

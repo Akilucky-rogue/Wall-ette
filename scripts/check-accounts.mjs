@@ -13,6 +13,15 @@
  *     each entry under one account
  *   - accounts come busiest first, named as the statement named them, and an
  *     account the settings don't know is still named from its key
+ *   - from 1.8.0: Cash and accounts added by hand. Withdrawals and cash
+ *     deposits after the day Cash was counted have a Cash side (cashMoves) that
+ *     leaves the wallet's balance where the money is: banks and Cash add up
+ *     to opening + entries + Cash's side, to the paisa, on 300 random
+ *     wallets; ones before the count, ones from Cash and the Cash side
+ *     itself have none; names, archiving and Cash survive being saved and
+ *     read back (and junk doesn't); Cash comes after the banks, archived
+ *     ones last; pickers leave archived accounts out; an alert's last
+ *     digits find the one account they name
  *
  * Usage (after `npm ci`):
  *   node scripts/check-accounts.mjs
@@ -104,6 +113,114 @@ for (let w = 0; w < 300; w++) {
   for (const t of list) { const k = A.entryAccount(t, legacy); byFilter.set(k, (byFilter.get(k) ?? 0) + 1); }
   ok(`wallet ${w}: Vault's filter agrees with the counts`, [...s.accounts, ...(s.other ? [s.other] : [])].every(a => (byFilter.get(a.key) ?? 0) === a.entries));
   ok(`wallet ${w}: busiest first`, s.accounts.every((a, i) => i === 0 || s.accounts[i - 1].entries >= a.entries));
+}
+
+// ── Cash and accounts added by hand (1.8.0) ──────────────────────────────────
+{
+  const cashKey = A.CASH_KEY;
+  const anchors = {
+    [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: 20000, asOf: '2026-01-01', name: 'Salary' },
+    [cashKey]: A.cashAnchor(1500, '2026-02-01'),
+  };
+  const w = (id, amount, date, extra = {}) => ({ id, amount, type: 'EXPENSE', category: 'Cash Withdrawal', date, account: hdfc, ...extra });
+  const list = [
+    w('w-before', 2000, '2026-01-20'),                                    // before Cash was counted: spending, no Cash side
+    w('w-same-day', 1000, '2026-02-01'),                                  // the counting day: already in hand
+    w('w-after', 3000, '2026-02-05'),
+    { id: 'dep', amount: 500, type: 'INCOME', category: 'Cash Deposit', date: '2026-02-10', account: hdfc },
+    { id: 'spent', amount: 250.75, type: 'EXPENSE', category: 'Groceries', date: '2026-02-06', account: cashKey, createdAt: '2026-02-06T10:00:00.000Z' },
+    w('w-from-cash', 100, '2026-02-07', { account: cashKey }),           // in Cash already: no Cash side
+    { id: 'salary', amount: 50000, type: 'INCOME', category: 'Salary', date: '2026-02-01', account: hdfc },
+  ];
+  const moves = A.cashMoves(list, anchors);
+  eq('cash: a Cash side for withdrawals and deposits after the count only', moves.map(m => [m.id, m.type, m.amount, m.account, m.cashOf]),
+    [['cash-w-after', 'INCOME', 3000, cashKey, 'w-after'], ['cash-dep', 'EXPENSE', 500, cashKey, 'dep']]);
+  eq('cash: named after the bank', moves.map(m => m.merchant), ['From Salary', 'Into Salary']);
+  eq('cash: no Cash account, no Cash side', A.cashMoves(list, { [hdfc]: anchors[hdfc] }).length, 0);
+  eq('cash: the Cash side has no Cash side', A.cashMoves(moves, anchors).length, 0);
+  eq('cash: moved from the day counted, with a Cash side only after it',
+    [list[0], list[1], list[2]].map(t => [A.movesCash(t, '2026-02-01'), A.hasCashSide(t, '2026-02-01')]),
+    [[false, false], [true, false], [true, true]]);
+  const s = A.accountSummaries([...list, ...moves], anchors, 0);
+  const cash = s.accounts.find(a => a.key === cashKey);
+  eq('cash: Cash holds its count, plus withdrawals, less deposits and spends', cash?.balance, 1500 + 3000 - 500 - 250.75 - 100);
+  const bank = s.accounts.find(a => a.key === hdfc);
+  eq('cash: the bank is unchanged by its Cash side', bank?.balance, 20000 - 2000 - 1000 - 3000 + 500 + 50000);
+  eq('cash: named accounts show the name, with bank and digits beside it', [bank?.label, bank?.plain], ['Salary', 'HDFC Bank ••1234']);
+  const wallet = Math.round(A.totalOpening(0, anchors) * 100)
+    + [...list, ...moves].reduce((x, t) => x + (t.type === 'INCOME' ? 1 : -1) * Math.round(t.amount * 100), 0);
+  ok('cash: banks and Cash add up to the balance', Math.round(s.total * 100) === wallet);
+  eq('cash: Cash after the banks', s.accounts.map(a => a.key), [hdfc, cashKey]);
+}
+{
+  // Saved and read back.
+  const saved = {
+    [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: 100, asOf: '2026-01-01', name: '  Joint   account  ', archived: true, added: true },
+    cash: { bank: 'Cash', last4: '', opening: 42.5, asOf: '2026-02-01', added: true, name: 'Wallet' },
+    'cash:': { bank: 'Cash', last4: '', opening: 1, asOf: null },               // not Cash's key
+    [equitas]: { bank: 'Equitas Small Finance Bank', last4: '5678', opening: 1, asOf: null, name: 7, archived: 'yes' },
+    bad: { bank: 'HDFC Bank', last4: '12', opening: 1, asOf: null },
+  };
+  const back = A.asAccountAnchors(saved);
+  eq('read back: names cleaned, archived and added kept', back[hdfc], { bank: 'HDFC Bank', last4: '1234', opening: 100, asOf: '2026-01-01', name: 'Joint account', archived: true, added: true });
+  eq('read back: Cash', back.cash, { bank: 'Cash', last4: '', opening: 42.5, asOf: '2026-02-01', name: 'Wallet', added: true });
+  eq('read back: junk names and flags dropped', back[equitas], { bank: 'Equitas Small Finance Bank', last4: '5678', opening: 1, asOf: null });
+  ok('read back: bad keys left out', !('cash:' in back) && !('bad' in back));
+  eq('read back: a long name cut to 30 characters', A.cleanAccountName('x'.repeat(40))?.length, A.ACCOUNT_NAME_MAX);
+  eq('labels: Cash, a name, a bank', [A.accountLabel(back.cash), A.accountLabel(back[hdfc]), A.accountLabel({ bank: 'HDFC Bank', last4: '9999' })], ['Wallet', 'Joint account', 'HDFC Bank ••9999']);
+  // Equitas's junk 'archived' was dropped, so it stays a choice; banks by name, Cash last.
+  eq('pickers: archived left out unless the entry is in it', A.accountChoices(back).map(c => c.key), [equitas, 'cash']);
+  eq('pickers: archived kept for its own entry', A.accountChoices(back, hdfc).map(c => c.key), [equitas, hdfc, 'cash']);
+  const anchors = {
+    [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: 0, asOf: null },
+    [equitas]: { bank: 'Equitas Small Finance Bank', last4: '5678', opening: 0, asOf: null },
+    [A.accountKey('Kotak Mahindra Bank', '1678')]: { bank: 'Kotak Mahindra Bank', last4: '1678', opening: 0, asOf: null },
+    cash: A.cashAnchor(0, '2026-01-01'),
+  };
+  eq('digits: XX1234 finds HDFC', A.accountByDigits(anchors, 'XX1234'), hdfc);
+  eq('digits: 0005678 finds Equitas', A.accountByDigits(anchors, '0005678'), equitas);
+  eq('digits: 678 matches two, so none', A.accountByDigits(anchors, '678'), undefined);
+  eq('digits: 234 matches one', A.accountByDigits(anchors, '234'), hdfc);
+  eq('digits: no match', A.accountByDigits(anchors, '4321'), undefined);
+  eq('digits: archived not matched', A.accountByDigits({ ...anchors, [hdfc]: { ...anchors[hdfc], archived: true } }, '1234'), undefined);
+  eq('bank keys: Cash left out', A.bankKeys(anchors).length, 3);
+  eq('short names: for chips and rows', ['Equitas Small Finance Bank', 'HDFC Bank', 'State Bank of India', 'Yes Bank', 'Indian Bank', 'Bank of Baroda', 'Cosmos Co-operative Bank Ltd', 'Bank'].map(A.shortBank),
+    ['Equitas', 'HDFC', 'SBI', 'Yes Bank', 'Indian Bank', 'Bank of Baroda', 'Cosmos Co-operative', 'Bank']);
+  eq('short labels: a name stays, digits kept, Cash is Cash', [A.accountShortLabel(back[hdfc]), A.accountShortLabel(back[equitas]), A.accountShortLabel({ bank: 'Cash', last4: '' })],
+    ['Joint account', 'Equitas ••5678', 'Cash']);
+  eq('choices carry the short label', A.accountChoices(back).map(c => c.short), ['Equitas ••5678', 'Wallet']);
+  eq('summaries carry it too', A.accountSummaries([], { [equitas]: back[equitas] }, 0).accounts.map(a => [a.label, a.short]), [['Equitas Small Finance Bank ••5678', 'Equitas ••5678']]);
+  eq('banks: the readers\' names come first, so a statement joins an account added by hand',
+    A.BANKS.slice(0, 7), ['HDFC Bank', 'State Bank of India', 'IDFC FIRST Bank', 'Kotak Mahindra Bank', 'Union Bank of India', 'Saraswat Co-operative Bank', 'Equitas Small Finance Bank']);
+}
+{
+  // 300 random wallets with Cash: banks and Cash still add up, to the paisa.
+  let seed2 = 23;
+  const rnd = () => { seed2 = (seed2 * 1103515245 + 12345) % 2147483648; return seed2 / 2147483648; };
+  for (let n = 0; n < 300; n++) {
+    const anchors = {
+      [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: Math.round(rnd() * 5_000_000) / 100, asOf: '2026-01-01' },
+      [equitas]: { bank: 'Equitas Small Finance Bank', last4: '5678', opening: Math.round(rnd() * 5_000_000) / 100, asOf: '2026-02-01' },
+      cash: A.cashAnchor(Math.round(rnd() * 500_000) / 100, `2026-0${1 + Math.floor(rnd() * 5)}-15`),
+    };
+    const places = [hdfc, equitas, 'cash'];
+    const cats = ['Cash Withdrawal', 'Cash Deposit', 'Dining', 'Groceries'];
+    const list = Array.from({ length: 30 + Math.floor(rnd() * 200) }, (_, i) => {
+      const category = cats[Math.floor(rnd() * cats.length)];
+      const type = category === 'Cash Deposit' ? 'INCOME' : category === 'Cash Withdrawal' ? 'EXPENSE' : rnd() < 0.2 ? 'INCOME' : 'EXPENSE';
+      return { id: `c${n}-${i}`, amount: Math.round(rnd() * 2_000_000) / 100, type, category, date: `2026-${pad(1 + Math.floor(rnd() * 9))}-${pad(1 + Math.floor(rnd() * 28))}`, account: places[Math.floor(rnd() * 3)] };
+    });
+    const moves = A.cashMoves(list, anchors);
+    const s = A.accountSummaries([...list, ...moves], anchors, 0);
+    const wallet = Math.round(A.totalOpening(0, anchors) * 100)
+      + [...list, ...moves].reduce((x, t) => x + (t.type === 'INCOME' ? 1 : -1) * Math.round(t.amount * 100), 0);
+    ok(`cash wallet ${n}: banks and Cash add up`, Math.round(s.total * 100) === wallet);
+    // A withdrawal after the count leaves the total where it was.
+    const since = anchors.cash.asOf;
+    const moving = list.filter(t => t.account !== 'cash' && t.date > since && (t.category === 'Cash Withdrawal' || t.category === 'Cash Deposit'));
+    ok(`cash wallet ${n}: one Cash side for each withdrawal or deposit after the count`, moves.length === moving.length);
+    ok(`cash wallet ${n}: every Cash side in Cash`, moves.every(m => m.account === 'cash' && m.cashOf));
+  }
 }
 
 console.log(`accounts: ${checks - failures}/${checks} checks passed`);

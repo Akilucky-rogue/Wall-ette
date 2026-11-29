@@ -1,0 +1,29 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.wallette.app",
+      "sha256_cert_fingerprints": [
+        "44:69:C5:40:2A:5E:63:B6:BC:21:E6:2A:F7:97:A3:BA:82:76:96:0D:F5:84:B5:74:DD:B3:40:BC:3C:BA:1C:61",
+        "6D:DB:1C:4B:8D:7E:CB:A4:7E:5C:14:BE:82:71:42:8D:12:5B:67:97:80:18:EB:0D:2F:AE:6D:DD:23:C5:86:83",
+        "19:C3:BA:CA:46:1E:A0:7D:2D:8C:CA:15:D4:97:CC:C5:0B:F5:70:86:E3:0F:1A:AC:BF:9F:DA:1A:D3:05:C8:72",
+        "A8:3F:28:E1:C5:F8:B0:47:F8:7C:67:B1:9D:FF:1B:E9:31:03:C3:D9:9B:F4:D3:8B:8E:2C:0D:FD:C2:1B:AF:07"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.wallette.app.test",
+      "sha256_cert_fingerprints": [
+        "2B:A5:22:A4:CE:B5:81:74:39:8B:7C:29:E6:39:4C:41:D8:5C:5C:79:D1:38:9A:0D:57:C9:3D:AC:A6:E8:15:7E"
+      ]
+    }
+  }
+]

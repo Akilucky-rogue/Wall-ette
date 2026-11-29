@@ -40,7 +40,7 @@ interface NotificationCenterProps {
  * seen yet; closing the panel marks them seen.
  */
 const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) => {
-  const { transactions, counted, budgets, dailyLimit, savingsGoal, formatAmount, formatWhole } = useWallet();
+  const { transactions, counted, budgets, dailyLimit, savingsGoal, formatAmount, formatWhole, accounts, cashMoves } = useWallet();
   const uid = useAuth().user?.uid ?? null;
   const update = useSyncExternalStore(subscribe, getUpdateState);
 
@@ -78,7 +78,9 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
     money,
     plan,
     recurring,
-  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring]);
+    accounts,
+    cashMoves,
+  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring, accounts, cashMoves]);
   const { fresh, earlier } = useMemo(() => arrange(all, state, now.getTime()), [all, state, now]);
 
   const commit = useCallback((next: NotificationState) => {

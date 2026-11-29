@@ -269,5 +269,29 @@ for (let run = 0; run < 300; run++) {
   eq('an empty month: no review, no "On course for ₹0"', [empty2.review, empty2.pace.projected], [null, null]);
 }
 
+// ── Money sent to family (1.8.0) ──────────────────────────────────────────
+{
+  const rule = (id, match) => ({ id, match, kind: 'family' });
+  const mom = rule('r-mom', 'SAMPLE MOTHER'), bro = rule('r-bro', 'sample brother');
+  const fam = new Map();
+  const send = (date, amount, r, type = 'EXPENSE') => { const t = tx(date, type, amount, type === 'EXPENSE' ? 'Transfer Out' : 'Transfer In', `IMPS/${r.match}`); fam.set(t.id, r); return t; };
+  const list = [
+    send('2026-11-02', 15000, mom), send('2026-11-18', 2500.5, bro), send('2026-11-20', 5000, mom),
+    send('2026-10-02', 15000, mom), send('2026-09-02', 15000, mom),
+    send('2026-11-25', 3000, bro, 'INCOME'),
+    out('2026-11-03', 22000, 'Rent', 'IMPS/P2A/SUNRISE HOMES'),
+  ];
+  const flowOf = t => (fam.has(t.id) ? { moved: 'family', rule: fam.get(t.id) } : { moved: null, rule: null });
+  const f = P.familyMoney(list, flowOf, new Date(2026, 10, 1));
+  eq('family: the month, the month before, and what came from family', [f.out, f.prevOut, f.in], [22500.5, 15000, 3000]);
+  eq('family: who it went to, most first, named tidily', f.people.map(p => [p.name, p.amount, p.count]), [['Sample Mother', 20000, 2], ['Sample Brother', 2500.5, 1]]);
+  const none = P.familyMoney(list, flowOf, new Date(2026, 6, 1));
+  eq('family: a month without any', [none.out, none.prevOut, none.in, none.people.length], [0, 0, 0, 0]);
+  const jan = P.familyMoney([send('2026-12-31', 100, mom), send('2027-01-05', 200, mom)], flowOf, new Date(2027, 0, 1));
+  eq('family: the month before January is December', [jan.out, jan.prevOut], [200, 100]);
+  const many = Array.from({ length: 1000 }, (_, k) => send(`2026-11-${String(1 + (k % 28)).padStart(2, '0')}`, 0.1, k % 2 ? mom : bro));
+  eq('family: to the paisa over a thousand payments', P.familyMoney(many, flowOf, new Date(2026, 10, 1)).out, 100);
+}
+
 console.log(`${checks - failures}/${checks} pulse checks passed`);
 if (failures) process.exit(1);

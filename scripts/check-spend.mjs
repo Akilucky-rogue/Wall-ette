@@ -21,6 +21,10 @@
  *   - (1.5.9) Flow's money diagram names each payee and category once: one
  *     payee's narrations are one stream, and Other is only the pool of
  *     smaller streams; the column still adds up to the month
+ *   - (1.8.0) once Cash is counted, withdrawals and cash deposits are money
+ *     moved to and from Cash (a payee rule doesn't change that), spending
+ *     from Cash counts, and both halves of a transfer between your own
+ *     accounts are money moved, unless a payee rule or reversal says else
  *
  * Usage (after `npm ci`):
  *   node scripts/check-spend.mjs
@@ -344,6 +348,32 @@ eq('rail: from the first field', ['UPI/DR/1/X', 'NEFT/2/Y', 'MB/IMPS/3/Z', 'POS 
   const crumbCol = flowColumn(crumbs, 3435, 4);
   eq('flow: scattered spending keeps the largest and pools the rest', crumbCol.map(([n]) => n), ['Shop 30', 'Other']);
   eq('flow: … and still adds up', sum(crumbCol), 3435);
+}
+
+// ── Cash and your own accounts (1.8.0) ───────────────────────────────────────
+{
+  const w = (id, date, extra = {}) => ({ id, date, type: 'EXPENSE', amount: 2000, category: 'Cash Withdrawal', merchant: 'ATM WDL', account: 'hdfc-bank:1234', ...extra });
+  const flowOf = flowClassifier([], new Set(), { cashSince: '2026-11-05' });
+  eq('cash: a withdrawal before Cash was counted is spending, as before', flowOf(w('w1', '2026-11-01')).flow, 'spend');
+  eq('cash: on the counting day and after, money moved to Cash', [flowOf(w('w2', '2026-11-05')).moved, flowOf(w('w3', '2026-11-09')).moved], ['cash', 'cash']);
+  eq('cash: a deposit after the count is money moved, not income',
+    flowOf({ id: 'd1', date: '2026-11-09', type: 'INCOME', amount: 500, category: 'Cash Deposit', merchant: 'CASH DEP', account: 'hdfc-bank:1234' }).moved, 'cash');
+  eq('cash: the Cash side is money moved', flowOf({ id: 'cash-w3', date: '2026-11-09', type: 'INCOME', amount: 2000, category: 'Cash Withdrawal', merchant: 'From HDFC', account: 'cash', cashOf: 'w3' }).moved, 'cash');
+  eq('cash: spending from Cash is spending', flowOf({ id: 's1', date: '2026-11-09', type: 'EXPENSE', amount: 80, category: 'Dining', merchant: 'Tea stall', account: 'cash' }).flow, 'spend');
+  eq('cash: a withdrawal from Cash itself isn\'t a move', flowOf(w('w4', '2026-11-09', { account: 'cash' })).flow, 'spend');
+  eq('cash: without Cash, withdrawals are spending', flowClassifier([])(w('w5', '2026-11-09')).flow, 'spend');
+  eq('cash: a payee rule doesn\'t make a withdrawal spending', flowClassifier([{ id: 'r', match: 'atm wdl', kind: 'counts' }], new Set(), { cashSince: '2026-11-05' })(w('w6', '2026-11-09')).moved, 'cash');
+
+  const pairs = new Map([['out', 'in'], ['in', 'out']]);
+  const sent = { id: 'out', date: '2026-11-10', type: 'EXPENSE', amount: 5000, category: 'Transfer Out', merchant: 'NEFT DR XX5678 Sample Person', account: 'hdfc-bank:1234' };
+  const got = { id: 'in', date: '2026-11-10', type: 'INCOME', amount: 5000, category: 'Transfer In', merchant: 'NEFT CR Sample Person', account: 'equitas-small-finance-bank:5678' };
+  const own = flowClassifier([], new Set(), { ownPairs: pairs });
+  eq('own: both halves are money moved, My accounts', [own(sent).moved, own(got).moved], ['mine', 'mine']);
+  eq('own: an unpaired transfer still reads To review', own({ ...sent, id: 'other' }).flow, 'spend');
+  eq('own: a payee rule still decides', flowClassifier([{ id: 'r', match: 'sample person', kind: 'counts' }], new Set(), { ownPairs: pairs })(sent).flow, 'spend');
+  eq('own: a reversal still wins', flowClassifier([], new Set(['out']), { ownPairs: pairs })(sent).moved, 'reversal');
+  eq('own: no longer a transfer to review once paired',
+    suggestPayees([sent, got], own).length, 0);
 }
 
 console.log(`${checks - failures}/${checks} checks passed.`);

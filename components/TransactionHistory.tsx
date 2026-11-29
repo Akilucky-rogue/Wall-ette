@@ -12,7 +12,8 @@ import DuplicateEntries from './DuplicateEntries';
 import WalletArriving from './WalletArriving';
 import { removed } from '../utils/haptics';
 import { useBackHandler } from '../utils/backStack';
-import { accountSummaries, entryAccount, legacyAccount, OTHER_ENTRIES } from '../services/accounts';
+import { CASH_KEY, accountSummaries, entryAccount, legacyAccount, OTHER_ENTRIES } from '../services/accounts';
+import AccountPicker from './AccountPicker';
 import { useLimits } from '../services/plan';
 import { editable } from '../services/planRules';
 import { openPlans } from '../services/planSheet';
@@ -55,8 +56,11 @@ const entryTime = (t: Transaction): string | null =>
     ? new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : null;
 
+/** Entries typed in or read from an app can change account; a statement's rows stay in its account. */
+const accountEditable = (t: Transaction | null): boolean => !!t && !t.cashOf && (!!t.createdAt || !!t.via) && !t.id.startsWith('import-');
+
 const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) => {
-  const { transactions, flowOf, deleteTransaction, editTransaction, clearAllTransactions, formatAmount, formatAmountCompact, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh } = useWallet();
+  const { transactions, flowOf, deleteTransaction, editTransaction, clearAllTransactions, formatAmount, formatAmountCompact, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh, cashMoves, ownPairs, refusePair } = useWallet();
   // A saved amount as the edit box and the amount filter see it: as typed
   // when typed in the currency shown, else converted, to the decimals that
   // currency can hold.
@@ -75,22 +79,29 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   // One bank account's entries (services/accounts.ts), or 'ALL'.
   const [accountFilter, setAccountFilter] = useState<string>('ALL');
-  // Opened from Bank accounts: just that account's entries.
+  // Opened from Accounts: just that account's entries.
   React.useEffect(() => {
     const key = takeVaultAccount();
     if (key) setAccountFilter(key);
   }, []);
   // The accounts to filter by, once there's more than one place entries are.
   const accountChoices = useMemo(() => {
-    const { accounts: list, other } = accountSummaries(transactions, accounts, unassignedOpening);
+    const { accounts: list, other } = accountSummaries([...transactions, ...cashMoves], accounts, unassignedOpening);
     const all = other ? [...list, other] : list;
     return all.length > 1 || accountFilter !== 'ALL' ? all : [];
-  }, [transactions, accounts, unassignedOpening, accountFilter]);
+  }, [transactions, cashMoves, accounts, unassignedOpening, accountFilter]);
+  // Which account an entry is in, by name, once there's more than one place.
+  const placeOf = (t: Transaction): string | null => {
+    if (accountChoices.length < 2 || accountFilter !== 'ALL') return null;
+    const key = entryAccount(t, legacy);
+    return key === OTHER_ENTRIES ? null : accountChoices.find(a => a.key === key)?.short ?? null;
+  };
+  const byId = useMemo(() => new Map(transactions.map(t => [t.id, t])), [transactions]);
   const legacy = useMemo(() => legacyAccount(accounts), [accounts]);
   // Essential's limits: older than its 12 months, or in a second bank
   // account, reads but doesn't change (services/planRules.ts).
   const limits = useLimits(accounts);
-  const canEdit = (t: Transaction) => editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
+  const canEdit = (t: Transaction) => !t.cashOf && editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
   // Hub (from 1.7.0): a payment split with friends, or money paid back.
   const { user } = useAuth();
   const hub = useHub(user?.uid);
@@ -123,7 +134,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     category: '',
     date: '',
     note: '',
-    type: TransactionType.EXPENSE as TransactionType
+    type: TransactionType.EXPENSE as TransactionType,
+    account: '',
   });
   const [editSaving, setEditSaving] = useState(false);
 
@@ -146,7 +158,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const today = localDay();
-    const filtered = transactions.filter(t => {
+    // Cash's own view shows the cash that came from withdrawals too.
+    const source = accountFilter === CASH_KEY ? [...transactions, ...cashMoves] : transactions;
+    const filtered = source.filter(t => {
       // Search filter
       if (q) {
         const inMerchant = (t.merchant || '').toLowerCase().includes(q);
@@ -185,7 +199,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     if (sortBy === 'AMOUNT_DESC') return filtered.sort((a, b) => b.amount - a.amount);
     if (sortBy === 'AMOUNT_ASC') return filtered.sort((a, b) => a.amount - b.amount);
     return filtered.sort(sortBy === 'DATE_ASC' ? (a, b) => byNewest(b, a) : byNewest);
-  }, [transactions, activeType, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
+  }, [transactions, cashMoves, activeType, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
 
   // One group per day, newest first, with the day's net; sorted by amount,
   // one group in that order instead.
@@ -354,7 +368,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       category: transaction.category || 'Uncategorized',
       date: toDay(transaction.date),
       note: transaction.note || '',
-      type: transaction.type
+      type: transaction.type,
+      account: transaction.account ?? '',
     });
   };
 
@@ -366,7 +381,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       category: '',
       date: '',
       note: '',
-      type: TransactionType.EXPENSE
+      type: TransactionType.EXPENSE,
+      account: '',
     });
   };
 
@@ -405,6 +421,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         note: editForm.note.trim(),
         type: editForm.type,
         ...typedFields,
+        // Typed-in and app entries can move account; a statement's rows stay in its own.
+        ...(accountEditable(editingTransaction) ? { account: accounts[editForm.account] ? editForm.account : undefined } : {}),
       };
       
       await editTransaction(editingTransaction.id, updates);
@@ -521,8 +539,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
             )}
             {accountFilter !== 'ALL' && (
               <span className="px-2 py-1 bg-sage/10 text-sage text-[10px] font-medium rounded-full flex items-center gap-1 max-w-[180px] truncate">
-                <span className="material-symbols-outlined text-[12px]">account_balance</span>
-                {accountChoices.find(a => a.key === accountFilter)?.label ?? 'One account'}
+                <span className="material-symbols-outlined text-[12px]" aria-hidden="true">{accountFilter === CASH_KEY ? 'payments' : accountFilter === OTHER_ENTRIES ? 'edit_note' : 'account_balance'}</span>
+                {accountChoices.find(a => a.key === accountFilter)?.short ?? 'One account'}
               </span>
             )}
             {(minAmount || maxAmount) && (
@@ -828,6 +846,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                     const isExpense = t.type === TransactionType.EXPENSE;
                     const name = t.merchant && t.merchant.trim() ? prettyMerchant(t.merchant) : unnamedPayer(t);
                     const sub = [
+                      placeOf(t),
                       paymentRail(t.merchant),
                       t.category && t.category.trim() ? t.category : 'Uncategorized',
                       t.via ? viaName(t.via) : null,
@@ -916,10 +935,42 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         </div>
                                     );
                                 })()}
+                                {t.cashOf && (() => {
+                                    // Cash's side of a withdrawal: worked out from the bank's row.
+                                    const from = byId.get(t.cashOf);
+                                    const bank = from?.account ? accountChoices.find(a => a.key === from.account)?.label : null;
+                                    return (
+                                        <p className="flex items-start gap-1.5 text-[12px] text-lavender font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">payments</span>
+                                            <span className="flex-1">
+                                                {t.type === TransactionType.INCOME ? 'Withdrawn' : 'Paid in'}{bank ? ` ${t.type === TransactionType.INCOME ? 'from' : 'to'} ${bank}` : ''}: money moved, not {t.type === TransactionType.INCOME ? 'income' : 'spending'}. Change or delete that entry to change this one.
+                                            </span>
+                                        </p>
+                                    );
+                                })()}
+                                {(() => {
+                                    // Half of a transfer between your accounts, paired with the other half.
+                                    const otherId = ownPairs.get(t.id);
+                                    const info = flowOf(t);
+                                    if (!otherId || info.moved !== 'mine' || info.rule) return null;
+                                    const other = byId.get(otherId);
+                                    const where = other?.account ? accountChoices.find(a => a.key === other.account)?.label : null;
+                                    return (
+                                        <div className="flex items-start gap-1.5 text-[12px] text-lavender font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">sync_alt</span>
+                                            <span className="flex-1">
+                                                Between your accounts{where ? `: ${t.type === TransactionType.INCOME ? 'from' : 'to'} ${where}` : ''}{other ? `, ${parseDay(other.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}. Money moved, not {t.type === TransactionType.INCOME ? 'income' : 'spending'}.
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); refusePair(t.id); }} className="underline underline-offset-2 text-muted-taupe">Not a transfer between my accounts</button>
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                                 {(() => {
                                     // Money moved isn't spending or income (audit H3): say why
                                     const info = flowOf(t);
                                     if (info.flow !== 'moved' || !info.moved) return null;
+                                    if (t.cashOf || (ownPairs.has(t.id) && info.moved === 'mine' && !info.rule)) return null;
                                     if (info.moved === 'reversal') return (
                                         <p className="flex items-center gap-1.5 text-[12px] text-lavender font-semibold">
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">undo</span>
@@ -944,7 +995,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         <p className="text-[13px] text-premium-charcoal">{entryTime(t) ?? parseDay(t.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        {canEdit(t) ? (
+                                        {t.cashOf ? null : canEdit(t) ? (
                                         <button
                                             onClick={(e) => openEditModal(t, e)}
                                             className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft"
@@ -970,12 +1021,14 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                             Split
                                         </button>
                                         )}
+                                        {!t.cashOf && (
                                         <button
                                             onClick={(e) => requestDelete(t.id, e)}
                                             className="text-[12px] bg-white text-rose px-4 py-1.5 rounded-full font-semibold shadow-soft"
                                         >
                                             Delete
                                         </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -1177,6 +1230,17 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                             ))}
                         </select>
                     </div>
+
+                    {/* Account: for entries typed in or read from an app */}
+                    {accountEditable(editingTransaction) && Object.keys(accounts).length > 0 && (
+                        <AccountPicker
+                            anchors={accounts}
+                            value={editForm.account}
+                            onChange={(key) => setEditForm(prev => ({ ...prev, account: key }))}
+                            label={editForm.type === TransactionType.EXPENSE ? 'Paid from' : 'Into'}
+                            className="mb-4"
+                        />
+                    )}
 
                     {/* Date */}
                     <div className="mb-4">

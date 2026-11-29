@@ -8,6 +8,7 @@ import { usePlan } from '../services/plan';
 import { opens } from '../services/planRules';
 import PlanLock from './PlanLock';
 import { analyzeIncome, byLabel, flowColumn, StreamBadge, prettyMerchant } from '../services/analyticsService';
+import { familyMoney } from '../services/pulseAnalysis';
 import { Mascot } from './ui/Brand';
 import BalanceTrend from './BalanceTrend';
 import { tick } from '../utils/haptics';
@@ -28,6 +29,8 @@ const BADGE_STYLES: Record<StreamBadge, { label: string; cls: string }> = {
 };
 
 const FLOW_COLORS = ['var(--sage)', 'var(--ocean)', 'var(--sand)', 'var(--lavender)', 'var(--rose)', 'var(--gold-1)'];
+// The diagram's stream for money sent to family (from 1.8.0).
+const FAMILY_NODE = 'To family';
 
 interface MonthAgg {
   inc: number;
@@ -110,6 +113,12 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
   );
 
   const storyKey = storyMonth && monthAgg.has(storyMonth) ? storyMonth : (monthKeys[0] ?? null);
+  // Money moved to Family payees that month: an outflow, not spending (from 1.8.0).
+  const family = useMemo(
+    () => (storyKey ? familyMoney(transactions, flowOf, new Date(+storyKey.slice(0, 4), +storyKey.slice(5) - 1, 1)) : null),
+    [storyKey, transactions, flowOf],
+  );
+  const familyOut = family?.out ?? 0;
   // The story's month as a date, for the balance chart (stable while it's picked).
   const storyEnd = useMemo(() => (storyKey ? new Date(+storyKey.slice(0, 4), +storyKey.slice(5) - 1, 1) : new Date()), [storyKey]);
   const now = new Date();
@@ -155,6 +164,13 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
           icon: 'warning', tone: 'neg',
           text: <>You spent <b>{formatWhole(Math.abs(saved))}</b> more than you earned{isCurrent ? ' so far this month' : ''}.</>,
         });
+    if (familyOut > 0) {
+      const most = family?.people[0];
+      lines.push({
+        icon: 'diversity_3', tone: 'mid',
+        text: <><b>{formatWhole(familyOut)}</b> went to family{most && family!.people.length > 1 ? <>, most to <b>{most.name}</b></> : most ? <>, to <b>{most.name}</b></> : null}: money moved, not spending.</>,
+      });
+    }
     if (m.maxExp) {
       lines.push({
         icon: 'local_fire_department', tone: 'mid',
@@ -178,7 +194,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
     }
 
     return { m, saved, lines, isCurrent };
-  }, [storyKey, monthAgg, currentKey, formatAmount, formatAmountCompact]);
+  }, [storyKey, monthAgg, currentKey, formatAmount, formatAmountCompact, familyOut, family]);
 
   // ── Flow diagram for the selected story month ──
   const flowSvg = useMemo(() => {
@@ -190,7 +206,9 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
     // the pool of smaller streams (services/analyticsService.ts).
     const left = flowColumn(byLabel(m.sources, prettyMerchant), m.inc, 4);
     const right = flowColumn(m.cats, m.out, 4);
-    const savings = m.inc - m.out;
+    // Money sent to family goes out of what was kept; what's left is saved.
+    if (familyOut > 0) right.push([FAMILY_NODE, familyOut]);
+    const savings = m.inc - m.out - familyOut;
     if (savings > 0) right.push(['Saved', savings]);
 
     const W = 100, H = 100, COL = 6, GAP = 2;
@@ -226,8 +244,8 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
         const c = (x1 + x2) / 2;
         ribbons.push({
           d: `M ${x1} ${y1a} C ${c} ${y1a}, ${c} ${y2a}, ${x2} ${y2a} L ${x2} ${y2b} C ${c} ${y2b}, ${c} ${y1b}, ${x1} ${y1b} Z`,
-          color: r.name === 'Saved' ? 'var(--sage)' : l.color,
-          opacity: r.name === 'Saved' ? 0.5 : 0.3,
+          color: r.name === 'Saved' ? 'var(--sage)' : r.name === FAMILY_NODE ? 'var(--lavender)' : l.color,
+          opacity: r.name === 'Saved' ? 0.5 : r.name === FAMILY_NODE ? 0.6 : 0.3,
         });
         leftCursor[li] += slice;
         rCursor += slice;
@@ -235,7 +253,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
     }
 
     return { leftNodes, rightNodes, ribbons, W, H, COL };
-  }, [storyKey, monthAgg]);
+  }, [storyKey, monthAgg, familyOut]);
 
   // ── Goals: current calendar month vs budgets ──
   const goalData = useMemo(() => {
@@ -354,7 +372,9 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
                 <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02] break-inside-avoid">
                   <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1">Money Flow</p>
                   <p className="text-[10px] text-muted-taupe mb-3">
-                    {monthLabel(storyKey)} · in {formatAmountCompact(story.m.inc)} → out {formatAmountCompact(story.m.out)}{story.saved > 0 ? ` → saved ${formatAmountCompact(story.saved)}` : ''}
+                    {monthLabel(storyKey)} · in {formatAmountCompact(story.m.inc)} → out {formatAmountCompact(story.m.out)}
+                    {familyOut > 0 ? ` → to family ${formatAmountCompact(familyOut)}` : ''}
+                    {story.saved - familyOut > 0 ? ` → saved ${formatAmountCompact(story.saved - familyOut)}` : ''}
                   </p>
 
                   <div className="flex gap-2">
@@ -380,7 +400,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
                       ))}
                       {flowSvg.rightNodes.map((n, i) => (
                         <rect key={`r${i}`} x={flowSvg.W - flowSvg.COL} y={n.y} width={flowSvg.COL} height={n.h} rx={1.5}
-                              fill={n.name === 'Saved' ? 'var(--sage)' : 'var(--mut)'} fillOpacity={n.name === 'Saved' ? 1 : 0.55}>
+                              fill={n.name === 'Saved' ? 'var(--sage)' : n.name === FAMILY_NODE ? 'var(--lavender)' : 'var(--mut)'} fillOpacity={n.name === 'Saved' || n.name === FAMILY_NODE ? 1 : 0.55}>
                           <title>{n.name}</title>
                         </rect>
                       ))}
@@ -413,7 +433,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
                       <p className="text-[9px] uppercase tracking-widest text-muted-taupe font-bold">Out</p>
                       {flowSvg.rightNodes.map((n, i) => (
                         <div key={i} className="flex items-center gap-1.5 min-w-0">
-                          <span className={`w-2 h-2 rounded-full shrink-0 ${n.name === 'Saved' ? 'bg-sage' : 'bg-[var(--mut)]/60'}`} />
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${n.name === 'Saved' ? 'bg-sage' : n.name === FAMILY_NODE ? 'bg-lavender' : 'bg-[var(--mut)]/60'}`} />
                           <span className={`text-[10px] truncate flex-1 ${n.name === 'Saved' ? 'text-sage font-semibold' : 'text-premium-charcoal'}`} title={n.name}>{n.name}</span>
                           <span className="text-[10px] text-muted-taupe shrink-0 tabular-nums">{formatAmountCompact(n.value)}</span>
                         </div>

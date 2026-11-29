@@ -39,6 +39,9 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
   // ── INCOME categories ────────────────────────────────────────────────────
   if (type === 'income') {
     if (desc.match(/\bsal\b|salary|payroll|stipend|ctc/)) return 'Salary';
+    // Cash paid in at a branch or a deposit machine (CDM, BNA): money moved
+    // from your cash, not income, once you keep a Cash account.
+    if (desc.match(/cash ?dep(osit)?|\bby cash\b|\bcdm\b|\bbna\b|\bcsh ?dep/)) return 'Cash Deposit';
     if (desc.match(/bonus|incentive|reward|cashback|\bcb\b/)) return 'Bonus';
     // Units sold back to a fund: your own money returning, not income (the
     // audits found redemptions filed as Investment Returns).

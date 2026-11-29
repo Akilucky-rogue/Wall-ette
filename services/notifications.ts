@@ -21,6 +21,7 @@ import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { PRICES, type Entitlement } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
+import { CASH_KEY, type AccountAnchors } from './accounts';
 
 export type NotificationTone = 'alert' | 'warn' | 'good' | 'info';
 
@@ -82,6 +83,10 @@ export interface NotificationInput {
   recurring?: boolean;
   /** The member's plan (services/plan.ts), only while paid plans are on. */
   plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> | null;
+  /** The wallet's accounts, for Cash's count reminder (from 1.8.0). */
+  accounts?: AccountAnchors;
+  /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
+  cashMoves?: Transaction[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -109,8 +114,9 @@ const MAX_SHOWN = 20;
 
 const RANK = {
   security: 0, plan: 5, overBudget: 10, overLimit: 11, copies: 20, creep: 23,
-  due: 30, nearBudget: 31, stale: 40, goal: 50, update: 60, release: 61,
+  due: 30, nearBudget: 31, stale: 40, cash: 41, goal: 50, update: 60, release: 61,
 } as const;
+const CASH_COUNT_DAYS = 30;
 
 /** Who a narration pays, as the screens show it. */
 const payee = (raw: string): string => prettyMerchant(raw);
@@ -421,7 +427,31 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
   return [];
 }
 
-/** Every notification that applies now, most important first. */
+/**
+ * Count your cash (from 1.8.0): a month or more since Cash was counted (or
+ * added), and money went in or out of it since. Once a month until it's
+ * counted again; counting starts it over.
+ */
+function cashNotes(input: NotificationInput): AppNotification[] {
+  const cash = input.accounts?.[CASH_KEY];
+  if (!cash) return [];
+  const last = cash.counted ?? cash.asOf?.slice(0, 10) ?? null;
+  if (!last || !isDay(last)) return [];
+  const days = Math.floor((input.now.getTime() - parseDay(last).getTime()) / DAY_MS);
+  if (days < CASH_COUNT_DAYS) return [];
+  const used = [...input.transactions, ...(input.cashMoves ?? [])].some(t => t.account === CASH_KEY && dayOf(t) > last);
+  if (!used) return [];
+  return [{
+    id: `cash-count:${last}:${Math.floor(days / CASH_COUNT_DAYS)}`,
+    tone: 'info',
+    icon: 'payments',
+    title: 'Count your cash',
+    body: `Last counted on ${shortDay(parseDay(last))}. Count what's in your wallet, and any difference becomes one entry.`,
+    action: { kind: 'screen', screen: AppScreen.BANK_ACCOUNTS, section: 'cash' },
+    rank: RANK.cash,
+  }];
+}
+
 /**
  * Budgets nearly used or over this month, and today's spending over the
  * daily limit: the notes the phone can also show as alerts
@@ -430,6 +460,7 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
 export const budgetAlerts = (input: Pick<NotificationInput, 'counted' | 'budgets' | 'dailyLimit' | 'now' | 'money'>): AppNotification[] =>
   budgetNotes(input as NotificationInput);
 
+/** Every notification that applies now, most important first. */
 export function buildNotifications(input: NotificationInput): AppNotification[] {
   return [
     ...securityNotes(input),
@@ -438,6 +469,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     ...walletNotes(input),
     ...dueNotes(input),
     ...dataNotes(input),
+    ...cashNotes(input),
     ...appNotes(input),
   ]
     .sort((a, b) => a.rank - b.rank || (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))

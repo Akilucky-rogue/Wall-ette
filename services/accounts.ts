@@ -5,11 +5,21 @@
  * wallet's balance is every account's opening plus every entry.
  *
  * An account is told apart by its bank and the last four digits of its
- * number, which is all Wall-ette keeps of the number.
+ * number, which is all Wall-ette keeps of the number. From 1.8.0 an account
+ * can also be added by hand (with what it holds that day), given a name and
+ * archived, and Cash is an account of its own (key `cash`): a withdrawal from
+ * a bank moves money into it, worked out from the bank's row (cashMoves).
  *
- * No runtime imports, so the check scripts can run it in Node.
+ * Only a type import, so the check scripts can run it in Node.
  */
 import type { Transaction } from '../types';
+
+/** Cash in hand: an account of its own, from 1.8.0. */
+export const CASH_KEY = 'cash';
+export const isCashKey = (key: string | null | undefined): boolean => key === CASH_KEY;
+
+/** Longest name an account can be given. */
+export const ACCOUNT_NAME_MAX = 30;
 
 export interface AccountAnchor {
   /** The bank, as the statement reader names it ("HDFC Bank"). */
@@ -26,6 +36,14 @@ export interface AccountAnchor {
    * carry no account) are its own.
    */
   legacy?: boolean;
+  /** A name given to it ("Salary"), shown instead of bank and digits. */
+  name?: string;
+  /** Kept, with its entries and balance, but left out of pickers and Home. */
+  archived?: boolean;
+  /** Added by hand, with what it held that day, rather than from a statement. */
+  added?: boolean;
+  /** Cash: the day its cash was last counted (YYYY-MM-DD), for the bell's reminder. */
+  counted?: string;
 }
 
 export type AccountAnchors = Readonly<Record<string, AccountAnchor>>;
@@ -34,8 +52,34 @@ export type AccountAnchors = Readonly<Record<string, AccountAnchor>>;
 export const accountKey = (bank: string, last4: string): string =>
   `${bank.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}:${last4}`;
 
-/** "HDFC Bank ••1234". */
-export const accountLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'>): string => `${a.bank} ••${a.last4}`;
+/** "HDFC Bank ••1234" (or "Cash"): what the bank and number say. */
+export const accountPlainLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'>): string =>
+  a.last4 ? `${a.bank} ••${a.last4}` : a.bank;
+
+/** Its name if it has one, else "HDFC Bank ••1234" (or "Cash"). */
+export const accountLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string }): string =>
+  a.name?.trim() || accountPlainLabel(a);
+
+// Short names for chips and rows, where "Equitas Small Finance Bank ••5678"
+// doesn't fit; banks not listed lose a trailing "Bank".
+const SHORT_BANK: Record<string, string> = {
+  'State Bank of India': 'SBI', 'Punjab National Bank': 'PNB', 'Union Bank of India': 'Union Bank',
+  'Central Bank of India': 'Central Bank', 'Kotak Mahindra Bank': 'Kotak', 'Saraswat Co-operative Bank': 'Saraswat',
+  'Equitas Small Finance Bank': 'Equitas', 'AU Small Finance Bank': 'AU', 'Airtel Payments Bank': 'Airtel',
+  'India Post Payments Bank': 'IPPB', 'IDFC FIRST Bank': 'IDFC FIRST', 'Indian Bank': 'Indian Bank', 'Yes Bank': 'Yes Bank',
+};
+
+/** "Equitas Small Finance Bank" → "Equitas", "HDFC Bank" → "HDFC". */
+export const shortBank = (bank: string): string =>
+  SHORT_BANK[bank] ?? (bank.replace(/\s+bank(\s+(ltd\.?|limited))?$/i, '').trim() || bank);
+
+/** Its name if it has one, else "Equitas ••5678" (or "Cash"): for chips and rows. */
+export const accountShortLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string }): string =>
+  a.name?.trim() || (a.last4 ? `${shortBank(a.bank)} ••${a.last4}` : a.bank);
+
+/** Cash, as an account: what was in hand on `asOf`. */
+export const cashAnchor = (opening: number, asOf: string): AccountAnchor =>
+  ({ bank: 'Cash', last4: '', opening: Math.round(opening * 100) / 100, asOf, added: true });
 
 /**
  * The last four digits of the account number printed on a statement:
@@ -61,6 +105,13 @@ export const headerLast4 = (text: string): string | null => accountLast4(text.sl
 export const totalOpening = (unassigned: number, accounts: AccountAnchors | undefined): number =>
   (Math.round(unassigned * 100) + Object.values(accounts ?? {}).reduce((s, a) => s + Math.round(a.opening * 100), 0)) / 100;
 
+/** A name as saved: trimmed, at most ACCOUNT_NAME_MAX characters, or none. */
+export const cleanAccountName = (name: unknown): string | undefined => {
+  if (typeof name !== 'string') return undefined;
+  const t = name.replace(/\s+/g, ' ').trim().slice(0, ACCOUNT_NAME_MAX).trim();
+  return t || undefined;
+};
+
 /** Accounts read back from saved settings or a backup; anything malformed is left out. */
 export function asAccountAnchors(raw: unknown): Record<string, AccountAnchor> {
   const out: Record<string, AccountAnchor> = {};
@@ -68,12 +119,87 @@ export function asAccountAnchors(raw: unknown): Record<string, AccountAnchor> {
   for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!v || typeof v !== 'object') continue;
     const a = v as Record<string, unknown>;
-    if (typeof a.bank !== 'string' || !a.bank.trim() || a.bank.length > 60) continue;
-    if (typeof a.last4 !== 'string' || !/^\d{4}$/.test(a.last4)) continue;
     if (typeof a.opening !== 'number' || !Number.isFinite(a.opening)) continue;
     const asOf = typeof a.asOf === 'string' && /^\d{4}-\d{2}-\d{2}/.test(a.asOf) ? a.asOf.slice(0, 10) : null;
+    const name = cleanAccountName(a.name);
+    const extras = {
+      ...(name ? { name } : {}),
+      ...(a.archived === true ? { archived: true } : {}),
+      ...(a.added === true ? { added: true } : {}),
+    };
+    if (key === CASH_KEY) {
+      const counted = typeof a.counted === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.counted) ? a.counted : null;
+      out[key] = { bank: 'Cash', last4: '', opening: Math.round(a.opening * 100) / 100, asOf, ...extras, ...(counted ? { counted } : {}) };
+      continue;
+    }
+    if (typeof a.bank !== 'string' || !a.bank.trim() || a.bank.length > 60) continue;
+    if (typeof a.last4 !== 'string' || !/^\d{4}$/.test(a.last4)) continue;
     if (key !== accountKey(a.bank, a.last4)) continue;
-    out[key] = { bank: a.bank.trim(), last4: a.last4, opening: Math.round(a.opening * 100) / 100, asOf, ...(a.legacy === true ? { legacy: true } : {}) };
+    out[key] = {
+      bank: a.bank.trim(), last4: a.last4, opening: Math.round(a.opening * 100) / 100, asOf,
+      ...(a.legacy === true ? { legacy: true } : {}), ...extras,
+    };
+  }
+  return out;
+}
+
+// ── Cash (from 1.8.0) ─────────────────────────────────────────────────────
+
+/** Taken out of a bank as cash (category Cash Withdrawal), not from Cash itself. */
+export const isWithdrawal = (t: Pick<Transaction, 'type' | 'category' | 'account' | 'cashOf'>): boolean =>
+  String(t.type) === 'EXPENSE' && t.category === 'Cash Withdrawal' && t.account !== CASH_KEY && !t.cashOf;
+
+/** Cash paid into a bank (category Cash Deposit). */
+export const isCashDeposit = (t: Pick<Transaction, 'type' | 'category' | 'account' | 'cashOf'>): boolean =>
+  String(t.type) === 'INCOME' && t.category === 'Cash Deposit' && t.account !== CASH_KEY && !t.cashOf;
+
+/**
+ * The day Cash's cash in hand was counted: from then on withdrawals and
+ * deposits are money moving between a bank and Cash, not spending or income.
+ * That day's are already in the count, so only later ones get a Cash side.
+ * Null without a Cash account.
+ */
+export const cashSince = (anchors: AccountAnchors): string | null => {
+  const cash = anchors[CASH_KEY];
+  if (!cash) return null;
+  return cash.asOf?.slice(0, 10) ?? '0000-00-00';
+};
+
+type CashRow = Pick<Transaction, 'type' | 'category' | 'account' | 'cashOf' | 'date'>;
+
+/** Whether this bank row moves money to or from Cash (from the day Cash was counted). */
+export const movesCash = (t: CashRow, since: string | null): boolean =>
+  !!since && (isWithdrawal(t) || isCashDeposit(t)) && t.date.slice(0, 10) >= since;
+
+/** Whether it has a Cash side: only after the counting day, whose cash the count already holds. */
+export const hasCashSide = (t: CashRow, since: string | null): boolean =>
+  movesCash(t, since) && t.date.slice(0, 10) > since!;
+
+/**
+ * The Cash side of each withdrawal and deposit after the day Cash was counted: an
+ * entry in Cash for the same amount the other way, worked out from the
+ * bank's row (never saved), so changing or deleting the row moves the cash
+ * with it. Money moved, so the wallet's balance is every bank and Cash
+ * together and a withdrawal isn't spending; what's spent from Cash is.
+ */
+export function cashMoves(entries: readonly Transaction[], anchors: AccountAnchors): Transaction[] {
+  const since = cashSince(anchors);
+  if (!since) return [];
+  const out: Transaction[] = [];
+  for (const t of entries) {
+    if (!hasCashSide(t, since)) continue;
+    const bank = t.account && anchors[t.account] ? accountLabel(anchors[t.account]) : 'your bank';
+    const withdrawn = isWithdrawal(t);
+    out.push({
+      id: `cash-${t.id}`,
+      amount: t.amount,
+      type: (withdrawn ? 'INCOME' : 'EXPENSE') as Transaction['type'],
+      category: t.category,
+      date: t.date,
+      account: CASH_KEY,
+      merchant: withdrawn ? `From ${bank}` : `Into ${bank}`,
+      cashOf: t.id,
+    });
   }
   return out;
 }
@@ -109,9 +235,14 @@ const labelOfKey = (key: string): string => {
 };
 
 export interface AccountSummary {
-  /** accountKey, or OTHER_ENTRIES. */
+  /** accountKey, CASH_KEY or OTHER_ENTRIES. */
   key: string;
   label: string;
+  /** The label in fewer letters ("Equitas ••5678"), for chips and rows. */
+  short: string;
+  /** "HDFC Bank ••1234" when the label is a name given to it. */
+  plain?: string;
+  archived?: boolean;
   /** Its opening balance plus every entry it holds, to the paisa. */
   balance: number;
   entries: number;
@@ -150,9 +281,14 @@ export function accountSummaries(
   let other: AccountSummary | null = null;
   for (const [key, s] of sums) {
     total += s.paise;
-    const summary = {
+    const anchor = anchors[key];
+    const label = key === OTHER_ENTRIES ? 'Other entries' : anchor ? accountLabel(anchor) : key === CASH_KEY ? 'Cash' : labelOfKey(key);
+    const summary: AccountSummary = {
       key,
-      label: key === OTHER_ENTRIES ? 'Other entries' : anchors[key] ? accountLabel(anchors[key]) : labelOfKey(key),
+      label,
+      short: anchor ? accountShortLabel(anchor) : label,
+      ...(anchor?.name && anchor.last4 ? { plain: accountPlainLabel(anchor) } : {}),
+      ...(anchor?.archived ? { archived: true } : {}),
       balance: s.paise / 100,
       entries: s.entries,
       latest: s.latest,
@@ -160,6 +296,55 @@ export function accountSummaries(
     if (key === OTHER_ENTRIES) { if (s.entries > 0 || s.paise !== 0) other = summary; }
     else accounts.push(summary);
   }
-  accounts.sort((a, b) => b.entries - a.entries || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  // Busiest first; Cash after the banks; archived ones last.
+  const rank = (s: AccountSummary) => (s.archived ? 2 : s.key === CASH_KEY ? 1 : 0);
+  accounts.sort((a, b) => rank(a) - rank(b) || b.entries - a.entries || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   return { accounts, other, total: total / 100 };
+}
+
+// ── Adding and picking accounts (from 1.8.0) ──────────────────────────────
+
+/**
+ * Banks to pick from when adding an account by hand. The first seven are
+ * named exactly as their statement readers name them, so an account added
+ * by hand and a statement from it are one account (same accountKey).
+ */
+export const BANKS: readonly string[] = [
+  'HDFC Bank', 'State Bank of India', 'IDFC FIRST Bank', 'Kotak Mahindra Bank', 'Union Bank of India',
+  'Saraswat Co-operative Bank', 'Equitas Small Finance Bank',
+  'ICICI Bank', 'Axis Bank', 'Bank of Baroda', 'Punjab National Bank', 'Canara Bank', 'Bank of India',
+  'IndusInd Bank', 'Yes Bank', 'Federal Bank', 'AU Small Finance Bank', 'IDBI Bank', 'Indian Bank',
+  'Central Bank of India', 'Bank of Maharashtra', 'RBL Bank', 'Airtel Payments Bank', 'India Post Payments Bank',
+];
+
+export interface AccountChoice {
+  key: string;
+  label: string;
+  /** For the chip: "Equitas ••5678". */
+  short: string;
+  cash: boolean;
+}
+
+/** The accounts an entry can be in: banks (A to Z), then Cash; archived ones left out unless `keep` is one. */
+export function accountChoices(anchors: AccountAnchors, keep?: string | null): AccountChoice[] {
+  const list = Object.entries(anchors)
+    .filter(([key, a]) => !a.archived || key === keep)
+    .map(([key, a]) => ({ key, label: accountLabel(a), short: accountShortLabel(a), cash: key === CASH_KEY }));
+  return list.sort((a, b) => Number(a.cash) - Number(b.cash) || a.label.localeCompare(b.label));
+}
+
+/** The bank accounts (Cash left out). */
+export const bankKeys = (anchors: AccountAnchors): string[] => Object.keys(anchors).filter(k => k !== CASH_KEY);
+
+/**
+ * The bank account whose number ends in these digits (a payment alert's
+ * "A/c XX1234"): the one account that matches, or none when no account or
+ * several do. Cash and archived accounts aren't matched.
+ */
+export function accountByDigits(anchors: AccountAnchors, digits: string): string | undefined {
+  const d = digits.replace(/\D/g, '');
+  if (d.length < 3) return undefined;
+  const hits = Object.entries(anchors).filter(([key, a]) =>
+    key !== CASH_KEY && !a.archived && a.last4 && (d.length >= 4 ? d.slice(-4) === a.last4 : a.last4.endsWith(d)));
+  return hits.length === 1 ? hits[0][0] : undefined;
 }

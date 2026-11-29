@@ -10,6 +10,7 @@ import {
   askFirst, closeToCheck, getInbox, loadInbox, loadSeen, openToCheck, removeToCheck, saveSeen, setToCheck, showAdded, subscribeInbox,
 } from '../services/paymentInbox';
 import { prettyMerchant } from '../services/analyticsService';
+import { accountByDigits } from '../services/accounts';
 import { useBackHandler } from '../utils/backStack';
 import { parseDay } from '../utils/dates';
 import { log } from '../utils/log';
@@ -48,7 +49,10 @@ const whenText = (w: ToCheck): string => {
  */
 const PaymentIntake: React.FC = () => {
   const { user } = useAuth();
-  const { storedTransactions, walletLoaded, addTransactions } = useWallet();
+  const { storedTransactions, walletLoaded, addTransactions, accounts } = useWallet();
+  const accountsRef = useRef(accounts);
+  accountsRef.current = accounts;
+  const accountFor = useCallback((digits: string) => accountByDigits(accountsRef.current, digits), []);
   // With no plan (once paid plans are on), payments stay on the phone,
   // unread, and are added when a plan starts again.
   const adding = canAdd(usePlan().access);
@@ -73,10 +77,10 @@ const PaymentIntake: React.FC = () => {
         const now = Date.now();
         const waiting = getInbox().toCheck;
         const seen = loadSeen(uid);
-        const plan = planIntake(notices, listRef.current, waiting, seen, { askFirst: askFirst() });
+        const plan = planIntake(notices, listRef.current, waiting, seen, { askFirst: askFirst(), accountFor });
         const added = plan.add.length > 0 ? addTransactions(plan.add) : 0;
         let note: string | null = null;
-        const fromShare = shared ? sharedToCheck(shared, new Date(now)) : null;
+        const fromShare = shared ? sharedToCheck(shared, new Date(now), accountFor) : null;
         if (shared && !fromShare) note = "The shared text doesn't show a payment Wall-ette can read, so nothing was added.";
         else if (fromShare && listRef.current.some(t => t.id === fromShare.entry.id)) {
           note = 'That payment is already in your wallet.';
@@ -94,7 +98,7 @@ const PaymentIntake: React.FC = () => {
     } finally {
       running.current = false;
     }
-  }, [uid, walletLoaded, adding, addTransactions]);
+  }, [uid, walletLoaded, adding, addTransactions, accountFor]);
 
   useEffect(() => { void run(); }, [run]);
   useEffect(() => onReaderEvent(() => { void run(); }), [run]);

@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useSyncExternalStore } from 'react';
-import QRCode from 'qrcode';
+import React, { useState, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, type MultiFactorResolver } from 'firebase/auth';
 import { collection, doc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { AppScreen } from '../types';
@@ -8,10 +7,9 @@ import { inputDigits, toBase, toShown } from '../utils/currencyUtils';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../services/firebase';
 import {
-  isTotpEnrolled, startTotpEnrollment, finishTotpEnrollment, unenrollTotp,
-  isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
-  type TotpEnrollmentStart,
+  isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
 } from '../services/mfa';
+import TwoFactorSheet from './TwoFactorSheet';
 import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled, authenticateBiometric, isNative } from '../utils/biometric';
 import { LOCK_NEVER, lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../utils/lockAfter';
 import { log } from '../utils/log';
@@ -29,7 +27,7 @@ import { getUnsaved, retryUnsaved, subscribeUnsaved } from '../services/cloudSav
 import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
 import { crashReportsOn, setCrashReports } from '../services/crashReports';
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../utils/theme';
-import { openAt } from '../utils/screenSection';
+import { openAt, takeSection } from '../utils/screenSection';
 import { PREVIEWS, setPreview, usePlan, type Preview } from '../services/plan';
 import { opens } from '../services/planRules';
 import { billingSupported, manageSubscription } from '../services/billing';
@@ -156,8 +154,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const { user } = useAuth();
   const {
     dailyLimit, setDailyLimit, formatAmount, formatWhole, lastLoginTime, transactions, getMonthlyIncome, getMonthlyExpense,
-    clearAllTransactions, currency, counted, budgets, shownRate, shownCurrency, accounts,
+    clearAllTransactions, currency, counted, budgets, shownRate, shownCurrency, accounts, profileName, setProfileName,
   } = useWallet();
+  // The name you go by (set-up, from 1.8.0), edited in Account and security.
+  const [nameDraft, setNameDraft] = useState(profileName);
+  useEffect(() => { setNameDraft(profileName); }, [profileName]);
+  const shownName = profileName || user?.email?.split('@')[0] || '';
   const accountCount = Object.keys(accounts).length;
   const toCheckCount = useSyncExternalStore(subscribeInbox, getInbox).toCheck.length;
 
@@ -319,62 +321,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     void setCrashReports(next);
   };
 
-  // ── Two-factor (TOTP) ──
+  // ── Two-factor sign-in (TwoFactorSheet) ──
   const [mfaOn, setMfaOn] = useState(false);
   useEffect(() => { if (user) setMfaOn(isTotpEnrolled(user)); }, [user]);
-
-  const [mfaModal, setMfaModal] = useState(false);
-  const [enrollment, setEnrollment] = useState<TotpEnrollmentStart | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [mfaCode, setMfaCode] = useState('');
-  const [mfaBusy, setMfaBusy] = useState(false);
-  const [mfaError, setMfaError] = useState('');
-
-  const openMfaEnroll = async () => {
-    if (!user) return;
-    setMfaModal(true); setMfaError(''); setMfaCode(''); setEnrollment(null); setQrDataUrl('');
-    setMfaBusy(true);
-    try {
-      const start = await startTotpEnrollment(user);
-      setEnrollment(start);
-      try {
-        const url = await QRCode.toDataURL(start.uri, { width: 220, margin: 1, color: { dark: '#333333', light: '#FFFFFF' } });
-        setQrDataUrl(url);
-      } catch { /* QR optional — manual key shown regardless */ }
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
-
-  const confirmMfaEnroll = async () => {
-    if (!user || !enrollment) return;
-    setMfaBusy(true); setMfaError('');
-    try {
-      await finishTotpEnrollment(user, enrollment.secret, mfaCode);
-      setMfaOn(true);
-      setMfaModal(false);
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
-
-  const disableMfa = async () => {
-    if (!user) return;
-    setMfaBusy(true); setMfaError('');
-    try {
-      await unenrollTotp(user);
-      setMfaOn(false);
-      setMfaModal(false);
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
+  // Home's Getting started opens two-factor sign-in's sheet.
+  useLayoutEffect(() => { if (page === 'account' && takeSection('twoFactor')) setTwoFactorOpen(true); }, [page]);
 
   // ── Delete account ──
   // Sign out: changes the cloud refused live only in this session, so signing
@@ -496,7 +448,6 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   ];
 
   // Back closes these dialogs first, unless they're busy (utils/backStack.ts).
-  useBackHandler(mfaModal, () => { if (!mfaBusy) setMfaModal(false); });
   useBackHandler(pwModal, () => { if (!pwBusy) setPwModal(false); });
   useBackHandler(delOpen, () => { if (!delBusy) setDelOpen(false); });
   useBackHandler(outWarn, () => setOutWarn(false));
@@ -524,10 +475,10 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
           <div className="bg-white rounded-[28px] p-5 shadow-raised border border-black/[0.02]">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-full bg-sage-light text-sage flex items-center justify-center shadow-soft shrink-0" aria-hidden="true">
-                <span className="font-display text-[26px] font-bold uppercase">{(user?.email ?? '?').charAt(0)}</span>
+                <span className="font-display text-[26px] font-bold uppercase">{(shownName || '?').charAt(0)}</span>
               </div>
               <div className="min-w-0">
-                <p className="font-display text-[20px] font-bold text-premium-charcoal truncate">{user?.email?.split('@')[0]}</p>
+                <p className="font-display text-[20px] font-bold text-premium-charcoal truncate">{shownName}</p>
                 <p className="text-[12px] text-muted-taupe truncate">{user?.email}</p>
               </div>
             </div>
@@ -586,6 +537,24 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       {page === 'account' && (
         <div className="px-6 pt-2 space-y-4">
           <Card>
+            <div className="px-4 py-3.5">
+              <label htmlFor="your-name" className="block text-[14px] font-semibold text-premium-charcoal">Your name</label>
+              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">Shown in Hub when you split costs, and used to spot transfers between your own accounts.</span>
+              <input
+                id="your-name"
+                value={nameDraft}
+                onChange={e => setNameDraft(e.target.value)}
+                onBlur={() => { if (nameDraft.trim() !== profileName) setProfileName(nameDraft); }}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                maxLength={40}
+                autoComplete="name"
+                placeholder={user?.email?.split('@')[0] ?? 'Your name'}
+                enterKeyHint="done"
+                className="w-full bg-zen-bg border border-black/[0.06] rounded-2xl px-4 py-2.5 text-[15px] text-premium-charcoal placeholder:text-muted-taupe/70 focus:outline-none focus:ring-2 focus:ring-sage/30"
+              />
+            </div>
+          </Card>
+          <Card>
             {isNative() && (
               <Row icon="fingerprint" iconCls="bg-sage-light text-sage" title="Biometric unlock"
                    sub={bioSupported ? 'Use your fingerprint or face to unlock Wall-ette' : 'No fingerprint or face is set up on this phone'}>
@@ -640,8 +609,10 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               </Row>
             )}
             <Row icon="shield_lock" iconCls="bg-blue-zen-light text-blue-zen" title="Two-factor sign-in"
-                 sub="A code from an authenticator app">
-              <span className="text-[11px] font-semibold px-3 py-1.5 rounded-full bg-zen-bg text-muted-taupe shadow-pressed">Coming soon</span>
+                 sub="A code from an authenticator app"
+                 onClick={() => setTwoFactorOpen(true)}>
+              <span className={`text-[11px] font-semibold px-3 py-1.5 rounded-full ${mfaOn ? 'bg-sage-light text-sage' : 'bg-zen-bg text-muted-taupe shadow-pressed'}`}>{mfaOn ? 'On' : 'Off'}</span>
+              {chevron}
             </Row>
           </Card>
           <p className="text-[12px] text-muted-taupe px-1">
@@ -711,8 +682,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             <Row icon="description" iconCls="bg-blue-zen-light text-blue-zen" title="Export and reports" sub="Statements, CSV and a full backup" onClick={() => onNavigate(AppScreen.EXPORT)}>
               {chevron}
             </Row>
-            <Row icon="account_balance" iconCls="bg-sage-light text-sage" title="Bank accounts"
-                 sub={accountCount > 0 ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}, each with its balance` : 'Each account from your statements, with its balance'}
+            <Row icon="account_balance" iconCls="bg-sage-light text-sage" title="Accounts"
+                 sub={accountCount > 0 ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}, each with its balance` : 'Your bank accounts and Cash, each with its balance'}
                  onClick={() => onNavigate(AppScreen.BANK_ACCOUNTS)}>
               {chevron}
             </Row>
@@ -850,63 +821,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
 
       {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__)} onClose={() => setNotesOpen(false)} />}
 
-      {/* ── 2FA modal ── */}
-      {mfaModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[100]" onClick={() => !mfaBusy && setMfaModal(false)}>
-          <div className="bg-white w-full max-w-[430px] rounded-t-[32px] md:rounded-[32px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] animate-slide-up max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-display font-bold text-premium-charcoal">Two-factor authentication</h3>
-              <button onClick={() => setMfaModal(false)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center" disabled={mfaBusy}>
-                <span className="material-symbols-outlined text-muted-taupe">close</span>
-              </button>
-            </div>
-
-            {mfaError && <div className="mb-4 p-3 bg-rose-light/40 border border-rose/20 rounded-xl text-rose text-xs font-medium leading-relaxed">{mfaError}</div>}
-
-            {mfaOn ? (
-              <>
-                <p className="text-[13px] text-muted-taupe leading-relaxed mb-5">
-                  Your account requires an authenticator code at every sign-in. Disabling removes this protection.
-                </p>
-                <button onClick={disableMfa} disabled={mfaBusy}
-                        className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50">
-                  {mfaBusy ? 'Removing…' : 'Turn off two-factor authentication'}
-                </button>
-              </>
-            ) : mfaBusy && !enrollment ? (
-              <div className="flex justify-center py-10">
-                <div className="h-8 w-8 rounded-full border-4 border-sage/20 border-t-sage animate-spin" />
-              </div>
-            ) : enrollment ? (
-              <>
-                <p className="text-[12px] text-muted-taupe leading-relaxed mb-4">
-                  1. Scan with Google Authenticator, Authy, or any TOTP app — or enter the key manually.
-                </p>
-                {qrDataUrl && (
-                  <div className="flex justify-center mb-4">
-                    <img src={qrDataUrl} alt="2FA QR code" className="rounded-xl border border-premium-charcoal/[0.08]" width={200} height={200} />
-                  </div>
-                )}
-                <div className="bg-zen-bg rounded-xl px-4 py-3 mb-5">
-                  <p className="text-[9px] uppercase tracking-wider text-muted-taupe font-bold mb-1">Manual key</p>
-                  <p className="text-[12px] font-mono text-premium-charcoal break-all select-all">{enrollment.secretKey}</p>
-                </div>
-                <p className="text-[12px] text-muted-taupe leading-relaxed mb-2">2. Enter the 6-digit code the app shows:</p>
-                <input
-                  type="text" inputMode="numeric" maxLength={6} value={mfaCode}
-                  onChange={e => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full text-center bg-zen-bg rounded-2xl px-5 py-3.5 text-premium-charcoal text-xl tracking-[0.5em] font-mono outline-none focus:ring-1 focus:ring-sage mb-4"
-                  placeholder="000000"
-                />
-                <button onClick={confirmMfaEnroll} disabled={mfaBusy || mfaCode.length < 6}
-                        className="w-full bg-sage text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50">
-                  {mfaBusy ? 'Verifying…' : 'Activate'}
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      )}
+      {twoFactorOpen && <TwoFactorSheet onClose={() => setTwoFactorOpen(false)} onChange={setMfaOn} />}
 
       {/* ── Change password modal ── */}
       {pwModal && (

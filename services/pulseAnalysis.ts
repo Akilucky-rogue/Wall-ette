@@ -13,6 +13,8 @@
  *            that charge on a schedule outside everyday categories),
  *            everyday spending and one-off payments
  *   insights short, specific findings, most useful first
+ *   family   (familyMoney, from 1.8.0) money moved to Family payees: the
+ *            month, the month before and who it went to
  *
  * Accuracy rules, each checked by scripts/check-pulse.mjs:
  *   - Every figure adds up: categories, the split, the days and the month's
@@ -31,6 +33,7 @@
 import { AppScreen, Category, Transaction, TransactionType } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant } from './analyticsService';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
+import { tidyName } from '../utils/names';
 import type { ScreenSection } from '../utils/screenSection';
 
 export interface MonthPoint {
@@ -185,6 +188,62 @@ export const keptShare = (kept: number, cameIn: number): string => {
   return p === 0 && kept > 0 ? 'under 1%' : `${p}%`;
 };
 const daysBetween = (a: string, b: string): number => Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / DAY_MS);
+
+// ── Money sent to family (from 1.8.0) ─────────────────────────────────────
+
+/** A Family payee's rule as a name: "ANITA SHARMA" or "anita sharma" → "Anita Sharma". */
+const personName = (match: string): string =>
+  /[A-Z]/.test(match) ? tidyName(match) : tidyName(match).replace(/(^|\s)([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
+
+/** What Pulse needs of the flow classifier (services/spend.ts flowClassifier). */
+export type FamilyFlow = (t: Transaction) => { moved: string | null; rule: { id: string; match: string } | null };
+
+export interface FamilyMoney {
+  /** Sent to family in the month, and in the month before. */
+  out: number;
+  prevOut: number;
+  /** Came from family in the month (money moved in, not income). */
+  in: number;
+  /** Who it went to, most first: one row per Family payee. */
+  people: PayeeRow[];
+}
+
+/**
+ * Money moved to payees sorted as Family in `month` (`entries`: every entry,
+ * not `counted`, which leaves money moved out), against the month before,
+ * and who it went to. Amounts to the paisa.
+ */
+export function familyMoney(entries: readonly Transaction[], flowOf: FamilyFlow, month: Date): FamilyMoney {
+  const key = keyOf(month.getFullYear(), month.getMonth());
+  const prev = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  const prevKey = keyOf(prev.getFullYear(), prev.getMonth());
+  let out = 0, prevOut = 0, cameIn = 0;
+  const people = new Map<string, PayeeRow>();
+  for (const t of entries) {
+    const info = flowOf(t);
+    if (info.moved !== 'family') continue;
+    const k = t.date.slice(0, 7);
+    if (k !== key && k !== prevKey) continue;
+    const paise = Math.round(t.amount * 100);
+    if (t.type === TransactionType.INCOME) { if (k === key) cameIn += paise; continue; }
+    if (k === prevKey) { prevOut += paise; continue; }
+    out += paise;
+    const name = info.rule ? personName(info.rule.match) : prettyMerchant(t.merchant || 'Family');
+    const id = info.rule?.id ?? name;
+    const row = people.get(id) ?? { name, amount: 0, count: 0 };
+    row.amount += paise;
+    row.count++;
+    people.set(id, row);
+  }
+  return {
+    out: out / 100,
+    prevOut: prevOut / 100,
+    in: cameIn / 100,
+    people: [...people.values()]
+      .map(p => ({ ...p, amount: p.amount / 100 }))
+      .sort((a, b) => b.amount - a.amount || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
+}
 
 /**
  * Whole-percent shares of `values` that add up to exactly 100 (largest

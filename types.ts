@@ -51,6 +51,12 @@ export interface Transaction {
    * not in your balance).
    */
   hubPart?: 'lent' | 'owed';
+  /**
+   * Never saved: set on the Cash side of a withdrawal or a cash deposit
+   * (services/accounts.ts cashMoves), worked out from the bank's row, whose
+   * id this is. Money moved, in the Cash account.
+   */
+  cashOf?: string;
 }
 
 export interface HubLink {
@@ -114,7 +120,7 @@ export enum AppScreen {
   INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Flow
   CATEGORY_SPLIT = 'CATEGORY_SPLIT',
   MONEY_MOVED = 'MONEY_MOVED', // payee rules: what counts as spending
-  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Bank accounts
+  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Accounts (banks and Cash)
   PAYMENT_APPS = 'PAYMENT_APPS', // Self → Your data → Payments from your apps (Android)
   IMPORT = 'IMPORT',
   EXPORT = 'EXPORT',
@@ -145,7 +151,7 @@ export const CATEGORIES = [
   'Pets', 'Gifts',
   'Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend',
   'Investment Returns', 'Redemption proceeds', 'Rental Income', 'Refunds',
-  'Investment', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Adjustment',
+  'Investment', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Cash Deposit', 'Adjustment',
   'Other', 'Uncategorized',
 ] as const;
 

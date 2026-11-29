@@ -25,14 +25,20 @@ public class MainActivity extends BridgeActivity {
     // white (androidx's default dark scrim).
     private static final int DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b);
 
+    // Off while the app is being developed (agreed 29 Nov 2026), so testers
+    // can take screenshots of the Play app too. Set it back to true before
+    // the Production release (docs/PLAY_SUBMISSION.md, section 8).
+    private static final boolean BLOCK_SCREEN_CAPTURE = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Balances and statements stay out of screenshots, screen recordings
-        // and the recent-apps preview (audit M11). Set before the WebView is
-        // created so no frame is shown without it. Debug builds leave screen
-        // capture on, so test and store screenshots can still be taken there.
+        // and the recent-apps preview (audit M11), once BLOCK_SCREEN_CAPTURE
+        // is on again. Set before the WebView is created so no frame is shown
+        // without it. Debug builds leave screen capture on, so test and store
+        // screenshots can still be taken there.
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        if (!debuggable) {
+        if (BLOCK_SCREEN_CAPTURE && !debuggable) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
         // The app's own plugin: payments from notifications and Share to

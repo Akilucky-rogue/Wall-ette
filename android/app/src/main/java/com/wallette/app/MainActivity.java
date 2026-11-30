@@ -96,6 +96,7 @@ public class MainActivity extends BridgeActivity {
         inFront = true;
         // The app shows these payments itself now.
         CaptureNotices.clear(this);
+        CaptureJob.appOpened(this);
     }
 
     @Override

@@ -6,12 +6,13 @@ import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.PersistableBundle;
 import android.util.Log;
 import androidx.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -34,14 +35,18 @@ public class CaptureJob extends JobService {
     private static final String IDS = "ids";
     private static final String DATES = "dates";
     private static final String LOG_TAG = "WalletteCapture";
+    private static final String PREFS = "wallette_capture";
+    private static final String WAIT_FOR_APP = "waitForApp";
 
     /** A notices job is running; a payment kept meanwhile is read by the next one. */
     private static boolean readingNotices = false;
+    /** The page runs of the jobs started and not yet answered, by job id (main thread). */
+    private static final Map<Integer, CaptureRunner.Run> RUNS = new HashMap<>();
 
     /** A payment notification was kept while the app isn't in front: read it in a moment. */
     static void readNotices(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
-        if (jobs == null || readingNotices || jobs.getPendingJob(NOTICES_JOB) != null) return;
+        if (jobs == null || readingNotices || waitForApp(context) || jobs.getPendingJob(NOTICES_JOB) != null) return;
         PersistableBundle extras = new PersistableBundle();
         extras.putString(KIND, "notices");
         jobs.schedule(new JobInfo.Builder(NOTICES_JOB, new ComponentName(context, CaptureJob.class))
@@ -74,7 +79,7 @@ public class CaptureJob extends JobService {
         PersistableBundle extras = params.getExtras();
         String kind = extras.getString(KIND, "notices");
         boolean notices = "notices".equals(kind);
-        if (notices && (MainActivity.inFront || !PaymentAlertStore.isOn(this))) return false;
+        if (notices && (MainActivity.inFront || !PaymentAlertStore.isOn(this) || waitForApp(this))) return false;
         JSONArray pending = notices ? PaymentAlertStore.pending(this) : new JSONArray();
         if (notices && pending.length() == 0) return false;
 
@@ -89,18 +94,19 @@ public class CaptureJob extends JobService {
             return false;
         }
         if (notices) readingNotices = true;
-        if (!CaptureRunner.run(this, job, pending.toString(), result -> finished(params, kind, result))) {
-            // Another job is running: this one tries again shortly, so an
-            // Undo or an Add tapped meanwhile isn't lost.
-            if (notices) readingNotices = false;
-            new Handler(Looper.getMainLooper()).post(() -> jobFinished(params, true));
-        }
+        // Runs now, or right after a job already running (CaptureRunner).
+        int jobId = params.getJobId();
+        RUNS.put(jobId, CaptureRunner.run(this, job, pending.toString(), result -> {
+            RUNS.remove(jobId);
+            finished(params, kind, result);
+        }));
         return true;
     }
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        CaptureRunner.cancel();
+        CaptureRunner.Run run = RUNS.remove(params.getJobId());
+        if (run != null) CaptureRunner.cancel(run);
         if ("notices".equals(params.getExtras().getString(KIND))) readingNotices = false;
         return true;
     }
@@ -115,7 +121,9 @@ public class CaptureJob extends JobService {
             Log.i(LOG_TAG, kind + ": " + status + (error.isEmpty() ? "" : " (" + error + ")"));
         }
         if (!"ok".equals(status)) {
-            // Offline or not confirmed: again later. Signed out or no plan: they wait for the app.
+            // Offline or not confirmed: again later. Signed out or no plan: they
+            // wait for the app, and the phone stops trying until it's opened.
+            if (notices && ("signed-out".equals(status) || "paused".equals(status))) setWaitForApp(this, true);
             jobFinished(params, "retry".equals(status));
             return;
         }
@@ -127,6 +135,24 @@ public class CaptureJob extends JobService {
         jobFinished(params, false);
         // Kept while this one ran.
         if (notices && !MainActivity.inFront && PaymentAlertStore.pendingCount(this) > 0) readNotices(this);
+    }
+
+    /** The app came to the front: it reads the payments itself, and the phone may try again after. */
+    static void appOpened(Context context) {
+        if (waitForApp(context)) setWaitForApp(context, false);
+    }
+
+    /** Signed out or without a plan last time: payments wait for the app until it's opened. */
+    private static boolean waitForApp(Context context) {
+        return prefs(context).getBoolean(WAIT_FOR_APP, false);
+    }
+
+    private static void setWaitForApp(Context context, boolean wait) {
+        prefs(context).edit().putBoolean(WAIT_FOR_APP, wait).apply();
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     private static JSONArray array(@Nullable String[] values) {

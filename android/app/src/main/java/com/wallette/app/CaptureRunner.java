@@ -15,6 +15,7 @@ import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -25,8 +26,10 @@ import org.json.JSONObject;
  * app's own origin (https://localhost, as Capacitor serves the app), so the
  * page shares the signed-in session and the phone's storage with the app. The
  * page (background/capture.ts) does what the open app does and answers
- * through the WalletteCapture bridge. One job at a time; one that hasn't
- * answered in 45 seconds counts as failed. Main thread only.
+ * through the WalletteCapture bridge. One job at a time: one that arrives
+ * while another runs waits for it (an Undo tapped while a payment is being
+ * added runs right after). One that hasn't answered in 45 seconds counts as
+ * failed. Main thread only.
  */
 final class CaptureRunner {
     interface Done {
@@ -39,17 +42,33 @@ final class CaptureRunner {
     private static final long TIMEOUT_MS = 45_000;
 
     @Nullable private static Run current;
+    /** Jobs that came while one was running, in order. */
+    private static final ArrayDeque<Run> waiting = new ArrayDeque<>();
 
     private CaptureRunner() {}
 
-    /** Starts `job` with the kept `notices` (JSON); false while another job is still running. */
+    /** Runs `job` with the kept `notices` (JSON), now or after the jobs before it; `done` hears the answer. */
+    @MainThread
+    static Run run(Context context, JSONObject job, String notices, Done done) {
+        Run run = new Run(context.getApplicationContext(), job.toString(), notices, done);
+        if (current == null) start(run);
+        else waiting.add(run);
+        return run;
+    }
+
+    /** The system stopped that job: it ends, or never starts, without an answer. */
+    @MainThread
+    static void cancel(Run run) {
+        if (waiting.remove(run)) return;
+        run.end(null, false);
+    }
+
     @MainThread
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    static boolean run(Context context, JSONObject job, String notices, Done done) {
-        if (current != null) return false;
-        Context app = context.getApplicationContext();
+    private static void start(Run run) {
+        Context app = run.app;
         WebView web = new WebView(app);
-        Run run = new Run(web, done);
+        run.web = web;
         current = run;
 
         WebSettings settings = web.getSettings();
@@ -58,7 +77,7 @@ final class CaptureRunner {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        web.addJavascriptInterface(new Bridge(job.toString(), notices, run), "WalletteCapture");
+        web.addJavascriptInterface(new Bridge(run.job, run.notices, run), "WalletteCapture");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -75,13 +94,6 @@ final class CaptureRunner {
         });
         run.main.postDelayed(run.timeout, TIMEOUT_MS);
         web.loadUrl(PAGE);
-        return true;
-    }
-
-    /** Stops the running job without an answer (the system stopped its job). */
-    @MainThread
-    static void cancel() {
-        if (current != null) current.end(null, false);
     }
 
     /** The app's own file at `path`, from assets/public as Capacitor serves them, or a 404. */
@@ -114,16 +126,21 @@ final class CaptureRunner {
         return "application/octet-stream";
     }
 
-    /** One running job: its WebView, its timer and who to tell. */
-    private static final class Run {
-        final WebView web;
+    /** One job: what it is, its WebView and timer once it runs, and who to tell. */
+    static final class Run {
+        final Context app;
+        final String job;
+        final String notices;
         final Done done;
         final Handler main = new Handler(Looper.getMainLooper());
         final Runnable timeout = () -> end(null, true);
+        @Nullable WebView web;
         private boolean over = false;
 
-        Run(WebView web, Done done) {
-            this.web = web;
+        Run(Context app, String job, String notices, Done done) {
+            this.app = app;
+            this.job = job;
+            this.notices = notices;
             this.done = done;
         }
 
@@ -132,11 +149,15 @@ final class CaptureRunner {
             if (over) return;
             over = true;
             main.removeCallbacks(timeout);
-            web.stopLoading();
-            web.removeJavascriptInterface("WalletteCapture");
-            web.destroy();
+            if (web != null) {
+                web.stopLoading();
+                web.removeJavascriptInterface("WalletteCapture");
+                web.destroy();
+            }
             if (current == this) current = null;
             if (tell) done.done(result);
+            // The next one waiting, unless the answer started one already.
+            if (current == null && !waiting.isEmpty()) start(waiting.poll());
         }
     }
 

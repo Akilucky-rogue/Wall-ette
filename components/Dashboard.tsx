@@ -25,6 +25,7 @@ import {
 import { showAccountInVault } from '../utils/vaultAccount';
 import { ProfileChip } from './ProfilesSheet';
 import { IS_WEB } from '../utils/platform';
+import { CALCULATORS_URL } from '../utils/site';
 
 interface DashboardProps {
   onNavigate: (screen: AppScreen) => void;
@@ -241,8 +242,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   };
 
   // Quick services. The web app's desktop rail has Import a statement, so the
-  // tiles beside the wallet leave it out there.
-  const quickServices = (withImport: boolean) => (
+  // tiles beside the wallet leave it out there, and Calculate (the website's
+  // calculators) takes its place.
+  const quickServices = (withImport: boolean, withCalculate = false) => (
     <>
           <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5">Quick services</h3>
           <div className="grid grid-cols-3 gap-4">
@@ -302,6 +304,23 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">Left to spend</span>
             </button>
+            {withCalculate && (
+            <a
+              href={CALCULATORS_URL}
+              target="_blank"
+              rel="noopener"
+              aria-label="Calculate: money calculators on the Wall·ette website, in a new tab"
+              className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
+            >
+              <div className="bg-sand-light text-sand-ink p-3 rounded-2xl">
+                <span className="material-symbols-outlined" aria-hidden="true">calculate</span>
+              </div>
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">
+                Calculate
+                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">open_in_new</span>
+              </span>
+            </a>
+            )}
           </div>
     </>
   );
@@ -473,7 +492,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </section>
       )}
       <div className="hidden lg:block lg:col-span-5 lg:pt-3">
-        {quickServices(!IS_WEB)}
+        {quickServices(!IS_WEB, IS_WEB)}
       </div>
       </div>
 
@@ -568,6 +587,28 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       <div className="px-6 py-8 break-inside-avoid lg:hidden">
         {quickServices(true)}
       </div>
+      {/* The web app on phones and tablets: the website's calculators, as a card
+          (on desktops it's a quick service beside the wallet) */}
+      {IS_WEB && (
+        <div className="px-6 pb-4 -mt-4 break-inside-avoid lg:hidden">
+          <a
+            href={CALCULATORS_URL}
+            target="_blank"
+            rel="noopener"
+            className="w-full bg-white rounded-3xl p-4 shadow-soft border border-black/[0.02] flex items-center gap-3 text-left"
+          >
+            <span className="w-10 h-10 rounded-2xl bg-sand-light text-sand-ink flex items-center justify-center shrink-0" aria-hidden="true">
+              <span className="material-symbols-outlined text-[20px]">calculate</span>
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-premium-charcoal text-[13px] font-semibold">Calculate</span>
+              <span className="block text-muted-taupe text-[11px] truncate">EMI, savings goal, emergency fund and more, on wall-ette.com</span>
+            </span>
+            <span className="material-symbols-outlined text-muted-taupe/60 text-[18px] shrink-0" aria-hidden="true">open_in_new</span>
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </div>
+      )}
       {/* Savings Rate + Category Breakdown */}
       {(income > 0 || categoryBreakdown.length > 0) && (
         <div className="px-6 py-2 mb-2 grid grid-cols-2 gap-4 break-inside-avoid">

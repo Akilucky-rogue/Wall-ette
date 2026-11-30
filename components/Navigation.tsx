@@ -38,7 +38,7 @@ const isActive = (tab: typeof TABS[number], current: AppScreen) => current === t
  * left with the same four tabs and the two things people do most, adding an
  * entry and importing a statement. App.tsx pads the content for the rail.
  * In the web app the rail also holds Ask Wall-ette (coming soon), which
- * Pulse shows on phones and tablets.
+ * Pulse shows on phones and tablets, and a way back to the website.
  */
 const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, showDock = true }) => {
   const go = (screen: AppScreen) => { if (currentScreen !== screen) tick(); onNavigate(screen); };
@@ -128,6 +128,16 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">upload_file</span>
             Import a statement
           </button>
+          {/* The web app: back to the website the app lives in (wall-ette.com) */}
+          {IS_WEB && (
+            <a
+              href="/"
+              className="w-full flex items-center justify-center gap-1.5 pt-2 pb-0.5 rounded-xl text-[12px] font-semibold text-muted-taupe hover:text-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              Back to the website
+            </a>
+          )}
         </div>
       </nav>
     </>

@@ -161,18 +161,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] lg:max-w-6xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
       <Garden />
       {IS_WEB && page === 'hub' ? (
-        // The web app's top bar, as on Home and Vault: the month, then
-        // Personal, Family or Split, and the bell.
+        // The web app's top bar, as on Home and Vault: Personal, Family or
+        // Split, and the bell. The month is picked on the cards, as Home's is.
         <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 sticky top-0 z-30">
           <TopBarRow
             mode="personal"
             onNavigate={onNavigate}
-            lead={(
-              <>
-                <h2 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Pulse</h2>
-                {monthSwitch}
-              </>
-            )}
+            lead={<h2 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Pulse</h2>}
           />
         </div>
       ) : (
@@ -226,6 +221,31 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     },
   ];
 
+  // In the web app the month is picked on the cards (after 1.9.0), as Home's
+  // is: one month for every card in the stack.
+  const cardMonthSwitch = (
+    <div className="flex items-center text-[12px] font-semibold whitespace-nowrap shrink-0 -mr-1.5">
+      <button onClick={() => goMonth(-1)} disabled={!canBack} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30" aria-label="Previous month">
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+      </button>
+      <button onClick={() => { setHeatDay(null); pulseView.setMonth(null); }} className="px-1 tabular-nums" title="Go to the newest month">
+        {selected.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
+      </button>
+      <button onClick={() => goMonth(1)} disabled={!canForward} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30" aria-label="Next month">
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+      </button>
+    </div>
+  );
+  /** Against the month before, or how far into the month: under each card's figure. */
+  const compareOf = (x: PulseResult): string => x.compare
+    ? x.compare.kind === 'sameDay'
+      ? `${Math.abs(x.compare.change)}% ${x.compare.change >= 0 ? 'more' : 'less'} than by this day in ${x.prevName}`
+      : `${Math.abs(x.compare.change)}% ${x.compare.change >= 0 ? 'more' : 'less'} than ${x.prevName}`
+    : x.isCurrent ? `Day ${x.pace.through} of ${x.pace.daysInMonth}` : `${x.pace.daysInMonth} days`;
+  const heroLine = empty ? `No entries for ${r.name}`
+    : r.review ? (r.review.amount >= 1000 ? `${formatWhole(r.review.amount)} of this is still to review` : `${r.prevName} has ${formatWhole(r.review.prevAmount)} still to review`)
+    : compareLine ?? (r.isCurrent ? `Day ${p.through} of ${p.daysInMonth}` : `${p.daysInMonth} days`);
+
   // The month's key figure, on the wallet.
   const heroBody = (
     <>
@@ -234,12 +254,17 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           {p.behind && p.through > 0 && <DenimLabel className="text-[11px]">Entries up to {p.through} {shortDay(selected).split(' ')[1]}</DenimLabel>}
         </div>
         <DenimFigure className="mt-4">{formatWhole(r.spent)}</DenimFigure>
+        {IS_WEB ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
+            <p className="text-[12px] font-medium text-denim-mut min-w-0">{heroLine}</p>
+            {cardMonthSwitch}
+          </div>
+        ) : (
         <p className="text-[12px] font-medium text-denim-mut mt-3 min-h-[18px]">
-          {empty ? `No entries for ${r.name}`
-            : r.review ? (r.review.amount >= 1000 ? `${formatWhole(r.review.amount)} of this is still to review` : `${r.prevName} has ${formatWhole(r.review.prevAmount)} still to review`)
-            : compareLine ?? (r.isCurrent ? `Day ${p.through} of ${p.daysInMonth}` : `${p.daysInMonth} days`)}
+          {heroLine}
         </p>
-        <div className="grid grid-cols-2 gap-2.5 mt-4">
+        )}
+        <div className={`grid grid-cols-2 gap-2.5 ${IS_WEB ? 'mt-3' : 'mt-4'}`}>
           <Pocket
             label="Came in" icon="south_west"
             value={`+${formatAmountCompact(r.cameIn)}`}
@@ -274,7 +299,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           note={ar.isCurrent ? `Spent in ${ar.name} so far` : `Spent in ${ar.name}`}
           onEntries={() => { showAccountInVault(pl.key); onNavigate(AppScreen.HISTORY); }}
         >
-          <div className="relative grid grid-cols-2 gap-2.5 mt-4">
+          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
+            <p className="text-[12px] font-medium min-w-0" style={{ color: 'var(--wallet-mut)' }}>
+              {ar.spent === 0 && ar.cameIn === 0 ? `No entries for ${ar.name}` : compareOf(ar)}
+            </p>
+            {cardMonthSwitch}
+          </div>
+          <div className="relative grid grid-cols-2 gap-2.5 mt-3">
             <Pocket
               label="Came in" icon="south_west"
               value={`+${formatAmountCompact(ar.cameIn)}`}

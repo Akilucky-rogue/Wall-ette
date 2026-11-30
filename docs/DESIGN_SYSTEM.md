@@ -117,12 +117,15 @@ all behind `IS_WEB` in `utils/platform.ts`; the Android app is unchanged.
   wallet), then Personal, Family and Split, then the bell. Family and Split
   open Home's other modes; Vault and Pulse stay your own.
 - Desktops: the logo is only in the rail; the rail holds Import (so Home's
-  quick services leave it out) and Ask Wall-ette (so Pulse does).
+  quick services leave it out, and Calculate, the website's calculators,
+  takes its place), Ask Wall-ette (so Pulse does) and a way back to the
+  website. On phones and tablets Calculate is a card under quick services.
 - The stacks of account cards (Home and Pulse) have arrows either side on
   desktops, and Home's cards offer 3 months, 6 months and 1 year besides
   Month and All time.
 - Pulse has Home's shape: a stack of cards (all accounts, then each one's
-  spending) beside Dive deep, its quick services.
+  spending) beside Dive deep, its quick services. The month is picked on
+  the cards, as on Home, not in the top bar.
 - Vault has a Transfers filter (money moved, and transfers still to sort);
   on desktops its tools sit at the end of the filter row.
 

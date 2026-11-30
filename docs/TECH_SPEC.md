@@ -117,7 +117,10 @@ Plain React context — no Redux/Zustand.
   **Sign in with Google** (`services/googleSignIn.ts`): on Android, Android's account picker
   (Credential Manager, through `@capgo/capacitor-social-login`, built with Google only) returns
   an ID token for the project's web client and Firebase signs in with
-  `signInWithCredential`; on the web, `signInWithPopup`. A first Google sign-in creates the
+  `signInWithCredential`; on the web, `signInWithPopup`, through `authDomain: "wall-ette.com"`
+  (Firebase Hosting's custom domain for the project, so the popup's handler is
+  `wall-ette.com/__/auth/handler`, an authorized redirect URI on the web client, and not the
+  project's firebaseapp.com address). A first Google sign-in creates the
   account and records the terms consent the note beside the button asks for. The lock screen,
   Change password and Delete account follow the account's providers (password, Google or
   both). Setup outside the code: docs/PLAY_SUBMISSION.md §5a.

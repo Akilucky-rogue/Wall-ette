@@ -9,9 +9,11 @@ import type { Auth } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 
 // Public web configuration (the same as the app's services/firebase.ts).
+// authDomain is wall-ette.com, so the Google popup runs on the site's own
+// address (wall-ette.com/__/auth/handler); see services/firebase.ts.
 const CONFIG = {
   apiKey: "AIzaSyD-hkH72RsRSKwpltZQSZSfEzynqb8n4Os",
-  authDomain: "wall-e-7a113.firebaseapp.com",
+  authDomain: "wall-ette.com",
   projectId: "wall-e-7a113",
   storageBucket: "wall-e-7a113.firebasestorage.app",
   messagingSenderId: "881370415293",

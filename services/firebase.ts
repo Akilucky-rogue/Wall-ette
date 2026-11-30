@@ -13,9 +13,16 @@ import { Capacitor } from '@capacitor/core';
 import { log } from '../utils/log';
 
 // Configuration provided for the Wall-ette app
+//
+// authDomain is wall-ette.com, the custom domain Firebase Hosting serves for
+// this project, so the web's Google popup runs on Wall·ette's own address
+// (wall-ette.com/__/auth/handler) and not on the Firebase project's. That
+// address is an authorized redirect URI on the web OAuth client (Google Cloud
+// console; docs/PLAY_SUBMISSION.md §5a). The Android app doesn't use it: it
+// signs in without the popup helper (below and services/googleSignIn.ts).
 const firebaseConfig = {
   apiKey: "AIzaSyD-hkH72RsRSKwpltZQSZSfEzynqb8n4Os",
-  authDomain: "wall-e-7a113.firebaseapp.com",
+  authDomain: "wall-ette.com",
   projectId: "wall-e-7a113",
   storageBucket: "wall-e-7a113.firebasestorage.app",
   messagingSenderId: "881370415293",

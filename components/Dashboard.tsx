@@ -19,6 +19,7 @@ import Garden from './ui/Garden';
 import { useAccountPlaces } from './AccountSheets';
 import { CASH_KEY } from '../services/accounts';
 import { showAccountInVault } from '../utils/vaultAccount';
+import { ProfileChip } from './ProfilesSheet';
 
 interface DashboardProps {
   onNavigate: (screen: AppScreen) => void;
@@ -316,8 +317,10 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto overflow-x-hidden pb-24 lg:pb-12 bg-zen-bg">
       <Garden />
-      {/* Header: the brand, Personal or Hub, and the bell */}
+      {/* Header: the brand, Personal, Family or Hub, and the bell */}
       <HomeBar mode="personal" onNavigate={onNavigate} />
+      {/* Whose wallet, once there are profiles you manage (1.9.0) */}
+      <ProfileChip />
 
       {/* The wallet: the balance for the period picked, with what came in and
           went out in its two pockets (styles.css .wallet) */}

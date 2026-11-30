@@ -5,6 +5,8 @@ import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';
 import Garden from '../ui/Garden';
 import { Avatar } from '../hub/common';
+import { ProfilesSheet } from '../ProfilesSheet';
+import { useProfiles } from '../../context/ProfilesContext';
 import { useAuth } from '../../context/AuthContext';
 import { useFamily } from '../../context/FamilyContext';
 import { useWallet } from '../../context/WalletContext';
@@ -35,7 +37,8 @@ const KIND: Record<FamilyEntry['k'], { label: string; tone: string; sign: string
 const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { family, members, me, loaded, ready, isOwner, error } = useFamily();
   const pending = useSyncExternalStore(onPendingFamilyInvite, pendingFamilyInvite);
-  const [sheet, setSheet] = useState<'start' | 'invite' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'start' | 'invite' | 'settings' | 'profiles' | null>(null);
+  const { profiles } = useProfiles();
 
   return (
     // Home's width, so the bar (and its switch) stays put between modes.
@@ -86,10 +89,28 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             onSettings={() => { tick(); setSheet('settings'); }}
           />
         )}
+
+        {loaded && (
+          <Card className="flex items-start gap-3">
+            <IconChip icon="switch_account" tint="bg-sand-light text-sand-ink" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold text-premium-charcoal">Profiles you manage</p>
+              <p className="text-[13px] text-muted-taupe mt-0.5">
+                {profiles.length
+                  ? `${profiles.map(p => p.name).join(', ')}. Switch to one at the top of Home.`
+                  : "For family who don't use Wall·ette, a child or a parent: a wallet you keep for them."}
+              </p>
+              <button onClick={() => { tick(); setSheet('profiles'); }} className="mt-3 px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">
+                {profiles.length ? 'Manage profiles' : 'Add a profile'}
+              </button>
+            </div>
+          </Card>
+        )}
       </div>
 
       {pending && <JoinFamilySheet code={pending} onDone={() => setSheet(null)} />}
       {!pending && sheet === 'start' && <StartFamilySheet onClose={() => setSheet(null)} />}
+      {!pending && sheet === 'profiles' && <ProfilesSheet onClose={() => setSheet(null)} startAdding={profiles.length === 0} />}
       {!pending && sheet === 'invite' && family && <InviteFamilySheet family={family} onClose={() => setSheet(null)} />}
       {!pending && sheet === 'settings' && family && me && (
         <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} />

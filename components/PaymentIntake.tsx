@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'rea
 import { createPortal } from 'react-dom';
 import { TransactionType, type Transaction } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useProfiles } from '../context/ProfilesContext';
 import { useWallet } from '../context/WalletContext';
 import { planIntake, sharedToCheck, type ToCheck } from '../services/captured';
 import { viaName } from '../services/paymentAlerts';
@@ -55,7 +56,9 @@ const PaymentIntake: React.FC = () => {
   const accountFor = useCallback((digits: string) => accountByDigits(accountsRef.current, digits), []);
   // With no plan (once paid plans are on), payments stay on the phone,
   // unread, and are added when a plan starts again.
-  const adding = canAdd(usePlan().access);
+  // While a profile you manage is open, they wait for your own wallet (1.9.0).
+  const { active: profileOpen } = useProfiles();
+  const adding = canAdd(usePlan().access) && !profileOpen;
   const inbox = useSyncExternalStore(subscribeInbox, getInbox);
   const listRef = useRef(storedTransactions);
   listRef.current = storedTransactions;

@@ -240,6 +240,32 @@ service cloud.firestore {
           || (to.get('uid', null) == null && item.createdBy == request.auth.uid);
     }
 
+    // ========== PROFILES YOU MANAGE (from 1.9.0) ==========
+    // Checked by scripts/check-profile-rules.mjs on the emulator.
+    // users/{uid}/profiles/{pid}: a wallet inside the account for family who
+    // don't sign in (services/profileStore.ts). The account's own, like its
+    // wallet: its settings, and its entries by month in the account's shape.
+    match /users/{userId}/profiles/{profileId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                    && profileId.matches('^[A-Za-z0-9]{1,40}$')
+                    && request.resource.data.keys().hasOnly(['name', 'createdAt', 'updatedAt'])
+                    && hubText(request.resource.data.name, 40);
+
+      match /settings/{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /months/{monthId} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null && request.auth.uid == userId
+                      && monthId.matches('^[0-9]{4}-[0-9]{2}(-[0-9]+)?$')
+                      && request.resource.data.keys().hasOnly(['entries'])
+                      && (!('entries' in request.resource.data)
+                          || (request.resource.data.entries is map
+                              && request.resource.data.entries.size() <= 5000));
+      }
+    }
+
     // ========== FAMILY (from 1.9.0) ==========
     // Checked by scripts/check-family-rules.mjs on the emulator.
     // docs/PLAN_1.9.0.md. families/{familyId} is shared by the accounts in its

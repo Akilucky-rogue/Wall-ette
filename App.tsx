@@ -11,6 +11,7 @@ import PlansHost from './components/PlansHost';
 import SetupHost from './components/SetupHost';
 import FamilyShareHost from './components/FamilyShareHost';
 import { FamilyProvider } from './context/FamilyContext';
+import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
 import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
 import Navigation from './components/Navigation';
@@ -126,6 +127,10 @@ takeFamilyInviteFromAddress();
 
 function AppContent() {
   const { user, loading } = useAuth();
+  // The wallet shown: the account's own, or a profile it manages (1.9.0).
+  // Switching mounts the wallet again, so every screen reads the one chosen.
+  const { active: activeProfile } = useProfiles();
+  const walletKey = activeProfile ?? 'own';
   // Native cold start opens LOCKED: a signed-in session resumes behind the
   // biometric/password gate instead of straight onto the dashboard. This is
   // what makes "biometric login" real — open app → fingerprint → in.
@@ -417,7 +422,7 @@ function AppContent() {
     // splash: the same WalletProvider stays mounted into the app below, so a
     // device signing in for the first time has its entries two seconds sooner.
     return user && (splashVariant === 'login' || splashVariant === 'register')
-      ? <WalletProvider>{splash}</WalletProvider>
+      ? <WalletProvider key={walletKey} profileId={activeProfile}>{splash}</WalletProvider>
       : splash;
   }
 
@@ -526,7 +531,7 @@ function AppContent() {
   };
 
   return (
-    <WalletProvider>
+    <WalletProvider key={walletKey} profileId={activeProfile}>
      <FamilyProvider>
       <div
         className="font-sans antialiased text-premium-charcoal bg-zen-bg min-h-page"
@@ -566,7 +571,9 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <ProfilesProvider>
+        <AppContent />
+      </ProfilesProvider>
     </AuthProvider>
   );
 }

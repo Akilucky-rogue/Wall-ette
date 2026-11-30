@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useFamily } from '../context/FamilyContext';
+import { useProfiles } from '../context/ProfilesContext';
 import { useWallet } from '../context/WalletContext';
 import { db } from '../services/firebase';
 import { deleteMonth, myMonthDocs, writeMonth, type FamilyMember } from '../services/familyStore';
@@ -35,6 +36,8 @@ const FamilyShareHost: React.FC = () => {
   const { user } = useAuth();
   const { family, me, members } = useFamily();
   const { counted, ledger, flowOf, walletLoaded } = useWallet();
+  // A profile you manage is open: its numbers aren't yours to share as yours.
+  const { active: profileOpen } = useProfiles();
   const uid = user?.uid ?? null;
   const familyId = family?.id ?? null;
 
@@ -48,7 +51,7 @@ const FamilyShareHost: React.FC = () => {
   const again = useRef(false);
 
   useEffect(() => {
-    if (!uid || !familyId || !me || !walletLoaded) { latest.current = null; return; }
+    if (!uid || !familyId || !me || !walletLoaded || profileOpen) { latest.current = null; return; }
     latest.current = { uid, familyId, me, counted, ledger, flowOf, household };
     const timer = window.setTimeout(() => { void sync(); }, SETTLE_MS);
     return () => window.clearTimeout(timer);
@@ -66,7 +69,7 @@ const FamilyShareHost: React.FC = () => {
         running.current = false;
       }
     }
-  }, [uid, familyId, me, walletLoaded, counted, ledger, flowOf, household]);
+  }, [uid, familyId, me, walletLoaded, profileOpen, counted, ledger, flowOf, household]);
 
   async function syncOnce(i: Inputs): Promise<void> {
     const key = `${i.familyId}/${i.uid}`;

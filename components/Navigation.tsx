@@ -16,7 +16,7 @@ interface NavigationProps {
 const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] }[] = [
   {
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
-    owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.HUB],
+    owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.HUB, AppScreen.FAMILY],
   },
   { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [] },
   {

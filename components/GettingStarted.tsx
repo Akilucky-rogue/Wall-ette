@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AppScreen } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../context/WalletContext';
+import { useFamily } from '../context/FamilyContext';
 import { useHub } from './hub/useHub';
 import { CASH_KEY } from '../services/accounts';
 import { isTotpEnrolled } from '../services/mfa';
@@ -18,7 +19,7 @@ import { tick } from '../utils/haptics';
 
 const ICON: Record<ChecklistId, string> = {
   accounts: 'account_balance', cash: 'payments', entries: 'upload_file', month: 'flag',
-  lock: 'fingerprint', twoFactor: 'verified_user', hub: 'group_add',
+  lock: 'fingerprint', twoFactor: 'verified_user', hub: 'group_add', family: 'family_restroom',
 };
 
 type Navigate = (screen: AppScreen) => void;
@@ -32,12 +33,14 @@ const open = (id: ChecklistId, onNavigate: Navigate) => {
     case 'lock': onNavigate(AppScreen.SELF_ACCOUNT); return;
     case 'twoFactor': openAt('twoFactor'); onNavigate(AppScreen.SELF_ACCOUNT); return;
     case 'hub': onNavigate(AppScreen.HUB); return;
+    case 'family': onNavigate(AppScreen.FAMILY); return;
   }
 };
 
-/** What the list needs besides Hub: the wallet, this device's lock, two-factor. */
+/** What the list needs besides Hub: the wallet, this device's lock, two-factor, the family. */
 function useListInput(): Omit<ChecklistInput, 'inHub'> {
   const { user } = useAuth();
+  const { family } = useFamily();
   const { onboarding, storedTransactions, accounts, budgets, savingsGoal } = useWallet();
   const [canLock, setCanLock] = useState(false);
   useEffect(() => {
@@ -57,6 +60,7 @@ function useListInput(): Omit<ChecklistInput, 'inHub'> {
     lockOn: user ? isBiometricEnabled(user.uid) : false,
     canLock,
     twoFactorOn: user ? isTotpEnrolled(user) : false,
+    inFamily: !!family,
   };
 }
 

@@ -109,7 +109,7 @@ export async function updateMe(
   uid: string,
   changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom'>>,
 ): Promise<void> {
-  const next: Record<string, unknown> = { updatedAt: stamp() };
+  const next: Record<string, string> = { updatedAt: stamp() };
   if (changes.name !== undefined) {
     const name = cut(changes.name, LIMITS.memberName);
     if (!name) throw new Error('Add your name.');
@@ -129,10 +129,15 @@ export async function deleteMonth(db: Firestore, familyId: string, uid: string, 
   await deleteDoc(doc(familyDoc(db, familyId), 'months', monthDocId(uid, month)));
 }
 
+/** The months you have shared with the family, as written, oldest first. */
+export async function myMonthDocs(db: Firestore, familyId: string, uid: string): Promise<FamilyMonth[]> {
+  const snap = await getDocs(query(collection(familyDoc(db, familyId), 'months'), where('member', '==', uid)));
+  return snap.docs.map(d => d.data() as FamilyMonth).filter(m => typeof m.month === 'string').sort((a, b) => a.month.localeCompare(b.month));
+}
+
 /** The months you have shared with the family, YYYY-MM, oldest first. */
 export async function myMonths(db: Firestore, familyId: string, uid: string): Promise<string[]> {
-  const snap = await getDocs(query(collection(familyDoc(db, familyId), 'months'), where('member', '==', uid)));
-  return snap.docs.map(d => d.get('month') as string).filter(Boolean).sort();
+  return (await myMonthDocs(db, familyId, uid)).map(m => m.month);
 }
 
 const asFamily = (id: string, d: Record<string, unknown>): Family => ({

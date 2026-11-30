@@ -77,7 +77,7 @@ export function decide(record: OnboardingRecord | null, known: boolean, walletLo
 
 // ── Home's list ─────────────────────────────────────────────────────────────
 
-export type ChecklistId = 'accounts' | 'cash' | 'entries' | 'month' | 'lock' | 'twoFactor' | 'hub';
+export type ChecklistId = 'accounts' | 'cash' | 'entries' | 'month' | 'lock' | 'twoFactor' | 'hub' | 'family';
 
 export interface ChecklistItem {
   id: ChecklistId;
@@ -103,6 +103,8 @@ export interface ChecklistInput {
   twoFactorOn: boolean;
   /** In a Hub group with someone. */
   inHub: boolean;
+  /** In a family, started or joined (from 1.9.0). */
+  inFamily: boolean;
 }
 
 /**
@@ -118,6 +120,7 @@ export function checklist(input: ChecklistInput): { title: string; items: Checkl
         { id: 'accounts', title: 'Name your accounts', detail: 'Add a bank account by hand, give one a name, or archive an old one.', done: input.namedAccount },
         { id: 'cash', title: 'Track your cash', detail: 'Add Cash, and withdrawals stop counting as spending.', done: input.hasCash },
         { id: 'twoFactor', title: 'Turn on two-factor sign-in', detail: 'A code from an authenticator app when you sign in.', done: input.twoFactorOn },
+        { id: 'family', title: 'See your family’s money together', detail: 'Start a family, or open the link you were sent. Each of you chooses what to share.', done: input.inFamily },
       ]
     : [
         { id: 'accounts', title: 'Add your accounts', detail: 'Your bank accounts, and Cash if you use it.', done: input.bankAccounts > 0 || input.hasCash },
@@ -125,6 +128,7 @@ export function checklist(input: ChecklistInput): { title: string; items: Checkl
         { id: 'month', title: 'Plan your month', detail: 'A savings goal, or a budget or two.', done: input.budgets > 0 || input.savingsGoal > 0 },
         ...(input.canLock ? [{ id: 'lock' as const, title: 'Lock the app', detail: 'Open it with your fingerprint or face.', done: input.lockOn }] : []),
         { id: 'twoFactor', title: 'Turn on two-factor sign-in', detail: 'A code from an authenticator app when you sign in.', done: input.twoFactorOn },
+        { id: 'family', title: 'Start or join your family', detail: 'Your household’s money together; each of you chooses what to share.', done: input.inFamily },
         { id: 'hub', title: 'Split costs with a friend', detail: 'Start a group in Hub and send the link.', done: input.inHub },
       ];
   if (items.every(i => i.done)) return { title: '', items: [] };

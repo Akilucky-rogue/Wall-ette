@@ -5,12 +5,13 @@ import { decide, ONBOARDING_VERSION, type FirstStop } from '../services/onboardi
 
 const Onboarding = React.lazy(() => import('./Onboarding'));
 
-const STOP: Record<FirstStop | 'hub', AppScreen> = {
+const STOP: Record<FirstStop | 'hub' | 'family', AppScreen> = {
   import: AppScreen.IMPORT,
   payments: AppScreen.PAYMENT_APPS,
   entry: AppScreen.NEW_ENTRY,
   home: AppScreen.DASHBOARD,
   hub: AppScreen.HUB,
+  family: AppScreen.FAMILY,
 };
 
 /**

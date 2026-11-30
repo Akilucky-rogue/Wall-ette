@@ -60,20 +60,20 @@ eq('record: flags only when true', O.asOnboarding({ ...done, existing: 'yes', li
 // ── Home's list ─────────────────────────────────────────────────────────────
 const base = {
   record: done, entries: 0, bankAccounts: 0, hasCash: false, namedAccount: false, budgets: 0, savingsGoal: 0,
-  lockOn: false, canLock: true, twoFactorOn: false, inHub: false,
+  lockOn: false, canLock: true, twoFactorOn: false, inHub: false, inFamily: false,
 };
 {
   const l = O.checklist(base);
-  eq('new: the items', [l.title, l.items.map(i => i.id)], ['Getting started', ['accounts', 'entries', 'month', 'lock', 'twoFactor', 'hub']]);
+  eq('new: the items', [l.title, l.items.map(i => i.id)], ['Getting started', ['accounts', 'entries', 'month', 'lock', 'twoFactor', 'family', 'hub']]);
   eq('new: none done', l.items.filter(i => i.done).length, 0);
   const some = O.checklist({ ...base, hasCash: true, entries: 3, savingsGoal: 10000, twoFactorOn: true });
   eq('new: done as the wallet shows', some.items.filter(i => i.done).map(i => i.id), ['accounts', 'entries', 'month', 'twoFactor']);
   eq('new: no lock item where the phone can\'t', O.checklist({ ...base, canLock: false }).items.some(i => i.id === 'lock'), false);
-  eq('new: all done, no list', O.checklist({ ...base, bankAccounts: 1, entries: 1, budgets: 1, lockOn: true, twoFactorOn: true, inHub: true }).items.length, 0);
+  eq('new: all done, no list', O.checklist({ ...base, bankAccounts: 1, entries: 1, budgets: 1, lockOn: true, twoFactorOn: true, inHub: true, inFamily: true }).items.length, 0);
   eq('dismissed, no list', O.checklist({ ...base, record: { ...done, listDismissed: true } }).items.length, 0);
   eq('before set-up is done, no list', [O.checklist({ ...base, record: null }).items.length, O.checklist({ ...base, record: { ...done, done: false } }).items.length], [0, 0]);
   const old = O.checklist({ ...base, record: { ...done, existing: true }, entries: 900, bankAccounts: 2 });
-  eq('existing: what\'s new', [old.title, old.items.map(i => i.id)], ['New in Wall·ette', ['accounts', 'cash', 'twoFactor']]);
+  eq('existing: what\'s new', [old.title, old.items.map(i => i.id)], ['New in Wall·ette', ['accounts', 'cash', 'twoFactor', 'family']]);
   eq('existing: accounts done once one is named', O.checklist({ ...base, record: { ...done, existing: true }, namedAccount: true }).items.find(i => i.id === 'accounts').done, true);
 }
 

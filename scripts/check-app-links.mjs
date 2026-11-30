@@ -9,7 +9,10 @@
  *     well-formed SHA-256 fingerprints, none twice, and the test build's key
  *     not among the real app's
  *   - the manifest asks Android to verify https://wall-ette.com/app/join/...
- *     and keeps wallette://join for older links
+ *     and, from 1.9.0, /app/family/..., and keeps wallette://join for older
+ *     links
+ *   - the app tells a Hub link from a family link (services/hubInvites.ts,
+ *     services/familyInvites.ts), however the code is written
  *   - wall-ette.com serves the file: the hosting build copies it to
  *     .well-known/ and firebase.json doesn't leave dot folders out
  *
@@ -18,9 +21,10 @@
  *
  * Usage: node scripts/check-app-links.mjs. Exits with code 1 if any check fails.
  */
-import { readFileSync } from 'node:fs';
+import { build as esbuild } from 'esbuild'; // installed with Vite
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { minimatch } from 'minimatch';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,6 +57,26 @@ ok('manifest: an App Links filter', !!filter);
 ok('manifest: VIEW, DEFAULT and BROWSABLE', /android\.intent\.action\.VIEW/.test(filter) && /category\.DEFAULT/.test(filter) && /category\.BROWSABLE/.test(filter));
 ok('manifest: https://wall-ette.com/app/join/', /android:scheme="https"/.test(filter) && /android:host="wall-ette\.com"/.test(filter) && /android:pathPrefix="\/app\/join\/"/.test(filter));
 ok('manifest: wallette://join kept for older links', /android:scheme="wallette" android:host="join"/.test(manifest));
+ok('manifest: https://wall-ette.com/app/family/ (1.9.0)', /android:host="wall-ette\.com" android:pathPrefix="\/app\/family\/"/.test(filter));
+
+// Which link is which, in the app.
+const outDir = join(root, 'node_modules', '.cache', 'check-app-links');
+mkdirSync(outDir, { recursive: true });
+const linksBundle = join(outDir, 'links.mjs');
+await esbuild({
+  stdin: { contents: "export { inviteCodeFrom } from './services/hubInvites.ts'; export { familyCodeFrom } from './services/familyInvites.ts';", resolveDir: root, loader: 'ts' },
+  outfile: linksBundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
+  external: ['firebase', 'firebase/*', '@capacitor/*'],
+  define: { 'import.meta.env.BASE_URL': '"/app/"' },
+});
+const L = await import(pathToFileURL(linksBundle).href);
+ok('a family link', L.familyCodeFrom('https://wall-ette.com/app/family/K7QM2XPAHD') === 'K7QM2XPAHD');
+ok('a family link, written loosely', L.familyCodeFrom('https://wall-ette.com/app/family/k7qm-2xpa-hd/?utm=x') === 'K7QM2XPAHD');
+ok('a family link in the app\'s own scheme', L.familyCodeFrom('wallette://family/K7QM2XPAHD') === 'K7QM2XPAHD');
+ok('a Hub link isn\'t a family link', L.familyCodeFrom('https://wall-ette.com/app/join/K7QM2XPAHD') === null);
+ok('a family link isn\'t a Hub link', L.inviteCodeFrom('https://wall-ette.com/app/family/K7QM2XPAHD') === null);
+ok('a Hub link still is one', L.inviteCodeFrom('https://wall-ette.com/app/join/K7QM2XPAHD') === 'K7QM2XPAHD');
+ok('a short code is neither', L.familyCodeFrom('https://wall-ette.com/app/family/K7QM') === null);
 
 const hosting = JSON.parse(read('firebase.json')).hosting;
 const ignored = (path) => hosting.ignore.some(p => minimatch(path, p, { dot: true }));

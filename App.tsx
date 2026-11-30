@@ -9,6 +9,8 @@ import PaymentIntake from './components/PaymentIntake';
 import PlanGate from './components/PlanGate';
 import PlansHost from './components/PlansHost';
 import SetupHost from './components/SetupHost';
+import FamilyShareHost from './components/FamilyShareHost';
+import { FamilyProvider } from './context/FamilyContext';
 import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
 import Navigation from './components/Navigation';
@@ -25,6 +27,9 @@ import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
 import { watchPlan } from './services/plan';
 import { closeNewestPanel } from './utils/backStack';
 import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
+import {
+  familyCodeFrom, onPendingFamilyInvite, pendingFamilyInvite, setPendingFamilyInvite, takeFamilyInviteFromAddress,
+} from './services/familyInvites';
 import { markTiming } from './utils/timing';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -45,6 +50,7 @@ const Rewind = React.lazy(() => import('./components/Rewind'));
 const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
 const Profile = React.lazy(() => import('./components/Profile'));
 const Hub = React.lazy(() => import('./components/hub/Hub'));
+const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -82,17 +88,20 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
-  // Hub is Home's other mode (the switch at the top of Home): back is Personal.
+  // Family and Hub are Home's other modes (the switch at the top of Home): back is Personal.
+  [AppScreen.FAMILY]: AppScreen.DASHBOARD,
   [AppScreen.HUB]: AppScreen.DASHBOARD,
 };
 
 // How a screen enters (tailwind animations, motion-safe only): deeper pages
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
+const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.HUB]);
+
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
-  // Switching Home between Personal and Hub: one place, so no slide.
-  if ((prev === AppScreen.DASHBOARD && next === AppScreen.HUB) || (prev === AppScreen.HUB && next === AppScreen.DASHBOARD)) {
+  // Switching Home between Personal, Family and Hub: one place, so no slide.
+  if (HOME_MODES.has(prev) && HOME_MODES.has(next)) {
     return 'motion-safe:animate-tab-in';
   }
   if (backOf(next) === prev || next === AppScreen.NEW_ENTRY || next === AppScreen.IMPORT) return 'motion-safe:animate-page-in';
@@ -111,6 +120,9 @@ const QUIET_START = consumeQuietStart();
 // A Hub invite link opened the web app (wall-ette.com/app/join/<CODE>): Hub
 // shows it once the person is signed in (services/hubInvites.ts).
 takeInviteFromAddress();
+// A family link (wall-ette.com/app/family/<CODE>, from 1.9.0): the family
+// page shows it once the person is signed in (services/familyInvites.ts).
+takeFamilyInviteFromAddress();
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -156,11 +168,18 @@ function AppContent() {
     let handle: { remove: () => void } | null = null;
     let stopped = false;
     CapacitorApp.getLaunchUrl()
-      .then(r => { const code = inviteCodeFrom(r?.url); if (code) setPendingInvite(code, { launch: true }); })
+      .then(r => {
+        const code = inviteCodeFrom(r?.url);
+        if (code) setPendingInvite(code, { launch: true });
+        const family = familyCodeFrom(r?.url);
+        if (family) setPendingFamilyInvite(family, { launch: true });
+      })
       .catch(() => {});
     CapacitorApp.addListener('appUrlOpen', ({ url }) => {
       const code = inviteCodeFrom(url);
       if (code) setPendingInvite(code);
+      const family = familyCodeFrom(url);
+      if (family) setPendingFamilyInvite(family);
     }).then(h => { if (stopped) h.remove(); else handle = h; });
     return () => { stopped = true; handle?.remove(); };
   }, []);
@@ -170,6 +189,13 @@ function AppContent() {
     setCurrentScreen(AppScreen.HUB);
     window.scrollTo(0, 0);
   }, [user, invite, isLocked]);
+  // A family link waits the same way, then the family page shows it.
+  const familyInvite = useSyncExternalStore(onPendingFamilyInvite, pendingFamilyInvite);
+  useEffect(() => {
+    if (!user || !familyInvite || isLocked) return;
+    setCurrentScreen(AppScreen.FAMILY);
+    window.scrollTo(0, 0);
+  }, [user, familyInvite, isLocked]);
 
   // Ref mirror so long-lived native listeners read the current screen without
   // re-registering on every navigation (audit Phase 6.2).
@@ -430,6 +456,8 @@ function AppContent() {
         return <Dashboard onNavigate={handleNavigate} />;
       case AppScreen.HISTORY:
         return <TransactionHistory onNavigate={handleNavigate} />;
+      case AppScreen.FAMILY:
+        return <FamilyPage onNavigate={handleNavigate} />;
       case AppScreen.HUB:
         return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
@@ -499,6 +527,7 @@ function AppContent() {
 
   return (
     <WalletProvider>
+     <FamilyProvider>
       <div
         className="font-sans antialiased text-premium-charcoal bg-zen-bg min-h-page"
         onTouchStart={onTouchStart}
@@ -527,6 +556,9 @@ function AppContent() {
       <PlansHost />
       {/* Set-up for a new member's empty wallet (from 1.8.0) */}
       <SetupHost onNavigate={handleNavigate} />
+      {/* What this member shares with their family (from 1.9.0) */}
+      <FamilyShareHost />
+     </FamilyProvider>
     </WalletProvider>
   );
 }

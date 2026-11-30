@@ -46,7 +46,7 @@ const writeStep = (uid: string, step: StepId | null) => {
 
 const MAX_BUDGETS = 3;
 
-const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({ onFinish }) => {
+const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => void }> = ({ onFinish }) => {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const {
@@ -71,6 +71,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [twoFactorOn, setTwoFactorOn] = useState(() => (user ? isTotpEnrolled(user) : false));
   const [withFriends, setWithFriends] = useState(false);
+  const [withFamily, setWithFamily] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -83,7 +84,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({
   const skip = () => go(STEPS[Math.min(index + 1, STEPS.length - 1)]);
   useBackHandler(true, back);
 
-  const finish = (stop: FirstStop | 'hub') => {
+  const finish = (stop: FirstStop | 'hub' | 'family') => {
     saveOnboarding({ version: ONBOARDING_VERSION, done: true, at: new Date().toISOString() });
     if (uid) writeStep(uid, null);
     onFinish(stop);
@@ -350,9 +351,22 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({
       case 'friends':
         return {
           title: 'Family and friends',
-          lead: 'Split a trip, a flat or a dinner in Hub: you add what was paid, Wall·ette works out who owes whom, and friends join with a link.',
+          lead: 'See your household’s money together in Family, or split a trip, a flat or a dinner with friends in Hub. Both work with a link you send.',
           body: (
             <div className="space-y-3">
+              <button
+                role="checkbox"
+                aria-checked={withFamily}
+                onClick={() => { tick(); setWithFamily(v => !v); }}
+                className={`w-full text-left flex items-center gap-3 rounded-2xl px-4 py-3.5 border transition-all ${withFamily ? 'bg-sage-light/60 border-sage' : 'bg-white border-black/[0.04] shadow-soft'}`}
+              >
+                <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">family_restroom</span>
+                <span className="flex-1">
+                  <span className="block text-[14px] font-semibold text-premium-charcoal">I’ll start a family</span>
+                  <span className="block text-[12px] text-muted-taupe">Each of you chooses what to share. Family opens when set-up ends.</span>
+                </span>
+                <span className={`material-symbols-outlined text-[22px] ${withFamily ? 'text-sage icon-fill' : 'text-muted-taupe/40'}`} aria-hidden="true">{withFamily ? 'check_box' : 'check_box_outline_blank'}</span>
+              </button>
               <button
                 role="checkbox"
                 aria-checked={withFriends}
@@ -367,7 +381,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({
                 <span className={`material-symbols-outlined text-[22px] ${withFriends ? 'text-sage icon-fill' : 'text-muted-taupe/40'}`} aria-hidden="true">{withFriends ? 'check_box' : 'check_box_outline_blank'}</span>
               </button>
               <p className="text-[12px] text-muted-taupe leading-relaxed px-1">
-                Family mode, for your whole family’s money in one place, comes in a later update. Money you send family already stays out of your spending, and Pulse shows it.
+                Joining someone’s family? Open the link they sent on this phone. Money you send family stays out of your spending, and Pulse shows it.
               </p>
             </div>
           ),
@@ -423,6 +437,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub') => void }> = ({
           {step === 'done' ? (
             <>
               <button className={primaryButton} onClick={() => finish(first)}>{FIRST_LABEL[first]}</button>
+              {withFamily && <button className={secondaryButton} onClick={() => finish('family')}>Start your family</button>}
               {withFriends && <button className={secondaryButton} onClick={() => finish('hub')}>Start a group in Hub</button>}
               {first !== 'home' && <button className="w-full py-3 text-[14px] font-semibold text-sage" onClick={() => finish('home')}>Go to Home</button>}
             </>

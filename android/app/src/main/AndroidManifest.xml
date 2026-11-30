@@ -50,12 +50,16 @@
                  App Links): Android checks wall-ette.com/.well-known/
                  assetlinks.json (android/assetlinks.json) and then opens
                  https://wall-ette.com/app/join/<CODE> here, not in the
-                 browser. wallette:// above stays for older links. -->
+                 browser. wallette:// above stays for older links. From
+                 1.9.0 family links (/app/family/<CODE>,
+                 services/familyInvites.ts) open here too; the domain is
+                 verified once, for both paths. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/join/" />
+                <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/family/" />
             </intent-filter>
 
         </activity>

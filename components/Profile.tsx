@@ -5,6 +5,8 @@ import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { inputDigits, toBase, toShown } from '../utils/currencyUtils';
 import { useAuth } from '../context/AuthContext';
+import { useProfiles } from '../context/ProfilesContext';
+import { deleteProfile } from '../services/profileStore';
 import { db } from '../services/firebase';
 import {
   isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
@@ -156,6 +158,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     dailyLimit, setDailyLimit, formatAmount, formatWhole, lastLoginTime, transactions, getMonthlyIncome, getMonthlyExpense,
     clearAllTransactions, currency, counted, budgets, shownRate, shownCurrency, accounts, profileName, setProfileName,
   } = useWallet();
+  // Profiles you manage (1.9.0): deleting the account deletes them, from your own wallet.
+  const { profiles, active: profileOpen, activeProfile, switchTo } = useProfiles();
   // The name you go by (set-up, from 1.8.0), edited in Account and security.
   const [nameDraft, setNameDraft] = useState(profileName);
   useEffect(() => { setNameDraft(profileName); }, [profileName]);
@@ -348,6 +352,9 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     // otherwise security rules orphan the remaining docs.
     await clearAllTransactions(true);
     try { await deleteDoc(doc(db, `users/${uid}/settings/preferences`)); } catch { /* may not exist */ }
+    // The wallets you keep for others go with it (1.9.0). Your own wallet is
+    // the open one: deleting waits until you switch back to it.
+    for (const p of profiles) await deleteProfile(db, uid, p.id);
     try {
       const logs = await getDocs(collection(db, `users/${uid}/security_logs`));
       for (let i = 0; i < logs.docs.length; i += 400) {
@@ -364,7 +371,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const delWithPassword = hasPassword(user) || !signsInWithGoogle(user);
 
   const handleDeleteAccount = async () => {
-    if (!user || !user.email || delConfirm.toUpperCase() !== 'DELETE') return;
+    if (!user || !user.email || delConfirm.toUpperCase() !== 'DELETE' || profileOpen) return;
     setDelBusy(true); setDelError('');
     try {
       if (delResolver) {
@@ -949,9 +956,18 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
           <div className="bg-white w-full max-w-[430px] rounded-t-[32px] md:rounded-[32px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] animate-slide-up" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-display font-bold text-rose mb-2">Delete account</h3>
             <p className="text-[12px] text-muted-taupe leading-relaxed mb-4">
-              This permanently erases your account and every transaction from the cloud. There is no undo.
-              Consider exporting a backup first.
+              This permanently erases your account and every transaction from the cloud
+              {profiles.length > 0 && <>, with the profiles you manage ({profiles.map(p => p.name).join(', ')}) and their wallets</>}.
+              There is no undo. Consider exporting a backup first.
             </p>
+            {profileOpen && (
+              <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
+                You're in {activeProfile ? `${activeProfile.name}'s wallet` : 'a profile'}. Switch to your own to delete your account.
+                <button onClick={() => { setDelOpen(false); switchTo(null); }} className="block mt-1.5 font-semibold text-sage">
+                  Switch to your wallet
+                </button>
+              </div>
+            )}
             {plan.entitlement?.source === 'play' && (
               <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
                 Deleting your account doesn't cancel your plan. It keeps renewing in Google Play until you cancel it there.
@@ -989,7 +1005,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
 
             <button
               onClick={handleDeleteAccount}
-              disabled={delBusy || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delWithPassword && delPassword.length === 0)))}
+              disabled={delBusy || !!profileOpen || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delWithPassword && delPassword.length === 0)))}
               className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50 mb-2"
             >
               {delBusy ? 'Deleting…' : 'Permanently Delete Everything'}

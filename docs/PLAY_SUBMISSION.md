@@ -229,10 +229,11 @@ For 1.5.9, three changes to paste: the first paragraph becomes "🌿 CALM BY DES
 The "KNOW WHAT'S LEFT" paragraph went into the listing with 1.5.6 (24 Nov 2026). The currency line was rewritten on 25 Nov 2026: the old one named only INR, USD, EUR and GBP, but since 1.5.6 any currency can be shown, at live rates. The owner put it into the listing on 25 Nov 2026 (Play Console → Grow users → Store presence → Main store listing → Full description).
 
 **Graphics (in `store-assets/`):**
-- [x] App icon 512×512 — `store-assets/icon-512.png` (1.5.9: the brand kit's icon, drawn by `scripts/brand-icons.mjs`; upload it with the 1.5.9 release)
-- [x] Feature graphic 1024×500 — `store-assets/feature-graphic-1024x500.png` (1.5.9: the mascot, wordmark and tagline; upload it with the 1.5.9 release)
+- [x] App icon 512×512 — `store-assets/icon-512.png` (1.5.9: the brand kit's icon, drawn by `scripts/brand-icons.mjs`). Saved as a 32-bit PNG on 30 Nov 2026 (same pixels, fully opaque), because Play asks for a 32-bit PNG with alpha.
+- [x] Feature graphic 1024×500 — `store-assets/feature-graphic-1024x500.png` (1.5.9: the mascot, wordmark and tagline; a 24-bit PNG, as Play asks).
 - [x] Phone screenshots for the 1.5.6 look — `store-assets/screenshots-1.5.6/` (8 × 1080×1920: Home, Pulse, Left to spend, Trends, Categories, Import, Vault, Flow). Sample data only, never a real account. The Play build blocks screenshots (audit M11), so they're taken from the web build with made-up data (the 19 Nov set in `store-assets/screenshots/` is the old look).
-- [ ] Phone screenshots for the 1.5.9 brand look — `store-assets/screenshots-1.5.9/`, the same eight screens with the same made-up data; upload them with the 1.5.9 release to replace the 1.5.6 set.
+- [x] Phone screenshots for 1.9.0 — `store-assets/screenshots-1.9.0/` (on the PC, not in git): the same eight screens, 1080×1920, made-up data, taken on 30 Nov 2026 from the web build with the UI harness. The import is shown at its balance check. Two real shop names in the made-up data were swapped for invented ones. They replace the 1.5.6 and 1.5.9 sets.
+- [ ] Upload (owner): on 30 Nov 2026 Play still showed the old icon and feature graphic (a round head with square, binocular-style eyes, the image closest to WALL-E) and the 1.5.6 screenshots, whose Home header shows that old head. In Play Console → Store listings → default listing → Edit → Graphics: replace the app icon and the feature graphic, delete the eight old phone screenshots and add the eight from `screenshots-1.9.0/` in order, then save and send the changes for review.
 
 ## 7. Remaining Play Console forms (~20 min, all simple)
 

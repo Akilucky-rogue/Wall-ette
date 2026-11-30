@@ -52,6 +52,7 @@ const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
 const Profile = React.lazy(() => import('./components/Profile'));
 const Hub = React.lazy(() => import('./components/hub/Hub'));
 const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
+const Calculators = React.lazy(() => import('./components/Calculators'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -89,6 +90,7 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
+  [AppScreen.CALCULATORS]: AppScreen.DASHBOARD,
   // Family and Hub are Home's other modes (the switch at the top of Home): back is Personal.
   [AppScreen.FAMILY]: AppScreen.DASHBOARD,
   [AppScreen.HUB]: AppScreen.DASHBOARD,
@@ -511,6 +513,8 @@ function AppContent() {
         );
       case AppScreen.LEFT_TO_SPEND:
         return <LeftToSpend onNavigate={handleNavigate} />;
+      case AppScreen.CALCULATORS:
+        return <Calculators onNavigate={handleNavigate} />;
       case AppScreen.SELF:
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} />;
       case AppScreen.SELF_ACCOUNT:

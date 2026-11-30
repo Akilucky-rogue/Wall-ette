@@ -133,6 +133,7 @@ export enum AppScreen {
   SELF_APPEARANCE = 'SELF_APPEARANCE',
   SELF_ABOUT = 'SELF_ABOUT',
   SELF_PLAN = 'SELF_PLAN', // Self → Your plan (once paid plans are on)
+  CALCULATORS = 'CALCULATORS', // Home → Calculate: money calculators (after 1.9.0)
 }
 
 // The one category list: statement parsers (services/categorize.ts), New

@@ -10,8 +10,6 @@ export const PRIVACY_URL = `${SITE_URL}/privacy`;
 export const TERMS_URL = `${SITE_URL}/terms`;
 /** Referrals, student access and gifts (wall-ette.com/spread). */
 export const SPREAD_URL = `${SITE_URL}/spread`;
-/** The website's Resources, with its calculators (EMI, savings goal, emergency fund and more); Home's Calculate opens it (the web app). */
-export const CALCULATORS_URL = `${SITE_URL}/resources`;
 
 /** Where support and bank requests go: the website's contact address (site/src/lib/site.ts). */
 export const SUPPORT_EMAIL = 'akshatbvora@gmail.com';

@@ -152,20 +152,25 @@ const asFamily = (id: string, d: Record<string, unknown>): Family => ({
 
 /**
  * This account's family, or null. An account has one; if it somehow has
- * more, the oldest is the one shown.
+ * more, the oldest is the one shown. `saved`: the server has it. A family
+ * just started on this device shows at once, before the server has it, and
+ * the server refuses to list its members or months until then.
  */
 export function listenFamily(
   db: Firestore,
   uid: string,
-  onFamily: (family: Family | null) => void,
+  onFamily: (family: Family | null, saved: boolean) => void,
   onError?: (e: Error) => void,
 ): () => void {
   return onSnapshot(
     query(collection(db, 'families'), where('memberUids', 'array-contains', uid)),
+    // Metadata changes too, to hear when a family started here reaches the server.
+    { includeMetadataChanges: true },
     snap => {
-      const all = snap.docs.map(d => asFamily(d.id, d.data()))
-        .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
-      onFamily(all[0] ?? null);
+      const all = snap.docs
+        .map(d => ({ family: asFamily(d.id, d.data()), saved: !d.metadata.hasPendingWrites }))
+        .sort((a, b) => (a.family.createdAt ?? '').localeCompare(b.family.createdAt ?? '') || a.family.id.localeCompare(b.family.id));
+      onFamily(all[0]?.family ?? null, all[0]?.saved ?? true);
     },
     e => onError?.(e),
   );

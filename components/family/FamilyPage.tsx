@@ -33,7 +33,7 @@ const KIND: Record<FamilyEntry['k'], { label: string; tone: string; sign: string
  * and how to start one. A family link opened on this device shows here.
  */
 const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
-  const { family, members, me, loaded, isOwner, error } = useFamily();
+  const { family, members, me, loaded, ready, isOwner, error } = useFamily();
   const pending = useSyncExternalStore(onPendingFamilyInvite, pendingFamilyInvite);
   const [sheet, setSheet] = useState<'start' | 'invite' | 'settings' | null>(null);
 
@@ -78,6 +78,7 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
         {family && (
           <FamilyHome
             family={family}
+            ready={ready}
             members={members}
             me={me}
             isOwner={isOwner}
@@ -101,12 +102,13 @@ const zero = { spent: 0, in: 0, family: 0, household: 0 };
 
 const FamilyHome: React.FC<{
   family: Family;
+  ready: boolean;
   members: FamilyMember[];
   me: FamilyMember | null;
   isOwner: boolean;
   onInvite: () => void;
   onSettings: () => void;
-}> = ({ family, members, me, isOwner, onInvite, onSettings }) => {
+}> = ({ family, ready, members, me, isOwner, onInvite, onSettings }) => {
   const { user } = useAuth();
   const { formatWhole, ledger, payeeRules, savePayeeRule } = useWallet();
   const [month, setMonth] = useState(() => monthsBack(0));
@@ -116,8 +118,9 @@ const FamilyHome: React.FC<{
 
   useEffect(() => {
     setMonths([]);
+    if (!ready) return; // a family started here, not on the server yet
     return listenMonth(db, family.id, month, setMonths, e => log.warn('Family month:', (e as { code?: string }).code || e.message));
-  }, [family.id, month]);
+  }, [family.id, month, ready]);
 
   const nameOf = useMemo(() => new Map(members.map(m => [m.uid, m.uid === user?.uid ? 'You' : m.name])), [members, user]);
   // Only what members still in the family share.

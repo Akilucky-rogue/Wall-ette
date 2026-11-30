@@ -85,7 +85,7 @@ export function withHub(entries: readonly Transaction[], hub: ReadonlyMap<string
       ...base,
       id: `${t.id}~lent`,
       amount: round2(t.amount - share),
-      note: t.note ? `${t.note} · lent to friends in Hub` : 'Lent to friends in Hub',
+      note: t.note ? `${t.note} · lent to friends in Split` : 'Lent to friends in Split',
       hubPart: 'lent',
     });
   }

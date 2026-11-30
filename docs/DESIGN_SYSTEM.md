@@ -87,7 +87,7 @@ tooltips and the rail, `pressed` for switch tracks and wells.
 | `Card`, `SectionTitle`, `IconChip`, `Segmented` | `ui/Paper.tsx` | Paper, the caps label row, tinted icon squares, pressed switches |
 | `PageHeader` | `ui/PageHeader.tsx` | Title, way back, right-hand controls; sticky |
 | `Navigation` | `Navigation.tsx` | Phones and tablets: the dock with its sprout and lotus. Desktops (≥1024px): a rail with the logo, the four tabs, Add an entry and Import (the web app: Ask Wall-ette, coming soon, above them) |
-| `HomeBar`, `TopBarRow`, `ModeSwitch` | `HomeBar.tsx` | Home's top bar; in the web app the same row (title or whose wallet, Personal/Family/Split, the bell) tops Home, Vault and Pulse |
+| `HomeBar`, `TopBarRow`, `ModeSwitch` | `HomeBar.tsx` | Home's top bar (Personal, Family, Split); in the web app the same row (title or whose wallet, the switch, the bell) tops Home, Vault and Pulse |
 | Chart kit | `charts/kit.tsx` | `ChartCard` (label, legend, Numbers/Chart switch to a table), `Tooltip`, `Legend`, `niceTicks` in the shown currency |
 | Charts | `charts/*.tsx` | `MoneyInOut`, `PaceChart`, `SplitBar`, `RankedBars`, `UsualBars`, `WeekdayBars`, `CalendarHeat` |
 | Brand | `ui/Brand.tsx` | `BrandIcon` (the app icon's tile), `Wordmark` (with a cream copy for dark themes), `Mascot` (welcome, think, encourage, celebrate, review), `TAGLINE` |
@@ -107,27 +107,36 @@ ends, 2px lines and ringed dots.
 
 Every screen is checked for overflow and errors at 360, 820, 1024 and 1440px.
 
-## The web app (after 1.9.0)
+## The web app (after 1.9.0) and the Android app (1.10.0)
 
-The web app (wall-ette.com/app) differs from the Android app in a few places,
-all behind `IS_WEB` in `utils/platform.ts`; the Android app is unchanged.
+The web app (wall-ette.com/app) differs from the Android app in a few
+places, all behind `IS_WEB` in `utils/platform.ts`:
 
-- Names: the fourth tab is Account (Self on Android) and Hub is Split.
 - Every tab opens with the same top bar (`TopBarRow`): its title (Home: whose
   wallet), then Personal, Family and Split, then the bell. Family and Split
-  open Home's other modes; Vault and Pulse stay your own.
+  open Home's other modes; Vault and Pulse stay your own. The Android app
+  keeps Home's bar and each tab's own header.
 - Desktops: the logo is only in the rail; the rail holds Import (so Home's
-  quick services leave it out, and Calculate, the website's calculators,
-  takes its place), Ask Wall-ette (so Pulse does) and a way back to the
-  website. On phones and tablets Calculate is a card under quick services.
+  quick services leave it out, and its Calculate tile takes the place),
+  Ask Wall-ette (so Pulse does) and a way back to the website. On phones and
+  tablets Calculate is a card under quick services.
 - The stacks of account cards (Home and Pulse) have arrows either side on
-  desktops, and Home's cards offer 3 months, 6 months and 1 year besides
-  Month and All time.
+  desktops; elsewhere they're swiped.
+
+Made for the web app after 1.9.0, in both apps from 1.10.0:
+
+- Names: the fourth tab is Account (Self on Android until 1.9.0) and Hub is
+  Split (`SELF_NAME`, `SPLIT_NAME`).
+- Home's cards offer 3 months, 6 months and 1 year besides Month and All
+  time (`PERIODS`); below 480px the switch says 1M, 3M, 6M, 1Y, All.
 - Pulse has Home's shape: a stack of cards (all accounts, then each one's
-  spending) beside Dive deep, its quick services. The month is picked on
-  the cards, as on Home, not in the top bar.
-- Vault has a Transfers filter (money moved, and transfers still to sort);
-  on desktops its tools sit at the end of the filter row.
+  spending) and Dive deep, its quick services (beside the cards on wide
+  screens, below on phones); the month is picked on the cards, as on Home.
+  Ask Wall-ette comes last. Category split goes back to whichever of Pulse
+  or its Categories opened it.
+- Vault has a Transfers filter (money moved, and transfers still to sort).
+  Below 480px its four filters are short and without icons, so they fit;
+  on desktops in the web app its tools sit at the end of the filter row.
 
 ## Audit and critique (1.5.6)
 

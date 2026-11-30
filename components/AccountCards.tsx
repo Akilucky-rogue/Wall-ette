@@ -63,8 +63,9 @@ export const tintStyle = (tint: readonly [string, string]): CSSProperties =>
 export type PeriodMode = 'MONTH' | '3M' | '6M' | '1Y' | 'ALL';
 
 /** The Android app's choice; the web app adds 3 months, 6 months and 1 year. */
+/** Up to 1.9.0 the Android app offered the month and all time only; from 1.10.0 both apps offer every period. */
 export const BASIC_PERIODS: readonly PeriodMode[] = ['MONTH', 'ALL'];
-export const WEB_PERIODS: readonly PeriodMode[] = ['MONTH', '3M', '6M', '1Y', 'ALL'];
+export const PERIODS: readonly PeriodMode[] = ['MONTH', '3M', '6M', '1Y', 'ALL'];
 
 /** How many months a period spans, up to and including its last month (All time: none). */
 export const PERIOD_MONTHS: Record<PeriodMode, number> = { MONTH: 1, '3M': 3, '6M': 6, '1Y': 12, ALL: 0 };
@@ -98,9 +99,9 @@ export const PeriodSwitch: React.FC<{
   onPrevious: () => void;
   onNext: () => void;
   atLatest: boolean;
-  /** The periods to offer (BASIC_PERIODS unless given). */
+  /** The periods to offer (PERIODS unless given). */
   modes?: readonly PeriodMode[];
-}> = ({ mode, onMode, label, onPrevious, onNext, atLatest, modes = BASIC_PERIODS }) => {
+}> = ({ mode, onMode, label, onPrevious, onNext, atLatest, modes = PERIODS }) => {
   // More than two choices: short names on narrow cards, so the switch fits.
   const many = modes.length > 2;
   const step = PERIOD_NAME[mode].step;

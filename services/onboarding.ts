@@ -129,7 +129,7 @@ export function checklist(input: ChecklistInput): { title: string; items: Checkl
         ...(input.canLock ? [{ id: 'lock' as const, title: 'Lock the app', detail: 'Open it with your fingerprint or face.', done: input.lockOn }] : []),
         { id: 'twoFactor', title: 'Turn on two-factor sign-in', detail: 'A code from an authenticator app when you sign in.', done: input.twoFactorOn },
         { id: 'family', title: 'Start or join your family', detail: 'Your household’s money together; each of you chooses what to share.', done: input.inFamily },
-        { id: 'hub', title: 'Split costs with a friend', detail: 'Start a group in Hub and send the link.', done: input.inHub },
+        { id: 'hub', title: 'Split costs with a friend', detail: 'Start a group in Split and send the link.', done: input.inHub },
       ];
   if (items.every(i => i.done)) return { title: '', items: [] };
   return { title: r.existing ? 'New in Wall·ette' : 'Getting started', items };

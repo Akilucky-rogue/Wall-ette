@@ -19,6 +19,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    versionCode: 23,
+    version: '1.10.0',
+    items: [
+      "Your own bank: set up a bank's Excel or CSV statement once, and its next statements read by themselves.",
+      'Household budgets: monthly budgets by category for your family, for everyone in it to see.',
+      'Calculate, on Home: EMI, savings goal, emergency fund, salary in hand and more.',
+      'Hub is now Split, and Self is now Account.',
+      "Home's cards also show 3 months, 6 months or a year.",
+      'Pulse stacks a card for each account, with Dive deep below. Vault can show just transfers.',
+    ],
+  },
+  {
     versionCode: 22,
     version: '1.9.0',
     items: [

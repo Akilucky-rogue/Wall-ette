@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { IS_WEB, SPLIT_NAME } from '../utils/platform';
+import { SPLIT_NAME } from '../utils/platform';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../context/WalletContext';
 import { Mascot, Wordmark, type MascotPose } from './ui/Brand';
@@ -161,7 +161,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
       case 'you':
         return {
           title: 'What should we call you?',
-          lead: IS_WEB ? 'Friends see this name when you split costs.' : 'Friends see this name when you split costs in Hub.',
+          lead: 'Friends see this name when you split costs.',
           body: (
             <div className="space-y-5">
               <div>

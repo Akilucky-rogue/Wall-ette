@@ -142,10 +142,14 @@ function AppContent() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.DASHBOARD);
   // The screen before this one, for the entrance motion.
   const shownScreenRef = useRef<AppScreen>(AppScreen.DASHBOARD);
-  // Where Money moved was opened from, for its Back.
+  // Where Money moved and Category split were opened from, for their Back
+  // (Pulse's Dive deep opens both, from 1.10.0 in the Android app too).
   const movedFromRef = useRef<AppScreen>(AppScreen.SELF_DATA);
+  const splitFromRef = useRef<AppScreen>(AppScreen.PULSE_CATEGORIES);
   const backOf = (screen: AppScreen): AppScreen | undefined =>
-    screen === AppScreen.MONEY_MOVED ? movedFromRef.current : BACK_TARGET[screen];
+    screen === AppScreen.MONEY_MOVED ? movedFromRef.current
+      : screen === AppScreen.CATEGORY_SPLIT ? splitFromRef.current
+      : BACK_TARGET[screen];
   const screenMotion = useMemo(() => motionFor(shownScreenRef.current, currentScreen, backOf), [currentScreen]);
   useEffect(() => { shownScreenRef.current = currentScreen; }, [currentScreen]);
   const [showSplash, setShowSplash] = useState(!QUIET_START && !IS_WEB);
@@ -374,6 +378,10 @@ function AppContent() {
   const handleNavigate = (screen: AppScreen) => {
     const from = currentScreenRef.current;
     if (screen === AppScreen.MONEY_MOVED && from !== AppScreen.MONEY_MOVED) movedFromRef.current = from;
+    // Category split goes back to Pulse or its Categories, whichever opened it.
+    if (screen === AppScreen.CATEGORY_SPLIT && from !== AppScreen.CATEGORY_SPLIT) {
+      splitFromRef.current = from === AppScreen.ANALYSIS ? AppScreen.ANALYSIS : AppScreen.PULSE_CATEGORIES;
+    }
     setCurrentScreen(screen);
     window.scrollTo(0,0);
   };
@@ -490,7 +498,7 @@ function AppContent() {
       case AppScreen.INCOME_INSIGHTS:
         return <IncomeInsights onNavigate={handleNavigate} />;
       case AppScreen.CATEGORY_SPLIT:
-        return <CategorySplit onNavigate={handleNavigate} />;
+        return <CategorySplit onNavigate={handleNavigate} backTo={splitFromRef.current} />;
       case AppScreen.MONEY_MOVED:
         return <MoneyMoved onNavigate={handleNavigate} backTo={movedFromRef.current} />;
       case AppScreen.BANK_ACCOUNTS:

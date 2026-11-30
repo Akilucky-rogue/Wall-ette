@@ -171,6 +171,18 @@ A family keeps its members' shared months in Firestore (`families/{id}`, `member
 
 **Other Play points:** the verified App Links filter gains `/app/family/` (same domain, already verified in 1.8.0); no new permission. Release notes: services/releaseNotes.ts 1.9.0.
 
+## 5f. 1.10.0: your own bank, household budgets, Split and Account
+
+versionCode 23, versionName 1.10.0. What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Data safety | **Nothing new to declare.** Bank set-ups (`users/{uid}/bankProfiles`) keep only a statement's layout: its column headings with numbers taken out, which column is which and how dates and amounts are written; no rows, amounts or names (app configuration, like settings). Household budgets (category and amount, on the family document) fall under Financial info → "Other financial info", already declared; family members see them because they joined the family, which Play doesn't count as sharing (5e). |
+| Deletion | Unchanged URL. In the app the path is now Account → Account and security → Delete account and all data (the tab was Self); it also deletes bank set-ups. |
+| Permissions | None new. CSV files come through the same file picker. |
+
+Release notes: services/releaseNotes.ts 1.10.0 (under 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

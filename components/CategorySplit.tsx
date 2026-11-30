@@ -11,6 +11,8 @@ import Garden from './ui/Garden';
 
 interface CategorySplitProps {
   onNavigate: (screen: AppScreen) => void;
+  /** Where it was opened from: Pulse's Categories, or Pulse itself (Dive deep). */
+  backTo?: AppScreen;
 }
 
 type TimeRange = 'WEEK' | 'MONTH' | 'YEAR';
@@ -37,7 +39,7 @@ const pct = (share: number): string => {
   return p >= 1 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`;
 };
 
-const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate }) => {
+const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate, backTo = AppScreen.PULSE_CATEGORIES }) => {
   const { transactions, counted, ledger, flowOf, formatAmount, formatWhole, formatAmountCompact } = useWallet();
   // Spending as it counts, and money moved: of a payment split in Hub, your
   // share is spending and the rest is lent; your shares of what friends paid
@@ -191,9 +193,9 @@ const CategorySplit: React.FC<CategorySplitProps> = ({ onNavigate }) => {
       {/* Header */}
       <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30">
         <button
-          onClick={() => onNavigate(AppScreen.PULSE_CATEGORIES)}
+          onClick={() => onNavigate(backTo)}
           className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-          aria-label="Back to Categories"
+          aria-label={backTo === AppScreen.ANALYSIS ? 'Back to Pulse' : 'Back to Categories'}
         >
           <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
         </button>

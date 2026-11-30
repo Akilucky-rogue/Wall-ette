@@ -22,7 +22,7 @@ const MODES: readonly { mode: HomeMode; label: string; screen: AppScreen }[] = [
 export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; className?: string }> = ({ mode, onNavigate, className = '' }) => (
   <div
     role="radiogroup"
-    aria-label={IS_WEB ? "Whose money: your own, your family's or split with friends" : "Home: your own money, your family's or Hub"}
+    aria-label="Whose money: your own, your family's or split with friends"
     className={`flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 shrink-0 ${className}`}
   >
     {MODES.map(m => {

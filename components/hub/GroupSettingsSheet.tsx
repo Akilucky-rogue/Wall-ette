@@ -230,7 +230,7 @@ const GroupSettingsSheet: React.FC<{
           )}
           {pair && (
             <p className="mt-2 text-[12px] text-muted-taupe">
-              This is just the two of you. To split with more people, make a group: New group, on Hub's home.
+              This is just the two of you. To split with more people, make a group: New group, on Split's home.
             </p>
           )}
         </div>
@@ -356,7 +356,7 @@ const GroupSettingsSheet: React.FC<{
           {confirm === 'leave' && (
             <div className="bg-rose-light/40 rounded-2xl p-4 space-y-3" role="group" aria-label="Leave this group?">
               <p className="text-[14px] text-premium-charcoal">
-                Leave {pair ? 'this' : <strong>{group.name}</strong>}? It goes from your Hub; the others keep it, with your past expenses in it.
+                Leave {pair ? 'this' : <strong>{group.name}</strong>}? It goes from your groups; the others keep it, with your past expenses in it.
               </p>
               <div className="flex gap-2">
                 <button onClick={() => setConfirm(null)} disabled={busy} className={secondaryButton}>Stay</button>

@@ -48,7 +48,7 @@ const TONE: Record<Insight['tone'], { tint: string; group: string }> = {
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-/** In the web app (after 1.9.0), Pulse's own quick services, as Home has them: the pages that go deeper. */
+/** Pulse's own quick services, as Home has them: the pages that go deeper (the web app after 1.9.0, both apps from 1.10.0). */
 const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint: string }[] = [
   { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean' },
   { screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage' },
@@ -57,9 +57,6 @@ const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint
   { screen: AppScreen.MONEY_MOVED, title: 'Money moved', icon: 'swap_horiz', tint: 'bg-rose-light text-rose' },
   { screen: AppScreen.CATEGORY_SPLIT, title: 'Category split', icon: 'pie_chart', tint: 'bg-blue-zen-light text-blue-zen' },
 ];
-
-/** Classes for the web app only (layout that differs from the Android app's). */
-const web = (classes: string) => (IS_WEB ? ` ${classes}` : '');
 
 const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' }) => {
   // Pulse analyses real spending and income only: money moved to your own
@@ -75,7 +72,6 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     [all, fullHistory, limits.from],
   );
   const olderHidden = counted.length < all.length;
-  const recurringOpen = opens(limits.access, 'recurring');
   const view = usePulseView();
   const [heatDay, setHeatDay] = useState<number | null>(null);
   const now = new Date();
@@ -111,14 +107,10 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     [transactions, flowOf, selKey],
   );
 
-  // Recurring charges for the hub's preview (hooks stay above the pages' early returns).
-  const recurringCount = useMemo(() => (recurringOpen ? detectRecurringCharges(counted, new Date(), Infinity) : []), [counted, recurringOpen]);
-  const recurringMonthly = recurringCount.reduce((s, c) => s + c.monthlyCost, 0);
-
-  // The web app's stack of cards (after 1.9.0), as on Home: all your accounts,
-  // then each one with its own spending for the month.
+  // A stack of cards, as on Home (the web app after 1.9.0, both apps from
+  // 1.10.0): all your accounts, then each one with its own spending for the month.
   const { places } = useAccountPlaces();
-  const stacked = IS_WEB && page === 'hub' && places.length > 1;
+  const stacked = page === 'hub' && places.length > 1;
   const legacy = useMemo(() => legacyAccount(accounts), [accounts]);
   const tints = useMemo(() => accountTints(places.map(pl => pl.key), CASH_KEY), [places]);
   const accountPulses = useMemo(() => {
@@ -175,7 +167,8 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         title={PAGE_TITLE[page]}
         onBack={page === 'hub' ? undefined : () => onNavigate(AppScreen.ANALYSIS)}
         backLabel="Back to Pulse"
-        right={page === 'recurring' ? undefined : monthSwitch}
+        // Pulse's own month is picked on its cards, as Home's is.
+        right={page === 'recurring' || page === 'hub' ? undefined : monthSwitch}
       />
       )}
       {body}
@@ -197,32 +190,8 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       ? `${Math.abs(r.compare.change)}% ${r.compare.change >= 0 ? 'more' : 'less'} than by this day in ${r.prevName}`
       : `${Math.abs(r.compare.change)}% ${r.compare.change >= 0 ? 'more' : 'less'} than ${r.prevName}`
     : null;
-  const usualTop = r.usual.find(u => Math.round(u.delta) !== 0);
-  const busiest = r.daily.reduce((b, v, i) => (v > r.daily[b] ? i : b), 0);
-  const pages = [
-    {
-      screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean',
-      preview: p.projected !== null ? `On course for ${formatWhole(p.projected)}`
-        : r.daily[busiest] > 0 ? `Biggest day ${busiest + 1} ${shortDay(selected).split(' ')[1]}, ${formatAmountCompact(r.daily[busiest])}` : 'Day by day, week by week',
-    },
-    {
-      screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage',
-      preview: usualTop ? `${usualTop.category} ${usualTop.delta > 0 ? 'up' : 'down'} ${formatWhole(Math.abs(usualTop.delta))} on usual`
-        : r.categories[0] ? `${r.categories[0].name} leads at ${r.categories[0].share}%` : 'Where your money goes',
-    },
-    {
-      screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender',
-      preview: !recurringOpen ? 'Bills and subscriptions, in Plus'
-        : recurringCount.length > 0 ? `${recurringCount.length} ${recurringCount.length === 1 ? 'charge' : 'charges'}, about ${formatAmountCompact(recurringMonthly)} a month` : 'Bills and subscriptions',
-    },
-    {
-      screen: AppScreen.PULSE_HEALTH, title: 'Insights', icon: 'lightbulb', tint: 'bg-sand-light text-sand-ink',
-      preview: r.insights.length > 0 ? `${r.insights.length} ${r.insights.length === 1 ? 'finding' : 'findings'} for ${r.name}` : 'What stands out',
-    },
-  ];
-
-  // In the web app the month is picked on the cards (after 1.9.0), as Home's
-  // is: one month for every card in the stack.
+  // The month is picked on the cards, as Home's is: one month for every card
+  // in the stack (the web app after 1.9.0, both apps from 1.10.0).
   const cardMonthSwitch = (
     <div className="flex items-center text-[12px] font-semibold whitespace-nowrap shrink-0 -mr-1.5">
       <button onClick={() => goMonth(-1)} disabled={!canBack} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30" aria-label="Previous month">
@@ -254,17 +223,11 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           {p.behind && p.through > 0 && <DenimLabel className="text-[11px]">Entries up to {p.through} {shortDay(selected).split(' ')[1]}</DenimLabel>}
         </div>
         <DenimFigure className="mt-4">{formatWhole(r.spent)}</DenimFigure>
-        {IS_WEB ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
-            <p className="text-[12px] font-medium text-denim-mut min-w-0">{heroLine}</p>
-            {cardMonthSwitch}
-          </div>
-        ) : (
-        <p className="text-[12px] font-medium text-denim-mut mt-3 min-h-[18px]">
-          {heroLine}
-        </p>
-        )}
-        <div className={`grid grid-cols-2 gap-2.5 ${IS_WEB ? 'mt-3' : 'mt-4'}`}>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
+          <p className="text-[12px] font-medium text-denim-mut min-w-0">{heroLine}</p>
+          {cardMonthSwitch}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 mt-3">
           <Pocket
             label="Came in" icon="south_west"
             value={`+${formatAmountCompact(r.cameIn)}`}
@@ -282,7 +245,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         </div>
     </>
   );
-  // Each account's card in the web app's stack: its spending for the month, what came in, and how it's going.
+  // Each account's card in the stack: its spending for the month, what came in, and how it's going.
   const accountSlides = accountPulses.map(({ place: pl, r: ar }) => {
     const ap = ar.pace;
     const aToday = ar.isCurrent && ap.today ? ar.daily[ap.today - 1] ?? 0 : 0;
@@ -332,22 +295,21 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         <AccountStack
           arrows
           label="Spending by account"
-          className={`-mx-5 lg:mx-0 lg:col-span-7${web('lg:order-1')}`}
+          className="-mx-5 lg:mx-0 lg:col-span-7 lg:order-1"
           slides={[
             { key: 'all', label: 'All accounts', node: <Denim className="w-full" aria-label={`Spending in ${r.name}`}>{heroBody}</Denim> },
             ...accountSlides,
           ]}
         />
       ) : (
-      <Denim className={`lg:col-span-7${web('lg:order-1')}`} aria-label={`Spending in ${r.name}`}>
+      <Denim className="lg:col-span-7 lg:order-1" aria-label={`Spending in ${r.name}`}>
         {heroBody}
       </Denim>
       )}
 
-      {/* The web app: Dive deep beside the wallet on desktops, as Home's quick
+      {/* Dive deep: beside the wallet on wide screens, as Home's quick
           services sit; on phones and tablets, further down (CSS order). */}
-      {IS_WEB && (
-        <nav className="lg:col-span-5 lg:order-2 order-last lg:pt-0" aria-label="Dive deep">
+      <nav className="lg:col-span-5 lg:order-2 order-last lg:pt-0" aria-label="Dive deep">
           <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5 mt-2 lg:mt-0">Dive deep</h3>
           <div className="grid grid-cols-3 gap-4">
             {DIVE_DEEP.map(t => (
@@ -364,14 +326,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
             ))}
           </div>
         </nav>
-      )}
 
       {/* Transfers to unsorted payees count as spending until sorted (audit H3);
           on wide screens, a full-width line above everything */}
       <UnsortedTransfers onNavigate={onNavigate} className="lg:col-span-12 lg:order-first" />
 
       {/* What stands out: the top findings */}
-      <Card className={`lg:col-span-5${web('lg:order-4 lg:row-span-2')}`}>
+      <Card className="lg:col-span-5 lg:order-4 lg:row-span-2">
         <SectionTitle action={r.insights.length > 0 ? { label: 'All insights', onClick: () => onNavigate(AppScreen.PULSE_HEALTH) } : undefined}>
           What stands out
         </SectionTitle>
@@ -394,12 +355,12 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       </Card>
 
 
-      <MoneyInOut className={`lg:col-span-7${web('lg:order-3')}`} months={r.months} selectedKey={r.key} liveKey={nowKey} />
-      <SplitBar className={IS_WEB ? 'lg:col-span-7 lg:order-5' : 'lg:col-span-5'} split={r.split} spent={r.spent} />
+      <MoneyInOut className="lg:col-span-7 lg:order-3" months={r.months} selectedKey={r.key} liveKey={nowKey} />
+      <SplitBar className="lg:col-span-7 lg:order-5" split={r.split} spent={r.spent} />
 
       {(family.out > 0 || family.prevOut > 0) && (
         <FamilyCard
-          className={`lg:col-span-12${web('lg:order-6')}`}
+          className="lg:col-span-12 lg:order-6"
           family={family}
           name={r.name}
           prevName={r.prevName}
@@ -409,30 +370,10 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         />
       )}
 
-      {/* Pages: each topic on its own screen (the web app has Dive deep instead) */}
-      {!IS_WEB && (
-      <nav className="lg:col-span-12" aria-label="More in Pulse">
-        <ul className="bg-white rounded-3xl shadow-soft border border-black/[0.02] overflow-hidden divide-y lg:divide-y-0 lg:grid lg:grid-cols-4 divide-premium-charcoal/[0.06]">
-          {pages.map(row => (
-            <li key={row.screen}>
-              <button onClick={() => onNavigate(row.screen)} className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-zen-cream hover:bg-zen-cream/60 transition-colors">
-                <IconChip icon={row.icon} tint={row.tint} />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[14px] font-semibold text-premium-charcoal">{row.title}</span>
-                  <span className="block text-[12px] text-muted-taupe truncate">{row.preview}</span>
-                </span>
-                <span className="material-symbols-outlined text-muted-taupe/60 text-[20px] shrink-0" aria-hidden="true">chevron_right</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      )}
+      {olderHidden && <PlanLock reason="history" compact className="lg:col-span-12 lg:order-7" />}
 
-      {olderHidden && <PlanLock reason="history" compact className={`lg:col-span-12${web('lg:order-7')}`} />}
-
-      {/* Ask Wall-ette: in the web app's rail on desktops */}
-      <AskSoon className={`lg:col-span-12${web('lg:hidden order-last')}`} />
+      {/* Ask Wall-ette: last; in the web app's rail on desktops */}
+      <AskSoon className={`lg:col-span-12 order-last${IS_WEB ? ' lg:hidden' : ''}`} />
     </div>,
   );
 };

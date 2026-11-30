@@ -27,7 +27,7 @@ import { hubById, linkState, shareOf } from '../services/hubLedger';
 import { useHub } from './hub/useHub';
 import SplitEntrySheet from './hub/SplitEntrySheet';
 import { canSplit } from '../services/planRules';
-import { IS_WEB, SPLIT_NAME } from '../utils/platform';
+import { IS_WEB } from '../utils/platform';
 import { TopBarRow } from './HomeBar';
 
 /**
@@ -479,39 +479,27 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
        </button>
     </div>
   );
+  // All, Income, Expenses and Transfers. On phones, short and without icons,
+  // so all four fit the row (from 1.10.0, when Transfers came to the Android app).
+  const TYPE_CHIPS: { type: typeof activeType; label: string; short?: string; icon: string; on: string }[] = [
+    { type: 'ALL', label: 'All activity', short: 'All', icon: 'apps', on: 'bg-sage text-white shadow-sm' },
+    { type: TransactionType.INCOME, label: 'Income', icon: 'arrow_downward', on: 'bg-sage text-white shadow-sm' },
+    { type: TransactionType.EXPENSE, label: 'Expenses', icon: 'arrow_upward', on: 'bg-rose/90 text-white shadow-sm' },
+    { type: 'TRANSFER', label: 'Transfers', icon: 'swap_horiz', on: 'bg-sage text-white shadow-sm' },
+  ];
   const typeChips = (
     <>
-      <button 
-        onClick={() => setActiveType('ALL')}
-        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'ALL' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-      >
-        <span className="material-symbols-outlined text-[16px]">apps</span>
-        All activity
-      </button>
-      <button 
-        onClick={() => setActiveType(TransactionType.INCOME)}
-        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.INCOME ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-      >
-        <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-        Income
-      </button>
-      <button 
-        onClick={() => setActiveType(TransactionType.EXPENSE)}
-        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.EXPENSE ? 'bg-rose/90 text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-      >
-        <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-        Expenses
-      </button>
-      {IS_WEB && (
+      {TYPE_CHIPS.map(c => (
         <button
-          onClick={() => setActiveType('TRANSFER')}
-          aria-pressed={activeType === 'TRANSFER'}
-          className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'TRANSFER' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+          key={c.type}
+          onClick={() => setActiveType(c.type)}
+          aria-pressed={activeType === c.type}
+          className={`px-3 min-[380px]:px-3.5 min-[480px]:px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === c.type ? c.on : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
         >
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">swap_horiz</span>
-          Transfers
+          <span className="hidden min-[480px]:inline-flex" aria-hidden="true"><span className="material-symbols-outlined text-[16px]">{c.icon}</span></span>
+          {c.short ? <><span className="min-[480px]:hidden">{c.short}</span><span className="hidden min-[480px]:inline">{c.label}</span></> : c.label}
         </button>
-      )}
+      ))}
     </>
   );
 
@@ -965,7 +953,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         <p className="flex items-start gap-1.5 text-[12px] text-muted-taupe font-semibold">
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">link_off</span>
                                             <span className="flex-1">
-                                                Its expense was deleted in Hub, so all of it counts again.
+                                                Its expense was deleted in Split, so all of it counts again.
                                                 {' '}
                                                 <button onClick={(e) => { e.stopPropagation(); void editTransaction(t.id, { hub: undefined }); }} className="underline underline-offset-2">Unlink</button>
                                             </span>
@@ -975,7 +963,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         <div className="flex items-start gap-1.5 text-[12px] text-sage font-semibold">
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">call_split</span>
                                             <span className="flex-1">
-                                                Split{where ? ` in ${where}` : IS_WEB ? ' with friends' : ` in ${SPLIT_NAME}`}
+                                                Split{where ? ` in ${where}` : ' with friends'}
                                                 {share !== undefined && share < t.amount && <> · your share {formatAmount(share)} counts as spending; the rest is owed to you</>}
                                                 {' '}
                                                 <button onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.HUB); }} className="underline underline-offset-2">Open Hub</button>

@@ -119,7 +119,7 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
               <input id={`${id}-name`} value={name} onChange={e => setName(e.target.value)} maxLength={PROFILE_LIMITS.name} placeholder="Amma, Riya" className={fieldClass} />
             </div>
             <p className="text-[12px] text-muted-taupe">
-              A wallet you keep for someone who doesn't use Wall·ette: its own accounts, entries and budgets. Payments read from your apps, Hub and your plan stay with your own wallet.
+              A wallet you keep for someone who doesn't use Wall·ette: its own accounts, entries and budgets. Payments read from your apps, Split and your plan stay with your own wallet.
             </p>
             <button
               onClick={() => uid && run(async () => {

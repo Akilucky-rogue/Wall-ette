@@ -473,7 +473,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   return (
     <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-3xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      {/* Header: Self (Account in the web app), or the page's title with a way back */}
+      {/* Header: Account, or the page's title with a way back */}
       <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30${IS_WEB ? ' lg:px-8' : ''}`}>
         {page !== 'hub' && (
           <button
@@ -559,7 +559,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
           <Card>
             <div className="px-4 py-3.5">
               <label htmlFor="your-name" className="block text-[14px] font-semibold text-premium-charcoal">Your name</label>
-              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">{IS_WEB ? 'Shown to friends when you split costs' : 'Shown in Hub when you split costs'}, and used to spot transfers between your own accounts.</span>
+              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">Shown to friends when you split costs, and used to spot transfers between your own accounts.</span>
               <input
                 id="your-name"
                 value={nameDraft}

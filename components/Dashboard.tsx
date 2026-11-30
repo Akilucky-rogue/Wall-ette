@@ -19,7 +19,7 @@ import Garden from './ui/Garden';
 import { useAccountPlaces } from './AccountSheets';
 import { accountPeriod, CASH_KEY } from '../services/accounts';
 import {
-  AccountCard, AccountStack, accountTints, BASIC_PERIODS, PERIOD_MONTHS, periodStart, PeriodSwitch, Pockets, spanLabel, WEB_PERIODS,
+  AccountCard, AccountStack, accountTints, PERIOD_MONTHS, periodStart, PeriodSwitch, Pockets, spanLabel, PERIODS,
   type PeriodMode,
 } from './AccountCards';
 import { showAccountInVault } from '../utils/vaultAccount';
@@ -383,7 +383,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const periodSwitch = (
     <PeriodSwitch
       mode={periodMode}
-      modes={IS_WEB ? WEB_PERIODS : BASIC_PERIODS}
+      modes={PERIODS}
       onMode={mode => { setPeriodMode(mode); if (mode !== 'ALL') setSelectedDate(currentMonthStart); }}
       label={periodLabel}
       onPrevious={() => setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth() - step, 1))}

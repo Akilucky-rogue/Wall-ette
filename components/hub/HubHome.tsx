@@ -72,7 +72,7 @@ const HubHome: React.FC<{
           <Card className="flex items-start gap-3" role="alert">
             <IconChip icon="cloud_off" tint="bg-rose-light text-rose" />
             <div>
-              <p className="text-[14px] font-semibold text-premium-charcoal">Hub can't reach your groups</p>
+              <p className="text-[14px] font-semibold text-premium-charcoal">Split can't reach your groups</p>
               <p className="text-[13px] text-muted-taupe">Check your connection. What you add now saves when you're back online.</p>
             </div>
           </Card>
@@ -83,7 +83,7 @@ const HubHome: React.FC<{
             <Mascot pose="welcome" height={120} className="mx-auto" />
             <h3 className="font-display font-bold text-[20px] text-premium-charcoal mt-3">Split a trip, a flat or a dinner</h3>
             <p className="text-[14px] text-muted-taupe mt-1.5 max-w-[300px] mx-auto">
-              Add what each of you paid. Hub works out who owes whom, and you settle up in cash or by UPI.
+              Add what each of you paid. Split works out who owes whom, and you settle up in cash or by UPI.
             </p>
             <div className="grid grid-cols-2 gap-3 mt-5">
               <button onClick={() => { tick(); gate(() => setSheet('group'))(); }} className="bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">

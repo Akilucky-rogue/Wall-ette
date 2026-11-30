@@ -216,7 +216,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
       <div className="px-6 pt-2 space-y-4">
         {preview && (
           <p className="text-[12px] text-sand-ink bg-sand-light/70 rounded-2xl px-4 py-3 leading-relaxed">
-            Test build: previewing {preview === 'none' ? 'no plan' : preview.replace(/-/g, ' ')}. Change it in Self → About.
+            Test build: previewing {preview === 'none' ? 'no plan' : preview.replace(/-/g, ' ')}. Change it in Account → About.
           </p>
         )}
 

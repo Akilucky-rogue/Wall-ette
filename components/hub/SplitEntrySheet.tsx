@@ -43,7 +43,7 @@ const SplitEntrySheet: React.FC<{
   return (
     <Sheet title="Split with friends" icon="call_split" onClose={onClose}>
       <p className="text-[13px] text-muted-taupe mb-4">
-        Who did you pay for? Your share counts as your spending, and what the others owe you shows in Hub.
+        Who did you pay for? Your share counts as your spending, and what the others owe you shows in {SPLIT_NAME}.
       </p>
       {hub.loading && groups.length === 0 ? (
         <div className="py-6 flex justify-center" role="status" aria-label="Loading your groups">
@@ -54,7 +54,7 @@ const SplitEntrySheet: React.FC<{
           <p className="text-[14px] text-premium-charcoal">You have no groups yet. Make one in {SPLIT_NAME} (a trip, a flat, or just one friend), then split this from here.</p>
           <button onClick={() => { tick(); onOpenHub(); }} className={secondaryButton}>
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
-            Open Hub
+            Open {SPLIT_NAME}
           </button>
         </div>
       ) : (

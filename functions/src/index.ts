@@ -913,9 +913,14 @@ export const familyRemove = onCall(async request => {
   return { ok: true };
 });
 
-/** Deleting the account deletes the profiles it manages, wallets and all (from 1.9.0). */
+/**
+ * Deleting the account deletes the profiles it manages, wallets and all (from
+ * 1.9.0), and its bank set-ups (from 1.10.0; the app deletes them first, this
+ * catches any left).
+ */
 export const forgetProfiles = onDocumentDeleted('users/{uid}', async event => {
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/profiles`));
+  await db.recursiveDelete(db.collection(`users/${event.params.uid}/bankProfiles`));
 });
 
 /**

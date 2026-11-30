@@ -7,6 +7,8 @@ import { inputDigits, toBase, toShown } from '../utils/currencyUtils';
 import { useAuth } from '../context/AuthContext';
 import { useProfiles } from '../context/ProfilesContext';
 import { deleteProfile } from '../services/profileStore';
+import { deleteBankProfiles } from '../services/bankProfileStore';
+import BankSetups from './BankSetups';
 import { db } from '../services/firebase';
 import {
   isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
@@ -362,6 +364,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     // The wallets you keep for others go with it (1.9.0). Your own wallet is
     // the open one: deleting waits until you switch back to it.
     for (const p of profiles) await deleteProfile(db, uid, p.id);
+    // Bank set-ups (1.10.0): layouts only, but the account's.
+    try { await deleteBankProfiles(db, uid); } catch { /* best-effort; forgetProfiles catches any left */ }
     try {
       const logs = await getDocs(collection(db, `users/${uid}/security_logs`));
       for (let i = 0; i < logs.docs.length; i += 400) {
@@ -692,7 +696,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       {page === 'data' && (
         <div className={SECTION}>
           <Card>
-            <Row icon="upload_file" iconCls="bg-sage-light text-sage" title="Import a statement" sub="A bank statement, PDF or Excel" onClick={() => onNavigate(AppScreen.IMPORT)}>
+            <Row icon="upload_file" iconCls="bg-sage-light text-sage" title="Import a statement" sub="A bank statement: PDF, Excel or CSV" onClick={() => onNavigate(AppScreen.IMPORT)}>
               {chevron}
             </Row>
             <Row icon="description" iconCls="bg-blue-zen-light text-blue-zen" title="Export and reports" sub="Statements, CSV and a full backup" onClick={() => onNavigate(AppScreen.EXPORT)}>
@@ -716,6 +720,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               </Row>
             )}
           </Card>
+          <BankSetups />
           {isNative() && (
             <Card>
               <Row icon="bug_report" iconCls="bg-sand-light text-sand-ink" title="Crash reports"

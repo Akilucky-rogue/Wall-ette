@@ -266,6 +266,47 @@ service cloud.firestore {
       }
     }
 
+    // ========== YOUR OWN BANK (from 1.10.0) ==========
+    // Checked by scripts/check-bank-profile-rules.mjs on the emulator.
+    // users/{uid}/bankProfiles/{id}: how to read a bank's statements that
+    // Wall-ette can't read yet (services/bankProfileStore.ts). Only the
+    // layout: the heading row's signature and which column is which. No
+    // rows, amounts or names, so each is small (under 4 KB).
+    match /users/{userId}/bankProfiles/{setupId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                    && setupId.matches('^[A-Za-z0-9]{1,40}$')
+                    && bankSetupShape(request.resource.data);
+    }
+    function bankSetupShape(d) {
+      return d.keys().hasOnly(['v', 'name', 'bank', 'signature', 'columns', 'dates', 'amounts', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['v', 'name', 'bank', 'signature', 'columns', 'dates', 'amounts', 'createdAt', 'updatedAt'])
+          && d.v == 1
+          && hubText(d.name, 40)
+          && hubText(d.bank, 40)
+          && hubText(d.signature, 1000)
+          && d.dates in ['dmy', 'mdy']
+          && d.amounts in ['split', 'drcr', 'signed']
+          && hubText(d.createdAt, 30)
+          && hubText(d.updatedAt, 30)
+          && d.columns is map
+          && d.columns.keys().hasOnly(['date', 'narration', 'narration2', 'out', 'in', 'amount', 'drcr', 'balance', 'ref'])
+          && d.columns.keys().hasAll(['date', 'narration'])
+          && bankColumns(d.columns, ['date', 'narration', 'narration2', 'out', 'in', 'amount', 'drcr', 'balance', 'ref'])
+          && ((d.amounts == 'split' && d.columns.keys().hasAll(['out', 'in']) && !d.columns.keys().hasAny(['amount', 'drcr']))
+              || (d.amounts == 'drcr' && d.columns.keys().hasAll(['amount']) && !d.columns.keys().hasAny(['out', 'in']))
+              || (d.amounts == 'signed' && d.columns.keys().hasAll(['amount']) && !d.columns.keys().hasAny(['out', 'in', 'drcr'])));
+    }
+    // Each column given is a place from A (0) to CV (99).
+    function bankColumns(c, keys) {
+      return bankColumn(c, keys[0]) && bankColumn(c, keys[1]) && bankColumn(c, keys[2])
+          && bankColumn(c, keys[3]) && bankColumn(c, keys[4]) && bankColumn(c, keys[5])
+          && bankColumn(c, keys[6]) && bankColumn(c, keys[7]) && bankColumn(c, keys[8]);
+    }
+    function bankColumn(c, key) {
+      return !(key in c) || (c[key] is int && c[key] >= 0 && c[key] < 100);
+    }
+
     // ========== FAMILY (from 1.9.0) ==========
     // Checked by scripts/check-family-rules.mjs on the emulator.
     // docs/PLAN_1.9.0.md. families/{familyId} is shared by the accounts in its

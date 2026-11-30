@@ -50,8 +50,9 @@ const documents = {
         id: "statement-reading",
         title: "Statements are processed on your device",
         paragraphs: [
-          "Statement files (PDF or Excel) are processed entirely on your device, in the app or your browser. The file itself is never uploaded to any server. A password you type to open a protected PDF is used only to open that file and is never saved. We never need your internet-banking password, PIN, CVV or OTP; never send these to anyone, including us.",
+          "Statement files (PDF, Excel or CSV) are processed entirely on your device, in the app or your browser. The file itself is never uploaded to any server. A password you type to open a protected PDF is used only to open that file and is never saved. We never need your internet-banking password, PIN, CVV or OTP; never send these to anyone, including us.",
           "What is saved from an import is the transactions you choose to keep: date, amount, the bank’s description of each payment, category and notes. To tell your bank accounts apart and keep each one’s balance right, Wall·ette also keeps each account’s opening balance, the bank’s name and the last four digits of the account number, never the full number. Each import leaves a record of the statement’s bank, period, how many rows were added or skipped, and the balance check.",
+          "From version 1.10.0, a bank’s Excel or CSV statement that Wall·ette can’t read yet can be set up once: you show it which column is which. The set-up is kept in your account so that bank’s next statements read without questions: the statement’s column headings (with any numbers in them taken out), which column is which, how its dates and amounts are written, the bank’s name and a name you can change; never its rows, amounts or the names in it. Self → Your data lists your set-ups, to rename or forget.",
           "Bank descriptions can contain the names of people and businesses you paid. Import only statements you are entitled to use. If you send a statement or screenshot to us by email, that copy leaves your device; cover account numbers and anything unrelated first.",
         ],
       },
@@ -452,7 +453,7 @@ const documents = {
         id: "what-is-removed",
         title: "What deletion covers",
         paragraphs: [
-          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records and security log; the profiles you manage and their wallets; and your place in a family, with what you shared there.",
+          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records, bank set-ups and security log; the profiles you manage and their wallets; and your place in a family, with what you shared there.",
           "Statement files were never uploaded, so there is nothing of them to delete on our side; delete your own copies if you no longer need them. Website contact messages and newsletter sign-ups are kept apart from your account: ask us in the same email and we will remove those too, or unsubscribe from any newsletter.",
         ],
       },
@@ -640,7 +641,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-11-30">30 November 2026</time>
+              <time dateTime="2026-12-01">1 December 2026</time>
             </p>
 
             <div

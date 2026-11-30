@@ -2,7 +2,13 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 // XLSX is only pulled in via IDFCBankParser, which lives in this lazy chunk.
 import { AppScreen, Transaction, TransactionType, categoryOptions } from '../types';
 import { parseStatementPdf, StatementLockedError } from '../services/idfcParser';
-import IDFCBankParser from '../services/IDFCBankParser';
+import IDFCBankParser, { NoTableError, isCsvFile } from '../services/IDFCBankParser';
+import { headingSignature, matchProfile, readStatement, statementFacts, toStatementRows, BANK_PROFILE_LIMITS, type BankLayout, type BankProfile, type Grid, type StatementRead } from '../services/bankProfile';
+import { listBankProfiles, saveBankProfile } from '../services/bankProfileStore';
+import { useAuth } from '../context/AuthContext';
+import { db } from '../services/firebase';
+import BankSetup, { type SetupDone, type SetupStart } from './import/BankSetup';
+import { written } from './hub/common';
 import { accountView, bridgeAdjustment, findDuplicates, fromExcel, importTally, mergeImport, staleAdjustments, suggestLegacy, tallyTone as tallyToneOf, toTransactions, unreadableRows, type StatementAccount, type StatementRow, type WalletLedger } from '../services/statementImport';
 import { accountChoices, accountKey, accountLabel } from '../services/accounts';
 import { useWallet } from '../context/WalletContext';
@@ -129,14 +135,27 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
 
   // Stages: IDLE (choose a file), PROCESSING (reading it), REVIEW (the rows),
   // DONE (the receipt, and the payments to review)
-  const [stage, setStage] = useState<'IDLE' | 'PROCESSING' | 'REVIEW' | 'DONE'>('IDLE');
+  const [stage, setStage] = useState<'IDLE' | 'PROCESSING' | 'SETUP' | 'REVIEW' | 'DONE'>('IDLE');
   // The five steps the person sees (ImportSteps): the format, then the
   // statement (IDLE), the balance check and the categories (REVIEW, each with
   // its own status), then the summary (DONE).
   const [format, setFormat] = useState<'PDF' | 'Excel' | null>(null);
   const [reviewStep, setReviewStep] = useState<'balance' | 'categories'>('balance');
   // The bank the reader recognised and the file's format, for the receipt.
-  const [source, setSource] = useState<{ bank: string | null; format: 'PDF' | 'Excel' }>({ bank: null, format: 'PDF' });
+  const [source, setSource] = useState<{ bank: string | null; format: 'PDF' | 'Excel' | 'CSV' }>({ bank: null, format: 'PDF' });
+  // Your own bank (from 1.10.0, services/bankProfile.ts): a statement the
+  // built-in readers can't read is set up once (SETUP), then read with the
+  // set-up. `ownBank` is the statement being read that way, for Change set-up.
+  const { user } = useAuth();
+  const [setup, setSetup] = useState<SetupStart | null>(null);
+  const [ownBank, setOwnBank] = useState<{
+    grid: Grid; header: number; layout: BankLayout; bank: string; kind: 'Excel' | 'CSV';
+    profile?: BankProfile;
+    /** How the set-up was kept: an existing one matched, saved, waiting to sync, not saved, or no room. */
+    kept: 'matched' | 'saved' | 'queued' | 'failed' | 'off' | 'full';
+  } | null>(null);
+  const setupKind = useRef<'Excel' | 'CSV'>('Excel');
+  const bankProfiles = useRef<BankProfile[]>([]);
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null);
   const [importedIds, setImportedIds] = useState<ReadonlySet<string>>(new Set());
   const toReviewAfter = useMemo(
@@ -490,7 +509,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
         setPdfPassword('');
 
         if (result.transactions.length === 0) {
-            throw new Error("Couldn't find transactions in this PDF. If your bank offers an Excel download, try that.");
+            throw new Error("Couldn't find transactions in this PDF. Try your bank's Excel or CSV download instead: Wall·ette can be set up to read any bank's.");
         }
 
         // 0 is a real balance (a new account); unknown is undefined.
@@ -533,30 +552,154 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
     await processPdf(locked.base64, pdfPassword);
   };
 
-  // Excel path: enhanced IDFC parser (xlsx)
+  // Excel and CSV path: the built-in readers (IDFC FIRST, HDFC, Equitas and
+  // tables like theirs), else your own bank's set-up.
   const processExcel = async (file: File) => {
+    const kind = isCsvFile(file) ? 'CSV' : 'Excel';
     try {
-        updateProgress('Parsing Excel statement...');
+        updateProgress(`Parsing ${kind} statement...`);
         if (!file.arrayBuffer) throw new Error('File API arrayBuffer not supported in this environment.');
 
-        const result = await IDFCBankParser.parseExcel(file);
+        let result: Awaited<ReturnType<typeof IDFCBankParser.parseExcel>>;
+        try {
+            result = await IDFCBankParser.parseExcel(file);
+        } catch (err) {
+            if (!(err instanceof NoTableError)) throw err;
+            await readOwnBank(file, kind);
+            return;
+        }
         if (result.transactions.length === 0) {
-            throw new Error('No transactions found in Excel file.');
+            throw new Error(`No transactions found in this ${kind} file.`);
         }
 
+        setOwnBank(null);
         storeStatementMeta(
             result.summary.openingKnown ? result.summary.openingBalance : undefined,
             result.summary.closingKnown ? result.summary.closingBalance : undefined
         );
-        setSource({ bank: result.bank || null, format: 'Excel' });
+        setSource({ bank: result.bank || null, format: kind });
         setStatementAccount(result.bank && result.account ? { bank: result.bank, last4: result.account } : null);
         setNoAccountRead(!(result.bank && result.account));
         await stageForReview(fromExcel(result.transactions),
-            `${result.bank} Excel${!result.validation.isValid ? ' (verify amounts)' : result.balancesFrom === 'rows' ? ' · every row matches its balance' : ' · totals match the bank'}`);
+            `${result.bank} ${kind}${!result.validation.isValid ? ' (verify amounts)' : result.balancesFrom === 'rows' ? ' · every row matches its balance' : ' · totals match the bank'}`);
     } catch (err: any) {
-        log.warn('Excel import failed:', err?.message);
-        setError('Failed to parse Excel file: ' + (err.message || 'Unknown error'));
+        log.warn(`${kind} import failed:`, err?.message);
+        setError(`Failed to read the ${kind} file: ` + (err.message || 'Unknown error'));
         setStage('IDLE');
+    }
+  };
+
+  // ── Your own bank ──
+  // A statement with no table the built-in readers know: read it with the
+  // set-up saved for its heading row, or set it up (BankSetup).
+  const readOwnBank = async (file: File, kind: 'Excel' | 'CSV') => {
+    updateProgress('Looking for your set-up...');
+    const grid = await IDFCBankParser.readGrid(file);
+    setupKind.current = kind;
+    const saved = user ? await listBankProfiles(db, user.uid).catch(e => { log.warn('Bank set-ups not read:', e?.message); return [] as BankProfile[]; }) : [];
+    bankProfiles.current = saved;
+    const found = matchProfile(grid, saved);
+    if (found) {
+      const read = readStatement(grid, found.header, found.profile);
+      if (read.proof.status === 'proved' || read.proof.status === 'confirm') {
+        await stageOwnBank({ grid, header: found.header, layout: found.profile, bank: found.profile.bank, kind, profile: found.profile, kept: 'matched' }, read, statementFacts(grid, found.header).last4);
+        return;
+      }
+      openSetup({
+        grid, header: found.header, layout: found.profile, bank: found.profile.bank, profile: found.profile,
+        note: `This statement doesn't add up with your ${found.profile.name} set-up. Check the columns below; the change is saved to it.`,
+      });
+      return;
+    }
+    openSetup({ grid });
+  };
+
+  const [setupRun, setSetupRun] = useState(0);
+  const openSetup = (start: SetupStart) => {
+    setSetup(start);
+    setSetupRun(n => n + 1);
+    setError(null);
+    setStage('SETUP');
+    window.scrollTo(0, 0);
+  };
+
+  /** The statement read with a set-up, into the review. */
+  const stageOwnBank = async (s: NonNullable<typeof ownBank>, read: StatementRead, last4: string | null) => {
+    const p = read.proof;
+    storeStatementMeta(p.opening ?? undefined, p.closing ?? undefined);
+    setSource({ bank: s.bank, format: s.kind });
+    setStatementAccount(last4 ? { bank: s.bank, last4 } : null);
+    setNoAccountRead(!last4);
+    setLegacyChoice(null);
+    setOwnBank(s);
+    await stageForReview(toStatementRows(read.rows),
+      `Your ${s.profile?.name ?? s.bank} set-up${p.status === 'proved' ? ' · every row matches its balance' : ' (totals confirmed)'}`);
+    setUnreadable(read.unreadable.length);
+  };
+
+  // Use this set-up: save it (when asked) and read the statement with it.
+  const finishSetup = async (r: SetupDone) => {
+    if (!setup) return;
+    const { grid } = setup;
+    const signature = headingSignature(grid[r.header]);
+    // The set-up being changed, or one already saved for this heading row.
+    const existing = setup.profile ?? bankProfiles.current.find(p => p.signature === signature);
+    let kept: NonNullable<typeof ownBank>['kept'] = 'off';
+    let profile: BankProfile | undefined;
+    if (r.remember && user) {
+      if (!existing && bankProfiles.current.length >= BANK_PROFILE_LIMITS.profiles) kept = 'full';
+      else {
+        try {
+          const saved = saveBankProfile(db, user.uid, {
+            ...(existing ? { id: existing.id, createdAt: existing.createdAt } : {}),
+            name: existing && existing.bank === r.bank ? existing.name : r.bank,
+            bank: r.bank,
+            signature,
+            ...r.layout,
+          });
+          profile = saved.profile;
+          kept = await written(saved.done).catch(() => 'failed' as const);
+          bankProfiles.current = [saved.profile, ...bankProfiles.current.filter(p => p.id !== saved.profile.id)];
+        } catch (e: any) {
+          log.warn('Bank set-up not saved:', e?.message);
+          kept = 'failed';
+        }
+      }
+    }
+    setSetup(null);
+    setStage('PROCESSING');
+    updateProgress('Reading with your set-up...');
+    try {
+      await stageOwnBank({ grid, header: r.header, layout: r.layout, bank: r.bank, kind: setupKind.current, profile, kept }, r.read, r.last4);
+    } catch (err: any) {
+      setError(err?.message || 'Could not read the statement with this set-up.');
+      setStage('IDLE');
+    }
+  };
+
+  const cancelSetup = () => {
+    setSetup(null);
+    setStage('IDLE');
+    setError(null);
+  };
+
+  // Change set-up, from the review: the same statement, the set-up's choices to start from.
+  const changeSetup = () => {
+    if (!ownBank) return;
+    openSetup({ grid: ownBank.grid, header: ownBank.header, layout: ownBank.layout, bank: ownBank.bank, profile: ownBank.profile });
+  };
+
+  /** How the review names the set-up the statement was read with. */
+  const setupLine = (): string => {
+    if (!ownBank) return '';
+    const name = ownBank.profile?.name ?? ownBank.bank;
+    switch (ownBank.kept) {
+      case 'matched': return `read with your ${name} set-up.`;
+      case 'saved': return `read with your ${name} set-up, kept for its next statements.`;
+      case 'queued': return `read with your ${name} set-up. It's kept once you're back online.`;
+      case 'failed': return "read with this set-up. It couldn't be kept, so the next statement asks again.";
+      case 'full': return `read with this set-up. You keep ${BANK_PROFILE_LIMITS.profiles} already: delete one in Your data to keep this one.`;
+      default: return 'read with this set-up, not kept.';
     }
   };
 
@@ -577,8 +720,8 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
         setLegacyChoice(null);
         updateProgress('Reading file...');
 
-        const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls')
-            || file.type.includes('sheet') || file.type.includes('excel');
+        const isExcel = /\.(xlsx|xls|csv)$/i.test(file.name)
+            || file.type.includes('sheet') || file.type.includes('excel') || isCsvFile(file);
 
         if (isExcel) {
             await processExcel(file);
@@ -624,7 +767,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
     setError(null);
     const input = fileInputRef.current;
     if (input) {
-      input.accept = f === 'Excel' ? '.xlsx,.xls' : '.pdf';
+      input.accept = f === 'Excel' ? '.xlsx,.xls,.csv' : '.pdf';
       input.click();
     }
   };
@@ -708,6 +851,8 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
   }
 
   const handleDiscard = () => {
+      setOwnBank(null);
+      setSetup(null);
       setReceipt(null);
       setImportedIds(new Set());
       setUnreadable(0);
@@ -764,12 +909,12 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
                     <>
                         <h3 className="text-premium-charcoal text-lg font-display font-bold mb-1">Choose a supported format</h3>
                         <p className="text-muted-taupe text-[13px] leading-relaxed mb-5">
-                            The statement your bank gives you, from IDFC FIRST, HDFC, SBI, Kotak, Union Bank, Saraswat Bank or Equitas. Processed on this device, without AI; the file is never uploaded.
+                            The statement your bank gives you, from IDFC FIRST, HDFC, SBI, Kotak, Union Bank, Saraswat Bank or Equitas. Another bank's Excel or CSV statement can be set up once. Processed on this device, without AI; the file is never uploaded.
                         </p>
                         <div className="space-y-3 mb-2">
                             {([
                                 ['PDF', 'picture_as_pdf', 'PDF statement', "The one your bank emails or lets you download. Password-locked PDFs are fine. Other banks' PDFs often work too."],
-                                ['Excel', 'table_view', 'Excel statement', 'An .xlsx or .xls file from your net banking.'],
+                                ['Excel', 'table_view', 'Excel or CSV statement', "An .xlsx, .xls or .csv file from your net banking. A bank Wall·ette doesn't know yet is set up once."],
                             ] as const).map(([f, icon, title, sub]) => (
                                 <button
                                     key={f}
@@ -794,7 +939,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
                     <div>
                         <h3 className="text-premium-charcoal text-lg font-display font-bold mb-1">Choose statement</h3>
                         <p className="text-muted-taupe text-[13px] leading-relaxed">
-                            {format === 'PDF' ? 'A PDF statement from your bank.' : 'An Excel statement (.xlsx or .xls) from your bank.'} Processed on this device, without AI; the file is never uploaded.
+                            {format === 'PDF' ? 'A PDF statement from your bank.' : 'An Excel or CSV statement (.xlsx, .xls or .csv) from your bank.'} Processed on this device, without AI; the file is never uploaded.
                         </p>
                     </div>
                     <button onClick={() => setFormat(null)} className="shrink-0 text-[13px] font-semibold text-sage pt-1">Change format</button>
@@ -823,7 +968,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
                             <span className="material-symbols-outlined text-sage text-[20px]" aria-hidden="true">folder_open</span>
                             Choose statement
                         </p>
-                        <p className="text-muted-taupe text-xs mt-1">{format === 'PDF' ? 'PDF' : 'Excel (.xlsx or .xls)'}</p>
+                        <p className="text-muted-taupe text-xs mt-1">{format === 'PDF' ? 'PDF' : 'Excel or CSV (.xlsx, .xls, .csv)'}</p>
                     </div>
                 </div>
 
@@ -865,7 +1010,7 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
 
                 <input
                     ref={fileInputRef}
-                    accept={format === 'Excel' ? '.xlsx,.xls' : format === 'PDF' ? '.pdf' : '.pdf,.xlsx,.xls'}
+                    accept={format === 'Excel' ? '.xlsx,.xls,.csv' : format === 'PDF' ? '.pdf' : '.pdf,.xlsx,.xls,.csv'}
                     className="hidden"
                     type="file"
                     onChange={handleFileSelect}
@@ -937,6 +1082,20 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
             </div>
         )}
 
+        {stage === 'SETUP' && setup && (
+            <div className="flex flex-col animate-slide-up">
+                <ImportSteps current={1} />
+                <BankSetup
+                    key={setupRun}
+                    start={setup}
+                    canSave={!!user}
+                    money={formatAmount}
+                    onCancel={cancelSetup}
+                    onDone={r => { void finishSetup(r); }}
+                />
+            </div>
+        )}
+
         {stage === 'REVIEW' && (
             <div className="flex flex-col h-full animate-slide-up">
                 <ImportSteps current={reviewStep === 'balance' ? 2 : 3} />
@@ -950,6 +1109,16 @@ const ImportStatement: React.FC<ImportStatementProps> = ({ onNavigate }) => {
                     <button onClick={handleDiscard} className="shrink-0 text-rose text-[13px] font-semibold pt-1">Discard</button>
                 </div>
                 <div className="mb-4"><StatusLine label="Balance check" tone={balanceStatus.tone} text={balanceStatus.text} /></div>
+                {ownBank && (
+                    <div className="mb-4">
+                        <StatusLine
+                            label="Your bank"
+                            tone={ownBank.kept === 'failed' || ownBank.kept === 'full' ? 'warn' : 'ok'}
+                            text={setupLine()}
+                            action={<button onClick={changeSetup} className="shrink-0 text-[12px] font-semibold text-sage pt-0.5">Change set-up</button>}
+                        />
+                    </div>
+                )}
                 {secondAccount && <div className="mb-4"><PlanLock reason="second-account" compact /></div>}
                 {!secondAccount && olderRows > 0 && (
                     <p className="mb-4 text-xs text-premium-charcoal leading-relaxed p-3 rounded-2xl bg-sand-light/70" role="status">

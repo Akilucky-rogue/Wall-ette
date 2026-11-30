@@ -22,7 +22,8 @@ export interface ImportReceipt {
   bank: string | null;
   /** The account number's last four digits, when the statement shows them (from 1.5.9). */
   last4?: string;
-  format: 'PDF' | 'Excel';
+  /** CSV from 1.10.0. */
+  format: 'PDF' | 'Excel' | 'CSV';
   /** The statement's first and last day, YYYY-MM-DD. */
   from: string;
   to: string;
@@ -76,7 +77,7 @@ export function asImportReceipts(raw: unknown): ImportReceipt[] {
     const x = r as Record<string, unknown>;
     if (typeof x.id !== 'string' || x.id.length > 80 || typeof x.at !== 'string' || Number.isNaN(Date.parse(x.at))) continue;
     if (typeof x.from !== 'string' || !DAY.test(x.from) || typeof x.to !== 'string' || !DAY.test(x.to)) continue;
-    if (x.format !== 'PDF' && x.format !== 'Excel') continue;
+    if (x.format !== 'PDF' && x.format !== 'Excel' && x.format !== 'CSV') continue;
     if (![x.rows, x.added, x.duplicates, x.leftOut, x.unreadable, x.replaced].every(count)) continue;
     const check = x.check === 'ok' || x.check === 'note' || x.check === 'off' ? x.check : null;
     const receipt: ImportReceipt = {

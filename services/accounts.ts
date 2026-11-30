@@ -302,6 +302,61 @@ export function accountSummaries(
   return { accounts, other, total: total / 100 };
 }
 
+// ── One account's period (Home's account cards, from 1.9.0) ───────────────
+
+export interface AccountPeriod {
+  /** At the end of the period (now, for this month or all time): its opening plus its entries up to then. */
+  balance: number;
+  /** What came in and went out in the period, as it counts: money moved is left out. */
+  income: number;
+  spending: number;
+  credits: number;
+  payments: number;
+  /** The same, today. */
+  todayIn: number;
+  todayOut: number;
+}
+
+/**
+ * One account's figures for its card on Home, to the paisa. `entries`: every
+ * entry and Cash's side of withdrawals (the balance counts them all);
+ * `counted`: the wallet's counted entries (income and spending); `month`:
+ * YYYY-MM, or null for all time; `today`: YYYY-MM-DD. An entry is the
+ * account's as Bank accounts and Vault count it (entryAccount).
+ */
+export function accountPeriod(
+  key: string,
+  entries: readonly Entry[],
+  counted: readonly Entry[],
+  anchors: AccountAnchors,
+  month: string | null,
+  today: string,
+): AccountPeriod {
+  const legacy = legacyAccount(anchors);
+  const mine = (t: Entry) => entryAccount(t, legacy) === key;
+  const dayOf = (t: Entry) => (typeof t.date === 'string' ? t.date.slice(0, 10) : '');
+  const paise = (t: Entry) => Math.round(t.amount * 100);
+  const isIn = (t: Entry) => String(t.type) === 'INCOME';
+  let balance = Math.round((anchors[key]?.opening ?? 0) * 100);
+  for (const t of entries) {
+    if (!mine(t) || (month && dayOf(t).slice(0, 7) > month)) continue;
+    balance += (isIn(t) ? 1 : -1) * paise(t);
+  }
+  let income = 0, spending = 0, credits = 0, payments = 0, todayIn = 0, todayOut = 0;
+  for (const t of counted) {
+    if (!mine(t)) continue;
+    const day = dayOf(t);
+    if (!month || day.slice(0, 7) === month) {
+      if (isIn(t)) { income += paise(t); credits++; } else { spending += paise(t); payments++; }
+    }
+    if (day === today) { if (isIn(t)) todayIn += paise(t); else todayOut += paise(t); }
+  }
+  return {
+    balance: balance / 100, income: income / 100, spending: spending / 100, credits, payments,
+    todayIn: todayIn / 100, todayOut: todayOut / 100,
+  };
+}
+
 // ── Adding and picking accounts (from 1.8.0) ──────────────────────────────
 
 /**

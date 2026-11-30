@@ -470,6 +470,16 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Account and security. Checked by `check-onboarding` and `check-left-to-spend`, and against
   the emulators (a new account gets the steps; a member from before, also on a new device,
   never does).
+- **Account cards** (1.9.0, `components/AccountCards.tsx`) — with more than one account,
+  Home's wallet is a stack: all accounts on top, each account and Cash behind it (their
+  edges show at the right, smaller), each in its own deep shade (from the account's key,
+  so it follows the account, never its place; Cash khaki; the first card the theme's).
+  Swipe the top card away (pointer events, `touch-action: pan-y`, a flick or a fifth of
+  its width) for the next, back for the one before, or tap a dot; arrow keys too. Each card
+  is the account's balance at the period's end and its month's income and spending as they
+  count (`services/accounts.ts` `accountPeriod`, to the paisa; with what no account claims
+  they make the wallet's own, `check-accounts`), Entries opens Vault on it, and the period
+  switch is shared. The strip of account chips is gone. One account keeps the one card.
 - **Family** (1.9.0, Home's third mode: Personal · Family · Hub; `components/family/`,
   `context/FamilyContext.tsx`, `services/familyStore.ts`, `services/familyShare.ts`,
   `components/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10

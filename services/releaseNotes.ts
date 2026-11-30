@@ -27,6 +27,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       'Invite your family with a link you send. It opens the app.',
       "Profiles: keep a wallet for someone who doesn't use Wall·ette, like a child or a parent. Switch at the top of Home.",
       'Add a profile to your family to count it in the household.',
+      'More than one account? Home stacks a card for each: swipe through them.',
     ],
   },
   {

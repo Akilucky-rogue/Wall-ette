@@ -17,7 +17,8 @@ import { Mascot } from './ui/Brand';
 import styles from './Dashboard.module.css';
 import Garden from './ui/Garden';
 import { useAccountPlaces } from './AccountSheets';
-import { CASH_KEY } from '../services/accounts';
+import { accountPeriod, CASH_KEY } from '../services/accounts';
+import { AccountCard, AccountStack, accountTints, PeriodSwitch, Pockets, type PeriodMode } from './AccountCards';
 import { showAccountInVault } from '../utils/vaultAccount';
 import { ProfileChip } from './ProfilesSheet';
 
@@ -29,7 +30,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const {
     getDailyIncome, getDailyExpense, transactions, counted, flowOf, formatAmount, formatWhole, formatEntry,
     formatAmountCompact, isCloudSyncing, isOnline, refresh, openingBalance, budgets, walletLoaded,
-    cashMoves,
+    cashMoves, accounts,
   } = useWallet();
 
   const { places } = useAccountPlaces();
@@ -46,7 +47,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const sinceYear = transactions.length > 0
     ? parseDay(transactions[transactions.length - 1].date).getFullYear()
     : null;
-  const [periodMode, setPeriodMode] = useState<'MONTH' | 'ALL'>('MONTH'); // 'MONTH' or 'ALL'
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('MONTH'); // 'MONTH' or 'ALL'
   const [selectedDate, setSelectedDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -115,11 +116,14 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   // With no entries at all, the figure is only the opening balance (a
   // statement's, kept after its entries went, or a restored one): say so,
   // rather than call it a balance "from your entries" (1.6.1).
+  // With more than one account the first card is all of them (from 1.9.0).
+  const multi = places.length > 1;
+  const monthEnd = dayText(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0));
   const balanceLabel = transactions.length === 0 && openingBalance !== 0
     ? 'Opening balance'
     : periodMode === 'ALL' || showingThisMonth
-      ? 'Balance from your entries'
-      : `Balance on ${dayText(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0))}`;
+      ? (multi ? 'All accounts' : 'Balance from your entries')
+      : `${multi ? 'All accounts on' : 'Balance on'} ${monthEnd}`;
   // How far the entries reach: the wallet holds what was imported or added,
   // it isn't a live bank feed.
   const dataThrough = useMemo(() => {
@@ -127,6 +131,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     for (const t of transactions) if (t.date > newest) newest = t.date;
     return newest ? parseDay(newest.slice(0, 10)) : null;
   }, [transactions]);
+  // Each account's card (from 1.9.0): its balance at the period's end, and
+  // what came in and went out of it, the same period as the first card.
+  const monthKey = periodMode === 'ALL' ? null : `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}`;
+  const today = localDay();
+  const tints = useMemo(() => accountTints(places.map(p => p.key), CASH_KEY), [places]);
+  const accountCards = useMemo(() => {
+    if (!multi) return [];
+    const every = [...transactions, ...cashMoves];
+    return places.map(p => ({ place: p, figures: accountPeriod(p.key, every, counted, accounts, monthKey, today) }));
+  }, [multi, places, transactions, cashMoves, counted, accounts, monthKey, today]);
   const status = refreshing ? 'Refreshing…'
     : isCloudSyncing ? 'Saved to your account'
     : isOnline ? "Can't reach your account · Retry"
@@ -314,6 +328,63 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     </section>
   );
 
+  // Month or All time, and which month: one switch, shown on every card.
+  const periodSwitch = (
+    <PeriodSwitch
+      mode={periodMode}
+      onMode={mode => { setPeriodMode(mode); if (mode === 'MONTH') setSelectedDate(currentMonthStart); }}
+      label={periodLabel}
+      onPrevious={() => setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
+      onNext={() => setSelectedDate(prev => {
+        const next = new Date(prev.getFullYear(), prev.getMonth() + 1, 1);
+        return next > currentMonthStart ? prev : next;
+      })}
+      atLatest={showingThisMonth}
+    />
+  );
+
+  // The wallet: all your money, for the period picked, with what came in and
+  // went out in its two pockets (styles.css .wallet).
+  const allCard = (
+    <div className="wallet w-full rounded-[30px] px-6 pt-6 pb-5 shadow-raised overflow-hidden">
+      <p className="relative text-[12px] font-medium tracking-wide" style={{ color: 'var(--wallet-mut)' }}>{balanceLabel}</p>
+
+      <h1 className="relative wallet-emboss font-sans font-semibold text-[40px] leading-none tabular-nums mt-3 truncate">
+        {formatWhole(balance)}
+      </h1>
+
+      {/* Saved to the account (tap to refresh), and how far the entries reach */}
+      <div className="relative flex flex-wrap items-center gap-x-1.5 mt-3 text-[11px] font-medium" style={{ color: 'var(--wallet-mut)' }}>
+        <button
+          onClick={handleRefresh}
+          className="inline-flex items-center gap-1.5 -ml-1 px-1 py-1 rounded-full hover:bg-black/10 transition-colors"
+          title="Refresh"
+        >
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full ${refreshing ? 'motion-safe:animate-pulse' : ''}`}
+            style={{ background: refreshing || isCloudSyncing ? '#BFE3AE' : isOnline ? '#F2B8B5' : 'var(--wallet-mut)' }}
+          />
+          {status}
+        </button>
+        {dataThrough && (
+          <span className="tabular-nums"><span aria-hidden="true" className="mr-1.5">·</span>Data through {dayText(dataThrough)}</span>
+        )}
+      </div>
+
+      {/* The period the two pockets below cover */}
+      {periodSwitch}
+      <Pockets
+        showToday={showingThisMonth}
+        money={formatAmountCompact}
+        pockets={[
+          { label: 'Income', amount: income, sign: '+', icon: 'south_west', today: getDailyIncome(), count: credits, noun: 'credit' },
+          { label: 'Spending', amount: expenses, sign: '−', icon: 'north_east', today: getDailyExpense(), count: payments, noun: 'payment' },
+        ]}
+      />
+    </div>
+  );
+
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto overflow-x-hidden pb-24 lg:pb-12 bg-zen-bg">
       <Garden />
@@ -331,121 +402,49 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             <WalletArriving isOnline={isOnline} onRetry={refresh} />
           </div>
         </section>
-      ) : isNewWallet ? startPanel : (
+      ) : isNewWallet ? startPanel : multi ? (
+        <AccountStack
+          className="pt-3 pb-1 lg:col-span-7"
+          slides={[
+            { key: 'all', label: 'All accounts', node: allCard },
+            ...accountCards.map(({ place: p, figures: f }) => {
+              const cash = p.key === CASH_KEY;
+              const countedOn = cash ? accounts[CASH_KEY]?.counted : undefined;
+              const note = periodMode === 'MONTH' && !showingThisMonth
+                ? `Balance on ${monthEnd}`
+                : countedOn ? `Cash counted ${dayText(parseDay(countedOn))}`
+                : p.latest ? `Data through ${dayText(parseDay(p.latest))}` : 'No entries yet';
+              return {
+                key: p.key,
+                label: p.label,
+                node: (
+                  <AccountCard
+                    label={p.short}
+                    plain={p.plain}
+                    cash={cash}
+                    tint={tints[p.key]}
+                    balance={formatWhole(f.balance)}
+                    note={note}
+                    onEntries={() => { showAccountInVault(p.key); onNavigate(AppScreen.HISTORY); }}
+                  >
+                    {periodSwitch}
+                    <Pockets
+                      showToday={showingThisMonth}
+                      money={formatAmountCompact}
+                      pockets={[
+                        { label: 'Income', amount: f.income, sign: '+', icon: 'south_west', today: f.todayIn, count: f.credits, noun: 'credit' },
+                        { label: 'Spending', amount: f.spending, sign: '−', icon: 'north_east', today: f.todayOut, count: f.payments, noun: 'payment' },
+                      ]}
+                    />
+                  </AccountCard>
+                ),
+              };
+            }),
+          ]}
+        />
+      ) : (
       <section className="px-5 pt-3 pb-2 lg:px-0 lg:col-span-7" aria-label="Balance">
-        <div className="wallet rounded-[30px] px-6 pt-6 pb-5 shadow-raised overflow-hidden">
-          <p className="relative text-[12px] font-medium tracking-wide" style={{ color: 'var(--wallet-mut)' }}>{balanceLabel}</p>
-
-          <h1 className="relative wallet-emboss font-sans font-semibold text-[40px] leading-none tabular-nums mt-3 truncate">
-            {formatWhole(balance)}
-          </h1>
-
-          {/* Saved to the account (tap to refresh), and how far the entries reach */}
-          <div className="relative flex flex-wrap items-center gap-x-1.5 mt-3 text-[11px] font-medium" style={{ color: 'var(--wallet-mut)' }}>
-            <button
-              onClick={handleRefresh}
-              className="inline-flex items-center gap-1.5 -ml-1 px-1 py-1 rounded-full hover:bg-black/10 transition-colors"
-              title="Refresh"
-            >
-              <span
-                aria-hidden="true"
-                className={`w-1.5 h-1.5 rounded-full ${refreshing ? 'motion-safe:animate-pulse' : ''}`}
-                style={{ background: refreshing || isCloudSyncing ? '#BFE3AE' : isOnline ? '#F2B8B5' : 'var(--wallet-mut)' }}
-              />
-              {status}
-            </button>
-            {dataThrough && (
-              <span className="tabular-nums"><span aria-hidden="true" className="mr-1.5">·</span>Data through {dayText(dataThrough)}</span>
-            )}
-          </div>
-
-          {/* Each account's balance, Cash last (from 1.8.0), once there's more than one */}
-          {places.length > 1 && (
-            <div className="relative flex gap-1.5 mt-3 overflow-x-auto no-scrollbar -mx-6 px-6" role="list" aria-label="Your accounts">
-              {places.map(p => (
-                <button
-                  key={p.key}
-                  role="listitem"
-                  onClick={() => { showAccountInVault(p.key); onNavigate(AppScreen.HISTORY); }}
-                  aria-label={`${p.label}, ${formatAmountCompact(p.balance)}`}
-                  className="wallet-pocket shrink-0 rounded-2xl px-3 py-2 text-left max-w-[170px]"
-                >
-                  <span className="flex items-center gap-1 text-[11px] font-medium truncate" style={{ color: 'var(--wallet-mut)' }}>
-                    <span className="material-symbols-outlined text-[13px]" aria-hidden="true">{p.key === CASH_KEY ? 'payments' : 'account_balance'}</span>
-                    <span className="truncate">{p.short}</span>
-                  </span>
-                  <span className="block text-[14px] font-semibold tabular-nums truncate">{formatAmountCompact(p.balance)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* The period the two pockets below cover */}
-          <div className="relative flex items-center justify-between gap-2 mt-4 min-h-[30px]">
-            <div className="flex items-center rounded-full bg-black/20 shadow-pressed p-0.5 text-[11px] font-semibold" role="group" aria-label="Income and spending for">
-              {(['MONTH', 'ALL'] as const).map(mode => (
-                <button
-                  key={mode}
-                  onClick={() => {
-                    if (mode !== periodMode) tick();
-                    setPeriodMode(mode);
-                    if (mode === 'MONTH') setSelectedDate(currentMonthStart);
-                  }}
-                  aria-pressed={periodMode === mode}
-                  className={`px-3 py-1 rounded-full transition-all ${periodMode === mode ? 'shadow-sm' : 'opacity-80 hover:opacity-100'}`}
-                  style={periodMode === mode ? { background: 'var(--wallet-ink)', color: 'var(--wallet-2)' } : undefined}
-                >
-                  {mode === 'MONTH' ? 'Month' : 'All time'}
-                </button>
-              ))}
-            </div>
-            {periodMode === 'MONTH' && (
-              <div className="flex items-center text-[12px] font-semibold">
-                <button
-                  className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10"
-                  onClick={() => setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-                  aria-label="Previous month"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
-                </button>
-                <span className="px-1 select-none tabular-nums">{periodLabel}</span>
-                <button
-                  className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30"
-                  onClick={() => setSelectedDate(prev => {
-                    const next = new Date(prev.getFullYear(), prev.getMonth() + 1, 1);
-                    return next > currentMonthStart ? prev : next;
-                  })}
-                  disabled={showingThisMonth}
-                  aria-label="Next month"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="relative grid grid-cols-2 gap-2.5 mt-2.5">
-            {([
-              { label: 'Income', amount: income, sign: '+', icon: 'south_west', today: getDailyIncome(), count: credits, noun: 'credit' },
-              { label: 'Spending', amount: expenses, sign: '−', icon: 'north_east', today: getDailyExpense(), count: payments, noun: 'payment' },
-            ] as const).map(pocket => (
-              <div key={pocket.label} className="wallet-pocket rounded-2xl px-3.5 py-3 min-w-0">
-                <p className="flex items-center gap-1 text-[11px] font-medium" style={{ color: 'var(--wallet-mut)' }}>
-                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">{pocket.icon}</span>
-                  {pocket.label}
-                </p>
-                <p className="font-semibold text-[22px] leading-tight tabular-nums mt-1 truncate">
-                  {pocket.sign}{formatAmountCompact(pocket.amount)}
-                </p>
-                <p className="text-[11px] tabular-nums truncate mt-0.5" style={{ color: 'var(--wallet-mut)' }}>
-                  {showingThisMonth
-                    ? `Today ${pocket.sign}${formatAmountCompact(pocket.today)}`
-                    : `${pocket.count.toLocaleString('en-IN')} ${pocket.noun}${pocket.count === 1 ? '' : 's'}`}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
+        {allCard}
       </section>
       )}
       <div className="hidden lg:block lg:col-span-5 lg:pt-3">

@@ -293,6 +293,8 @@ export const AccountStack: React.FC<{ slides: readonly Slide[]; className?: stri
     <section
       aria-roledescription="carousel"
       aria-label="Your accounts"
+      // Its swipes turn cards; they never change tabs (App.tsx's swipe navigation).
+      data-noswipe
       className={className}
       onKeyDown={e => {
         if (e.key === 'ArrowRight') { e.preventDefault(); go(active + 1); }

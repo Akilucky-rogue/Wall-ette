@@ -64,8 +64,8 @@ const WEBSITE_URL = '/';
 // Swipe left/right on the four main tabs to move between them; swipe right
 // on a sub-screen to go back (Hub, Home's other mode, back to Personal).
 // Swipes that start on horizontally scrollable strips, charts, text fields
-// or anything marked data-noswipe (Hub's group pages and sheets) are
-// ignored so nothing fights the content.
+// or anything marked data-noswipe (Hub's group pages and sheets, Home's
+// stack of account cards) are ignored so nothing fights the content.
 const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.SELF];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,

@@ -56,9 +56,41 @@ export const tintStyle = (tint: readonly [string, string]): CSSProperties =>
 
 // ── What every card shares ───────────────────────────────────────────────────
 
-export type PeriodMode = 'MONTH' | 'ALL';
+/**
+ * The period the cards cover: a month, the last 3, 6 or 12 months up to a
+ * month (the web app, after 1.9.0), or all time.
+ */
+export type PeriodMode = 'MONTH' | '3M' | '6M' | '1Y' | 'ALL';
 
-/** Month or All time, and which month: the same on every card. */
+/** The Android app's choice; the web app adds 3 months, 6 months and 1 year. */
+export const BASIC_PERIODS: readonly PeriodMode[] = ['MONTH', 'ALL'];
+export const WEB_PERIODS: readonly PeriodMode[] = ['MONTH', '3M', '6M', '1Y', 'ALL'];
+
+/** How many months a period spans, up to and including its last month (All time: none). */
+export const PERIOD_MONTHS: Record<PeriodMode, number> = { MONTH: 1, '3M': 3, '6M': 6, '1Y': 12, ALL: 0 };
+
+const PERIOD_NAME: Record<PeriodMode, { long: string; short: string; step: string }> = {
+  MONTH: { long: 'Month', short: '1M', step: 'month' },
+  '3M': { long: '3 months', short: '3M', step: '3 months' },
+  '6M': { long: '6 months', short: '6M', step: '6 months' },
+  '1Y': { long: '1 year', short: '1Y', step: 'year' },
+  ALL: { long: 'All time', short: 'All', step: '' },
+};
+
+/** The first day of the period ending with the month of `end` (a month's first day). */
+export const periodStart = (end: Date, mode: PeriodMode): Date =>
+  new Date(end.getFullYear(), end.getMonth() - Math.max(1, PERIOD_MONTHS[mode]) + 1, 1);
+
+/** "Sep–Nov 2026", or "Dec 2025–Nov 2026" across a new year: a span of months ending with `end`'s. */
+export function spanLabel(end: Date, mode: PeriodMode): string {
+  const start = periodStart(end, mode);
+  const short = (d: Date) => d.toLocaleString('en-GB', { month: 'short' });
+  return start.getFullYear() === end.getFullYear()
+    ? `${short(start)}–${short(end)} ${end.getFullYear()}`
+    : `${short(start)} ${start.getFullYear()}–${short(end)} ${end.getFullYear()}`;
+}
+
+/** Month, more months or All time, and which: the same on every card. */
 export const PeriodSwitch: React.FC<{
   mode: PeriodMode;
   onMode: (mode: PeriodMode) => void;
@@ -66,24 +98,36 @@ export const PeriodSwitch: React.FC<{
   onPrevious: () => void;
   onNext: () => void;
   atLatest: boolean;
-}> = ({ mode, onMode, label, onPrevious, onNext, atLatest }) => (
+  /** The periods to offer (BASIC_PERIODS unless given). */
+  modes?: readonly PeriodMode[];
+}> = ({ mode, onMode, label, onPrevious, onNext, atLatest, modes = BASIC_PERIODS }) => {
+  // More than two choices: short names on narrow cards, so the switch fits.
+  const many = modes.length > 2;
+  const step = PERIOD_NAME[mode].step;
+  return (
   <div className="relative flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-4 min-h-[30px]">
     <div className="flex items-center shrink-0 rounded-full bg-black/20 shadow-pressed p-0.5 text-[11px] font-semibold whitespace-nowrap" role="group" aria-label="Income and spending for">
-      {(['MONTH', 'ALL'] as const).map(m => (
+      {modes.map(m => (
         <button
           key={m}
           onClick={() => { if (m !== mode) tick(); onMode(m); }}
           aria-pressed={mode === m}
-          className={`px-2.5 min-[380px]:px-3 py-1 rounded-full transition-all ${mode === m ? 'shadow-sm' : 'opacity-80 hover:opacity-100'}`}
+          aria-label={many ? PERIOD_NAME[m].long : undefined}
+          className={`${many ? 'px-2 min-[480px]:px-2.5' : 'px-2.5 min-[380px]:px-3'} py-1 rounded-full transition-all ${mode === m ? 'shadow-sm' : 'opacity-80 hover:opacity-100'}`}
           style={mode === m ? { background: 'var(--wallet-ink)', color: 'var(--wallet-2)' } : undefined}
         >
-          {m === 'MONTH' ? 'Month' : 'All time'}
+          {many ? (
+            <>
+              <span className="min-[480px]:hidden" aria-hidden="true">{PERIOD_NAME[m].short}</span>
+              <span className="hidden min-[480px]:inline" aria-hidden="true">{PERIOD_NAME[m].long}</span>
+            </>
+          ) : PERIOD_NAME[m].long}
         </button>
       ))}
     </div>
-    {mode === 'MONTH' && (
+    {mode !== 'ALL' && (
       <div className="flex items-center text-[12px] font-semibold whitespace-nowrap">
-        <button className="w-6 min-[380px]:w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10" onClick={onPrevious} aria-label="Previous month">
+        <button className="w-6 min-[380px]:w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10" onClick={onPrevious} aria-label={`Previous ${step}`}>
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
         </button>
         <span className="px-1 select-none tabular-nums">{label}</span>
@@ -91,14 +135,15 @@ export const PeriodSwitch: React.FC<{
           className="w-6 min-[380px]:w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30"
           onClick={onNext}
           disabled={atLatest}
-          aria-label="Next month"
+          aria-label={`Next ${step}`}
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
         </button>
       </div>
     )}
   </div>
-);
+  );
+};
 
 export interface Pocket {
   label: string;
@@ -196,7 +241,33 @@ const mix = (a: Pose, b: Pose, p: number): Pose => ({
   x: a.x + (b.x - a.x) * p, scale: a.scale + (b.scale - a.scale) * p, opacity: a.opacity + (b.opacity - a.opacity) * p, z: a.z,
 });
 
-export const AccountStack: React.FC<{ slides: readonly Slide[]; className?: string }> = ({ slides, className = '' }) => {
+/**
+ * A way to the card before or after, on desktops: a round paper button over
+ * the stack's edge, half outside it. Above the cards (z), hidden on phones
+ * and tablets, where the cards are swiped.
+ */
+const StackArrow: React.FC<{ side: 'left' | 'right'; disabled: boolean; onClick: () => void; label: string }> = ({ side, disabled, onClick, label }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    aria-label={disabled ? undefined : label}
+    aria-hidden={disabled || undefined}
+    tabIndex={disabled ? -1 : undefined}
+    className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 ${side === 'left' ? '-left-4' : '-right-4'} z-[120] w-9 h-9 rounded-full bg-white text-premium-charcoal shadow-float border border-black/[0.06] items-center justify-center transition-opacity hover:text-sage disabled:opacity-0 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage`}
+  >
+    <span className="material-symbols-outlined text-[22px]" aria-hidden="true">{side === 'left' ? 'chevron_left' : 'chevron_right'}</span>
+  </button>
+);
+
+export const AccountStack: React.FC<{
+  slides: readonly Slide[];
+  className?: string;
+  /** Arrows either side on desktops (the web app), where nobody swipes with a mouse. */
+  arrows?: boolean;
+  /** What the cards are, for screen readers ("Your accounts"). */
+  label?: string;
+}> = ({ slides, className = '', arrows = false, label = 'Your accounts' }) => {
   const n = slides.length;
   const [active, setActive] = useState(0);
   const cards = useRef<(HTMLDivElement | null)[]>([]);
@@ -292,7 +363,7 @@ export const AccountStack: React.FC<{ slides: readonly Slide[]; className?: stri
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Your accounts"
+      aria-label={label}
       // Its swipes turn cards; they never change tabs (App.tsx's swipe navigation).
       data-noswipe
       className={className}
@@ -301,7 +372,13 @@ export const AccountStack: React.FC<{ slides: readonly Slide[]; className?: stri
         else if (e.key === 'ArrowLeft') { e.preventDefault(); go(active - 1); }
       }}
     >
-      <div className="px-5 lg:px-0">
+      <div className={`px-5 lg:px-0${arrows ? ' relative' : ''}`}>
+        {arrows && n > 1 && (
+          <>
+            <StackArrow side="left" disabled={active === 0} onClick={() => go(active - 1)} label={`Previous: ${slides[active - 1]?.label ?? ''}`} />
+            <StackArrow side="right" disabled={active === n - 1} onClick={() => go(active + 1)} label={`Next: ${slides[active + 1]?.label ?? ''}`} />
+          </>
+        )}
         {/* The cards share one cell; the padding is room for the edges of those
             behind. Their order stays inside the stack (isolate), under sheets. */}
         <div

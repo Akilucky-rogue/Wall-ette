@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppScreen } from '../types';
 import { tick } from '../utils/haptics';
+import { IS_WEB, SELF_NAME } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
 
 interface NavigationProps {
@@ -24,7 +25,7 @@ const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] 
     owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH, AppScreen.CATEGORY_SPLIT],
   },
   {
-    screen: AppScreen.SELF, label: 'Self', icon: 'account_circle',
+    screen: AppScreen.SELF, label: SELF_NAME, icon: 'account_circle',
     owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_DATA, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.MONEY_MOVED, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN],
   },
 ];
@@ -36,6 +37,8 @@ const isActive = (tab: typeof TABS[number], current: AppScreen) => current === t
  * bottom of the page; wide screens (lg, 1024px and up) get a rail down the
  * left with the same four tabs and the two things people do most, adding an
  * entry and importing a statement. App.tsx pads the content for the rail.
+ * In the web app the rail also holds Ask Wall-ette (coming soon), which
+ * Pulse shows on phones and tablets.
  */
 const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, showDock = true }) => {
   const go = (screen: AppScreen) => { if (currentScreen !== screen) tick(); onNavigate(screen); };
@@ -96,6 +99,21 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
         </ul>
 
         <div className="mt-auto space-y-2">
+          {IS_WEB && (
+            <div
+              className="flex items-center gap-2.5 rounded-2xl border border-dashed border-premium-charcoal/[0.14] px-3 py-2.5 mb-1"
+              aria-label="Ask Wall-ette: questions about your money, answered in plain words. Coming soon."
+              role="note"
+            >
+              <span className="w-8 h-8 rounded-xl bg-lavender-light text-lavender flex items-center justify-center shrink-0" aria-hidden="true">
+                <span className="material-symbols-outlined icon-fill text-[18px]">forum</span>
+              </span>
+              <span className="min-w-0" aria-hidden="true">
+                <span className="block text-[13px] font-semibold text-premium-charcoal leading-tight">Ask Wall-ette</span>
+                <span className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mt-0.5">Coming soon</span>
+              </span>
+            </div>
+          )}
           <button
             onClick={() => go(AppScreen.NEW_ENTRY)}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-sage text-white text-[13px] font-semibold shadow-raised"

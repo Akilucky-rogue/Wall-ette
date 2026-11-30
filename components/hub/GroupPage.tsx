@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SPLIT_NAME } from '../../utils/platform';
 import PageHeader from '../ui/PageHeader';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';
@@ -75,7 +76,7 @@ const GroupPage: React.FC<{
         title={groupTitle(group, uid)}
         subtitle={group.kind === 'pair' ? 'Just the two of you' : `${people} people${group.simplify ? ' · Simplified' : ''}`}
         onBack={onBack}
-        backLabel="Back to Hub"
+        backLabel={`Back to ${SPLIT_NAME}`}
         right={
           <button
             onClick={() => { tick(); setSettings('all'); }}
@@ -185,7 +186,7 @@ const GroupPage: React.FC<{
             <Card className="text-center">
               <Mascot pose="think" height={96} className="mx-auto" />
               <p className="text-[15px] font-semibold text-premium-charcoal mt-2">Nothing here yet</p>
-              <p className="text-[13px] text-muted-taupe">Add the first expense, and Hub shares it out.</p>
+              <p className="text-[13px] text-muted-taupe">Add the first expense, and {SPLIT_NAME} shares it out.</p>
             </Card>
           ) : (
             <Card flush>

@@ -18,9 +18,13 @@ import styles from './Dashboard.module.css';
 import Garden from './ui/Garden';
 import { useAccountPlaces } from './AccountSheets';
 import { accountPeriod, CASH_KEY } from '../services/accounts';
-import { AccountCard, AccountStack, accountTints, PeriodSwitch, Pockets, type PeriodMode } from './AccountCards';
+import {
+  AccountCard, AccountStack, accountTints, BASIC_PERIODS, PERIOD_MONTHS, periodStart, PeriodSwitch, Pockets, spanLabel, WEB_PERIODS,
+  type PeriodMode,
+} from './AccountCards';
 import { showAccountInVault } from '../utils/vaultAccount';
 import { ProfileChip } from './ProfilesSheet';
+import { IS_WEB } from '../utils/platform';
 
 interface DashboardProps {
   onNavigate: (screen: AppScreen) => void;
@@ -47,7 +51,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const sinceYear = transactions.length > 0
     ? parseDay(transactions[transactions.length - 1].date).getFullYear()
     : null;
-  const [periodMode, setPeriodMode] = useState<PeriodMode>('MONTH'); // 'MONTH' or 'ALL'
+  // A month, All time, or (the web app) the 3, 6 or 12 months up to the month picked.
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('MONTH');
   const [selectedDate, setSelectedDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -69,6 +74,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     const month = selectedDate.getMonth();
     const year = selectedDate.getFullYear();
     const monthStart = new Date(year, month, 1);
+    // The period: from its first month to the end of the month picked.
+    const from = periodStart(selectedDate, periodMode);
+    const after = new Date(year, month + 1, 1);
 
     let net = 0;              // every transaction up to the end of the period
     let periodIncome = 0;
@@ -78,7 +86,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
     const inPeriodOf = (t: { date: string }) => {
       const txDate = parseDay(t.date);
-      return all || (txDate.getMonth() === month && txDate.getFullYear() === year);
+      return all || (txDate >= from && txDate < after);
     };
     // Cash's side of withdrawals counts too: that money is still yours.
     for (const t of [...transactions, ...cashMoves]) {
@@ -100,12 +108,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       credits,
       payments,
       balance: openingBalance + net,
-      periodLabel: all ? 'All Time' : `${selectedDate.toLocaleString('default', { month: 'short' })} ${year}`,
+      periodLabel: all ? 'All Time'
+        : periodMode === 'MONTH' ? `${selectedDate.toLocaleString('default', { month: 'short' })} ${year}`
+        : spanLabel(selectedDate, periodMode),
     };
   }, [transactions, cashMoves, counted, openingBalance, periodMode, selectedDate]);
 
   // Today's figures belong under the cards only while they show this month.
   const showingThisMonth = periodMode === 'MONTH' && selectedDate.getTime() === currentMonthStart.getTime();
+  // A period that runs up to this month (a month, or the months before it too).
+  const endsThisMonth = periodMode !== 'ALL' && selectedDate.getTime() === currentMonthStart.getTime();
 
   // "24 Nov", with the year when it isn't this one.
   const dayText = (d: Date) => d.toLocaleDateString('en-GB', {
@@ -121,7 +133,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const monthEnd = dayText(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0));
   const balanceLabel = transactions.length === 0 && openingBalance !== 0
     ? 'Opening balance'
-    : periodMode === 'ALL' || showingThisMonth
+    : periodMode === 'ALL' || endsThisMonth
       ? (multi ? 'All accounts' : 'Balance from your entries')
       : `${multi ? 'All accounts on' : 'Balance on'} ${monthEnd}`;
   // How far the entries reach: the wallet holds what was imported or added,
@@ -133,14 +145,17 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   }, [transactions]);
   // Each account's card (from 1.9.0): its balance at the period's end, and
   // what came in and went out of it, the same period as the first card.
-  const monthKey = periodMode === 'ALL' ? null : `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}`;
+  const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const monthKey = periodMode === 'ALL' ? null : keyOf(selectedDate);
+  // A longer period's first month (3, 6 or 12 months).
+  const fromKey = periodMode === 'ALL' || periodMode === 'MONTH' ? undefined : keyOf(periodStart(selectedDate, periodMode));
   const today = localDay();
   const tints = useMemo(() => accountTints(places.map(p => p.key), CASH_KEY), [places]);
   const accountCards = useMemo(() => {
     if (!multi) return [];
     const every = [...transactions, ...cashMoves];
-    return places.map(p => ({ place: p, figures: accountPeriod(p.key, every, counted, accounts, monthKey, today) }));
-  }, [multi, places, transactions, cashMoves, counted, accounts, monthKey, today]);
+    return places.map(p => ({ place: p, figures: accountPeriod(p.key, every, counted, accounts, monthKey, today, fromKey) }));
+  }, [multi, places, transactions, cashMoves, counted, accounts, monthKey, today, fromKey]);
   const status = refreshing ? 'Refreshing…'
     : isCloudSyncing ? 'Saved to your account'
     : isOnline ? "Can't reach your account · Retry"
@@ -183,15 +198,15 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   // up income too, so Transfer In topped the card) ---
   const categoryBreakdown = useMemo(() => {
     const all = periodMode === 'ALL';
-    const month = selectedDate.getMonth();
-    const year = selectedDate.getFullYear();
+    const from = periodStart(selectedDate, periodMode);
+    const after = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1);
 
     const cats: Record<string, number> = {};
     for (const t of counted) {
       if (t.type !== TransactionType.EXPENSE) continue;
       if (!all) {
         const txDate = parseDay(t.date);
-        if (txDate.getMonth() !== month || txDate.getFullYear() !== year) continue;
+        if (txDate < from || txDate >= after) continue;
       }
       cats[t.category] = (cats[t.category] || 0) + t.amount;
     }
@@ -225,7 +240,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     return 'payments';
   };
 
-  const quickServices = (
+  // Quick services. The web app's desktop rail has Import a statement, so the
+  // tiles beside the wallet leave it out there.
+  const quickServices = (withImport: boolean) => (
     <>
           <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5">Quick services</h3>
           <div className="grid grid-cols-3 gap-4">
@@ -256,6 +273,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Flow</span>
             </button>
+            {withImport && (
             <button
               onClick={() => onNavigate(AppScreen.IMPORT)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
@@ -265,6 +283,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Import</span>
             </button>
+            )}
             <button
               onClick={() => onNavigate(AppScreen.REWIND)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
@@ -328,18 +347,22 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     </section>
   );
 
-  // Month or All time, and which month: one switch, shown on every card.
+  // Month or All time (the web app: 3 months, 6 months and 1 year too), and
+  // which: one switch, shown on every card. The arrows move a whole period,
+  // never past this month.
+  const step = Math.max(1, PERIOD_MONTHS[periodMode]);
   const periodSwitch = (
     <PeriodSwitch
       mode={periodMode}
-      onMode={mode => { setPeriodMode(mode); if (mode === 'MONTH') setSelectedDate(currentMonthStart); }}
+      modes={IS_WEB ? WEB_PERIODS : BASIC_PERIODS}
+      onMode={mode => { setPeriodMode(mode); if (mode !== 'ALL') setSelectedDate(currentMonthStart); }}
       label={periodLabel}
-      onPrevious={() => setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
+      onPrevious={() => setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth() - step, 1))}
       onNext={() => setSelectedDate(prev => {
-        const next = new Date(prev.getFullYear(), prev.getMonth() + 1, 1);
-        return next > currentMonthStart ? prev : next;
+        const next = new Date(prev.getFullYear(), prev.getMonth() + step, 1);
+        return next > currentMonthStart ? (prev < currentMonthStart ? currentMonthStart : prev) : next;
       })}
-      atLatest={showingThisMonth}
+      atLatest={endsThisMonth}
     />
   );
 
@@ -388,10 +411,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto overflow-x-hidden pb-24 lg:pb-12 bg-zen-bg">
       <Garden />
-      {/* Header: the brand, Personal, Family or Hub, and the bell */}
-      <HomeBar mode="personal" onNavigate={onNavigate} />
+      {/* Header: the brand, Personal, Family or Hub, and the bell. On desktops
+          the web app's rail has the brand, so whose wallet leads the bar. */}
+      <HomeBar mode="personal" onNavigate={onNavigate} desktopLead={IS_WEB ? <ProfileChip inBar /> : undefined} />
       {/* Whose wallet, once there are profiles you manage (1.9.0) */}
-      <ProfileChip />
+      <ProfileChip desktopButton={!IS_WEB} />
 
       {/* The wallet: the balance for the period picked, with what came in and
           went out in its two pockets (styles.css .wallet) */}
@@ -404,13 +428,14 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         </section>
       ) : isNewWallet ? startPanel : multi ? (
         <AccountStack
+          arrows={IS_WEB}
           className="pt-3 pb-1 lg:col-span-7"
           slides={[
             { key: 'all', label: 'All accounts', node: allCard },
             ...accountCards.map(({ place: p, figures: f }) => {
               const cash = p.key === CASH_KEY;
               const countedOn = cash ? accounts[CASH_KEY]?.counted : undefined;
-              const note = periodMode === 'MONTH' && !showingThisMonth
+              const note = periodMode !== 'ALL' && !endsThisMonth
                 ? `Balance on ${monthEnd}`
                 : countedOn ? `Cash counted ${dayText(parseDay(countedOn))}`
                 : p.latest ? `Data through ${dayText(parseDay(p.latest))}` : 'No entries yet';
@@ -448,7 +473,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </section>
       )}
       <div className="hidden lg:block lg:col-span-5 lg:pt-3">
-        {quickServices}
+        {quickServices(!IS_WEB)}
       </div>
       </div>
 
@@ -541,7 +566,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       )}
       {/* Quick services (on wide screens they sit beside the wallet instead) */}
       <div className="px-6 py-8 break-inside-avoid lg:hidden">
-        {quickServices}
+        {quickServices(true)}
       </div>
       {/* Savings Rate + Category Breakdown */}
       {(income > 0 || categoryBreakdown.length > 0) && (
@@ -565,7 +590,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               <p className="text-[10px] text-muted-taupe text-center leading-snug">
                 {overspent
                   ? (showingThisMonth ? 'more spent than came in so far' : 'more spent than came in')
-                  : showingThisMonth ? "of this month's income" : showAllTime ? 'of all income' : `of ${monthLong}'s income`}
+                  : showingThisMonth ? "of this month's income" : showAllTime ? 'of all income'
+                  : periodMode === 'MONTH' ? `of ${monthLong}'s income` : `of income in ${periodLabel}`}
               </p>
             </div>
           )}

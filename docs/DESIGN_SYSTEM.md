@@ -86,7 +86,8 @@ tooltips and the rail, `pressed` for switch tracks and wells.
 | `Denim`, `DenimLabel`, `DenimFigure`, `Pocket`, `DenimSwitch` | `ui/Denim.tsx` | The wallet card; `compact` for a slim strip |
 | `Card`, `SectionTitle`, `IconChip`, `Segmented` | `ui/Paper.tsx` | Paper, the caps label row, tinted icon squares, pressed switches |
 | `PageHeader` | `ui/PageHeader.tsx` | Title, way back, right-hand controls; sticky |
-| `Navigation` | `Navigation.tsx` | Phones and tablets: the dock with its sprout and lotus. Desktops (≥1024px): a rail with the logo, the four tabs, Add an entry and Import |
+| `Navigation` | `Navigation.tsx` | Phones and tablets: the dock with its sprout and lotus. Desktops (≥1024px): a rail with the logo, the four tabs, Add an entry and Import (the web app: Ask Wall-ette, coming soon, above them) |
+| `HomeBar`, `TopBarRow`, `ModeSwitch` | `HomeBar.tsx` | Home's top bar; in the web app the same row (title or whose wallet, Personal/Family/Split, the bell) tops Home, Vault and Pulse |
 | Chart kit | `charts/kit.tsx` | `ChartCard` (label, legend, Numbers/Chart switch to a table), `Tooltip`, `Legend`, `niceTicks` in the shown currency |
 | Charts | `charts/*.tsx` | `MoneyInOut`, `PaceChart`, `SplitBar`, `RankedBars`, `UsualBars`, `WeekdayBars`, `CalendarHeat` |
 | Brand | `ui/Brand.tsx` | `BrandIcon` (the app icon's tile), `Wordmark` (with a cream copy for dark themes), `Mascot` (welcome, think, encourage, celebrate, review), `TAGLINE` |
@@ -102,9 +103,28 @@ ends, 2px lines and ringed dots.
 |---|---|
 | Phones (<768px) | One column, 430px at most, the dock floating at the bottom |
 | Tablets (768–1023px) | Content up to 672–768px; Home's cards in two columns; the dock |
-| Desktops (≥1024px) | The rail on the left; content beside it, 12-column grids: Home, Pulse and its pages up to 1152px, Flow, Rewind, Data Studio and Category split up to 1024px, Vault 896px, settings and forms 672–768px |
+| Desktops (≥1024px) | The rail on the left; content beside it, 12-column grids: Home, Pulse and its pages up to 1152px, Flow, Rewind, Data Studio and Category split up to 1024px, Vault 896px, settings and forms 672–768px. The web app (after 1.9.0): the four tabs share one width and edges, up to 1152px; Account's settings stay 768px wide from the left edge |
 
 Every screen is checked for overflow and errors at 360, 820, 1024 and 1440px.
+
+## The web app (after 1.9.0)
+
+The web app (wall-ette.com/app) differs from the Android app in a few places,
+all behind `IS_WEB` in `utils/platform.ts`; the Android app is unchanged.
+
+- Names: the fourth tab is Account (Self on Android) and Hub is Split.
+- Every tab opens with the same top bar (`TopBarRow`): its title (Home: whose
+  wallet), then Personal, Family and Split, then the bell. Family and Split
+  open Home's other modes; Vault and Pulse stay your own.
+- Desktops: the logo is only in the rail; the rail holds Import (so Home's
+  quick services leave it out) and Ask Wall-ette (so Pulse does).
+- The stacks of account cards (Home and Pulse) have arrows either side on
+  desktops, and Home's cards offer 3 months, 6 months and 1 year besides
+  Month and All time.
+- Pulse has Home's shape: a stack of cards (all accounts, then each one's
+  spending) beside Dive deep, its quick services.
+- Vault has a Transfers filter (money moved, and transfers still to sort);
+  on desktops its tools sit at the end of the filter row.
 
 ## Audit and critique (1.5.6)
 

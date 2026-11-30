@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SELF_NAME } from '../utils/platform';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { AppScreen } from '../types';
@@ -57,7 +58,7 @@ const Header: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
     <button
       onClick={() => onNavigate(AppScreen.SELF)}
       className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-      aria-label="Back to Self"
+      aria-label={`Back to ${SELF_NAME}`}
     >
       <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
     </button>

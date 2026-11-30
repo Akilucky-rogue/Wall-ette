@@ -27,6 +27,8 @@ import { hubById, linkState, shareOf } from '../services/hubLedger';
 import { useHub } from './hub/useHub';
 import SplitEntrySheet from './hub/SplitEntrySheet';
 import { canSplit } from '../services/planRules';
+import { IS_WEB, SPLIT_NAME } from '../utils/platform';
+import { TopBarRow } from './HomeBar';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -70,7 +72,10 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       : toShown(t.amount, shownRate, inputDigits(shownCurrency, shownRate));
   // Amounts typed here (filters, edits) are in the currency shown; saved amounts are rupees.
   const symbol = getSymbol(shownCurrency);
-  const [activeType, setActiveType] = useState<'ALL' | TransactionType>('ALL');
+  // All, money in, money out, or (the web app, after 1.9.0) transfers: money
+  // moved between your accounts, to family or investments, and transfers
+  // still to sort.
+  const [activeType, setActiveType] = useState<'ALL' | TransactionType | 'TRANSFER'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   
   // Filter States
@@ -170,7 +175,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         if (!inMerchant && !inCategory && !inNote && !inAmount) return false;
       }
       // Type Filter
-      if (activeType !== 'ALL' && t.type !== activeType) return false;
+      if (activeType === 'TRANSFER') {
+        if (flowOf(t).flow !== 'moved' && t.category !== 'Transfer In' && t.category !== 'Transfer Out') return false;
+      } else if (activeType !== 'ALL' && t.type !== activeType) return false;
       
       // Category Filter
       if (categoryFilter !== 'ALL' && t.category !== categoryFilter) return false;
@@ -199,7 +206,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     if (sortBy === 'AMOUNT_DESC') return filtered.sort((a, b) => b.amount - a.amount);
     if (sortBy === 'AMOUNT_ASC') return filtered.sort((a, b) => a.amount - b.amount);
     return filtered.sort(sortBy === 'DATE_ASC' ? (a, b) => byNewest(b, a) : byNewest);
-  }, [transactions, cashMoves, activeType, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
+  }, [transactions, cashMoves, activeType, flowOf, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
 
   // One group per day, newest first, with the day's net; sorted by amount,
   // one group in that order instead.
@@ -437,69 +444,112 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     }
   };
 
+  // Clear all, export and filters: by the title in the Android app; in the
+  // web app (after 1.9.0) at the end of the row of type filters on desktops,
+  // so the top bar is the same as Home's (by the title on phones and tablets).
+  const tools = (
+    <div className="flex items-center gap-0.5 -mr-2">
+       <button
+          onClick={() => setShowClearConfirm(true)}
+          className="w-10 h-10 flex items-center justify-center text-rose hover:bg-rose-light/20 rounded-full transition-colors"
+          title="Clear all history"
+          aria-label="Clear all history"
+       >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">delete_sweep</span>
+       </button>
+       <button
+          onClick={handleExportCSV}
+          className="w-10 h-10 flex items-center justify-center rounded-full text-muted-taupe hover:text-sage transition-colors"
+          title="Export CSV"
+          aria-label="Export CSV"
+       >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">download</span>
+       </button>
+       <button 
+          aria-label="Filters"
+          onClick={() => setShowFilters(true)}
+          className={`relative w-10 h-10 flex items-center justify-center rounded-full transition-colors ${activeFilterCount > 0 ? 'bg-sage text-white' : 'text-muted-taupe hover:text-sage hover:bg-sage-light/30'}`}
+       >
+          <span className="material-symbols-outlined text-[22px]">tune</span>
+          {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+          )}
+       </button>
+    </div>
+  );
+  const typeChips = (
+    <>
+      <button 
+        onClick={() => setActiveType('ALL')}
+        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'ALL' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+      >
+        <span className="material-symbols-outlined text-[16px]">apps</span>
+        All activity
+      </button>
+      <button 
+        onClick={() => setActiveType(TransactionType.INCOME)}
+        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.INCOME ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+      >
+        <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
+        Income
+      </button>
+      <button 
+        onClick={() => setActiveType(TransactionType.EXPENSE)}
+        className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.EXPENSE ? 'bg-rose/90 text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+      >
+        <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
+        Expenses
+      </button>
+      {IS_WEB && (
+        <button
+          onClick={() => setActiveType('TRANSFER')}
+          aria-pressed={activeType === 'TRANSFER'}
+          className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'TRANSFER' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+        >
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">swap_horiz</span>
+          Transfers
+        </button>
+      )}
+    </>
+  );
+
   return (
-    <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-4xl mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg">
+    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg`}>
       <Garden />
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20">
+      <header className={`sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20${IS_WEB ? ' lg:px-8' : ''}`}>
+        {IS_WEB ? (
+          // The web app's top bar, as on Home and Pulse: Personal, Family or Split, and the bell.
+          <TopBarRow
+            className="mb-4"
+            mode="personal"
+            onNavigate={onNavigate}
+            lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
+            // Phones and tablets keep the tools by the title, so the type filters have the row.
+            extra={<div className="lg:hidden">{tools}</div>}
+          />
+        ) : (
         <div className="flex items-center justify-between mb-5 -mt-0.5">
           <h1 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Vault</h1>
-          <div className="flex items-center gap-0.5 -mr-2">
-             <button
-                onClick={() => setShowClearConfirm(true)}
-                className="w-10 h-10 flex items-center justify-center text-rose hover:bg-rose-light/20 rounded-full transition-colors"
-                title="Clear all history"
-                aria-label="Clear all history"
-             >
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">delete_sweep</span>
-             </button>
-             <button
-                onClick={handleExportCSV}
-                className="w-10 h-10 flex items-center justify-center rounded-full text-muted-taupe hover:text-sage transition-colors"
-                title="Export CSV"
-                aria-label="Export CSV"
-             >
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">download</span>
-             </button>
-             <button 
-                aria-label="Filters"
-                onClick={() => setShowFilters(true)}
-                className={`relative w-10 h-10 flex items-center justify-center rounded-full transition-colors ${activeFilterCount > 0 ? 'bg-sage text-white' : 'text-muted-taupe hover:text-sage hover:bg-sage-light/30'}`}
-             >
-                <span className="material-symbols-outlined text-[22px]">tune</span>
-                {activeFilterCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                      {activeFilterCount}
-                    </span>
-                )}
-             </button>
-          </div>
+          {tools}
         </div>
+        )}
         
-        {/* Quick Type Filters */}
+        {/* Quick Type Filters (and, in the web app, the tools at the end) */}
+        {IS_WEB ? (
+          <div className="flex items-center gap-3">
+            <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar min-w-0 flex-1">
+              {typeChips}
+            </div>
+            <div className="hidden lg:block pb-2 shrink-0">{tools}</div>
+          </div>
+        ) : (
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-          <button 
-            onClick={() => setActiveType('ALL')}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'ALL' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">apps</span>
-            All activity
-          </button>
-          <button 
-            onClick={() => setActiveType(TransactionType.INCOME)}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.INCOME ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-            Income
-          </button>
-          <button 
-            onClick={() => setActiveType(TransactionType.EXPENSE)}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.EXPENSE ? 'bg-rose/90 text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-            Expenses
-          </button>
+          {typeChips}
         </div>
+        )}
         
         {/* Search Bar */}
         <div className="relative mt-3">
@@ -766,10 +816,10 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       )}
 
       {/* Entries imported twice: remove the extra copies (components/DuplicateEntries.tsx) */}
-      <DuplicateEntries className="px-6 mt-4" />
+      <DuplicateEntries className={IS_WEB ? 'px-6 lg:px-8 mt-4' : 'px-6 mt-4'} />
 
       {/* List: one card per day, slim rows; tap a row for details */}
-      <main className="px-6 space-y-5 mt-4">
+      <main className={`px-6 space-y-5 mt-4${IS_WEB ? ' lg:px-8' : ''}`}>
         {/* Totals for the current filters */}
         {filteredTransactions.length > 0 && (
           <div className="flex items-center justify-between gap-3 px-1 text-[12px]">
@@ -925,7 +975,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         <div className="flex items-start gap-1.5 text-[12px] text-sage font-semibold">
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">call_split</span>
                                             <span className="flex-1">
-                                                Split{where ? ` in ${where}` : ' in Hub'}
+                                                Split{where ? ` in ${where}` : IS_WEB ? ' with friends' : ` in ${SPLIT_NAME}`}
                                                 {share !== undefined && share < t.amount && <> · your share {formatAmount(share)} counts as spending; the rest is owed to you</>}
                                                 {' '}
                                                 <button onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.HUB); }} className="underline underline-offset-2">Open Hub</button>

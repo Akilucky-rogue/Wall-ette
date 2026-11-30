@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { IS_WEB, SPLIT_NAME } from '../utils/platform';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../context/WalletContext';
 import { Mascot, Wordmark, type MascotPose } from './ui/Brand';
@@ -160,7 +161,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
       case 'you':
         return {
           title: 'What should we call you?',
-          lead: 'Friends see this name when you split costs in Hub.',
+          lead: IS_WEB ? 'Friends see this name when you split costs.' : 'Friends see this name when you split costs in Hub.',
           body: (
             <div className="space-y-5">
               <div>
@@ -351,7 +352,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
       case 'friends':
         return {
           title: 'Family and friends',
-          lead: 'See your household’s money together in Family, or split a trip, a flat or a dinner with friends in Hub. Both work with a link you send.',
+          lead: `See your household’s money together in Family, or split a trip, a flat or a dinner with friends in ${SPLIT_NAME}. Both work with a link you send.`,
           body: (
             <div className="space-y-3">
               <button
@@ -376,7 +377,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
                 <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">group_add</span>
                 <span className="flex-1">
                   <span className="block text-[14px] font-semibold text-premium-charcoal">I’ll start a group</span>
-                  <span className="block text-[12px] text-muted-taupe">Hub opens with the rest when set-up ends.</span>
+                  <span className="block text-[12px] text-muted-taupe">{SPLIT_NAME} opens with the rest when set-up ends.</span>
                 </span>
                 <span className={`material-symbols-outlined text-[22px] ${withFriends ? 'text-sage icon-fill' : 'text-muted-taupe/40'}`} aria-hidden="true">{withFriends ? 'check_box' : 'check_box_outline_blank'}</span>
               </button>
@@ -438,7 +439,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
             <>
               <button className={primaryButton} onClick={() => finish(first)}>{FIRST_LABEL[first]}</button>
               {withFamily && <button className={secondaryButton} onClick={() => finish('family')}>Start your family</button>}
-              {withFriends && <button className={secondaryButton} onClick={() => finish('hub')}>Start a group in Hub</button>}
+              {withFriends && <button className={secondaryButton} onClick={() => finish('hub')}>Start a group in {SPLIT_NAME}</button>}
               {first !== 'home' && <button className="w-full py-3 text-[14px] font-semibold text-sage" onClick={() => finish('home')}>Go to Home</button>}
             </>
           ) : (

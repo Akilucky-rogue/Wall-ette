@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SPLIT_NAME } from '../../utils/platform';
 import { useAuth } from '../../context/AuthContext';
 import type { Transaction } from '../../types';
 import { groupTitle, memberOf } from '../../services/hub';
@@ -50,7 +51,7 @@ const SplitEntrySheet: React.FC<{
         </div>
       ) : groups.length === 0 ? (
         <div className="space-y-3">
-          <p className="text-[14px] text-premium-charcoal">You have no groups yet. Make one in Hub (a trip, a flat, or just one friend), then split this from here.</p>
+          <p className="text-[14px] text-premium-charcoal">You have no groups yet. Make one in {SPLIT_NAME} (a trip, a flat, or just one friend), then split this from here.</p>
           <button onClick={() => { tick(); onOpenHub(); }} className={secondaryButton}>
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
             Open Hub

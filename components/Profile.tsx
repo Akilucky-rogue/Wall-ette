@@ -42,18 +42,25 @@ import { hapticsOn, setHapticsOn, tick } from '../utils/haptics';
 import { readerSupported } from '../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../services/paymentInbox';
 import Garden from './ui/Garden';
+import { IS_WEB, SELF_NAME } from '../utils/platform';
 
 /** Self is a hub (who you are, and links) and a page for each group of settings. */
 export type SelfPage = 'hub' | 'account' | 'alerts' | 'data' | 'appearance' | 'about';
 
 const PAGE_TITLE: Record<SelfPage, string> = {
-  hub: 'Self',
+  hub: SELF_NAME,
   account: 'Account and security',
   alerts: 'Alerts and limits',
   data: 'Your data',
   appearance: 'Appearance',
   about: 'About',
 };
+
+/**
+ * A page's body. In the web app (after 1.9.0) it lines up with the other
+ * tabs on desktops: the same left edge as the title, at settings' width.
+ */
+const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8 lg:max-w-3xl' : 'px-6 pt-2 space-y-4';
 
 interface ProfileProps {
   onNavigate: (screen: AppScreen) => void;
@@ -460,24 +467,26 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   useBackHandler(outWarn, () => setOutWarn(false));
 
   return (
-    <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
+    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-3xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      {/* Header: Self, or the page's title with a way back */}
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30">
+      {/* Header: Self (Account in the web app), or the page's title with a way back */}
+      <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30${IS_WEB ? ' lg:px-8' : ''}`}>
         {page !== 'hub' && (
           <button
             onClick={() => onNavigate(AppScreen.SELF)}
             className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-            aria-label="Back to Self"
+            aria-label={`Back to ${SELF_NAME}`}
           >
             <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
           </button>
         )}
-        <h2 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight truncate">{PAGE_TITLE[page]}</h2>
+        <h2 className={`text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight truncate${IS_WEB ? ' lg:text-[26px]' : ''}`}>{PAGE_TITLE[page]}</h2>
+        {/* The web app: the row as tall as the other tabs' top bars, so titles line up */}
+        {IS_WEB && <span className="hidden lg:block h-10 w-0 shrink-0" aria-hidden="true" />}
       </div>
 
       {page === 'hub' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           {/* You */}
           <div className="bg-white rounded-[28px] p-5 shadow-raised border border-black/[0.02]">
             <div className="flex items-center gap-4">
@@ -542,11 +551,11 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'account' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <Card>
             <div className="px-4 py-3.5">
               <label htmlFor="your-name" className="block text-[14px] font-semibold text-premium-charcoal">Your name</label>
-              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">Shown in Hub when you split costs, and used to spot transfers between your own accounts.</span>
+              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">{IS_WEB ? 'Shown to friends when you split costs' : 'Shown in Hub when you split costs'}, and used to spot transfers between your own accounts.</span>
               <input
                 id="your-name"
                 value={nameDraft}
@@ -641,7 +650,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'alerts' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           {isNative() && (
             <Card>
               <Row icon="notifications_active" iconCls="bg-ocean-light text-ocean" title="Phone notifications"
@@ -681,7 +690,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'data' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <Card>
             <Row icon="upload_file" iconCls="bg-sage-light text-sage" title="Import a statement" sub="A bank statement, PDF or Excel" onClick={() => onNavigate(AppScreen.IMPORT)}>
               {chevron}
@@ -719,7 +728,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'appearance' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <Card>
             <Row icon="brightness_auto" iconCls="bg-ocean-light text-ocean" title="Match your phone" sub="Light or dark, as your phone is set">
               <Toggle checked={themeMode === 'auto'} onChange={() => pickTheme(themeMode === 'auto' ? 'sage' : 'auto')} label="Match system theme" />
@@ -776,7 +785,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'about' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <div className="bg-white rounded-[28px] p-6 shadow-raised border border-black/[0.02] flex flex-col items-center text-center">
             <BrandIcon size={64} className="drop-shadow-sm" />
             <h3 className="mt-4"><Wordmark height={26} /></h3>

@@ -16,7 +16,9 @@
  *   - from 1.9.0: one account's period for Home's cards (accountPeriod): its
  *     balance at a month's end, and that month's income and spending as they
  *     count; with what no account claims, the wallet's own, to the paisa, on
- *     200 random wallets
+ *     200 random wallets; and (after 1.9.0) the web app's longer periods,
+ *     3, 6 or 12 months: income and spending over all their months, the
+ *     balance at their end
  *   - from 1.8.0: Cash and accounts added by hand. Withdrawals and cash
  *     deposits after the day Cash was counted have a Cash side (cashMoves) that
  *     leaves the wallet's balance where the money is: banks and Cash add up
@@ -252,6 +254,14 @@ for (let w = 0; w < 300; w++) {
   eq('period: before anything, its opening', P('2026-08').balance, 1000);
   eq('period: an account with nothing', A.accountPeriod('sbi:0000', list, counted, anchors, '2026-11', '2026-11-30'),
     { balance: 0, income: 0, spending: 0, credits: 0, payments: 0, todayIn: 0, todayOut: 0 });
+  // The web app's longer periods (after 1.9.0): the months from `from` to the month.
+  const L = (month, from, key = hdfc) => A.accountPeriod(key, list, counted, anchors, month, '2026-11-30', from);
+  eq('longer period: income and spending over its months, the balance at its end',
+    [L('2026-11', '2026-10').income, L('2026-11', '2026-10').credits, L('2026-11', '2026-10').spending, L('2026-11', '2026-10').payments, L('2026-11', '2026-10').balance],
+    [500, 1, 300.25, 2, 899.75]);
+  eq('longer period: from its own month is that month', L('2026-11', '2026-11'), P('2026-11'));
+  eq('longer period: from left out or null is the month', [L('2026-10', undefined), L('2026-10', null)], [P('2026-10'), P('2026-10')]);
+  eq('longer period: months before anything', [L('2026-09', '2026-07').income, L('2026-09', '2026-07').spending, L('2026-09', '2026-07').balance], [0, 0, 1000]);
   // On random wallets, every account's month-end balance and month, with
   // what no account claims, is the wallet's, to the paisa.
   let seed3 = 41;
@@ -281,6 +291,15 @@ for (let w = 0; w < 300; w++) {
     const got = inMonth.filter(t => t.type === 'INCOME').reduce((x, t) => x + cents(t.amount), 0);
     ok(`period wallet ${n}: and the month's spending and income`,
       parts.reduce((x, f) => x + cents(f.spending), 0) === spent && parts.reduce((x, f) => x + cents(f.income), 0) === got);
+    // A longer period ending with the month: its months' spending and income, and the same month-end balance.
+    const from = `2026-${pad(Math.max(1, +month.slice(5) - Math.floor(rnd() * 6)))}`;
+    const longer = keys.map(k => A.accountPeriod(k, list, counted, anchors, month, '2026-09-30', from));
+    const inSpan = counted.filter(t => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= month);
+    ok(`period wallet ${n}: a longer period's spending and income, ${from} to ${month}`,
+      longer.reduce((x, f) => x + cents(f.spending), 0) === inSpan.filter(t => t.type === 'EXPENSE').reduce((x, t) => x + cents(t.amount), 0)
+      && longer.reduce((x, f) => x + cents(f.income), 0) === inSpan.filter(t => t.type === 'INCOME').reduce((x, t) => x + cents(t.amount), 0));
+    ok(`period wallet ${n}: a longer period ends on the same balance`,
+      longer.every((f, i) => f.balance === parts[i].balance));
   }
 }
 

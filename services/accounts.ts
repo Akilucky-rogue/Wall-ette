@@ -331,8 +331,15 @@ export function accountPeriod(
   anchors: AccountAnchors,
   month: string | null,
   today: string,
+  /**
+   * The first month of a longer period that ends with `month` (the web app's
+   * 3, 6 or 12 months, after 1.9.0); income and spending then cover all of
+   * it. Left out, the period is `month` alone.
+   */
+  from?: string | null,
 ): AccountPeriod {
   const legacy = legacyAccount(anchors);
+  const first = from ?? month;
   const mine = (t: Entry) => entryAccount(t, legacy) === key;
   const dayOf = (t: Entry) => (typeof t.date === 'string' ? t.date.slice(0, 10) : '');
   const paise = (t: Entry) => Math.round(t.amount * 100);
@@ -346,7 +353,8 @@ export function accountPeriod(
   for (const t of counted) {
     if (!mine(t)) continue;
     const day = dayOf(t);
-    if (!month || day.slice(0, 7) === month) {
+    const m = day.slice(0, 7);
+    if (!month || (first !== null && m >= first && m <= month)) {
       if (isIn(t)) { income += paise(t); credits++; } else { spending += paise(t); payments++; }
     }
     if (day === today) { if (isIn(t)) todayIn += paise(t); else todayOut += paise(t); }

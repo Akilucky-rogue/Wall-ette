@@ -150,22 +150,38 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
  * On Home, under the top bar: whose wallet is open, once there are profiles
  * (nobody else sees it). Opens the sheet to switch.
  */
-export const ProfileChip: React.FC = () => {
+/**
+ * Whose wallet Home shows, once there are profiles you manage. `inBar`: the
+ * button alone, for the web app's top bar on desktops. `desktopButton`
+ * false: under the bar, the button leaves desktops (lg) to the bar's copy.
+ */
+export const ProfileChip: React.FC<{ inBar?: boolean; desktopButton?: boolean }> = ({ inBar = false, desktopButton = true }) => {
   const { profiles, activeProfile } = useProfiles();
   const [open, setOpen] = useState(false);
   if (profiles.length === 0 && !activeProfile) return null;
+  const button = (
+    <button
+      onClick={() => { tick(); setOpen(true); }}
+      aria-haspopup="dialog"
+      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold border ${activeProfile ? 'bg-sand-light border-sand-ink/20 text-sand-ink' : 'bg-white border-black/[0.06] text-premium-charcoal shadow-soft'}${desktopButton ? '' : ' lg:hidden'}`}
+    >
+      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">switch_account</span>
+      {activeProfile ? `${activeProfile.name}'s wallet` : 'Your wallet'}
+      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>
+    </button>
+  );
+  if (inBar) {
+    return (
+      <>
+        {button}
+        {open && <ProfilesSheet onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
   return (
     <>
-      <div className="px-5 lg:px-8 pt-1">
-        <button
-          onClick={() => { tick(); setOpen(true); }}
-          aria-haspopup="dialog"
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold border ${activeProfile ? 'bg-sand-light border-sand-ink/20 text-sand-ink' : 'bg-white border-black/[0.06] text-premium-charcoal shadow-soft'}`}
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">switch_account</span>
-          {activeProfile ? `${activeProfile.name}'s wallet` : 'Your wallet'}
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>
-        </button>
+      <div className={`px-5 lg:px-8 pt-1${desktopButton || activeProfile ? '' : ' lg:hidden'}`}>
+        {button}
         {activeProfile && (
           <p className="text-[12px] text-muted-taupe mt-1.5">
             You're keeping {activeProfile.name}'s wallet. Payments read from your apps wait for your own.

@@ -101,6 +101,11 @@ dependencies {
     implementation project(':capacitor-android')
     // MainActivity reports a lost WebView renderer; same version as the plugin.
     implementation "com.google.firebase:firebase-crashlytics:$firebaseCrashlyticsVersion"
+    // UpdateCheckJob asks Play about updates while the app is closed; the
+    // same version @capawesome/capacitor-app-update uses.
+    implementation "com.google.android.play:app-update:2.1.0"
+    // Notifications (UpdateCheckJob, CaptureNotices); the version Capacitor uses.
+    implementation "androidx.core:core:$androidxCoreVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -72,6 +72,15 @@
     ],
     "headers": [
       {
+        "source": "/app/version.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "/assets/**",
         "headers": [
           {

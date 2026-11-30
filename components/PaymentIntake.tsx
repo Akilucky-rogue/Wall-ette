@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { App } from '@capacitor/app';
 import { createPortal } from 'react-dom';
 import { TransactionType, type Transaction } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useProfiles } from '../context/ProfilesContext';
 import { useWallet } from '../context/WalletContext';
-import { planIntake, sharedToCheck, type ToCheck } from '../services/captured';
+import { planIntake, planShared, type ToCheck } from '../services/captured';
+import { REASON } from '../services/captureText';
 import { viaName } from '../services/paymentAlerts';
 import { acknowledgeNotices, onReaderEvent, pendingNotices, readerSupported, takeSharedText } from '../services/paymentAlertsBridge';
 import {
-  askFirst, closeToCheck, getInbox, loadInbox, loadSeen, openToCheck, removeToCheck, saveSeen, setToCheck, showAdded, subscribeInbox,
+  askFirst, closeToCheck, getInbox, loadInbox, loadSeen, openToCheck, reloadInbox, removeToCheck, saveSeen, setToCheck, showAdded, subscribeInbox,
 } from '../services/paymentInbox';
 import { prettyMerchant } from '../services/analyticsService';
 import { accountByDigits } from '../services/accounts';
@@ -25,14 +27,6 @@ const listText = (parts: string[]) =>
 /** "Google Pay", "Google Pay and PhonePe": the apps payments came from. */
 const appsText = (apps: string[]): string => listText([...new Set(apps)].map(a => viaName(a) ?? 'your apps'));
 
-const REASON: Record<ToCheck['reason'], string> = {
-  unsure: "The notification's wording wasn't clear enough to add it by itself.",
-  'ask-first': 'Ask me first is on.',
-  'maybe-twice': 'The same app sent the same amount moments before. Maybe you paid twice?',
-  'in-wallet': 'Something like it is already in your wallet. Check it isn\'t the same payment.',
-  shared: 'You shared this. Add it if it\'s a payment you want in your wallet.',
-};
-
 const whenText = (w: ToCheck): string => {
   const at = new Date(w.at);
   const day = parseDay(w.entry.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -43,10 +37,12 @@ const whenText = (w: ToCheck): string => {
 /**
  * Payments from your apps (Android): reads what the phone kept since the
  * last time (services/captured.ts planIntake), adds the sure ones with an
- * Undo, keeps the rest for "Add this?", and takes text shared to
- * Wall-ette. Runs while the app is open and unlocked: on start, and each
- * time a payment notification is kept or text shared. Renders the Undo
- * toast and the "Add this?" sheet.
+ * Undo, keeps the rest for "Add this?", and takes text shared to Wall-ette
+ * (planShared: a sure payment is added, from 1.10.0). Runs while the app is
+ * open and unlocked: on start, each time a payment notification is kept or
+ * text shared, and back in front. While the app is closed the phone does
+ * the same in the background (background/capture.ts; keep the two in step).
+ * Renders the Undo toast and the "Add this?" sheet.
  */
 const PaymentIntake: React.FC = () => {
   const { user } = useAuth();
@@ -80,20 +76,22 @@ const PaymentIntake: React.FC = () => {
         const now = Date.now();
         const waiting = getInbox().toCheck;
         const seen = loadSeen(uid);
-        const plan = planIntake(notices, listRef.current, waiting, seen, { askFirst: askFirst(), accountFor });
-        const added = plan.add.length > 0 ? addTransactions(plan.add) : 0;
+        const options = { askFirst: askFirst(), accountFor };
+        const plan = planIntake(notices, listRef.current, waiting, seen, options);
         let note: string | null = null;
-        const fromShare = shared ? sharedToCheck(shared, new Date(now), accountFor) : null;
+        const fromShare = shared ? planShared(shared, new Date(now), listRef.current, waiting, options) : null;
         if (shared && !fromShare) note = "The shared text doesn't show a payment Wall-ette can read, so nothing was added.";
-        else if (fromShare && listRef.current.some(t => t.id === fromShare.entry.id)) {
-          note = 'That payment is already in your wallet.';
-        }
-        const fresh = [...plan.check, ...(fromShare && !note ? [fromShare] : [])];
+        else if (fromShare && 'already' in fromShare) note = 'That payment is already in your wallet.';
+        const sharedAdd = fromShare && 'add' in fromShare ? [fromShare.add] : [];
+        const adding = [...plan.add, ...sharedAdd];
+        const added = adding.length > 0 ? addTransactions(adding) : 0;
+        const fresh = [...plan.check, ...(fromShare && 'check' in fromShare ? [fromShare.check] : [])];
         if (fresh.length > 0) setToCheck([...fresh, ...waiting]);
         saveSeen(uid, [...seen, ...plan.seen]);
         await acknowledgeNotices(plan.read);
-        if (added > 0) showAdded({ ids: plan.add.map(t => t.id), apps: plan.add.map(t => t.via ?? ''), at: now });
-        if (shared) openToCheck(note);
+        if (added > 0) showAdded({ ids: adding.map(t => t.id), apps: adding.map(t => t.via ?? ''), at: now });
+        // Shared and added: the Undo toast says so; anything else opens the list.
+        if (shared && sharedAdd.length === 0) openToCheck(note);
         if (plan.read.length > 0) log.debug(`Payments from apps: read ${plan.read.length}, added ${added}, to check ${plan.check.length}`);
       } while (again.current);
     } catch (e) {
@@ -105,6 +103,13 @@ const PaymentIntake: React.FC = () => {
 
   useEffect(() => { void run(); }, [run]);
   useEffect(() => onReaderEvent(() => { void run(); }), [run]);
+  // Back in front: the phone may have added payments or answered "Add this?"
+  // in the background meanwhile, and anything it left is read here.
+  useEffect(() => {
+    if (!readerSupported()) return;
+    const resumed = App.addListener('resume', () => { reloadInbox(); void run(); });
+    return () => { void resumed.then(h => h.remove()); };
+  }, [run]);
 
   return (
     <>

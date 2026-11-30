@@ -25,6 +25,12 @@ public class MainActivity extends BridgeActivity {
     // white (androidx's default dark scrim).
     private static final int DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b);
 
+    /**
+     * The app is in front (resumed): it reads payments from your apps itself
+     * then, so the phone doesn't in the background (CaptureJob, from 1.10.0).
+     */
+    static volatile boolean inFront = false;
+
     // Off while the app is being developed (agreed 29 Nov 2026), so testers
     // can take screenshots of the Play app too. Set it back to true before
     // the Production release (docs/PLAY_SUBMISSION.md, section 8).
@@ -65,12 +71,41 @@ public class MainActivity extends BridgeActivity {
         });
 
         takeShare(getIntent());
+        // Tells people when an update is out, even while the app is closed (from 1.10.0).
+        UpdateCheckJob.schedule(this);
+        takeTestHooks(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         takeShare(intent);
+        takeTestHooks(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        inFront = true;
+        // The app shows these payments itself now.
+        CaptureNotices.clear(this);
+    }
+
+    @Override
+    public void onPause() {
+        inFront = false;
+        super.onPause();
+    }
+
+    /**
+     * Debug and test builds only: `--ei fakeUpdate <versionCode>` on
+     * `adb shell am start` makes the update check answer as if Google Play
+     * offered that version (-1: nothing newer; 0: ask Play again), so its
+     * notification can be tried without Play (UpdateCheckJob.fake).
+     */
+    private void takeTestHooks(Intent intent) {
+        if (intent == null || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        if (intent.hasExtra("fakeUpdate")) UpdateCheckJob.fake(this, intent.getIntExtra("fakeUpdate", 0));
     }
 
     /**

@@ -23,8 +23,10 @@ import java.util.regex.Pattern;
  * has "Payments from your apps" on; every other notification is dropped at
  * once, unread. It never reads a messaging app. What it keeps (the app,
  * title, text and times) waits in PaymentAlertStore, on the phone, until
- * Wall-ette opens and reads it; services/paymentAlerts.ts turns it into a
- * payment and the notice is deleted.
+ * Wall-ette reads it: straight away in the background when the app isn't in
+ * front (CaptureJob, from 1.10.0), else the open app does;
+ * services/paymentAlerts.ts turns it into a payment and the notice is
+ * deleted.
  *
  * Android 12+ lets the person choose which kinds of notification a listener
  * gets; the manifest asks for alerting and silent ones, not conversations.
@@ -47,7 +49,23 @@ public class PaymentAlertListener extends NotificationListenerService {
         "com.infrasoft.uboi",                     // Union Bank Vyom
         "com.saraswatbank.retailbanking",         // Saraswat Bank GOMO NxT
         "com.saraswat.mobilebankingv2",           // Saraswat Bank (old app)
-        "com.equitas.elevate"                     // Equitas
+        "com.equitas.elevate",                    // Equitas
+        // From 1.10.0:
+        "com.dreamplug.androidapp",               // CRED
+        "com.naviapp",                            // Navi
+        "com.mobikwik_new",                       // MobiKwik
+        "money.super.payments",                   // super.money
+        "com.bankofbaroda.mconnect",              // Bank of Baroda bob World
+        "com.bankofbaroda.upi",                   // Bank of Baroda bob e Pay
+        "com.Version1",                           // PNB ONE
+        "com.mgs.pnbupi",                         // BHIM PNB
+        "com.canarabank.mobility",                // Canara ai1
+        "com.canarabhim.upiapp.mobility",         // Canara ai1Pe UPI
+        "com.boi.ua.android",                     // BOI Mobile
+        "com.indusind.indie",                     // IndusInd Bank
+        "in.irisbyyes.app",                       // IRIS by YES BANK
+        "com.fedmobile",                          // Federal Bank FedMobile
+        "com.ausmallfinancebank.amb"              // AU 0101
     )));
 
     /** An amount in rupees: only notifications that show one are kept. */
@@ -119,7 +137,11 @@ public class PaymentAlertListener extends NotificationListenerService {
             if (!title.isEmpty()) notice.put("title", title);
             if (!body.isEmpty()) notice.put("text", body);
             if (!big.isEmpty() && !big.equals(body)) notice.put("big", big);
-            if (PaymentAlertStore.add(this, notice)) PaymentAlertsPlugin.noticeArrived();
+            if (PaymentAlertStore.add(this, notice)) {
+                PaymentAlertsPlugin.noticeArrived();
+                // The app isn't in front: the phone adds it now (from 1.10.0).
+                if (!MainActivity.inFront) CaptureJob.readNotices(this);
+            }
         } catch (JSONException e) {
             // Not kept; nothing else to do.
         }

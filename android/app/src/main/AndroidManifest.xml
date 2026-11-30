@@ -84,6 +84,26 @@
                 android:value="conversations|ongoing" />
         </service>
 
+        <!-- Updates (from 1.10.0): asks Google Play about twice a day whether
+             a newer version is out and posts a notification when one is
+             (UpdateCheckJob). -->
+        <service
+            android:name=".UpdateCheckJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- Payments from your apps while the app is closed (from 1.10.0):
+             CaptureJob reads what PaymentAlertListener kept, in a hidden
+             WebView (CaptureRunner, capture.html); CaptureActionReceiver
+             takes its notifications' buttons. -->
+        <service
+            android:name=".CaptureJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <receiver
+            android:name=".CaptureActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -120,11 +140,36 @@
         <package android:name="com.saraswatbank.retailbanking" />
         <package android:name="com.saraswat.mobilebankingv2" />
         <package android:name="com.equitas.elevate" />
+        <package android:name="com.dreamplug.androidapp" />
+        <package android:name="com.naviapp" />
+        <package android:name="com.mobikwik_new" />
+        <package android:name="money.super.payments" />
+        <package android:name="com.bankofbaroda.mconnect" />
+        <package android:name="com.bankofbaroda.upi" />
+        <package android:name="com.Version1" />
+        <package android:name="com.mgs.pnbupi" />
+        <package android:name="com.canarabank.mobility" />
+        <package android:name="com.canarabhim.upiapp.mobility" />
+        <package android:name="com.boi.ua.android" />
+        <package android:name="com.indusind.indie" />
+        <package android:name="in.irisbyyes.app" />
+        <package android:name="com.fedmobile" />
+        <package android:name="com.ausmallfinancebank.amb" />
+        <!-- The update notification opens Wall-ette's page in the Play Store app (UpdateCheckJob.playPage). -->
+        <package android:name="com.android.vending" />
     </queries>
 
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Notifications: bills and budgets, updates, and payments added while
+         the app is closed. Android 13+ asks the person (the app asks once).
+         @capacitor/local-notifications declares it too. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keeps the update check scheduled after a restart (UpdateCheckJob,
+         setPersisted). @capacitor/local-notifications declares it too. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Phone notifications (@capacitor/local-notifications) are reminders a
          few minutes either way is fine for, so they use inexact alarms and the

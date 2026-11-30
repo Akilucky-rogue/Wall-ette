@@ -171,17 +171,18 @@ A family keeps its members' shared months in Firestore (`families/{id}`, `member
 
 **Other Play points:** the verified App Links filter gains `/app/family/` (same domain, already verified in 1.8.0); no new permission. Release notes: services/releaseNotes.ts 1.9.0.
 
-## 5f. 1.10.0: your own bank, household budgets, Split and Account
+## 5f. 1.10.0: your own bank, household budgets, Split and Account, required updates, payments while closed
 
 versionCode 23, versionName 1.10.0. What changes for Play:
 
 | Question | Answer |
 |---|---|
-| Data safety | **Nothing new to declare.** Bank set-ups (`users/{uid}/bankProfiles`) keep only a statement's layout: its column headings with numbers taken out, which column is which and how dates and amounts are written; no rows, amounts or names (app configuration, like settings). Household budgets (category and amount, on the family document) fall under Financial info → "Other financial info", already declared; family members see them because they joined the family, which Play doesn't count as sharing (5e). |
+| Data safety | **Nothing new to declare.** Bank set-ups (`users/{uid}/bankProfiles`) keep only a statement's layout: its column headings with numbers taken out, which column is which and how dates and amounts are written; no rows, amounts or names (app configuration, like settings). Household budgets (category and amount, on the family document) fall under Financial info → "Other financial info", already declared; family members see them because they joined the family, which Play doesn't count as sharing (5e). Payments added while the app is closed come from the same notification text as before, processed on the phone and deleted; the payments are financial info, already declared. The update check asks Google Play only. Still no SMS. |
 | Deletion | Unchanged URL. In the app the path is now Account → Account and security → Delete account and all data (the tab was Self); it also deletes bank set-ups. |
-| Permissions | None new. CSV files come through the same file picker. |
+| Permissions | None new in the merged manifest: `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` were already there through @capacitor/local-notifications; the app now declares them itself too. Two JobScheduler services (`UpdateCheckJob`, `CaptureJob`) and a receiver, none exported. No foreground service. CSV files come through the same file picker. |
+| Required updates | From 1.10.0 every update Play offers is required (Google's full-screen update). Builds 1.5.3–1.9.0 only block below `config/app.androidMinVersionCode`, so **once 1.10.0 is out to everyone**: Firebase console → Firestore → `config` → `app` → `androidMinVersionCode` = 23 (a number). Leave it there; 1.10.0 and later don't read it. Builds before 1.5.3 can't be made to update. |
 
-Release notes: services/releaseNotes.ts 1.10.0 (under 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
+Release notes: services/releaseNotes.ts 1.10.0 (479 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 

@@ -2,38 +2,29 @@
  * Google Play in-app updates (Android builds installed from Play).
  *
  * checkForUpdate() runs whenever the main screen appears, at start-up and
- * after every unlock (components/AppUpdates.tsx):
+ * after every unlock (components/AppUpdates.tsx), and again when the app
+ * comes back to the front after a while (checkIfDue):
  * 1. Ask Play for update info. Debug builds, sideloaded APKs, phones without
  *    Play and offline phones fail here, and nothing happens.
- * 2. A finished download → offer "Restart" to install it; if the update is
- *    required, block the app until that restart.
- * 3. A required update → Google's full-screen update; if the user backs out,
- *    a screen that blocks the app until they update. Required means this
- *    build's versionCode is below `androidMinVersionCode` in the Firestore
- *    document config/app, or the release has in-app update priority 4–5.
- *    It only blocks when Play actually offers an update, so a minimum set
- *    too early (before the release reaches everyone) can't lock anyone out.
- * 4. Any other update → Google's dialog; it downloads in the background while
- *    the app stays usable. "No thanks" keeps that version quiet for 3 days.
+ * 2. A finished download → block the app until a restart installs it.
+ * 3. Any update Play offers → Google's full-screen update; if the user backs
+ *    out, a screen that blocks the app until they update. From 1.10.0 every
+ *    update is required (services/appUpdatePolicy.ts). Builds up to 1.9.0
+ *    still go by `androidMinVersionCode` in the Firestore document config/app.
  *
- * Every check also records what it found (`finding`): the bell lists an
- * update Play has even after "No thanks", and Self → About shows the answer
- * of its "Check for updates" button, which asks Play again and skips the
- * 3-day quiet. Play only answers for a copy it installed; a build from
- * Android Studio or an APK gets `not-from-play`.
+ * Every check also records what it found (`finding`): Account → About shows
+ * the answer of its "Check for updates" button. Play only answers for a copy
+ * it installed; a build from Android Studio or an APK gets `not-from-play`.
+ * While the app is closed, the Android side checks Play on its own and posts
+ * a notification when an update is out (UpdateCheckJob.java).
  *
  * The state lives here rather than in React: the main screen unmounts each
- * time the app locks, but a download, or a required update the user backed
- * out of, carries on.
+ * time the app locks, but a required update the user backed out of carries on.
  */
 import { Capacitor } from '@capacitor/core';
 import { AppUpdate, AppUpdateResultCode, FlexibleUpdateInstallStatus } from '@capawesome/capacitor-app-update';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from './firebase';
 import { log } from '../utils/log';
-import {
-  failureOf, findingOf, needsMinimum, planUpdate, UpdateAvailability, type DeclinedUpdate, type UpdateFinding,
-} from './appUpdatePolicy';
+import { failureOf, findingOf, planUpdate, UpdateAvailability, type UpdateFinding } from './appUpdatePolicy';
 
 export type UpdatePhase = 'idle' | 'downloading' | 'ready' | 'installing' | 'required';
 
@@ -87,24 +78,21 @@ export function getUpdateState(): UpdateState {
 /** In-app updates exist only on Android (Google Play). */
 export const updatesSupported = (): boolean => Capacitor.getPlatform() === 'android';
 
-const DECLINED_KEY = 'walletUpdateDeclined';
-const CONFIG_TTL_MS = 10 * 60 * 1000;
+/** Back in front after this long, the app asks Play again (checkIfDue). */
+export const RECHECK_AFTER_MS = 15 * 60 * 1000;
 
 let running: Promise<void> | null = null;
-let listening = false;
+let lastCheckAt = 0;
 /** The user backed out of a required update this session: show the blocking screen instead of reopening Google's. */
 let leftRequiredUpdate = false;
-let minimumCache: { value: number; at: number } | null = null;
 
-/**
- * Asks Play and acts on the answer. `force` (Self → About's "Check for
- * updates") offers a version even if "No thanks" was tapped for it lately.
- */
-export function checkForUpdate(force = false): Promise<void> {
+/** Asks Play and acts on the answer (`force`: Account → About's "Check for updates"). */
+export function checkForUpdate(): Promise<void> {
   if (!updatesSupported()) return Promise.resolve();
   if (!running) {
     set({ checking: true });
-    running = check(force).finally(() => {
+    lastCheckAt = Date.now();
+    running = check().finally(() => {
       running = null;
       set({ checking: false });
     });
@@ -112,7 +100,13 @@ export function checkForUpdate(force = false): Promise<void> {
   return running;
 }
 
-async function check(force: boolean): Promise<void> {
+/** The app came back to the front: ask Play again if the last check was a while ago. */
+export function checkIfDue(now = Date.now()): Promise<void> {
+  if (now - lastCheckAt < RECHECK_AFTER_MS) return Promise.resolve();
+  return checkForUpdate();
+}
+
+async function check(): Promise<void> {
   let info;
   try {
     info = await AppUpdate.getAppUpdateInfo();
@@ -130,20 +124,10 @@ async function check(force: boolean): Promise<void> {
   const plan = planUpdate({
     availability,
     installStatus,
-    currentVersionCode: Number(info.currentVersionCode) || 0,
-    availableVersionCode,
     immediateAllowed: info.immediateUpdateAllowed === true,
-    flexibleAllowed: info.flexibleUpdateAllowed === true,
-    priority: info.updatePriority ?? 0,
-    minVersionCode: needsMinimum(availability, installStatus) ? await minimumVersionCode() : 0,
-    declined: force ? null : readDeclined(),
-    now: Date.now(),
   });
 
   switch (plan) {
-    case 'ready':
-      set({ phase: 'ready' });
-      return;
     case 'ready-required':
       set({ phase: 'required', requiredVia: 'restart' });
       return;
@@ -154,11 +138,8 @@ async function check(force: boolean): Promise<void> {
     case 'required-store':
       set({ phase: 'required', requiredVia: 'store' });
       return;
-    case 'flexible':
-      await offerUpdate(availableVersionCode);
-      return;
     case 'none':
-      // Required no longer applies (the minimum went down, say).
+      // Play has nothing newer any more (an update was halted, say).
       if (state.phase === 'required') set({ phase: 'idle' });
       return;
   }
@@ -215,23 +196,17 @@ export async function updateNow(): Promise<void> {
 }
 
 /**
- * "Update" on the bell's note or in Self → About: Google's dialog when Play
- * allows it, else its full-screen update, else the store page.
+ * "Update" on the bell's note or in Account → About: every update is
+ * required, so Google's full-screen update, else the store page.
  */
 export async function installUpdate(): Promise<void> {
   if (!updatesSupported()) return;
   try {
     // The plugin needs fresh info before every update flow.
     const info = await AppUpdate.getAppUpdateInfo();
-    if (info.updateAvailability === UpdateAvailability.AVAILABLE) {
-      if (info.flexibleUpdateAllowed) {
-        await offerUpdate(Number(info.availableVersionCode) || 0);
-        return;
-      }
-      if (info.immediateUpdateAllowed) {
-        await AppUpdate.performImmediateUpdate();
-        return;
-      }
+    if (info.updateAvailability === UpdateAvailability.AVAILABLE && info.immediateUpdateAllowed) {
+      await runRequiredUpdate();
+      return;
     }
   } catch (e) {
     log.warn('Play update info unavailable', e);
@@ -240,48 +215,6 @@ export async function installUpdate(): Promise<void> {
     await AppUpdate.openAppStore();
   } catch (e) {
     log.warn('Could not open Google Play', e);
-  }
-}
-
-/** Google's flexible dialog: "Update" downloads in the background. */
-async function offerUpdate(availableVersionCode: number): Promise<void> {
-  await listenForDownload();
-  try {
-    const { code } = await AppUpdate.startFlexibleUpdate();
-    if (code === AppUpdateResultCode.OK) {
-      if (state.phase === 'idle') set({ phase: 'downloading' });
-    } else if (code === AppUpdateResultCode.CANCELED) {
-      writeDeclined(availableVersionCode);
-    }
-  } catch (e) {
-    log.warn('Update dialog did not open', e);
-  }
-}
-
-async function listenForDownload(): Promise<void> {
-  if (listening) return;
-  listening = true;
-  try {
-    await AppUpdate.addListener('onFlexibleUpdateStateChange', ({ installStatus }) => {
-      switch (installStatus) {
-        case FlexibleUpdateInstallStatus.DOWNLOADING:
-          if (state.phase === 'idle') set({ phase: 'downloading' });
-          set({ finding: 'downloading' });
-          break;
-        case FlexibleUpdateInstallStatus.DOWNLOADED:
-          // Became required while downloading: keep blocking, now with a restart.
-          if (state.phase === 'required') set({ requiredVia: 'restart', finding: 'ready' });
-          else set({ phase: 'ready', bannerClosed: false, finding: 'ready' });
-          break;
-        case FlexibleUpdateInstallStatus.FAILED:
-        case FlexibleUpdateInstallStatus.CANCELED:
-          set({ phase: 'idle', finding: 'available' });
-          break;
-      }
-    });
-  } catch (e) {
-    listening = false;
-    log.warn('Update download events unavailable', e);
   }
 }
 
@@ -299,37 +232,4 @@ export async function restartToUpdate(): Promise<void> {
 
 export function closeBanner(): void {
   set({ bannerClosed: true });
-}
-
-/** `androidMinVersionCode` from config/app; 0 when it's missing, unreadable or offline. */
-async function minimumVersionCode(): Promise<number> {
-  if (minimumCache && Date.now() - minimumCache.at < CONFIG_TTL_MS) return minimumCache.value;
-  let value = 0;
-  try {
-    const snap = await getDoc(doc(db, 'config', 'app'));
-    const v: unknown = snap.get('androidMinVersionCode');
-    if (typeof v === 'number' && Number.isFinite(v)) value = v;
-  } catch (e) {
-    // Offline, or the config/app rule isn't deployed yet.
-    log.debug('App config unavailable', e);
-  }
-  minimumCache = { value, at: Date.now() };
-  return value;
-}
-
-function readDeclined(): DeclinedUpdate | null {
-  try {
-    const raw = localStorage.getItem(DECLINED_KEY);
-    if (!raw) return null;
-    const d = JSON.parse(raw) as Partial<DeclinedUpdate>;
-    return typeof d.code === 'number' && typeof d.at === 'number' ? { code: d.code, at: d.at } : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeDeclined(code: number): void {
-  try {
-    localStorage.setItem(DECLINED_KEY, JSON.stringify({ code, at: Date.now() }));
-  } catch { /* storage unavailable */ }
 }

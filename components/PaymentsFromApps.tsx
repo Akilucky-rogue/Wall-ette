@@ -7,6 +7,8 @@ import {
   openAccessSettings, readerConnected, readerStatus, readerSupported, reconnectReader, setReaderOn, type ReaderStatus,
 } from '../services/paymentAlertsBridge';
 import { askFirst, getInbox, openToCheck, setAskFirst, subscribeInbox } from '../services/paymentInbox';
+import { askPhonePermission, phonePermission } from '../services/phoneNotifier';
+import { markAskedToNotify } from './NotifyAskSheet';
 import { useBackHandler } from '../utils/backStack';
 import { tick } from '../utils/haptics';
 import PageHeader from './ui/PageHeader';
@@ -30,13 +32,14 @@ const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="bg-white rounded-3xl shadow-soft border border-black/[0.02] overflow-hidden divide-y divide-premium-charcoal/[0.06]">{children}</div>
 );
 
-const PAYMENT_APP_NAMES = 'Google Pay, PhonePe, Paytm, BHIM';
+const PAYMENT_APP_NAMES = 'Google Pay, PhonePe, Paytm, BHIM, CRED, Navi, MobiKwik, super.money';
 
 /** What is read and what isn't: shown before turning it on, and on the screen. */
 const WhatItReads: React.FC = () => (
   <ul className="space-y-2.5">
     {[
-      ['visibility', `It reads the payment notifications of ${PAYMENT_APP_NAMES} and the bank apps listed here: the amount, who it was with, the time and the last digits of an account. It works when Wall-ette is closed too.`],
+      ['visibility', `It reads the payment notifications of ${PAYMENT_APP_NAMES} and the bank apps listed here: the amount, who it was with, the time and the last digits of an account.`],
+      ['notifications_active', "It works when Wall-ette is closed too: each payment is added straight away and your phone says so, with Undo. One it isn't sure about asks \"Add this?\" there."],
       ['block', "It doesn't read any other app's notifications: not your messages, chats or emails, and never one-time passwords."],
       ['smartphone', 'The notification text is processed on this device and deleted once read. Payments it adds are saved to your wallet, like entries you type.'],
       ['toggle_off', "Turn it off here at any time, or remove Wall-ette's notification access in Android's settings."],
@@ -119,6 +122,11 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
     setBusy(true);
     try {
       await setReaderOn(true);
+      // So the phone can say when a payment is added while Wall-ette is closed.
+      if ((await phonePermission()) === 'prompt') {
+        markAskedToNotify();
+        await askPhonePermission();
+      }
       const s = await readerStatus();
       setStatus(s);
       if (!s.access) await openAccessSettings();
@@ -163,7 +171,7 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
 
       <div className="px-6 pt-4 pb-4">
         <p className="text-muted-taupe text-[14px] leading-relaxed">
-          Wall-ette can read the notifications your payment and bank apps show when money moves, and add each payment for you. Ones it isn't sure about wait for a tap.
+          Wall-ette can read the notifications your payment and bank apps show when money moves, and add each payment for you, even while it's closed. Ones it isn't sure about wait for a tap.
         </p>
       </div>
 
@@ -195,6 +203,11 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
               <button onClick={() => { void openAccessSettings(); }} className="w-full px-4 py-3 text-left text-[14px] font-semibold text-sage active:bg-zen-cream">
                 Allow notification access
               </button>
+            )}
+            {on && status?.access && connected && (
+              <p className="px-4 py-3 text-[12px] text-muted-taupe leading-snug">
+                To add payments while Wall-ette is closed, some phones need it allowed to run in the background: Android's Settings → Apps → Wall-ette → Battery → Unrestricted.
+              </p>
             )}
             {on && status?.access && !connected && (
               <div className="px-4 py-3">
@@ -238,7 +251,7 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
           </div>
 
           <p className="px-1 text-[12px] text-muted-taupe leading-relaxed">
-            Some payments only come by SMS, which Wall-ette doesn't read. Share the message to Wall-ette from your messages app (Share → Wall-ette) and it asks whether to add it, or import a statement.
+            Some payments only come by SMS, which Wall-ette doesn't read. Share the message to Wall-ette from your messages app (Share → Wall-ette): a clear one is added, with Undo, and anything else asks first. Or import a statement.
           </p>
           {status?.access && !on && (
             <button onClick={() => { void openAccessSettings(); }} className="px-1 text-[13px] font-semibold text-sage">

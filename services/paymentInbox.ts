@@ -68,6 +68,17 @@ export function loadInbox(uid: string | null): void {
   set({ uid, toCheck: uid ? keepToCheck(list, Date.now()) : [], open: false, note: null, added: null });
 }
 
+/**
+ * Reads the list again for the account already loaded: while the app was in
+ * the background, the phone may have added to it or answered some
+ * (background/capture.ts, from 1.10.0).
+ */
+export function reloadInbox(): void {
+  if (!state.uid) return;
+  const list = readJson<unknown[]>(KEY_TO_CHECK(state.uid), []).filter(valid);
+  set({ toCheck: keepToCheck(list, Date.now()) });
+}
+
 export function setToCheck(list: ToCheck[]): void {
   const next = keepToCheck(list, Date.now());
   if (state.uid) writeJson(KEY_TO_CHECK(state.uid), next);

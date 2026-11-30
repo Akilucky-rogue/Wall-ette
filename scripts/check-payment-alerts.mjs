@@ -66,6 +66,10 @@ const PKG = {
   gpay: 'com.google.android.apps.nbu.paisa.user', phonepe: 'com.phonepe.app', paytm: 'net.one97.paytm', bhim: 'in.org.npci.upiapp',
   hdfc: 'com.snapwork.hdfc', sbi: 'com.sbi.lotusintouch', icici: 'com.csam.icici.bank.imobile', axis: 'com.axis.mobile',
   kotak: 'com.kotak.bank.mobile', idfc: 'com.idfcfirstbank.optimus', union: 'com.infrasoft.uboi', saraswat: 'com.saraswatbank.retailbanking',
+  // From 1.10.0
+  cred: 'com.dreamplug.androidapp', navi: 'com.naviapp', mobikwik: 'com.mobikwik_new', supermoney: 'money.super.payments',
+  bob: 'com.bankofbaroda.mconnect', pnb: 'com.Version1', canara: 'com.canarabank.mobility', boi: 'com.boi.ua.android',
+  indusind: 'com.indusind.indie', yes: 'in.irisbyyes.app', federal: 'com.fedmobile', au: 'com.ausmallfinancebank.amb',
 };
 const arrived = new Date(2026, 10, 24, 20, 15).getTime(); // 24 Nov 2026, 8:15 pm IST
 let seq = 0;
@@ -83,7 +87,7 @@ console.log('Apps');
 for (const [id, pkg] of Object.entries(PKG)) eq(`${id} is read`, A.appOfPackage(pkg)?.id ?? null, id);
 for (const pkg of [
   'com.google.android.apps.messaging', 'com.samsung.android.messaging', 'com.android.mms', 'com.whatsapp', 'com.whatsapp.w4b',
-  'com.truecaller', 'org.telegram.messenger', 'com.android.shell', 'com.android.systemui', 'com.dreamplug.androidapp', '',
+  'com.truecaller', 'org.telegram.messenger', 'com.android.shell', 'com.android.systemui', 'in.amazon.mShop.android.shopping', '',
 ]) eq(`${pkg || '(none)'} is never read`, A.appOfPackage(pkg), null);
 eq('a bank SMS shown by the Messages app gives nothing',
   A.readNotice(notice('com.google.android.apps.messaging', 'VM-IDFCFB-T', 'Your A/c XX4821 debited by Rs. 560.00 on 24/11/26; BLINKIT credited. RRN 432143210987. Team IDFC FIRST Bank')), null);
@@ -94,7 +98,9 @@ eq('a bank SMS shown by the Messages app gives nothing',
   eq('the Android reader reads the same apps', javaSet, listed);
   const manifest = readFileSync(join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   const queries = [...manifest.slice(manifest.indexOf('<queries>'), manifest.indexOf('</queries>')).matchAll(/android:name="([^"]+)"/g)].map(m => m[1]).sort();
-  eq('… and the manifest lists the same apps', queries, listed);
+  // Besides them, the Play Store, which the update notification opens (from 1.10.0).
+  eq('… and the manifest lists the same apps', queries.filter(q => q !== 'com.android.vending'), listed);
+  ok('… and the Play Store', queries.includes('com.android.vending'));
   eq('each app has its own id', new Set(A.PAYMENT_APPS.map(a => a.id)).size, A.PAYMENT_APPS.length);
   eq('what an entry shows it came from', [A.viaName('gpay'), A.viaName('idfc'), A.viaName('share'), A.viaName(undefined), A.viaName('nope')],
     ['Google Pay', 'IDFC FIRST Bank', 'Shared text', null, null]);
@@ -332,15 +338,43 @@ console.log('Entries');
   ok('… and starts share-', /^share-[0-9a-f]{16}$/.test(A.sharedEntryId('x')));
 }
 
+// ── The apps added in 1.10.0 ─────────────────────────────────────────────────
+// Made-up notifications in each app's usual wording.
+console.log('Apps from 1.10.0');
+{
+  const r = (app, title, text) => tidy(read(app, title, text));
+  eq('Navi: paid', r('navi', 'Payment successful', '₹349 paid to Zomato'),
+    { app: 'navi', direction: 'debit', amount: 349, date: '2026-11-24', payee: 'Zomato', sure: true });
+  eq('Navi: received', r('navi', '₹500 received', 'Rahul Sharma sent you ₹500'),
+    { app: 'navi', direction: 'credit', amount: 500, date: '2026-11-24', payee: 'Rahul Sharma', sure: true });
+  eq('CRED: paid by UPI', r('cred', 'payment successful', 'paid ₹1,250 to Blue Tokai Coffee via CRED UPI'),
+    { app: 'cred', direction: 'debit', amount: 1250, date: '2026-11-24', payee: 'Blue Tokai Coffee', rail: 'UPI', sure: true });
+  eq('CRED: a reward still to claim', r('cred', 'You won ₹50 cashback!', 'Scratch your card to claim it'), null);
+  eq('CRED: a bill due', r('cred', 'bill due', 'your HDFC credit card bill of ₹12,345 is due on 28 Nov'), null);
+  eq('MobiKwik: paid', r('mobikwik', 'Money sent', 'You have successfully paid Rs. 99 to Airtel Prepaid'),
+    { app: 'mobikwik', direction: 'debit', amount: 99, date: '2026-11-24', payee: 'Airtel Prepaid', sure: true });
+  eq('super.money: paid', r('supermoney', 'Paid ₹180 to Uber', 'UPI Ref 432188889999'),
+    { app: 'supermoney', direction: 'debit', amount: 180, date: '2026-11-24', payee: 'Uber', reference: '432188889999', rail: 'UPI', sure: true });
+  eq('Canara Bank: debited', r('canara', '', 'An amount of INR 1,200.00 has been DEBITED to your account XXX7788 on 24/11/2026 towards UPI Ref No 432155556666. Total Avail.bal INR 45,210.30. - Canara Bank'),
+    { app: 'canara', direction: 'debit', amount: 1200, date: '2026-11-24', account: '7788', reference: '432155556666', rail: 'UPI', sure: true });
+  eq('PNB: debited by UPI', r('pnb', '', 'Your A/c XX5521 is debited for Rs.450.00 on 24-11-26 by UPI/432166667777/SWIGGY. Avl Bal Rs.12,000.00 -PNB'),
+    { app: 'pnb', direction: 'debit', amount: 450, date: '2026-11-24', payee: 'SWIGGY', account: '5521', reference: '432166667777', rail: 'UPI', sure: true });
+  eq('Bank of Baroda: credited, the reference after "thru UPI/"', r('bob', '', 'Rs.2000 Credited to A/c ...3344 thru UPI/432177778888 by RAHUL SHARMA. Total Bal:Rs.10000.00CR. -Bank of Baroda'),
+    { app: 'bob', direction: 'credit', amount: 2000, date: '2026-11-24', payee: 'RAHUL SHARMA', account: '3344', reference: '432177778888', rail: 'UPI', sure: true });
+  eq('IndusInd: NEFT', r('indusind', '', 'INR 3,000.00 debited from A/c XX4455 on 24-NOV-26 for NEFT to SUNITA SHARMA. Ref NEFT0012345.'),
+    { app: 'indusind', direction: 'debit', amount: 3000, date: '2026-11-24', payee: 'SUNITA SHARMA', account: '4455', reference: 'NEFT0012345', rail: 'NEFT', sure: true });
+}
+
 // ── Shared text ──────────────────────────────────────────────────────────────
 console.log('Shared text');
 {
   const at = new Date(arrived);
   const sms = 'Your A/c XX4821 debited by Rs. 560.00 on 24/11/26; BLINKIT credited. RRN 432143210987. Available balance Rs. 12,340.55. Team IDFC FIRST Bank';
-  eq('a shared bank SMS is read, and waits for a tap', tidy(A.readShared(sms, at)),
-    { app: 'share', direction: 'debit', amount: 560, date: '2026-11-24', payee: 'BLINKIT', account: '4821', reference: '432143210987', rail: 'UPI', sure: false });
+  // From 1.10.0 shared text keeps the reader's certainty (captured.ts planShared adds a sure one).
+  eq('a shared bank SMS is read, and sure', tidy(A.readShared(sms, at)),
+    { app: 'share', direction: 'debit', amount: 560, date: '2026-11-24', payee: 'BLINKIT', account: '4821', reference: '432143210987', rail: 'UPI', sure: true });
   eq('a shared payment app receipt', tidy(A.readShared('I paid ₹249 to Swiggy using Google Pay. UPI transaction ID: 432100001111', at)),
-    { app: 'share', direction: 'debit', amount: 249, date: '2026-11-24', payee: 'Swiggy', reference: '432100001111', rail: 'UPI', sure: false });
+    { app: 'share', direction: 'debit', amount: 249, date: '2026-11-24', payee: 'Swiggy', reference: '432100001111', rail: 'UPI', sure: true });
   eq('shared text that is no payment', A.readShared('See you at 6, bring ₹500 for the tickets?', at), null);
   eq('shared OTP', A.readShared('123456 is your OTP for Rs.1,299.00 at AMAZON', at), null);
   eq('shared nothing', A.readShared('', at), null);

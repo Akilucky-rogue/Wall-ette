@@ -42,6 +42,7 @@ writeFileSync(entry, [
   `export { readNotice, noticeEntryId, paymentEntry } from ${JSON.stringify(join(root, 'services', 'paymentAlerts.ts'))};`,
   `export { mergeImport, afterMerge, ledgerBalance, importTally } from ${JSON.stringify(join(root, 'services', 'statementImport.ts'))};`,
   `export { showAdded, getInbox } from ${JSON.stringify(join(root, 'services', 'paymentInbox.ts'))};`,
+  `export { signedRupees, addedNote, checkNote } from ${JSON.stringify(join(root, 'services', 'captureText.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'captured.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
@@ -203,9 +204,44 @@ console.log('Intake');
 // ── Shared text ──────────────────────────────────────────────────────────────
 console.log('Shared text');
 {
-  const w = C.sharedToCheck('Sent Rs.450.00 From HDFC Bank A/C *1234 To SWIGGY On 24/11/26 Ref 432112345678', new Date(at(20, 0)));
-  eq('a shared alert waits for a tap', [w.reason, w.entry.amount, w.entry.via, /^share-/.test(w.entry.id)], ['shared', 450, 'share', true]);
-  eq('shared text that is no payment', C.sharedToCheck('hello there', new Date(at(20, 0))), null);
+  // From 1.10.0 a sure shared payment is added (planShared); the rest wait for a tap.
+  // HDFC's UPI alert as it arrives, footer and all.
+  const sms = 'Sent Rs.450.00\nFrom HDFC Bank A/C *1234\nTo SWIGGY\nOn 24/11/26\nRef 432112345678\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808';
+  const later = new Date(at(9, 0, 27)); // shared three days on
+  const opts = { askFirst: false };
+  const sure = C.planShared(sms, later, [], [], opts);
+  eq('a sure shared alert is added', [sure.add?.amount, sure.add?.via, sure.add?.date, /^share-/.test(sure.add?.id ?? '')], [450, 'share', '2026-11-24', true]);
+  eq('the same text shared again: nothing new', C.planShared(sms, later, [sure.add], [], opts), { already: true });
+  eq('… or while it waits to be checked', C.planShared(sms, later, [], [{ entry: sure.add, text: sms, reason: 'shared', at: 0 }], opts), { already: true });
+  const fromApp = E('app-1', 450, 'EXPENSE', '2026-11-24', 'UPI/432112345678/SWIGGY', { via: 'hdfc' });
+  eq('a payment the phone already added, by its reference: nothing new', C.planShared(sms, later, [fromApp], [], opts), { already: true });
+  const typed = E('txn-1', 450, 'EXPENSE', '2026-11-24', 'Swiggy');
+  eq('the same amount that day, no reference to tell: asked about', C.planShared(sms, later, [typed], [], opts).check?.reason, 'in-wallet');
+  eq('… the day before too', C.planShared(sms, later, [{ ...typed, date: '2026-11-23' }], [], opts).check?.reason, 'in-wallet');
+  ok('… but not two days before', 'add' in C.planShared(sms, later, [{ ...typed, date: '2026-11-22' }], [], opts));
+  ok('another amount that day: added', 'add' in C.planShared(sms, later, [{ ...typed, amount: 451 }], [], opts));
+  ok('money in that day for the same amount: added', 'add' in C.planShared(sms, later, [{ ...typed, type: 'INCOME' }], [], opts));
+  eq('"Ask me first": asked about', C.planShared(sms, later, [], [], { askFirst: true }).check?.reason, 'shared');
+  // Cashback said to have arrived is money in the reader isn't sure of.
+  eq('not sure: asked about', C.planShared('₹150 cashback received. Reward for paying with Google Pay at More Supermarket.', later, [], [], opts).check?.reason, 'shared');
+  eq('the account it names', C.planShared(sms, later, [], [], { askFirst: false, accountFor: d => (d === '1234' ? 'acct-hdfc' : undefined) }).add?.account, 'acct-hdfc');
+  eq('shared text that is no payment', C.planShared('hello there', later, [], [], opts), null);
+}
+
+// ── What the phone says while the app is closed (from 1.10.0) ───────────────
+console.log('Notifications');
+{
+  const out = E('a1', 486, 'EXPENSE', '2026-11-24', 'UPI/432112345678/SWIGGY', { via: 'gpay', category: 'Food Delivery' });
+  const inn = E('a2', 5000.5, 'INCOME', '2026-11-24', 'UPI/432112345679/RAHUL SHARMA', { via: 'phonepe', category: 'Transfers' });
+  eq('money out and in', [C.signedRupees(out), C.signedRupees(inn), C.signedRupees({ type: 'EXPENSE', amount: 123456 })], ['−₹486', '+₹5,000.50', '−₹1,23,456']);
+  const one = C.addedNote([out]);
+  ok('one added: amount and payee, then the app', one.title.startsWith('−₹486 · ') && one.text === 'Added to Wall-ette from Google Pay.');
+  const many = C.addedNote([out, inn, { ...out, id: 'a3' }, { ...out, id: 'a4' }]);
+  eq('four added: a count, three shown and how many more', [many.title, / and 1 more\.$/.test(many.text)], ['Added 4 payments', true]);
+  eq('two added: both, with "and"', / and \+₹5,000\.50 /.test(C.addedNote([out, inn]).text), true);
+  const c = C.checkNote({ entry: out, text: 't', reason: 'maybe-twice', at: 0 });
+  ok('to check: asks, with why', c.title.startsWith('Add this? −₹486 · ') && /Maybe you paid twice\?$/.test(c.text));
+  eq('no payee: the category', C.checkNote({ entry: E('a5', 50, 'EXPENSE', '2026-11-24', undefined, { category: 'Shopping' }), text: 't', reason: 'unsure', at: 0 }).title, 'Add this? −₹50 · Shopping');
 }
 
 // ── Kept on the phone ────────────────────────────────────────────────────────

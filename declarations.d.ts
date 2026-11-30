@@ -12,6 +12,8 @@ declare module '*.module.css' {
 declare const __APP_VERSION__: string;
 /** The Android versionCode. */
 declare const __APP_BUILD__: number;
+/** This build's own id, also in version.json next to the web app (services/webVersion.ts). */
+declare const __WEB_BUILD__: string;
 /**
  * True only in the test build ("Wall-ette Test", scripts/build-qa.mjs): it
  * opens without the app lock, so it can be tried with a made-up account.

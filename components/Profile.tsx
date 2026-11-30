@@ -39,7 +39,7 @@ import { useBackHandler } from '../utils/backStack';
 import {
   currentAlerts, loadShown, markShown, phoneNotificationsOn, saveShown, setPhoneNotificationsOn, subscribePhoneSwitch,
 } from '../services/phoneNotifications';
-import { askPhonePermission, clearPhoneNotes, phonePermission } from '../services/phoneNotifier';
+import { askPhonePermission, clearPhoneNotes, phonePermission, type PhonePermission } from '../services/phoneNotifier';
 import { hapticsOn, setHapticsOn, tick } from '../utils/haptics';
 import { readerSupported } from '../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../services/paymentInbox';
@@ -117,12 +117,12 @@ const UPDATE_LINES: Record<UpdateFinding, string> = {
   unavailable: "Couldn't reach Google Play. Check your connection and try again.",
 };
 
-/** Asks Google Play again, even for a version turned down with "No thanks". */
+/** Asks Google Play again; an update it finds is required, so the blocking screen follows. */
 const UpdateCheckButton: React.FC = () => {
   const { checking } = useSyncExternalStore(subscribeUpdates, getUpdateState);
   return (
     <button
-      onClick={() => { void checkForUpdate(true); }}
+      onClick={() => { void checkForUpdate(); }}
       disabled={checking}
       className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold shadow-soft disabled:opacity-60"
     >
@@ -224,6 +224,20 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     saveShown(uid, markShown(loadShown(uid), already, now.getTime()));
     setPhoneMsg('');
     setPhoneNotificationsOn(uid, true);
+  };
+
+  // ── App updates (Android, from 1.10.0): the phone says when one is out ──
+  const [updatePermission, setUpdatePermission] = useState<PhonePermission | null>(null);
+  const [updateMsg, setUpdateMsg] = useState('');
+  useEffect(() => {
+    let live = true;
+    void phonePermission().then(p => { if (live) setUpdatePermission(p); });
+    return () => { live = false; };
+  }, [phoneOn]);
+  const allowUpdateNotes = async () => {
+    const allowed = await askPhonePermission();
+    setUpdatePermission(allowed ? 'granted' : await phonePermission());
+    setUpdateMsg(allowed ? '' : "Android didn't allow notifications. Allow them for Wall-ette in your phone's settings.");
   };
 
   // ── Change password (reauthenticate, then update) ──
@@ -662,6 +676,17 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 <Toggle checked={phoneOn} onChange={() => { void togglePhone(); }} label="Phone notifications" />
               </Row>
               {phoneMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{phoneMsg}</p>}
+              <Row icon="system_update" iconCls="bg-sage-light text-sage" title="App updates"
+                   sub="Your phone says when a new version is out. You need each one to keep going.">
+                {updatePermission === 'granted'
+                  ? <span className="text-[12px] font-semibold text-sage">On</span>
+                  : (
+                    <button onClick={() => { void allowUpdateNotes(); }} className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold">
+                      Allow
+                    </button>
+                  )}
+              </Row>
+              {updateMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{updateMsg}</p>}
             </Card>
           )}
           <Card>

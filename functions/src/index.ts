@@ -23,6 +23,10 @@
  * - Hub (from 1.7.0, docs/PLAN_1.7.0_HUB.md): hubInvite, hubInvitePeek,
  *   hubJoin, hubRevokeInvite, and forgetHub when the account is deleted.
  *   Hub is open to everyone, plans live or not.
+ * - Family (from 1.9.0, docs/PLAN_1.9.0.md): familyInvite, familyInvitePeek,
+ *   familyJoin, familyRevokeInvite, familyLeave, familyRemove, and
+ *   forgetFamily when the account is deleted. Open to everyone while plans
+ *   are off.
  *
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
@@ -57,6 +61,10 @@ import {
   normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
   type GroupDoc, type InviteDoc, type MemberDoc,
 } from './hub.js';
+import {
+  canRemove, familyPeek, FAMILY_REFUSALS, planFamilyJoin, planLeave, reusableFamilyInvite,
+  type FamilyDoc, type FamilyInviteDoc, type FamilyMemberDoc, type LeavePlan,
+} from './family.js';
 
 const PACKAGE = 'com.wallette.app';
 
@@ -678,4 +686,228 @@ export const forgetHub = onDocumentDeleted('users/{uid}', async event => {
     invites.forEach(d => batch.delete(d.ref));
     await batch.commit();
   }
+});
+
+// ── Family (from 1.9.0, docs/PLAN_1.9.0.md) ─────────────────────────────────
+// The decisions are in functions/src/family.ts; checked against the Firestore
+// emulator by scripts/check-family-server.mjs.
+
+const familyRef = (familyId: string): DocumentReference => db.doc(`families/${familyId}`);
+const familyLink = (code: string): string => `https://wall-ette.com/app/family/${code}`;
+
+/** The family, if this account is in it; otherwise the call is refused. */
+async function familyOfMember(uid: string, familyId: unknown): Promise<{ id: string; family: FamilyDoc }> {
+  if (!isDocId(familyId)) throw new HttpsError('invalid-argument', 'Which family?');
+  const family = (await familyRef(familyId).get()).data() as FamilyDoc | undefined;
+  if (!family || !family.memberUids?.includes(uid)) throw new HttpsError('permission-denied', "You're not in that family.");
+  return { id: familyId, family };
+}
+
+/** The family, if this account is its owner. */
+async function familyOfOwner(uid: string, familyId: unknown): Promise<{ id: string; family: FamilyDoc }> {
+  const found = await familyOfMember(uid, familyId);
+  if (found.family.ownerUid !== uid) throw new HttpsError('permission-denied', "Only the family's owner can do that.");
+  return found;
+}
+
+async function familyMembers(id: string, tx?: Transaction): Promise<Record<string, FamilyMemberDoc>> {
+  const query = familyRef(id).collection('members');
+  const snap = tx ? await tx.get(query) : await query.get();
+  const out: Record<string, FamilyMemberDoc> = {};
+  snap.forEach(d => { out[d.id] = d.data() as FamilyMemberDoc; });
+  return out;
+}
+
+/** How many families this account is in, besides `except`. */
+async function otherFamilies(uid: string, except: string, tx?: Transaction): Promise<number> {
+  const query = db.collection('families').where('memberUids', 'array-contains', uid);
+  const snap = tx ? await tx.get(query) : await query.get();
+  return snap.docs.filter(d => d.id !== except).length;
+}
+
+async function deleteAll(query: FirebaseFirestore.Query): Promise<number> {
+  const snap = await query.get();
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db.batch();
+    snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+  return snap.size;
+}
+
+/**
+ * A link to the family, for its owner to share. The same link comes back
+ * while it has a week or more left, as Hub's do.
+ */
+export const familyInvite = onCall(async request => {
+  const uid = signedIn(request);
+  const { id } = await familyOfOwner(uid, (request.data as { familyId?: unknown } | undefined)?.familyId);
+  const at = now();
+  const existing = await db.collection('familyInvites').where('familyId', '==', id).get();
+  const invites = existing.docs.map(d => ({ ...(d.data() as FamilyInviteDoc), code: d.id }));
+  const again = reusableFamilyInvite(invites, at);
+  if (again) return { code: again, link: familyLink(again), expiresAt: invites.find(i => i.code === again)!.expiresAt };
+
+  const spent = spentInvites(invites, at);
+  if (spent.length) {
+    const batch = db.batch();
+    spent.forEach(i => batch.delete(db.doc(`familyInvites/${i.code}`)));
+    await batch.commit();
+  }
+  const invite: FamilyInviteDoc = { familyId: id, createdBy: uid, createdAt: at.toISOString(), expiresAt: inviteExpiry(at) };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = newInviteCode(n => randomInt(n));
+    const made = await db.runTransaction(async tx => {
+      const ref = db.doc(`familyInvites/${code}`);
+      if ((await tx.get(ref)).exists) return false;
+      tx.set(ref, invite);
+      return true;
+    });
+    if (made) return { code, link: familyLink(code), expiresAt: invite.expiresAt };
+  }
+  throw new HttpsError('unavailable', "Couldn't make the link just now. Try again.");
+});
+
+/**
+ * What a family link is for, before joining: the family's name, who sent
+ * it, how many are in it, and whether this account can join (it's full, or
+ * the account is in another family). Only for someone signed in with the link.
+ */
+export const familyInvitePeek = onCall(async request => {
+  const uid = signedIn(request);
+  const code = normalizeInviteCode((request.data as { code?: unknown } | undefined)?.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: FAMILY_REFUSALS.malformed };
+  const snap = await db.doc(`familyInvites/${code}`).get();
+  const invite = snap.exists ? (snap.data() as FamilyInviteDoc) : null;
+  const state = inviteState(invite, now());
+  if (!state.ok || !invite) return { ok: false, message: FAMILY_REFUSALS[state.ok ? 'not-found' : state.reason] };
+  const family = (await familyRef(invite.familyId).get()).data() as FamilyDoc | undefined;
+  if (!family) return { ok: false, message: FAMILY_REFUSALS.gone };
+  const [members, others] = await Promise.all([familyMembers(invite.familyId), otherFamilies(uid, invite.familyId)]);
+  return { ok: true, familyId: invite.familyId, ...familyPeek(family, members, invite, uid, others) };
+});
+
+/** Joins the family a link is for, with a name and what to share from which month. */
+export const familyJoin = onCall(async request => {
+  const uid = signedIn(request);
+  const data = (request.data ?? {}) as { code?: unknown; name?: unknown; share?: unknown; shareFrom?: unknown };
+  const code = normalizeInviteCode(data.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: FAMILY_REFUSALS.malformed };
+
+  return db.runTransaction(async tx => {
+    const inviteSnap = await tx.get(db.doc(`familyInvites/${code}`));
+    const invite = inviteSnap.exists ? (inviteSnap.data() as FamilyInviteDoc) : null;
+    const at = now();
+    const state = inviteState(invite, at);
+    if (!state.ok || !invite) return { ok: false, message: FAMILY_REFUSALS[state.ok ? 'not-found' : state.reason] };
+    const ref = familyRef(invite.familyId);
+    const [snap, others] = await Promise.all([tx.get(ref), otherFamilies(uid, invite.familyId, tx)]);
+    if (!snap.exists) return { ok: false, message: FAMILY_REFUSALS.gone };
+    const decided = planFamilyJoin(snap.data() as FamilyDoc, uid, others, data, at);
+    if (!decided.ok) return { ok: false, message: FAMILY_REFUSALS[decided.reason] };
+    if (decided.plan.kind === 'already') return { ok: true, familyId: invite.familyId, already: true };
+
+    const stamp = at.toISOString();
+    const { name, share, shareFrom } = decided.plan;
+    tx.set(ref.collection('members').doc(uid), { name, role: 'member', share, shareFrom, joinedAt: stamp, updatedAt: stamp });
+    tx.update(ref, { memberUids: FieldValue.arrayUnion(uid), updatedAt: stamp });
+    logger.info('family join');
+    return { ok: true, familyId: invite.familyId };
+  });
+});
+
+/** Turns off one of the family's links, or all of them (owner). */
+export const familyRevokeInvite = onCall(async request => {
+  const uid = signedIn(request);
+  const { familyId, code: rawCode } = (request.data ?? {}) as { familyId?: unknown; code?: unknown };
+  const { id } = await familyOfOwner(uid, familyId);
+  const invites = await db.collection('familyInvites').where('familyId', '==', id).get();
+  const code = rawCode === undefined ? null : normalizeInviteCode(rawCode);
+  const batch = db.batch();
+  let revoked = 0;
+  for (const d of invites.docs) {
+    if (code !== null && d.id !== code) continue;
+    if (d.get('revoked') === true) continue;
+    batch.update(d.ref, { revoked: true });
+    revoked++;
+  }
+  if (revoked) await batch.commit();
+  return { ok: true, revoked };
+});
+
+/**
+ * Takes an account out of a family: its member, the months it shared and
+ * the links it made go. An owner hands the family to the member who has
+ * been in it longest; the last one out deletes it, months and links too.
+ */
+async function leaveFamily(id: string, uid: string): Promise<LeavePlan['kind']> {
+  const ref = familyRef(id);
+  const plan = await db.runTransaction(async (tx): Promise<LeavePlan> => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { kind: 'none' };
+    const members = await familyMembers(id, tx);
+    const months = await tx.get(ref.collection('months').where('member', '==', uid));
+    const decided = planLeave(snap.data() as FamilyDoc, members, uid);
+    if (decided.kind !== 'leave') return decided;
+    const stamp = now().toISOString();
+    tx.delete(ref.collection('members').doc(uid));
+    months.forEach(d => tx.delete(d.ref));
+    tx.update(ref, {
+      memberUids: FieldValue.arrayRemove(uid),
+      ...(decided.newOwner ? { ownerUid: decided.newOwner } : {}),
+      updatedAt: stamp,
+    });
+    if (decided.newOwner) tx.update(ref.collection('members').doc(decided.newOwner), { role: 'owner', updatedAt: stamp });
+    return decided;
+  });
+  if (plan.kind === 'delete') {
+    await db.recursiveDelete(ref);
+    await deleteAll(db.collection('familyInvites').where('familyId', '==', id));
+  } else if (plan.kind === 'leave') {
+    await deleteAll(db.collection('familyInvites').where('familyId', '==', id).where('createdBy', '==', uid));
+  }
+  return plan.kind;
+}
+
+export const familyLeave = onCall(async request => {
+  const uid = signedIn(request);
+  const { id } = await familyOfMember(uid, (request.data as { familyId?: unknown } | undefined)?.familyId);
+  const kind = await leaveFamily(id, uid);
+  logger.info('family leave', { kind });
+  return { ok: true, deleted: kind === 'delete' };
+});
+
+/** The owner takes someone out of the family: their member, months and links go. */
+export const familyRemove = onCall(async request => {
+  const uid = signedIn(request);
+  const { familyId, uid: target } = (request.data ?? {}) as { familyId?: unknown; uid?: unknown };
+  if (!isDocId(target)) throw new HttpsError('invalid-argument', 'Who?');
+  const { id } = await familyOfMember(uid, familyId);
+  const ref = familyRef(id);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const family = snap.data() as FamilyDoc | undefined;
+    if (!family) throw new HttpsError('not-found', 'That family no longer exists.');
+    const allowed = canRemove(family, uid, target);
+    if (!allowed.ok) {
+      throw allowed.reason === 'not-owner'
+        ? new HttpsError('permission-denied', "Only the family's owner can do that.")
+        : new HttpsError('failed-precondition', allowed.reason === 'self' ? 'To go, leave the family.' : "They're not in the family.");
+    }
+    const months = await tx.get(ref.collection('months').where('member', '==', target));
+    tx.delete(ref.collection('members').doc(target));
+    months.forEach(d => tx.delete(d.ref));
+    tx.update(ref, { memberUids: FieldValue.arrayRemove(target), updatedAt: now().toISOString() });
+  });
+  await deleteAll(db.collection('familyInvites').where('familyId', '==', id).where('createdBy', '==', target));
+  logger.info('family remove');
+  return { ok: true };
+});
+
+/** Deleting the account is leaving its family; links it made anywhere go too. */
+export const forgetFamily = onDocumentDeleted('users/{uid}', async event => {
+  const uid = event.params.uid;
+  const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();
+  for (const f of families.docs) await leaveFamily(f.id, uid);
+  await deleteAll(db.collection('familyInvites').where('createdBy', '==', uid));
 });

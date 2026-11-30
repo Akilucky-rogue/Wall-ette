@@ -240,6 +240,107 @@ service cloud.firestore {
           || (to.get('uid', null) == null && item.createdBy == request.auth.uid);
     }
 
+    // ========== FAMILY (from 1.9.0) ==========
+    // Checked by scripts/check-family-rules.mjs on the emulator.
+    // docs/PLAN_1.9.0.md. families/{familyId} is shared by the accounts in its
+    // memberUids (10 at most). The app creates a family with itself as its
+    // one account and owner; its owner renames it. Only the server
+    // (functions: familyJoin, familyLeave, familyRemove, forgetFamily) adds or
+    // takes out an account, changes the owner or deletes a family. Each member
+    // changes only its own member (name, what it shares, from which month)
+    // and writes only its own months, at the level it chose and from the
+    // month it chose. familyInvites falls to the deny-by-default rule: server
+    // only.
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+    function inFamily(familyId) {
+      return request.auth != null && request.auth.uid in get(familyPath(familyId)).data.memberUids;
+    }
+    function familyShape(d) {
+      return d.keys().hasOnly(['name', 'createdBy', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt'])
+          && hubText(d.name, 60)
+          && d.createdBy is string && d.ownerUid is string
+          && d.memberUids is list && d.memberUids.size() >= 1 && d.memberUids.size() <= 10
+          && d.get('createdAt', '') is string && d.get('updatedAt', '') is string;
+    }
+    function familyMonthKey(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+    function familyMemberShape(d) {
+      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'joinedAt', 'updatedAt'])
+          && hubText(d.name, 40)
+          && d.role in ['owner', 'member']
+          && d.share in ['none', 'totals', 'entries']
+          && familyMonthKey(d.shareFrom)
+          && d.joinedAt is string
+          && d.get('updatedAt', '') is string;
+    }
+    // Whole paise, up to ₹1,000 crore.
+    function familyPaise(v) {
+      return v is int && v >= 0 && v <= 100000000000;
+    }
+    function familyMonthShape(d) {
+      return d.keys().hasOnly(['member', 'month', 'level', 'spent', 'in', 'family', 'household', 'byCategory', 'entries', 'updatedAt'])
+          && familyMonthKey(d.month)
+          && d.level in ['totals', 'entries']
+          && familyPaise(d.get('spent', -1)) && familyPaise(d.get('in', -1))
+          && familyPaise(d.get('family', -1)) && familyPaise(d.get('household', -1))
+          && d.byCategory is map && d.byCategory.size() <= 60
+          && (d.level == 'entries'
+              ? (d.get('entries', null) is list && d.entries.size() <= 3000)
+              : !('entries' in d))
+          && d.updatedAt is string;
+    }
+    // A month its member chose to share: their level, from their first month.
+    function familyMayShare(familyId, d) {
+      let me = get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data;
+      return me.share == d.level && d.month >= me.shareFrom;
+    }
+    match /families/{familyId} {
+      allow get: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      // Queries must ask for the families whose memberUids contain the caller.
+      allow list: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      allow create: if request.auth != null
+                    && familyShape(request.resource.data)
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.memberUids == [request.auth.uid];
+      // The owner renames it; nothing else changes from the app.
+      allow update: if request.auth != null
+                    && resource.data.ownerUid == request.auth.uid
+                    && familyShape(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']);
+
+      match /members/{memberId} {
+        allow read: if inFamily(familyId);
+        // Its starter's own member, while starting the family (one batch).
+        allow create: if request.auth != null
+                      && memberId == request.auth.uid
+                      && !exists(familyPath(familyId))
+                      && getAfter(familyPath(familyId)).data.createdBy == request.auth.uid
+                      && familyMemberShape(request.resource.data)
+                      && request.resource.data.role == 'owner';
+        // Your own: your name in the family, what you share and from when.
+        allow update: if inFamily(familyId)
+                      && memberId == request.auth.uid
+                      && familyMemberShape(request.resource.data)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'share', 'shareFrom', 'updatedAt']);
+      }
+
+      match /months/{monthId} {
+        allow read: if inFamily(familyId);
+        allow create, update: if inFamily(familyId)
+                      && familyMonthShape(request.resource.data)
+                      && request.resource.data.member == request.auth.uid
+                      && monthId == request.auth.uid + '_' + request.resource.data.month
+                      && familyMayShare(familyId, request.resource.data);
+        // Your own months, any time you're in the family (changing what you share).
+        allow delete: if inFamily(familyId)
+                      && resource.data.member == request.auth.uid;
+      }
+    }
+
     // ========== WEBSITE FORMS (wall-ette.com) ==========
     // Anyone may send a contact message or join the Monthly Check-in; no one
     // can read, change or delete them from outside (read them in the Firebase

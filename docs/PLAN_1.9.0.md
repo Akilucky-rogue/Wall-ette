@@ -1,0 +1,123 @@
+# 1.9.0 plan: family mode
+
+Agreed in the 1.8.0 plan (docs/PLAN_1.8.0.md, "Family mode"): **both**
+members who sign in and profiles you manage, members first. This file
+records the decisions made while building it.
+
+## A family
+
+- **One family per account,** up to **10 accounts** (and, later in 1.9.0,
+  profiles you manage). Accounts are 18 and over, as the terms say;
+  children are profiles.
+- **Started** from Home's Family mode by anyone not in a family; the starter
+  is its **owner**. The owner invites, renames the family and removes
+  members. Anyone can leave.
+- **Leaving:** your member and the months you shared go. An owner who leaves
+  hands the family to the member who has been in it longest; the last one
+  out deletes it. Deleting your account is leaving.
+
+## What each member shares
+
+Each member chooses, and can change any time:
+
+- **Nothing:** the family sees your name only.
+- **Monthly totals:** for each month, spent, in, sent to family, moved within
+  the household, and spending by category.
+- **Every entry:** the totals, and each entry's day, payee, category, amount
+  and kind (spent, in, family, household). Never notes, accounts, narrations
+  or anything else.
+- **From which month:** this month, the last 3 months or the last 12
+  (`shareFrom`). Never more than 12 months back.
+
+The numbers are the member's own Pulse numbers (`services/spend.ts`'s
+classifier: payee rules, own transfers, Cash, Hub), so the family page and
+your own Pulse agree to the paisa. They are written by **your own device**
+to the family's documents, only the months and level you chose. Choosing
+Nothing, leaving or being removed deletes them. The family never reads a
+wallet.
+
+**Money between members** is money moved in both wallets when both have the
+other as a Family payee, so the household counts income and spending once.
+A Family payment whose payee matches another member's name counts as
+*moved within the household*, not *sent to family*, so the household's
+"kept" isn't understated. The family page offers to mark members' names as
+Family payees in your own wallet.
+
+## The family page
+
+Home's switch becomes **Personal · Family · Hub**.
+
+- **No family yet:** what it is, Start a family (its name), and how to join
+  (open the invite link someone sent).
+- **The family:** a month switcher; the household's spent, in, kept and sent
+  to family; spending by member and by category; the entries of members who
+  share them; the members with what each shares; Invite (owner); settings
+  (your name in the family, what you share and from when, rename and remove
+  for the owner, leave).
+
+## Data
+
+- `families/{familyId}`: `name`, `createdBy`, `ownerUid`, `memberUids`
+  (at most 10), `createdAt`, `updatedAt`. The app creates it with only
+  itself in `memberUids`; only the server adds an account or changes the
+  owner.
+- `families/{familyId}/members/{uid}`: `name`, `role` (`owner` or `member`),
+  `share` (`none`, `totals`, `entries`), `shareFrom` (`YYYY-MM`),
+  `joinedAt`, `updatedAt`. You change your own `name`, `share` and
+  `shareFrom`; the server writes `role`.
+- `families/{familyId}/months/{uid}_{YYYY-MM}`: `member`, `month`, `level`,
+  `spent`, `in`, `family`, `household` (whole paise), `byCategory` (paise by
+  category), `entries` (level `entries` only), `updatedAt`. Written and
+  deleted by that member only.
+- `familyInvites/{code}`: server only. `familyId`, `createdBy`, `createdAt`,
+  `expiresAt`, `revoked`.
+
+## Server (`functions/src/family.ts`, callables in `index.ts`)
+
+- `familyInvite` (owner): a link for 14 days; the same link comes back while
+  it has a week or more left, as in Hub.
+- `familyInvitePeek`: the family's name, who invited you, how many are in
+  it, and whether you can join (full, or you're in another family).
+- `familyJoin`: your name, what you share and from when. Refused when the
+  family is full, you're in another family, or the link is spent.
+- `familyRevokeInvite` (owner), `familyLeave`, `familyRemove` (owner), and
+  `forgetFamily` when an account is deleted (as leaving).
+
+Checked by `scripts/check-family.mjs`: the pure parts, and every callable
+run against the Firestore emulator (the functions emulator can't start in
+the cloud workspace, so the handlers are called directly).
+
+## Rules
+
+Members read the family, its members and its months; each writes only its
+own member (`name`, `share`, `shareFrom`) and its own months; the owner
+renames. Accounts join, leave and are removed through the server. Checked by
+`scripts/check-family-rules.mjs`.
+
+## Links
+
+`https://wall-ette.com/app/family/<CODE>`: the Android app's verified
+filter gains `/app/family/` (the domain is already verified, from 1.8.0);
+the web app reads the code from the address, as Hub's `/app/join/`. The
+invite waits through sign-in, as Hub's does. On 1.8.0 a family link opens
+the web app.
+
+## Profiles you manage
+
+The second part of 1.9.0, as planned in docs/PLAN_1.8.0.md; its details are
+settled once members work end to end.
+
+## Not in 1.9.0
+
+Household budgets, more than one family per account, joint accounts.
+
+## Order of work
+
+1. Server functions and their checks.
+2. Rules and their checks.
+3. The family store and the share writer (the numbers checked against
+   Pulse's).
+4. The family page, its sheets, links, set-up's step 7 and Getting started.
+5. Profiles you manage.
+6. Release: versionCode 22, notes, privacy text, TECH_SPEC, Data safety
+   review, checks, screens.

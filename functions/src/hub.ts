@@ -79,7 +79,10 @@ export function newInviteCode(random: (n: number) => number): string {
 export const inviteExpiry = (now: Date): string => new Date(now.getTime() + INVITE_DAYS * DAY_MS).toISOString();
 
 /** Whether an invite can be used now. */
-export function inviteState(invite: InviteDoc | null, now: Date): { ok: true } | { ok: false; reason: InviteRefusal } {
+/** What every invite has, Hub's and families' (functions/src/family.ts). */
+export type InviteTiming = Pick<InviteDoc, 'expiresAt' | 'revoked'>;
+
+export function inviteState(invite: InviteTiming | null, now: Date): { ok: true } | { ok: false; reason: 'not-found' | 'revoked' | 'expired' } {
   if (!invite) return { ok: false, reason: 'not-found' };
   if (invite.revoked) return { ok: false, reason: 'revoked' };
   if (Date.parse(invite.expiresAt) <= now.getTime()) return { ok: false, reason: 'expired' };
@@ -100,7 +103,7 @@ export function reusableInvite(invites: readonly (InviteDoc & { code: string })[
 }
 
 /** Invites past their use: expired or turned off, to tidy away. */
-export const spentInvites = <T extends InviteDoc>(invites: readonly T[], now: Date): T[] =>
+export const spentInvites = <T extends InviteTiming>(invites: readonly T[], now: Date): T[] =>
   invites.filter(i => i.revoked || Date.parse(i.expiresAt) <= now.getTime());
 
 /** A name as members have them: trimmed, one line, at most NAME_MAX characters; null if empty. */

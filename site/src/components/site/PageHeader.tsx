@@ -24,11 +24,11 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 
 export function PageHeader({ crumbs, eyebrow, title, lead, actions, aside }: { crumbs: Crumb[]; eyebrow?: string; title: ReactNode; lead?: ReactNode; actions?: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="edge edge-wave relative z-[20] section-fit bg-hero overflow-clip">
+    <section className="edge edge-wave relative z-[20] bg-hero overflow-clip">
       <Shape kind="burst" tone="--shape-sun" spin className="-right-16 top-[calc(var(--header-height)+1rem)] size-40 opacity-50 sm:size-56" />
       <Shape kind="leaf" tone="--sage-soft" className="-left-28 bottom-6 size-64 opacity-60" />
       <Doodle kind="spark" className="right-[38%] top-[calc(var(--header-height)+2rem)] hidden size-8 text-forest/35 lg:block" />
-      <div className={cn("container-site relative grid items-center gap-10 pb-14 pt-[calc(var(--header-height)+2.5rem)] sm:pb-20 sm:pt-[calc(var(--header-height)+3.5rem)] lg:gap-16 [&>*]:min-w-0", aside ? "lg:grid-cols-[1.08fr_.92fr]" : "lg:grid-cols-1")}>
+      <div className={cn("container-site relative grid items-center gap-10 pb-6 pt-[calc(var(--header-height)+2.5rem)] sm:pb-8 sm:pt-[calc(var(--header-height)+3.5rem)] lg:gap-16 [&>*]:min-w-0", aside ? "lg:grid-cols-[1.08fr_.92fr]" : "lg:grid-cols-1")}>
         <div className={cn("hero-enter", !aside && "max-w-4xl")}>
           <Breadcrumbs items={crumbs} />
           {eyebrow && <p className="text-eyebrow mt-7 sm:mt-8">{eyebrow}</p>}

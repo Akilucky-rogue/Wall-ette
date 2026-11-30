@@ -295,7 +295,10 @@
 @keyframes doodle-float { 50% { translate: 0 -8px; rotate: 6deg; } }
 @keyframes sticker-float { 50% { translate: 0 -6px; } }
 .mark-underline { position: relative; isolation: isolate; white-space: nowrap; color: var(--forest); }
-.mark-underline::after { content: ""; position: absolute; left: -2%; right: -2%; bottom: -.12em; height: .32em; z-index: -1; background: var(--mark); opacity: .55; border-radius: 40% 60% 50% 40% / 60% 40% 60% 40%; transform: rotate(-1.5deg); }
+/* A thin hand-drawn stroke under the word, in gold (dark-mode review, 1.10.0: the soft smudge read as a stain on dark). */
+.mark-underline::after { content: ""; position: absolute; left: -1%; right: -1%; bottom: -.04em; height: .22em; z-index: -1; background: var(--gold);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M3 10C46 4 104 2 197 6' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 14' preserveAspectRatio='none'%3E%3Cpath d='M3 10C46 4 104 2 197 6' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 .month-path { background-image: radial-gradient(circle, var(--doodle) 1.5px, transparent 1.6px); background-size: 12px 12px; background-repeat: repeat-x; background-position: 0 50%; }
 @media (prefers-reduced-motion: reduce) { .doodle, .sticker { animation: none; } }
 :root { --shape-sun: oklch(0.9 0.08 85); --shape-clay: oklch(0.88 0.06 45); --shape-mint: oklch(0.88 0.06 150); }

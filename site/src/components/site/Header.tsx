@@ -13,6 +13,7 @@ const NAV = [
   { to: "/spread", label: "Spread" },
   { to: "/blog", label: "Blog" },
   { to: "/pricing", label: "Pricing" },
+  { to: "/about", label: "About" },
 ] as const;
 
 export function Header() {

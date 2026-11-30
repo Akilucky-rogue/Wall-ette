@@ -23,16 +23,8 @@ const GROUPS: { title: string; links: L[] }[] = [
       { label: "About", to: "/about" },
       { label: "Blog", to: "/blog" },
       { label: "Resources", to: "/resources" },
-      { label: "Contact", to: "/contact" },
-    ],
-  },
-  {
-    title: "Help",
-    links: [
       { label: "FAQ", to: "/faq" },
-      { label: "How we keep data private", to: "/privacy", hash: "how-we-protect" },
-      { label: "Delete my data", to: "/data-deletion" },
-      { label: "Grievance officer", to: "/grievance" },
+      { label: "Contact", to: "/contact" },
     ],
   },
   {
@@ -49,7 +41,7 @@ const GROUPS: { title: string; links: L[] }[] = [
 
 function FooterLinks({ links }: { links: L[] }) {
   return (
-    <ul className="space-y-2.5">
+    <ul className="space-y-3.5">
       {links.map((l) => (
         <li key={l.label}>
           {l.href
@@ -65,7 +57,7 @@ export function Footer() {
   const year = 2026;
   return (
     <footer className="border-t border-border bg-sand/60 pb-24 sm:pb-0">
-      <div className="container-site grid gap-12 pt-14 pb-6 lg:grid-cols-[1.1fr_2fr] lg:pt-20 lg:pb-6">
+      <div className="container-site grid gap-12 pt-14 pb-10 lg:grid-cols-[1fr_1.6fr] lg:gap-20 lg:pt-20">
         <div>
           <Logo />
           <p className="mt-3 max-w-sm text-muted-foreground">{COMPANY.promise}</p>
@@ -77,10 +69,10 @@ export function Footer() {
         </div>
         <div>
           {/* Desktop / tablet: columns */}
-          <div className="hidden grid-cols-4 gap-8 sm:grid">
+          <div className="hidden grid-cols-3 gap-10 sm:grid">
             {GROUPS.map((g) => (
               <div key={g.title}>
-                <p className="mb-4 text-sm font-semibold">{g.title}</p>
+                <p className="mb-5 font-display text-base font-bold">{g.title}</p>
                 <FooterLinks links={g.links} />
               </div>
             ))}
@@ -100,7 +92,7 @@ export function Footer() {
         </div>
       </div>
       <div className="container-site pb-8">
-        <p className="border-b border-border pb-5 text-xs leading-relaxed text-muted-foreground">
+        <p className="border-y border-border py-6 text-xs leading-relaxed text-muted-foreground">
           Wall·ette helps you organise recorded transactions and manage your own budgets. It does not recommend investments or provide personalised investment advice. It is not a bank, investment adviser or research analyst.
         </p>
         <p className="mt-5 text-sm text-muted-foreground">© {year} Akshat Vora · Backed by SERNET · Made in India.</p>

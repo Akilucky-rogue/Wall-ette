@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { PageHeader, breadcrumbJsonLd } from "@/components/site/PageHeader";
 import { Reveal } from "@/components/site/Reveal";
-import { Doodle, Mark, Shape, ShapeStage, Sticker } from "@/components/site/Decor";
+import { Doodle, Mark, Shape, ShapeStage, Sticker, StickerRow } from "@/components/site/Decor";
 import mascotCelebrate from "@/assets/mascot-celebrate-clean.png.asset.json";
 import { Mascot } from "@/components/site/Mascot";
 import { SectionTabs } from "@/components/site/SectionTabs";
@@ -85,10 +85,14 @@ function ImportChapter() {
             <p className="mt-7 flex items-center gap-2 text-sm font-semibold text-forest"><CheckCircle2 className="size-5" /> Tested against 17 real statements across six banks</p>
           </Reveal>
           <Reveal delay={100} direction="right" className="relative">
-            <ShapeStage kind="arch" tone="--sage-soft"><PhoneShot src={vault.url} alt="Vault screen showing imported sample bank entries" className="relative" /></ShapeStage>
-            <Sticker className="-left-2 top-20 sm:left-4" tilt={-5}><span className="flex items-center gap-2 font-semibold"><CheckCircle2 className="size-4 text-forest" /> Balance matched</span><span className="text-xs text-muted-foreground">to the paisa</span></Sticker>
-            <Sticker className="-right-1 bottom-24 sm:right-6" tilt={4} delay={900}><span className="font-semibold">142 rows</span><span className="block text-xs text-muted-foreground">0 duplicates</span></Sticker>
-            <Mascot pose="statement" decorative className="absolute -bottom-4 right-0 w-24 sm:right-4 sm:w-32" />
+            <div className="relative">
+              <ShapeStage kind="arch" tone="--sage-soft"><PhoneShot src={vault.url} alt="Vault screen showing imported sample bank entries" className="relative" /></ShapeStage>
+              <Mascot pose="statement" decorative className="absolute -bottom-2 right-0 w-20 sm:-right-2 sm:w-28 lg:-right-8" />
+            </div>
+            <StickerRow>
+              <Sticker inline tilt={-4}><span className="flex items-center gap-2 font-semibold"><CheckCircle2 className="size-4 text-forest" /> Balance matched</span><span className="text-xs text-muted-foreground">to the paisa</span></Sticker>
+              <Sticker inline tilt={3} delay={900}><span className="font-semibold">142 rows</span><span className="block text-xs text-muted-foreground">0 duplicates</span></Sticker>
+            </StickerRow>
           </Reveal>
         </div>
       </section>
@@ -119,12 +123,14 @@ function ExpensesChapter() {
       <div className="container-site grid items-center gap-14 lg:grid-cols-2">
         <Reveal direction="left" className="order-2 lg:order-1">
           <div className="relative mx-auto max-w-md">
-            <Sticker className="-left-3 top-16 w-52 sm:-left-8" tilt={-4}>
-              <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Search className="size-4 text-forest" /> Find in Vault</p>
-              <p className="mt-2 font-semibold">Swiggy</p><p className="money text-sm text-muted-foreground">Food delivery · ₹486</p>
-            </Sticker>
-            <Sticker className="-right-2 bottom-20 sm:-right-6" tilt={5} delay={1200}><span className="text-xs text-muted-foreground">Groceries this month</span><span className="money block font-semibold">₹7,840</span></Sticker>
             <ShapeStage kind="cloud" tone="--shape-sun"><PhoneShot src={pulse.url} alt="Pulse screen showing sample expenses grouped by category" /></ShapeStage>
+            <StickerRow>
+              <Sticker inline tilt={-4}>
+                <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Search className="size-4 text-forest" /> Find in Vault</p>
+                <p className="mt-1 font-semibold">Swiggy</p><p className="money text-sm text-muted-foreground">Food delivery · ₹486</p>
+              </Sticker>
+              <Sticker inline tilt={4} delay={1200}><span className="text-xs text-muted-foreground">Groceries this month</span><span className="money block font-semibold">₹7,840</span></Sticker>
+            </StickerRow>
           </div>
         </Reveal>
         <Reveal delay={100} className="order-1 lg:order-2">
@@ -153,7 +159,7 @@ function FlowChapter() {
             <p className="mt-5 max-w-xl text-lg text-on-forest/80">Flow separates what came in, what was consumed and what you moved. Rewind then places the month in your longer recorded history.</p>
             <Points inverse items={["Mark own-account and investment payees so movement is not mistaken for shopping.", "Family payments remain real outflows; you choose what they represent.", "Compare months only after filling missing statement periods."]} />
           </Reveal>
-          <Reveal delay={100} direction="right" className="relative"><ShapeStage kind="leaf" tone="--forest-deep"><PhoneShot src={flow.url} alt="Flow screen showing sample income, spending and money moved" /></ShapeStage><Sticker className="-left-1 top-24 text-foreground sm:left-6" tilt={-5}><span className="text-xs text-muted-foreground">Moved to savings</span><span className="money block font-semibold">₹15,000 · not spent</span></Sticker></Reveal>
+          <Reveal delay={100} direction="right" className="relative"><ShapeStage kind="leaf" tone="--forest-deep"><PhoneShot src={flow.url} alt="Flow screen showing sample income, spending and money moved" /></ShapeStage><StickerRow><Sticker inline className="text-foreground" tilt={-4}><span className="text-xs text-muted-foreground">Moved to savings</span><span className="money block font-semibold">₹15,000 · not spent</span></Sticker></StickerRow></Reveal>
         </div>
         <Reveal className="mt-16 grid items-center gap-6 border-t border-on-forest/20 pt-10 md:grid-cols-[1fr_auto]">
           <div><p className="font-display text-2xl font-bold">Step back with Rewind</p><p className="mt-2 max-w-2xl text-on-forest/75">A wider view of your recorded history, yearly records and streaks—always grounded in the statements you have actually imported.</p></div>
@@ -242,9 +248,11 @@ function FeatureHeroArt() {
       <Shape kind="burst" tone="--shape-sun" spin className="-z-10 -right-4 -top-2 size-24 sm:size-28" />
       <Shape kind="pebble" tone="--sage-soft" className="-z-10 -right-6 top-1/4 h-2/3 w-2/3" />
       <StatementDemo />
-      <Sticker className="-left-1 -top-1" tilt={-4}><span className="flex items-center gap-2 font-semibold"><span className="size-2 rounded-full bg-sage" aria-hidden /> Web app live</span></Sticker>
-      <Sticker className="-left-3 top-1/2" tilt={-3} delay={400}><span className="flex items-center gap-2 font-semibold"><Check className="size-4 text-forest" aria-hidden /> Checked to the paisa</span></Sticker>
-      <Sticker className="-bottom-3 right-0" tilt={-2} delay={800}><span className="flex items-center gap-2 font-semibold"><Smartphone className="size-4 text-forest" aria-hidden /> Android coming soon</span></Sticker>
+      <StickerRow className="mt-4">
+        <Sticker inline tilt={-3}><span className="flex items-center gap-2 font-semibold"><span className="size-2 rounded-full bg-sage" aria-hidden /> Web app live</span></Sticker>
+        <Sticker inline tilt={2} delay={400}><span className="flex items-center gap-2 font-semibold"><Check className="size-4 text-forest" aria-hidden /> Checked to the paisa</span></Sticker>
+        <Sticker inline tilt={-2} delay={800}><span className="flex items-center gap-2 font-semibold"><Smartphone className="size-4 text-forest" aria-hidden /> Android coming soon</span></Sticker>
+      </StickerRow>
     </div>
   );
 }

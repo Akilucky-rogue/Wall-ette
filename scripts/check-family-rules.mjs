@@ -165,6 +165,27 @@ await allowed('Ravi deletes his own', S.deleteMonth(R, id, ravi, '2026-09'));
 await allowed('Ravi shares nothing', S.updateMe(R, id, ravi, { share: 'none' }));
 await refused('then a month', S.writeMonth(R, id, ravi, month(ravi, '2026-10', 'entries')));
 
+// ── A profile Ravi manages ──
+await server(`users/${ravi}/profiles/kid`, { name: 'Kid', createdAt: '2026-11-10T00:00:00.000Z', updatedAt: '2026-11-10T00:00:00.000Z' });
+const kid = `${ravi}~kid`;
+await allowed('Ravi adds his profile', S.addProfileToFamily(R, id, ravi, { id: 'kid', name: 'Kid' }, 'totals', '2026-11'));
+await refused('a profile he doesn\'t have', S.addProfileToFamily(R, id, ravi, { id: 'ghost', name: 'Ghost' }, 'totals', '2026-11'));
+await refused('one of Asha\'s, from Ravi', F.setDoc(F.doc(R, 'families', id, 'members', `${asha}~kid`), { name: 'Kid', role: 'profile', managedBy: ravi, share: 'none', shareFrom: '2026-11', joinedAt: 'x' }));
+await refused('Meera adds one', S.addProfileToFamily(M, id, meera, { id: 'kid', name: 'Kid' }, 'totals', '2026-11'));
+await refused('a profile as an owner', F.setDoc(F.doc(R, 'families', id, 'members', `${ravi}~kid2`), { name: 'Kid', role: 'owner', share: 'none', shareFrom: '2026-11', joinedAt: 'x' }));
+await refused('Asha changes Ravi\'s profile', S.updateMember(A, id, kid, { share: 'entries' }));
+await allowed('Ravi changes it', S.updateMember(R, id, kid, { share: 'entries' }));
+await refused('or who manages it', F.updateDoc(F.doc(R, 'families', id, 'members', kid), { managedBy: asha }));
+await allowed('Ravi shares its month', S.writeMonth(R, id, kid, month(kid, '2026-11', 'entries')));
+await refused('at another level', S.writeMonth(R, id, kid, month(kid, '2026-11')));
+await refused('before its first month', S.writeMonth(R, id, kid, month(kid, '2026-10', 'entries')));
+await refused('Asha writes its month', S.writeMonth(A, id, kid, month(kid, '2026-11', 'entries')));
+await refused('Asha deletes its month', S.deleteMonth(A, id, kid, '2026-11'));
+// From the server: Asha's device has her own month cached already.
+eq('the family sees it', (await allowed('Asha reads the month', F.getDocsFromServer(F.query(F.collection(A, 'families', id, 'months'), F.where('month', '==', '2026-11')))))?.docs.map(d => d.get('member')).sort(), [asha, kid].sort());
+await allowed('Ravi deletes its month', S.deleteMonth(R, id, kid, '2026-11'));
+await refused('taking it out from the app', F.deleteDoc(F.doc(R, 'families', id, 'members', kid)));
+
 // ── Links: server only ──
 await refused('reading a link', F.getDoc(F.doc(R, 'familyInvites', 'ABCDEFGHJK')));
 await refused('making a link', F.setDoc(F.doc(A, 'familyInvites', 'ABCDEFGHJK'), { familyId: id, createdBy: asha }));

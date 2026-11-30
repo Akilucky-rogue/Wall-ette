@@ -97,7 +97,7 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
               <p className="text-[14px] font-semibold text-premium-charcoal">Profiles you manage</p>
               <p className="text-[13px] text-muted-taupe mt-0.5">
                 {profiles.length
-                  ? `${profiles.map(p => p.name).join(', ')}. Switch to one at the top of Home.`
+                  ? `${profiles.map(p => p.name).join(', ')}. Switch to one at the top of Home.${family ? ' To share one with the family, add it in settings.' : ''}`
                   : "For family who don't use Wall·ette, a child or a parent: a wallet you keep for them."}
               </p>
               <button onClick={() => { tick(); setSheet('profiles'); }} className="mt-3 px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">
@@ -144,8 +144,9 @@ const FamilyHome: React.FC<{
   }, [family.id, month, ready]);
 
   const nameOf = useMemo(() => new Map(members.map(m => [m.uid, m.uid === user?.uid ? 'You' : m.name])), [members, user]);
-  // Only what members still in the family share.
-  const shared = useMemo(() => months.filter(m => family.memberUids.includes(m.member)), [months, family.memberUids]);
+  // Only what members still in the family share: accounts and profiles.
+  const memberKeys = useMemo(() => new Set(members.map(m => m.uid)), [members]);
+  const shared = useMemo(() => months.filter(m => memberKeys.has(m.member)), [months, memberKeys]);
   const totals = useMemo(() => shared.reduce((a, m) => ({
     spent: a.spent + m.spent, in: a.in + m.in, family: a.family + m.family, household: a.household + m.household,
   }), zero), [shared]);
@@ -257,7 +258,11 @@ const FamilyHome: React.FC<{
                     <span className="block font-semibold text-[15px] text-premium-charcoal truncate">
                       {nameOf.get(m.uid)}{m.role === 'owner' && <span className="text-[12px] font-normal text-muted-taupe"> · owner</span>}
                     </span>
-                    <span className="block text-[12px] text-muted-taupe">{shareTitle(m.share)}</span>
+                    <span className="block text-[12px] text-muted-taupe">
+                      {m.role === 'profile'
+                        ? `Managed by ${m.managedBy === user?.uid ? 'you' : nameOf.get(m.managedBy ?? '') ?? 'someone'} · ${shareTitle(m.share)}`
+                        : shareTitle(m.share)}
+                    </span>
                   </span>
                   <span className="text-right shrink-0">
                     {mine ? (

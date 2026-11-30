@@ -142,7 +142,7 @@ export const joinFamily = (code: string, choice: FamilyJoinChoice) =>
 export const turnOffFamilyLinks = (familyId: string) => call<{ revoked: number }>('familyRevokeInvite', { familyId });
 /** Leaves the family. The last one out deletes it. */
 export const leaveFamily = (familyId: string) => call<{ deleted: boolean }>('familyLeave', { familyId });
-/** The owner takes someone out of the family. */
+/** The owner takes someone out of the family; a profile's account or the owner takes the profile out (`{uid}~{pid}`). */
 export const removeFromFamily = (familyId: string, uid: string) => call<object>('familyRemove', { familyId, uid });
 
 /** What the owner sends with a link. It goes from their own phone, so it needn't say who it's from. */

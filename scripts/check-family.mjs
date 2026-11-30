@@ -94,6 +94,17 @@ eq('a member can\'t', F.canRemove(family(['a', 'b', 'c']), 'b', 'c'), { ok: fals
 eq('not themselves', F.canRemove(family(['a', 'b']), 'a', 'a'), { ok: false, reason: 'self' });
 eq('someone not in it', F.canRemove(family(['a', 'b']), 'a', 'z'), { ok: false, reason: 'not-member' });
 
+// ── Profiles an account manages ──
+const withProfiles = { ...members, 'a~amma': { name: 'Amma', role: 'profile', managedBy: 'a', share: 'totals', shareFrom: '2026-11', joinedAt: '2026-11-04' }, 'b~riya': { name: 'Riya', role: 'profile', managedBy: 'b', share: 'none', shareFrom: '2026-11', joinedAt: '2026-11-05' } };
+eq('a profile\'s key', [F.isProfileKey('a~amma'), F.isProfileKey('a'), F.isProfileKey('a~'), F.isProfileKey('a~b~c'), F.isProfileKey('a/b~c')], [true, false, false, false, false]);
+eq('the owner takes out a profile', F.canRemove(family(['a', 'b', 'c']), 'a', 'b~riya', withProfiles), { ok: true });
+eq('its account takes it out', F.canRemove(family(['a', 'b', 'c']), 'b', 'b~riya', withProfiles), { ok: true });
+eq('another member can\'t', F.canRemove(family(['a', 'b', 'c']), 'c', 'b~riya', withProfiles), { ok: false, reason: 'not-owner' });
+eq('a profile not in it', F.canRemove(family(['a', 'b']), 'a', 'a~zzz', withProfiles), { ok: false, reason: 'not-member' });
+eq('an account isn\'t a profile', F.canRemove(family(['a', 'b']), 'a', 'b~x', { 'b~x': { ...members.b } }), { ok: false, reason: 'not-member' });
+eq('the profiles an account manages', [F.profilesOf(withProfiles, 'a'), F.profilesOf(withProfiles, 'b'), F.profilesOf(withProfiles, 'c')], [['a~amma'], ['b~riya'], []]);
+eq('profiles don\'t take over a family', F.nextOwner(family(['a', 'b']), withProfiles, 'a'), 'b');
+
 // ── Links ──
 const day = 24 * 60 * 60 * 1000;
 const link = (code, daysLeft, revoked) => ({ code, familyId: 'f', createdBy: 'a', createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + daysLeft * day).toISOString(), ...(revoked ? { revoked: true } : {}) });

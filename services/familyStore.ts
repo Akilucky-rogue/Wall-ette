@@ -31,9 +31,12 @@ export interface Family {
 }
 
 export interface FamilyMember {
+  /** The account's uid, or a profile's key: {uid}~{pid}. */
   uid: string;
   name: string;
-  role: 'owner' | 'member';
+  role: 'owner' | 'member' | 'profile';
+  /** A profile's account. */
+  managedBy?: string;
   share: Share;
   /** The first month shared, YYYY-MM. */
   shareFrom: string;
@@ -102,11 +105,41 @@ export async function renameFamily(db: Firestore, familyId: string, name: string
   await updateDoc(familyDoc(db, familyId), { name: clean, updatedAt: stamp() });
 }
 
-/** Your own member: your name in the family, what you share and from which month. */
-export async function updateMe(
+/** A profile's key in the family. */
+export const profileKey = (uid: string, profileId: string): string => `${uid}~${profileId}`;
+
+/**
+ * Adds a profile this account manages to the family, with what it shares
+ * and from when (services/profileStore.ts). Taking it out goes through the
+ * server (services/familyInvites.ts removeFromFamily), its months with it.
+ */
+export async function addProfileToFamily(
   db: Firestore,
   familyId: string,
   uid: string,
+  profile: { id: string; name: string },
+  share: Share,
+  shareFrom: string,
+): Promise<void> {
+  const at = stamp();
+  await setDoc(doc(familyDoc(db, familyId), 'members', profileKey(uid, profile.id)), {
+    name: cut(profile.name, LIMITS.memberName), role: 'profile', managedBy: uid, share, shareFrom, joinedAt: at, updatedAt: at,
+  });
+}
+
+/** Your own member: your name in the family, what you share and from which month. */
+export const updateMe = (
+  db: Firestore,
+  familyId: string,
+  uid: string,
+  changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom'>>,
+): Promise<void> => updateMember(db, familyId, uid, changes);
+
+/** Your member, or a profile's you manage (its key). */
+export async function updateMember(
+  db: Firestore,
+  familyId: string,
+  memberId: string,
   changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom'>>,
 ): Promise<void> {
   const next: Record<string, string> = { updatedAt: stamp() };
@@ -117,7 +150,7 @@ export async function updateMe(
   }
   if (changes.share !== undefined) next.share = changes.share;
   if (changes.shareFrom !== undefined) next.shareFrom = changes.shareFrom;
-  await updateDoc(doc(familyDoc(db, familyId), 'members', uid), next);
+  await updateDoc(doc(familyDoc(db, familyId), 'members', memberId), next);
 }
 
 /** Writes one of your months (services/familyShare.ts makes it). */
@@ -133,6 +166,25 @@ export async function deleteMonth(db: Firestore, familyId: string, uid: string, 
 export async function myMonthDocs(db: Firestore, familyId: string, uid: string): Promise<FamilyMonth[]> {
   const snap = await getDocs(query(collection(familyDoc(db, familyId), 'months'), where('member', '==', uid)));
   return snap.docs.map(d => d.data() as FamilyMonth).filter(m => typeof m.month === 'string').sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/**
+ * Takes out at once what a member no longer shares: every month for Nothing,
+ * the months before their first month, and the entries when it's totals now.
+ * Works from any device and whichever wallet is open, so sharing less never
+ * waits; sharing more waits for the member's own wallet to be open, which
+ * writes the months (components/FamilyShareHost.tsx).
+ */
+export async function trimShared(db: Firestore, familyId: string, member: string, share: Share, shareFrom: string): Promise<void> {
+  for (const m of await myMonthDocs(db, familyId, member)) {
+    if (share === 'none' || m.month < shareFrom) {
+      await deleteMonth(db, familyId, member, m.month);
+    } else if (share === 'totals' && m.level === 'entries') {
+      const totals: FamilyMonth = { ...m, level: 'totals', updatedAt: stamp() };
+      delete totals.entries;
+      await writeMonth(db, familyId, member, totals);
+    }
+  }
 }
 
 /** The months you have shared with the family, YYYY-MM, oldest first. */

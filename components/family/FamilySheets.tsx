@@ -2,7 +2,12 @@ import React, { useEffect, useId, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useWallet } from '../../context/WalletContext';
 import { db } from '../../services/firebase';
-import { LIMITS, renameFamily, startFamily, updateMe, type Family, type FamilyMember, type Share } from '../../services/familyStore';
+import { useProfiles } from '../../context/ProfilesContext';
+import {
+  addProfileToFamily, LIMITS, profileKey, renameFamily, startFamily, trimShared, updateMe, updateMember,
+  type Family, type FamilyMember, type Share,
+} from '../../services/familyStore';
+import type { Profile } from '../../services/profileStore';
 import {
   clearPendingFamilyInvite, familyInviteMessage, joinFamily, leaveFamily, LINK_DAYS, makeFamilyLink, peekFamily,
   removeFromFamily, shareInvite, turnOffFamilyLinks, type FamilyPeek,
@@ -13,12 +18,19 @@ import { Avatar, fieldClass, Label, primaryButton, secondaryButton, Sheet } from
 
 // ── What a member shares ─────────────────────────────────────────────────────
 
-export const SHARE_CHOICES: readonly { share: Share; title: string; detail: string }[] = [
-  { share: 'none', title: 'Nothing', detail: 'The family sees your name only.' },
-  { share: 'totals', title: 'Monthly totals', detail: 'Spent, in and sent to family each month, and your spending by category.' },
-  { share: 'entries', title: 'Every entry', detail: 'The totals, and each entry\'s day, payee, category and amount. Never notes or accounts.' },
+export const SHARE_CHOICES: readonly { share: Share; title: string }[] = [
+  { share: 'none', title: 'Nothing' },
+  { share: 'totals', title: 'Monthly totals' },
+  { share: 'entries', title: 'Every entry' },
 ];
 export const shareTitle = (s: Share): string => SHARE_CHOICES.find(c => c.share === s)?.title ?? 'Nothing';
+/** What a choice shares. `whose`: a profile's name; without it, yours. */
+export function shareDetail(share: Share, whose?: string): string {
+  const of = whose ? `${whose}'s` : 'your';
+  if (share === 'none') return `The family sees ${of} name only.`;
+  if (share === 'totals') return `Spent, in and sent to family each month, and ${of} spending by category.`;
+  return "The totals, and each entry's day, payee, category and amount. Never notes or accounts.";
+}
 
 /** YYYY-MM, `back` months before this one. */
 export function monthsBack(back: number, today = localDay()): string {
@@ -42,13 +54,15 @@ const fromChoice = (shareFrom: string): number => {
 export const longMonth = (month: string): string =>
   new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
-/** What you share, and from which month. */
-const ShareChoice: React.FC<{ share: Share; back: number; onShare: (s: Share) => void; onBack: (b: number) => void }> = ({ share, back, onShare, onBack }) => {
+/** What you share, or a profile you manage (`whose`, its name), and from which month. */
+const ShareChoice: React.FC<{ share: Share; back: number; onShare: (s: Share) => void; onBack: (b: number) => void; whose?: string }> = ({
+  share, back, onShare, onBack, whose,
+}) => {
   const id = useId();
   return (
     <div className="space-y-4">
       <fieldset>
-        <legend className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1.5">What you share</legend>
+        <legend className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1.5">{whose ? `What ${whose} shares` : 'What you share'}</legend>
         <div role="radiogroup" className="space-y-2">
           {SHARE_CHOICES.map(c => {
             const on = c.share === share;
@@ -65,7 +79,7 @@ const ShareChoice: React.FC<{ share: Share; back: number; onShare: (s: Share) =>
                   <span className={`material-symbols-outlined text-[20px] ${on ? 'text-sage' : 'text-muted-taupe'}`} aria-hidden="true">{on ? 'radio_button_checked' : 'radio_button_unchecked'}</span>
                   {c.title}
                 </span>
-                <span className="block text-[13px] text-muted-taupe mt-0.5 pl-7">{c.detail}</span>
+                <span className="block text-[13px] text-muted-taupe mt-0.5 pl-7">{shareDetail(c.share, whose)}</span>
               </button>
             );
           })}
@@ -77,7 +91,11 @@ const ShareChoice: React.FC<{ share: Share; back: number; onShare: (s: Share) =>
           <select id={`${id}-from`} value={back} onChange={e => onBack(Number(e.target.value))} className={fieldClass}>
             {FROM_CHOICES.map(c => <option key={c.back} value={c.back}>{c.label}</option>)}
           </select>
-          <p className="text-[12px] text-muted-taupe mt-1.5">Your device shares these months and keeps them up to date. Change it, or stop, any time.</p>
+          <p className="text-[12px] text-muted-taupe mt-1.5">
+            {whose
+              ? `This device shares ${whose}'s months while ${whose}'s wallet is open, and keeps them up to date. Change it, or stop, any time.`
+              : 'Your device shares these months and keeps them up to date. Change it, or stop, any time.'}
+          </p>
         </div>
       )}
     </div>
@@ -259,6 +277,99 @@ export const InviteFamilySheet: React.FC<{ family: Family; onClose: () => void }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
+const failed = (e: unknown): string =>
+  (e as { code?: string }).code === 'unavailable' ? "You're offline. Try again when you're back online." : (e as Error).message || "That didn't save. Try again.";
+
+/**
+ * A profile you manage, in the family: added with what it shares and from
+ * when, changed, or taken out. Its months are shared from this device while
+ * its wallet is open; sharing less is taken out at once (trimShared).
+ */
+const ProfileInFamily: React.FC<{
+  family: Family;
+  uid: string;
+  profile: Profile;
+  member: FamilyMember | null;
+  /** Its wallet is the one open. */
+  open: boolean;
+  onBack: () => void;
+  onDone: (note: string) => void;
+}> = ({ family, uid, profile, member, open, onBack, onDone }) => {
+  const key = profileKey(uid, profile.id);
+  const name = profile.name;
+  const [share, setShare] = useState<Share>(member?.share ?? 'totals');
+  const [back, setBack] = useState(member ? fromChoice(member.shareFrom) : 0);
+  const [backChosen, setBackChosen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [takingOut, setTakingOut] = useState(false);
+
+  const shareFrom = monthsBack(back);
+  const newFrom = !!member && share !== 'none' && (backChosen || member.share === 'none') && shareFrom !== member.shareFrom;
+  const changed = !member || share !== member.share || newFrom;
+  const later = open || share === 'none' ? '' : ` It's shared when you open ${name}'s wallet.`;
+
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true);
+    setError(null);
+    try { onDone(await fn()); } catch (e) { setError(failed(e)); setBusy(false); }
+  };
+  const save = () => run(async () => {
+    if (!member) {
+      await addProfileToFamily(db, family.id, uid, profile, share, shareFrom);
+      return `${name} is in the family.${later}`;
+    }
+    await updateMember(db, family.id, key, { share, ...(newFrom ? { shareFrom } : {}) });
+    await trimShared(db, family.id, key, share, newFrom ? shareFrom : member.shareFrom);
+    return share === 'none' ? `Saved. What ${name} shared is taken out.` : `Saved.${later}`;
+  });
+  const takeOut = () => run(async () => {
+    const r = await removeFromFamily(family.id, key);
+    if (!r.ok) throw new Error(r.message);
+    return `${name} is out of the family.`;
+  });
+
+  if (takingOut) {
+    return (
+      <Sheet title={`Take ${name} out?`} icon="person_remove" onClose={() => setTakingOut(false)} busy={busy}>
+        <div className="space-y-4">
+          <p className="text-[14px] text-premium-charcoal">
+            What {name} shared goes from {family.name}. {name}'s wallet stays, and you can add {name} again.
+          </p>
+          {error && <p role="alert" className="text-[13px] text-rose">{error}</p>}
+          <button onClick={takeOut} disabled={busy} className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50">
+            {busy ? '…' : 'Take out'}
+          </button>
+          <button onClick={() => setTakingOut(false)} disabled={busy} className={secondaryButton}>Keep</button>
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet title={member ? `${name} in ${family.name}` : `Add ${name} to ${family.name}`} icon="switch_account" onClose={onBack} busy={busy}>
+      <div className="space-y-5">
+        <p className="text-[14px] text-muted-taupe">
+          A profile you manage. The family sees it as {name}, managed by you.
+        </p>
+        <ShareChoice share={share} back={back} onShare={setShare} onBack={b => { setBack(b); setBackChosen(true); }} whose={name} />
+        {error && <p role="alert" className="text-[13px] text-rose">{error}</p>}
+        {changed && (
+          <button onClick={save} disabled={busy} className={primaryButton}>
+            {busy ? '…' : member ? 'Save' : `Add ${name}`}
+          </button>
+        )}
+        {member && (
+          <button onClick={() => setTakingOut(true)} disabled={busy} className="w-full text-rose font-semibold py-3 rounded-2xl border border-rose/30 active:scale-[0.98] transition-all">
+            Take {name} out of the family
+          </button>
+        )}
+        <button onClick={onBack} disabled={busy} className={secondaryButton}>Back</button>
+      </div>
+    </Sheet>
+  );
+};
+
 export const FamilySettingsSheet: React.FC<{
   family: Family;
   me: FamilyMember;
@@ -267,6 +378,7 @@ export const FamilySettingsSheet: React.FC<{
   onClose: () => void;
 }> = ({ family, me, members, isOwner, onClose }) => {
   const id = useId();
+  const { profiles, active } = useProfiles();
   const [memberName, setMemberName] = useState(me.name);
   const [share, setShare] = useState<Share>(me.share);
   const [back, setBack] = useState(fromChoice(me.shareFrom));
@@ -276,6 +388,7 @@ export const FamilySettingsSheet: React.FC<{
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'leave' } | { kind: 'remove'; member: FamilyMember } | null>(null);
+  const [editing, setEditing] = useState<Profile | null>(null);
 
   const shareFrom = monthsBack(back);
   const newFrom = share !== 'none' && (backChosen || me.share === 'none') && shareFrom !== me.shareFrom;
@@ -283,20 +396,43 @@ export const FamilySettingsSheet: React.FC<{
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
     setNote(null);
-    try { await fn(); setNote(done); } catch (e) { setNote((e as Error).message || "That didn't save. Try again."); }
+    try { await fn(); setNote(done); } catch (e) { setNote(failed(e)); }
     setBusy(false);
   };
-  const others = members.filter(m => m.uid !== me.uid);
-  const heir = isOwner && others.length ? others[0] : null;
+  const byKey = new Map(members.map(m => [m.uid, m]));
+  const nameOf = (uid?: string) => (uid && byKey.get(uid)?.name) || 'Someone';
+  // Everyone else; your own profiles are below, with yours.
+  const others = members.filter(m => m.uid !== me.uid && !(m.role === 'profile' && m.managedBy === me.uid));
+  const accounts = others.filter(m => m.role !== 'profile');
+  // Who the server hands the family to (functions/src/family.ts nextOwner): the longest in.
+  const heir = isOwner ? accounts[0] ?? null : null;
+  const mine = members.filter(m => m.role === 'profile' && m.managedBy === me.uid);
+
+  if (editing) {
+    return (
+      <ProfileInFamily
+        family={family}
+        uid={me.uid}
+        profile={editing}
+        member={byKey.get(profileKey(me.uid, editing.id)) ?? null}
+        open={active === editing.id}
+        onBack={() => setEditing(null)}
+        onDone={done => { setEditing(null); setNote(done); }}
+      />
+    );
+  }
 
   if (confirm) {
     const leaving = confirm.kind === 'leave';
+    const profile = !leaving && confirm.member.role === 'profile';
     const title = leaving ? `Leave ${family.name}?` : `Remove ${confirm.member.name}?`;
     const body = leaving
-      ? (others.length === 0
-        ? 'You are its only member, so the family and its links are deleted.'
-        : `What you shared goes from the family.${heir ? ` ${heir.name} becomes its owner.` : ''}`)
-      : `What ${confirm.member.name} shared goes from the family. They can join again with a new link.`;
+      ? (accounts.length === 0
+        ? `You are its only member, so the family and its links are deleted.${mine.length ? " Your profiles' wallets stay." : ''}`
+        : `What you shared goes from the family.${mine.length ? ' Your profiles leave with you; their wallets stay.' : ''}${heir ? ` ${heir.name} becomes its owner.` : ''}`)
+      : profile
+        ? `What ${confirm.member.name} shared goes from the family. ${nameOf(confirm.member.managedBy)} keeps the profile and can add it again.`
+        : `What ${confirm.member.name} shared goes from the family. They can join again with a new link.`;
     const go = async () => {
       setBusy(true);
       const r = leaving ? await leaveFamily(family.id) : await removeFromFamily(family.id, confirm.member.uid);
@@ -317,6 +453,14 @@ export const FamilySettingsSheet: React.FC<{
     );
   }
 
+  const saveMe = () => run(async () => {
+    await updateMe(db, family.id, me.uid, { name: memberName, share, ...(newFrom ? { shareFrom } : {}) });
+    // Less is taken out now, even while a profile's wallet is open.
+    await trimShared(db, family.id, me.uid, share, newFrom ? shareFrom : me.shareFrom);
+  }, share === 'none'
+    ? 'Saved. What you shared is taken out.'
+    : active ? 'Saved. Your months update when you switch back to your own wallet.' : 'Saved.');
+
   return (
     <Sheet title="Family settings" icon="settings" onClose={onClose} busy={busy}>
       <div className="space-y-5">
@@ -326,13 +470,32 @@ export const FamilySettingsSheet: React.FC<{
         </div>
         <ShareChoice share={share} back={back} onShare={setShare} onBack={b => { setBack(b); setBackChosen(true); }} />
         {changed && (
-          <button
-            onClick={() => run(() => updateMe(db, family.id, me.uid, { name: memberName, share, ...(newFrom ? { shareFrom } : {}) }), share === 'none' ? 'Saved. What you shared is being taken out.' : 'Saved.')}
-            disabled={busy || !memberName.trim()}
-            className={primaryButton}
-          >
+          <button onClick={saveMe} disabled={busy || !memberName.trim()} className={primaryButton}>
             Save
           </button>
+        )}
+
+        {profiles.length > 0 && (
+          <div>
+            <p className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1.5">Profiles you manage</p>
+            <ul className="divide-y divide-black/[0.04] rounded-2xl border border-black/[0.06] bg-zen-bg">
+              {profiles.map(p => {
+                const inIt = byKey.get(profileKey(me.uid, p.id));
+                return (
+                  <li key={p.id}>
+                    <button onClick={() => { tick(); setNote(null); setEditing(p); }} className="w-full flex items-center gap-3 px-4 py-3 text-left">
+                      <Avatar name={p.name} size={32} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{p.name}</span>
+                        <span className="block text-[12px] text-muted-taupe">{inIt ? shareTitle(inIt.share) : 'Not in the family'}</span>
+                      </span>
+                      <span className={`text-[13px] font-semibold px-2 py-1 ${inIt ? 'text-muted-taupe' : 'text-sage'}`}>{inIt ? 'Change' : 'Add'}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
 
         {isOwner && (
@@ -356,7 +519,9 @@ export const FamilySettingsSheet: React.FC<{
                   <Avatar name={m.name} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{m.name}</span>
-                    <span className="block text-[12px] text-muted-taupe">{shareTitle(m.share)}</span>
+                    <span className="block text-[12px] text-muted-taupe">
+                      {m.role === 'profile' ? `Managed by ${nameOf(m.managedBy)} · ${shareTitle(m.share)}` : shareTitle(m.share)}
+                    </span>
                   </span>
                   <button onClick={() => setConfirm({ kind: 'remove', member: m })} className="text-[13px] font-semibold text-rose px-2 py-1">Remove</button>
                 </li>

@@ -1,8 +1,11 @@
 import React, { useId, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useFamily } from '../context/FamilyContext';
 import { useProfiles } from '../context/ProfilesContext';
 import { useWallet } from '../context/WalletContext';
 import { db } from '../services/firebase';
+import { profileKey } from '../services/familyStore';
+import { removeFromFamily } from '../services/familyInvites';
 import { addProfile, deleteProfile, PROFILE_LIMITS, renameProfile, type Profile } from '../services/profileStore';
 import { tick } from '../utils/haptics';
 import { Avatar, fieldClass, Label, primaryButton, secondaryButton, Sheet } from './hub/common';
@@ -16,6 +19,7 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
   const { user } = useAuth();
   const { profiles, active, switchTo } = useProfiles();
   const { currency } = useWallet();
+  const { family, members } = useFamily();
   const id = useId();
   const [adding, setAdding] = useState(startAdding);
   const [name, setName] = useState('');
@@ -44,6 +48,12 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
           </p>
           <button
             onClick={() => uid && run(async () => {
+              // Out of the family first, with what it shared there.
+              const key = profileKey(uid, deleting.id);
+              if (family && members.some(m => m.uid === key)) {
+                const out = await removeFromFamily(family.id, key);
+                if (!out.ok) throw new Error(out.message);
+              }
               if (active === deleting.id) switchTo(null);
               await deleteProfile(db, uid, deleting.id);
             }, () => setDeleting(null))}

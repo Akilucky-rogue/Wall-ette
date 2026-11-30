@@ -275,8 +275,10 @@ service cloud.firestore {
     // takes out an account, changes the owner or deletes a family. Each member
     // changes only its own member (name, what it shares, from which month)
     // and writes only its own months, at the level it chose and from the
-    // month it chose. familyInvites falls to the deny-by-default rule: server
-    // only.
+    // month it chose. A profile an account manages ({uid}~{pid}, role
+    // profile) is added, changed and shared by that account alone; the
+    // server takes it out. familyInvites falls to the deny-by-default rule:
+    // server only.
     function familyPath(familyId) {
       return /databases/$(database)/documents/families/$(familyId);
     }
@@ -294,9 +296,10 @@ service cloud.firestore {
       return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
     }
     function familyMemberShape(d) {
-      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'joinedAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'joinedAt', 'updatedAt', 'managedBy'])
           && hubText(d.name, 40)
-          && d.role in ['owner', 'member']
+          && d.role in ['owner', 'member', 'profile']
+          && (d.role == 'profile') == ('managedBy' in d)
           && d.share in ['none', 'totals', 'entries']
           && familyMonthKey(d.shareFrom)
           && d.joinedAt is string
@@ -318,10 +321,16 @@ service cloud.firestore {
               : !('entries' in d))
           && d.updatedAt is string;
     }
-    // A month its member chose to share: their level, from their first month.
+    // A profile this account manages, by its member key.
+    function familyProfileOfMine(memberId) {
+      return memberId is string && memberId.matches('^' + request.auth.uid + '~[A-Za-z0-9]{1,40}$');
+    }
+    // A month its member chose to share, at their level, from their first
+    // month: yours, or a profile's you manage.
     function familyMayShare(familyId, d) {
-      let me = get(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)).data;
-      return me.share == d.level && d.month >= me.shareFrom;
+      let m = get(/databases/$(database)/documents/families/$(familyId)/members/$(d.member)).data;
+      return m.share == d.level && d.month >= m.shareFrom
+          && (d.member == request.auth.uid || m.get('managedBy', '') == request.auth.uid);
     }
     match /families/{familyId} {
       allow get: if request.auth != null && request.auth.uid in resource.data.memberUids;
@@ -340,16 +349,24 @@ service cloud.firestore {
 
       match /members/{memberId} {
         allow read: if inFamily(familyId);
-        // Its starter's own member, while starting the family (one batch).
+        // Its starter's own member, while starting the family (one batch);
+        // or a profile you manage, one of your account's.
         allow create: if request.auth != null
-                      && memberId == request.auth.uid
-                      && !exists(familyPath(familyId))
-                      && getAfter(familyPath(familyId)).data.createdBy == request.auth.uid
                       && familyMemberShape(request.resource.data)
-                      && request.resource.data.role == 'owner';
-        // Your own: your name in the family, what you share and from when.
+                      && ((memberId == request.auth.uid
+                           && !exists(familyPath(familyId))
+                           && getAfter(familyPath(familyId)).data.createdBy == request.auth.uid
+                           && request.resource.data.role == 'owner')
+                          || (familyProfileOfMine(memberId)
+                              && inFamily(familyId)
+                              && request.resource.data.role == 'profile'
+                              && request.resource.data.managedBy == request.auth.uid
+                              && exists(/databases/$(database)/documents/users/$(request.auth.uid)/profiles/$(memberId.split('~')[1]))));
+        // Your own, or a profile's you manage: the name in the family, what
+        // it shares and from when.
         allow update: if inFamily(familyId)
-                      && memberId == request.auth.uid
+                      && (memberId == request.auth.uid
+                          || (familyProfileOfMine(memberId) && resource.data.get('managedBy', '') == request.auth.uid))
                       && familyMemberShape(request.resource.data)
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'share', 'shareFrom', 'updatedAt']);
       }
@@ -358,12 +375,16 @@ service cloud.firestore {
         allow read: if inFamily(familyId);
         allow create, update: if inFamily(familyId)
                       && familyMonthShape(request.resource.data)
-                      && request.resource.data.member == request.auth.uid
-                      && monthId == request.auth.uid + '_' + request.resource.data.month
+                      && (request.resource.data.member == request.auth.uid
+                          || familyProfileOfMine(request.resource.data.member))
+                      && monthId == request.resource.data.member + '_' + request.resource.data.month
                       && familyMayShare(familyId, request.resource.data);
-        // Your own months, any time you're in the family (changing what you share).
+        // Your own months, or a profile's you manage, any time you're in the
+        // family (changing what's shared).
         allow delete: if inFamily(familyId)
-                      && resource.data.member == request.auth.uid;
+                      && (resource.data.member == request.auth.uid
+                          || (familyProfileOfMine(resource.data.member)
+                              && get(/databases/$(database)/documents/families/$(familyId)/members/$(resource.data.member)).data.get('managedBy', '') == request.auth.uid));
       }
     }
 

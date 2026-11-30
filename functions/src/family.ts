@@ -6,7 +6,9 @@
  *   createdAt, updatedAt. The app creates it with itself as the one account;
  *   only the server adds accounts or changes the owner.
  * families/{familyId}/members/{uid}: name, role, share, shareFrom, joinedAt,
- *   updatedAt.
+ *   updatedAt. A profile an account manages (from 1.9.0's second part) is a
+ *   member too, {uid}~{pid}, role 'profile', with managedBy: it isn't in
+ *   memberUids, and goes when its account leaves.
  * families/{familyId}/months/{uid}_{YYYY-MM}: what that member shares of
  *   that month, written by their own device (services/familyShare.ts).
  * familyInvites/{CODE} (server only): familyId, createdBy, createdAt,
@@ -37,7 +39,9 @@ export interface FamilyDoc {
 
 export interface FamilyMemberDoc {
   name: string;
-  role: 'owner' | 'member';
+  role: 'owner' | 'member' | 'profile';
+  /** A profile's account. */
+  managedBy?: string;
   share: Share;
   shareFrom: string;
   joinedAt: string;
@@ -147,13 +151,34 @@ export function planLeave(family: FamilyDoc, members: Record<string, FamilyMembe
 
 export type RemoveRefusal = 'not-owner' | 'not-member' | 'self';
 
-/** Whether `actor` may take `target` out of the family: the owner, anyone but themselves. */
-export function canRemove(family: FamilyDoc, actor: string, target: string): { ok: true } | { ok: false; reason: RemoveRefusal } {
+/** A profile's member key, {uid}~{pid}. */
+export const isProfileKey = (id: string): boolean => /^[A-Za-z0-9]{1,40}~[A-Za-z0-9]{1,40}$/.test(id);
+
+/**
+ * Whether `actor` may take `target` out of the family: the owner, anyone but
+ * themselves; a profile, the owner or the account that manages it.
+ * `members`: the family's members, for profiles.
+ */
+export function canRemove(
+  family: FamilyDoc,
+  actor: string,
+  target: string,
+  members: Record<string, FamilyMemberDoc> = {},
+): { ok: true } | { ok: false; reason: RemoveRefusal } {
+  if (isProfileKey(target)) {
+    const m = members[target];
+    if (!m || m.role !== 'profile') return { ok: false, reason: 'not-member' };
+    return family.ownerUid === actor || m.managedBy === actor ? { ok: true } : { ok: false, reason: 'not-owner' };
+  }
   if (family.ownerUid !== actor) return { ok: false, reason: 'not-owner' };
   if (target === actor) return { ok: false, reason: 'self' };
   if (!family.memberUids.includes(target)) return { ok: false, reason: 'not-member' };
   return { ok: true };
 }
+
+/** The profiles `uid` manages in the family: they leave with it. */
+export const profilesOf = (members: Record<string, FamilyMemberDoc>, uid: string): string[] =>
+  Object.entries(members).filter(([, m]) => m.role === 'profile' && m.managedBy === uid).map(([id]) => id).sort();
 
 /** A family link to share again instead of making another: working, with a week or more left. */
 export function reusableFamilyInvite(invites: readonly (FamilyInviteDoc & { code: string })[], now: Date): string | null {

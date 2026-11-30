@@ -124,14 +124,24 @@ of its own.
 - **Stays with your own wallet:** payments read from your apps (they wait
   until you switch back), Hub and its shares, plans, two-factor, the app
   lock, alerts.
-- **In the family:** you add a profile you manage to your family (settings);
-  it's a member (`{uid}~{pid}`, `role: profile`, `managedBy`) with its own
-  share choice, written from your device when that profile is open. The
-  family's 10 are accounts; profiles come on top.
-- **Deleting:** a profile (with its wallet, and its member and months in the
-  family) from the switcher, after a confirmation; all of them when the
-  account is deleted (server: `forgetProfiles`, and `forgetFamily` takes out
-  the profiles the account managed).
+- **In the family:** you add a profile you manage to your family (family
+  settings, "Profiles you manage"); it's a member (`{uid}~{pid}`,
+  `role: profile`, `managedBy`) with its own share choice and first month,
+  written from your device while that profile's wallet is open. The family
+  page shows it as "Managed by you" (or by its account's name). The family's
+  10 are accounts; profiles come on top, and are never its owner.
+- **Sharing less never waits:** choosing less for any member you look after
+  (yourself or a profile: Nothing, totals instead of every entry, a later
+  first month) takes the months out at once (`trimShared`), whichever wallet
+  is open. Sharing more waits for that member's wallet to be open.
+- **Out of the family:** its account or the family's owner takes a profile
+  out (`familyRemove` with its key); leaving, or deleting the account, takes
+  the account's profiles with it.
+- **Deleting:** a profile (with its wallet) from the switcher, after a
+  confirmation; the app takes it out of the family first, and the server
+  catches any other way (`forgetProfileInFamily`). All of them go when the
+  account is deleted (`forgetProfiles`, and `forgetFamily` takes out the
+  profiles the account managed).
 - **Backups and export:** of the wallet that's open.
 
 ## Not in 1.9.0

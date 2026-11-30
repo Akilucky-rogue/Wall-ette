@@ -4,7 +4,7 @@ import { useFamily } from '../context/FamilyContext';
 import { useProfiles } from '../context/ProfilesContext';
 import { useWallet } from '../context/WalletContext';
 import { db } from '../services/firebase';
-import { deleteMonth, myMonthDocs, writeMonth, type FamilyMember } from '../services/familyStore';
+import { deleteMonth, myMonthDocs, profileKey, writeMonth, type FamilyMember } from '../services/familyStore';
 import { monthShare, sharePlan, shareSignature } from '../services/familyShare';
 import type { FlowInfo } from '../services/spend';
 import type { Transaction } from '../types';
@@ -15,7 +15,8 @@ import { log } from '../utils/log';
 const SETTLE_MS = 2500;
 
 interface Inputs {
-  uid: string;
+  /** Whose months: the account's uid, or a profile's key ({uid}~{pid}). */
+  member: string;
   familyId: string;
   me: FamilyMember;
   counted: Transaction[];
@@ -31,18 +32,22 @@ interface Inputs {
  * A month is written only when it changed; choosing Nothing, or a later
  * first month, deletes what's no longer shared. Nothing is written until the
  * wallet has arrived, so a half-loaded wallet never reaches the family.
+ * While a profile you manage is open, it's that profile's months, under its
+ * own member, if you've added it to the family; never as yours.
  */
 const FamilyShareHost: React.FC = () => {
   const { user } = useAuth();
-  const { family, me, members } = useFamily();
+  const { family, members } = useFamily();
   const { counted, ledger, flowOf, walletLoaded } = useWallet();
-  // A profile you manage is open: its numbers aren't yours to share as yours.
+  // The wallet open: yours, or a profile you manage, shared as itself.
   const { active: profileOpen } = useProfiles();
   const uid = user?.uid ?? null;
   const familyId = family?.id ?? null;
+  const memberKey = uid ? (profileOpen ? profileKey(uid, profileOpen) : uid) : null;
+  const me = useMemo(() => members.find(m => m.uid === memberKey) ?? null, [members, memberKey]);
 
   // The household's other members, by their names in the family.
-  const household = useMemo(() => members.filter(m => m.uid !== uid).map(m => m.name), [members, uid]);
+  const household = useMemo(() => members.filter(m => m.uid !== memberKey).map(m => m.name), [members, memberKey]);
 
   // What this device knows is shared: month → signature, per family and account.
   const written = useRef<{ key: string; months: Map<string, string> } | null>(null);
@@ -51,8 +56,8 @@ const FamilyShareHost: React.FC = () => {
   const again = useRef(false);
 
   useEffect(() => {
-    if (!uid || !familyId || !me || !walletLoaded || profileOpen) { latest.current = null; return; }
-    latest.current = { uid, familyId, me, counted, ledger, flowOf, household };
+    if (!memberKey || !familyId || !me || !walletLoaded) { latest.current = null; return; }
+    latest.current = { member: memberKey, familyId, me, counted, ledger, flowOf, household };
     const timer = window.setTimeout(() => { void sync(); }, SETTLE_MS);
     return () => window.clearTimeout(timer);
 
@@ -69,32 +74,32 @@ const FamilyShareHost: React.FC = () => {
         running.current = false;
       }
     }
-  }, [uid, familyId, me, walletLoaded, profileOpen, counted, ledger, flowOf, household]);
+  }, [memberKey, familyId, me, walletLoaded, counted, ledger, flowOf, household]);
 
   async function syncOnce(i: Inputs): Promise<void> {
-    const key = `${i.familyId}/${i.uid}`;
+    const key = `${i.familyId}/${i.member}`;
     try {
-      // The first time for this family: what the server already has.
+      // The first time for this family and member: what the server already has.
       if (written.current?.key !== key) {
-        const docs = await myMonthDocs(db, i.familyId, i.uid);
+        const docs = await myMonthDocs(db, i.familyId, i.member);
         written.current = { key, months: new Map(docs.map(d => [d.month, shareSignature(d)])) };
       }
       const known = written.current.months;
       const plan = sharePlan({ share: i.me.share, shareFrom: i.me.shareFrom, today: localDay(), shared: [...known.keys()] });
       for (const month of plan.remove) {
-        await deleteMonth(db, i.familyId, i.uid, month);
+        await deleteMonth(db, i.familyId, i.member, month);
         known.delete(month);
       }
       if (i.me.share === 'none') return;
       const updatedAt = new Date().toISOString();
       for (const month of plan.write) {
         const m = monthShare({
-          member: i.uid, month, level: i.me.share, counted: i.counted, ledger: i.ledger, flowOf: i.flowOf,
+          member: i.member, month, level: i.me.share, counted: i.counted, ledger: i.ledger, flowOf: i.flowOf,
           household: i.household, updatedAt,
         });
         const signature = shareSignature(m);
         if (known.get(month) === signature) continue;
-        await writeMonth(db, i.familyId, i.uid, m);
+        await writeMonth(db, i.familyId, i.member, m);
         known.set(month, signature);
       }
     } catch (e) {

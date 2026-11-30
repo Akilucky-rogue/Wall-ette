@@ -12,6 +12,10 @@
  *     the links they made go; an owner hands over to the longest in; the
  *     last one out deletes the family, its months and its links
  *   - deleting an account (forgetFamily) is leaving
+ *   - profiles: taken out by their account or the owner, never by another
+ *     member; leaving takes yours with you; deleting an account deletes its
+ *     profiles (forgetProfiles); a deleted profile leaves its family
+ *     (forgetProfileInFamily)
  *
  * Usage (from the repo):
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-family-server.mjs"
@@ -193,6 +197,39 @@ const fam2Links = [];
 for (const c of await ids('familyInvites')) { const d = await get(`familyInvites/${c}`); if (d.familyId === 'fam2') fam2Links.push(c); }
 eq('and its links', fam2Links, []);
 eq('now free to join another', (await call('familyInvitePeek', 'userC', { code: (await call('familyInvite', 'userD2', { familyId: 'fam1' })).code })).inOther, false);
+
+// ── Profiles in the family ──
+await start('fam4', 'userG', 'The Kapoors', 'Gita');
+const g4 = await call('familyInvite', 'userG', { familyId: 'fam4' });
+await call('familyJoin', 'userH', { code: g4.code, name: 'Hari', share: 'totals' });
+await call('familyJoin', 'userI', { code: g4.code, name: 'Indu', share: 'totals' });
+const profile = (manager, name) => ({ name, role: 'profile', managedBy: manager, share: 'totals', shareFrom: '2026-11', joinedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+await put('families/fam4/members/userH~nani', profile('userH', 'Nani'));
+await put('families/fam4/members/userH~kid', profile('userH', 'Kid'));
+await put('families/fam4/members/userI~dadu', profile('userI', 'Dadu'));
+for (const m of ['userH~nani', 'userH~kid', 'userI~dadu', 'userH']) await put(`families/fam4/months/${m}_2026-11`, month(m, '2026-11'));
+eq('a member can\'t take out another\'s profile', (await call('familyRemove', 'userI', { familyId: 'fam4', uid: 'userH~kid' })).error, 'permission-denied');
+eq('its account takes a profile out', await call('familyRemove', 'userH', { familyId: 'fam4', uid: 'userH~kid' }), { ok: true });
+eq('the profile and its months go', [await get('families/fam4/members/userH~kid'), (await ids('families/fam4/months')).includes('userH~kid_2026-11')], [null, false]);
+eq('accounts are as they were', (await get('families/fam4')).memberUids, ['userG', 'userH', 'userI']);
+eq('the owner takes one out too', await call('familyRemove', 'userG', { familyId: 'fam4', uid: 'userI~dadu' }), { ok: true });
+eq('a profile that isn\'t there', (await call('familyRemove', 'userG', { familyId: 'fam4', uid: 'userI~dadu' })).error, 'failed-precondition');
+eq('leaving takes your profiles with you', await call('familyLeave', 'userH', { familyId: 'fam4' }), { ok: true, deleted: false });
+eq('their members and months go', [await get('families/fam4/members/userH~nani'), await ids('families/fam4/months')], [null, []]);
+await put('users/userJ/profiles/p1', { name: 'P1' });
+await put('users/userJ/profiles/p1/months/2026-11', { entries: { e1: { amount: 1 } } });
+await put('users/userJ/profiles/p1/settings/preferences', { currency: 'INR' });
+await fns.forgetProfiles.run({ params: { uid: 'userJ' }, data: undefined });
+eq('deleting an account deletes its profiles, wallets and all', [await ids('users/userJ/profiles'), await ids('users/userJ/profiles/p1/months'), await get('users/userJ/profiles/p1/settings/preferences')], [[], [], null]);
+await put('families/fam4/members/userI~amma', profile('userI', 'Amma'));
+await put('families/fam4/members/userI~appa', profile('userI', 'Appa'));
+for (const m of ['userI~amma', 'userI~appa']) await put(`families/fam4/months/${m}_2026-11`, month(m, '2026-11'));
+await fns.forgetProfileInFamily.run({ params: { uid: 'userI', pid: 'amma' }, data: undefined });
+eq('a deleted profile leaves the family, with its months', [await get('families/fam4/members/userI~amma'), (await ids('families/fam4/months')).includes('userI~amma_2026-11')], [null, false]);
+eq('its other profiles stay', [!!(await get('families/fam4/members/userI~appa')), (await ids('families/fam4/months')).includes('userI~appa_2026-11')], [true, true]);
+eq('and so does its account', (await get('families/fam4')).memberUids.includes('userI'), true);
+await fns.forgetProfileInFamily.run({ params: { uid: 'userZ', pid: 'nobody' }, data: undefined });
+ok('a profile in no family: nothing to do', true);
 
 // ── Deleting an account ──
 await start('fam3', 'userE', 'The Shahs', 'Esha');

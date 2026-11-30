@@ -25,8 +25,9 @@
  *   Hub is open to everyone, plans live or not.
  * - Family (from 1.9.0, docs/PLAN_1.9.0.md): familyInvite, familyInvitePeek,
  *   familyJoin, familyRevokeInvite, familyLeave, familyRemove, and
- *   forgetFamily when the account is deleted. Open to everyone while plans
- *   are off.
+ *   forgetFamily when the account is deleted; forgetProfiles deletes the
+ *   profiles it manages, and forgetProfileInFamily takes a deleted profile
+ *   out of its family. Open to everyone while plans are off.
  *
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
@@ -62,7 +63,7 @@ import {
   type GroupDoc, type InviteDoc, type MemberDoc,
 } from './hub.js';
 import {
-  canRemove, familyPeek, FAMILY_REFUSALS, planFamilyJoin, planLeave, reusableFamilyInvite,
+  canRemove, familyPeek, FAMILY_REFUSALS, planFamilyJoin, planLeave, profilesOf, reusableFamilyInvite,
   type FamilyDoc, type FamilyInviteDoc, type FamilyMemberDoc, type LeavePlan,
 } from './family.js';
 
@@ -846,11 +847,13 @@ async function leaveFamily(id: string, uid: string): Promise<LeavePlan['kind']> 
     const snap = await tx.get(ref);
     if (!snap.exists) return { kind: 'none' };
     const members = await familyMembers(id, tx);
-    const months = await tx.get(ref.collection('months').where('member', '==', uid));
+    // Its own months and those of the profiles it manages, which leave with it.
+    const going = [uid, ...profilesOf(members, uid)];
+    const months = await tx.get(ref.collection('months').where('member', 'in', going));
     const decided = planLeave(snap.data() as FamilyDoc, members, uid);
     if (decided.kind !== 'leave') return decided;
     const stamp = now().toISOString();
-    tx.delete(ref.collection('members').doc(uid));
+    going.forEach(m => tx.delete(ref.collection('members').doc(m)));
     months.forEach(d => tx.delete(d.ref));
     tx.update(ref, {
       memberUids: FieldValue.arrayRemove(uid),
@@ -877,34 +880,59 @@ export const familyLeave = onCall(async request => {
   return { ok: true, deleted: kind === 'delete' };
 });
 
-/** The owner takes someone out of the family: their member, months and links go. */
+/**
+ * The owner takes someone out of the family: their member, months and links
+ * go, and the profiles they manage. A profile can be taken out by the owner
+ * or by the account that manages it.
+ */
 export const familyRemove = onCall(async request => {
   const uid = signedIn(request);
   const { familyId, uid: target } = (request.data ?? {}) as { familyId?: unknown; uid?: unknown };
-  if (!isDocId(target)) throw new HttpsError('invalid-argument', 'Who?');
+  if (typeof target !== 'string' || !/^[A-Za-z0-9]{1,40}(~[A-Za-z0-9]{1,40})?$/.test(target)) throw new HttpsError('invalid-argument', 'Who?');
   const { id } = await familyOfMember(uid, familyId);
   const ref = familyRef(id);
   await db.runTransaction(async tx => {
     const snap = await tx.get(ref);
     const family = snap.data() as FamilyDoc | undefined;
     if (!family) throw new HttpsError('not-found', 'That family no longer exists.');
-    const allowed = canRemove(family, uid, target);
+    const members = await familyMembers(id, tx);
+    const allowed = canRemove(family, uid, target, members);
     if (!allowed.ok) {
       throw allowed.reason === 'not-owner'
         ? new HttpsError('permission-denied', "Only the family's owner can do that.")
         : new HttpsError('failed-precondition', allowed.reason === 'self' ? 'To go, leave the family.' : "They're not in the family.");
     }
-    const months = await tx.get(ref.collection('months').where('member', '==', target));
-    tx.delete(ref.collection('members').doc(target));
+    const going = target.includes('~') ? [target] : [target, ...profilesOf(members, target)];
+    const months = await tx.get(ref.collection('months').where('member', 'in', going));
+    going.forEach(m => tx.delete(ref.collection('members').doc(m)));
     months.forEach(d => tx.delete(d.ref));
-    tx.update(ref, { memberUids: FieldValue.arrayRemove(target), updatedAt: now().toISOString() });
+    if (!target.includes('~')) tx.update(ref, { memberUids: FieldValue.arrayRemove(target), updatedAt: now().toISOString() });
   });
   await deleteAll(db.collection('familyInvites').where('familyId', '==', id).where('createdBy', '==', target));
   logger.info('family remove');
   return { ok: true };
 });
 
-/** Deleting the account is leaving its family; links it made anywhere go too. */
+/** Deleting the account deletes the profiles it manages, wallets and all (from 1.9.0). */
+export const forgetProfiles = onDocumentDeleted('users/{uid}', async event => {
+  await db.recursiveDelete(db.collection(`users/${event.params.uid}/profiles`));
+});
+
+/**
+ * A deleted profile leaves its family, with what it shared. The app takes it
+ * out first; this catches a profile deleted any other way.
+ */
+export const forgetProfileInFamily = onDocumentDeleted('users/{uid}/profiles/{pid}', async event => {
+  const { uid, pid } = event.params;
+  const key = `${uid}~${pid}`;
+  const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();
+  for (const f of families.docs) {
+    await f.ref.collection('members').doc(key).delete();
+    await deleteAll(f.ref.collection('months').where('member', '==', key));
+  }
+});
+
+/** Deleting the account is leaving its family (its profiles with it); links it made anywhere go too. */
 export const forgetFamily = onDocumentDeleted('users/{uid}', async event => {
   const uid = event.params.uid;
   const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();

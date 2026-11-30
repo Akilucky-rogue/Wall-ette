@@ -146,7 +146,36 @@ of its own.
 
 ## Not in 1.9.0
 
-Household budgets, more than one family per account, joint accounts.
+Household budgets (built after, for 1.10.0: below), more than one family per
+account, joint accounts.
+
+## Household budgets (1.10.0)
+
+Asked for by the owner on 30 November 2026, after 1.9.0 was tried on the
+phone. Built on 1 December.
+
+- **What:** monthly budgets by category for the household, set by the
+  family's owner and seen by every member, against the spending the members
+  share (their months' `byCategory`, added up). Members who share nothing
+  aren't counted, and the page says so ("From the 2 of 3 who shared").
+- **Data:** `families/{id}.budgets`, category → paise, twenty at most, only
+  spending categories from the app's list (`services/familyBudgets.ts`
+  `BUDGET_CATEGORIES`); written whole by the owner (`setFamilyBudgets`),
+  read through `asFamilyBudgets`, which leaves out anything else. Rules: the
+  owner's update may change `name`, `budgets` and `updatedAt`;
+  `familyBudgets` checks the categories and the count.
+- **The family page:** Household budgets under the household's figures:
+  each budget's spending, what's left or how far over, the fullest first;
+  sand from 80%, rose when over, as personal budgets are; this month's bars
+  carry a mark for how far through the month it is. The owner sees Change
+  (and, with none yet, Set budgets); members see "Set by" the owner.
+- **Setting them:** a sheet from the page or from Family settings: an amount
+  a month for each category, in the currency shown; Add another offers what
+  the household spent most on first.
+- **Checks:** `scripts/check-family-budgets.mjs` (29: what's kept, the
+  rules' categories equal the app's, 300 random households to the paisa),
+  `check-family-rules.mjs` on the emulator (100, budgets 14 of them); the
+  screens in the harness (`family-budgets-shots.cjs`, 15).
 
 ## Order of work
 

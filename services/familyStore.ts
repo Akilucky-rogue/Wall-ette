@@ -6,7 +6,8 @@
  * them. Joining, leaving and removing go through the server
  * (services/familyInvites.ts).
  *
- *   families/{familyId}: name, createdBy, ownerUid, memberUids, createdAt, updatedAt
+ *   families/{familyId}: name, createdBy, ownerUid, memberUids, createdAt, updatedAt,
+ *     budgets (from 1.10.0: category → paise, the owner's, services/familyBudgets.ts)
  *   families/{familyId}/members/{uid}: name, role, share, shareFrom, joinedAt, updatedAt
  *   families/{familyId}/months/{uid}_{YYYY-MM}: what that member shares of that month
  */
@@ -14,6 +15,7 @@ import {
   collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore';
+import { asFamilyBudgets } from './familyBudgets';
 
 /** As the rules and the server have them (functions/src/family.ts). */
 export const LIMITS = { members: 10, memberName: 40, familyName: 60, categories: 60, entries: 3000, monthsBack: 12 } as const;
@@ -26,6 +28,8 @@ export interface Family {
   createdBy: string;
   ownerUid: string;
   memberUids: string[];
+  /** Household budgets (from 1.10.0): category → paise, set by the owner. */
+  budgets: Record<string, number>;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -96,6 +100,14 @@ export async function startFamily(
   batch.set(doc(ref, 'members', uid), { name: memberName, role: 'owner', share: o.share, shareFrom: o.shareFrom, joinedAt: at, updatedAt: at });
   await batch.commit();
   return ref.id;
+}
+
+/**
+ * The owner sets the household's budgets, all at once (services/
+ * familyBudgets.ts): categories on the list, whole paise, twenty at most.
+ */
+export async function setFamilyBudgets(db: Firestore, familyId: string, budgets: Record<string, number>): Promise<void> {
+  await updateDoc(familyDoc(db, familyId), { budgets: asFamilyBudgets(budgets), updatedAt: stamp() });
 }
 
 /** The owner renames the family. */
@@ -198,6 +210,7 @@ const asFamily = (id: string, d: Record<string, unknown>): Family => ({
   createdBy: String(d.createdBy ?? ''),
   ownerUid: String(d.ownerUid ?? ''),
   memberUids: Array.isArray(d.memberUids) ? d.memberUids.filter((u): u is string => typeof u === 'string') : [],
+  budgets: asFamilyBudgets(d.budgets),
   createdAt: typeof d.createdAt === 'string' ? d.createdAt : undefined,
   updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : undefined,
 });

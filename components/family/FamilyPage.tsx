@@ -13,6 +13,8 @@ import { useWallet } from '../../context/WalletContext';
 import { db } from '../../services/firebase';
 import { listenMonth, type Family, type FamilyEntry, type FamilyMember, type FamilyMonth } from '../../services/familyStore';
 import { isHousehold } from '../../services/familyShare';
+import { householdByCategory } from '../../services/familyBudgets';
+import { FamilyBudgetsSheet, HouseholdBudgets } from './FamilyBudgets';
 import { onPendingFamilyInvite, pendingFamilyInvite } from '../../services/familyInvites';
 import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
@@ -37,7 +39,9 @@ const KIND: Record<FamilyEntry['k'], { label: string; tone: string; sign: string
 const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { family, members, me, loaded, ready, isOwner, error } = useFamily();
   const pending = useSyncExternalStore(onPendingFamilyInvite, pendingFamilyInvite);
-  const [sheet, setSheet] = useState<'start' | 'invite' | 'settings' | 'profiles' | null>(null);
+  const [sheet, setSheet] = useState<'start' | 'invite' | 'settings' | 'profiles' | 'budgets' | null>(null);
+  // The month's spending by category, for the budgets sheet's hints.
+  const [spentBy, setSpentBy] = useState<ReadonlyMap<string, number>>(new Map());
   const { profiles } = useProfiles();
 
   return (
@@ -87,6 +91,8 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             isOwner={isOwner}
             onInvite={() => { tick(); setSheet('invite'); }}
             onSettings={() => { tick(); setSheet('settings'); }}
+            onBudgets={() => setSheet('budgets')}
+            onSpentBy={setSpentBy}
           />
         )}
 
@@ -113,7 +119,10 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
       {!pending && sheet === 'profiles' && <ProfilesSheet onClose={() => setSheet(null)} startAdding={profiles.length === 0} />}
       {!pending && sheet === 'invite' && family && <InviteFamilySheet family={family} onClose={() => setSheet(null)} />}
       {!pending && sheet === 'settings' && family && me && (
-        <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} />
+        <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} onBudgets={() => setSheet('budgets')} />
+      )}
+      {!pending && sheet === 'budgets' && family && isOwner && (
+        <FamilyBudgetsSheet family={family} spentBy={spentBy} onClose={() => setSheet(null)} />
       )}
     </div>
   );
@@ -129,7 +138,9 @@ const FamilyHome: React.FC<{
   isOwner: boolean;
   onInvite: () => void;
   onSettings: () => void;
-}> = ({ family, ready, members, me, isOwner, onInvite, onSettings }) => {
+  onBudgets: () => void;
+  onSpentBy: (by: ReadonlyMap<string, number>) => void;
+}> = ({ family, ready, members, me, isOwner, onInvite, onSettings, onBudgets, onSpentBy }) => {
   const { user } = useAuth();
   const { formatWhole, ledger, payeeRules, savePayeeRule } = useWallet();
   const [month, setMonth] = useState(() => monthsBack(0));
@@ -152,11 +163,10 @@ const FamilyHome: React.FC<{
   }), zero), [shared]);
   const kept = totals.in - totals.spent - totals.family;
   const byMember = useMemo(() => new Map(shared.map(m => [m.member, m])), [shared]);
-  const categories = useMemo(() => {
-    const by = new Map<string, number>();
-    for (const m of shared) for (const [c, v] of Object.entries(m.byCategory ?? {})) by.set(c, (by.get(c) ?? 0) + v);
-    return [...by.entries()].sort((a, b) => b[1] - a[1]);
-  }, [shared]);
+  // The household's spending by category, for the list and the budgets.
+  const spentBy = useMemo(() => householdByCategory(shared), [shared]);
+  useEffect(() => { onSpentBy(spentBy); }, [spentBy, onSpentBy]);
+  const categories = useMemo(() => [...spentBy.entries()].sort((a, b) => b[1] - a[1]), [spentBy]);
   const entries = useMemo(() => shared
     .flatMap(m => (m.entries ?? []).map(e => ({ ...e, who: nameOf.get(m.member) ?? 'Someone' })))
     .sort((a, b) => b.d.localeCompare(a.d) || b.a - a.a), [shared, nameOf]);
@@ -244,6 +254,18 @@ const FamilyHome: React.FC<{
           </>
         )}
       </Card>
+
+      <HouseholdBudgets
+        family={family}
+        month={month}
+        monthName={longMonth(month)}
+        spentBy={spentBy}
+        sharedCount={shared.length}
+        memberCount={members.length}
+        isOwner={isOwner}
+        ownerName={members.find(m => m.uid === family.ownerUid)?.name ?? 'its owner'}
+        onEdit={onBudgets}
+      />
 
       <section>
         <SectionTitle as="h2">Members</SectionTitle>

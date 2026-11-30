@@ -376,7 +376,9 @@ export const FamilySettingsSheet: React.FC<{
   members: FamilyMember[];
   isOwner: boolean;
   onClose: () => void;
-}> = ({ family, me, members, isOwner, onClose }) => {
+  /** The owner's household budgets (components/family/FamilyBudgets.tsx). */
+  onBudgets?: () => void;
+}> = ({ family, me, members, isOwner, onClose, onBudgets }) => {
   const id = useId();
   const { profiles, active } = useProfiles();
   const [memberName, setMemberName] = useState(me.name);
@@ -508,6 +510,24 @@ export const FamilySettingsSheet: React.FC<{
               )}
             </div>
           </div>
+        )}
+
+        {isOwner && onBudgets && (
+          <button
+            onClick={() => { tick(); onBudgets(); }}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl border border-black/[0.06] bg-zen-bg text-left"
+          >
+            <span className="material-symbols-outlined text-sage text-[22px]" aria-hidden="true">savings</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-premium-charcoal">Household budgets</span>
+              <span className="block text-[12px] text-muted-taupe">
+                {Object.keys(family.budgets ?? {}).length
+                  ? `${Object.keys(family.budgets ?? {}).length} ${Object.keys(family.budgets ?? {}).length === 1 ? 'category' : 'categories'}, for everyone to see`
+                  : 'Monthly limits by category, for everyone to see'}
+              </span>
+            </span>
+            <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>
+          </button>
         )}
 
         {isOwner && others.length > 0 && (

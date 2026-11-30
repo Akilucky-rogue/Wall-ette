@@ -3,7 +3,9 @@
  * Family in Firestore (1.9.0): services/familyStore.ts against
  * firestore.rules (FAMILY), on the emulator, with three accounts: Asha
  * starts a family, Ravi is in it (added as the server's familyJoin would),
- * Meera is outside it.
+ * Meera is outside it. From 1.10.0, household budgets: the owner sets them,
+ * every member reads them; spending categories on the app's list only,
+ * twenty at most, nothing else changed with them.
  *
  * Checks that the store's own writes are allowed, and that the rules refuse:
  * reading a family you're not in; starting one with others in it or for
@@ -132,6 +134,21 @@ await refused('the owner hands it over', F.updateDoc(fam, { ownerUid: ravi }));
 await refused('a member leaves from the app', F.updateDoc(F.doc(R, 'families', id), { memberUids: [asha] }));
 await refused('a name too long', F.updateDoc(fam, { name: 'x'.repeat(61) }));
 await refused('deleting it from the app', F.deleteDoc(fam));
+
+// ── Household budgets (1.10.0) ──
+await allowed('the owner sets household budgets', S.setFamilyBudgets(A, id, { Groceries: 1500000, Rent: 2200000, 'Taxi & Cab': 300000 }));
+eq('every member reads them', (await allowed('Ravi reads the family', F.getDocFromServer(F.doc(R, 'families', id))))?.get('budgets'), { Groceries: 1500000, Rent: 2200000, 'Taxi & Cab': 300000 });
+await refused('a member sets them', S.setFamilyBudgets(R, id, { Groceries: 100 }));
+await refused('a member, straight to the document', F.updateDoc(F.doc(R, 'families', id), { budgets: { Groceries: 100 } }));
+await refused('a category that isn\'t spending', F.updateDoc(fam, { budgets: { Salary: 100 } }));
+await refused('a category off the list', F.updateDoc(fam, { budgets: { Medicine: 100 } }));
+await refused('more than twenty', F.updateDoc(fam, { budgets: Object.fromEntries(['Groceries', 'Dining', 'Food Delivery', 'Coffee', 'Transport', 'Fuel', 'Parking', 'Taxi & Cab', 'Metro', 'Train', 'Flights', 'Shopping', 'Online Shopping', 'Electronics', 'Clothing', 'Furniture', 'Entertainment', 'Movies', 'Streaming', 'Music', 'Games'].map(c => [c, 100])) }));
+await refused('budgets that aren\'t a map', F.updateDoc(fam, { budgets: [1500000] }));
+await refused('budgets with another change', F.updateDoc(fam, { budgets: { Groceries: 100 }, ownerUid: ravi }));
+await allowed('the owner clears them', S.setFamilyBudgets(A, id, {}));
+eq('none left', (await F.getDocFromServer(fam)).get('budgets'), {});
+await allowed('the owner sets them again', S.setFamilyBudgets(A, id, { Groceries: 1500000 }));
+await refused('a family started with budgets for someone else', F.setDoc(F.doc(F.collection(A, 'families')), { name: 'X', createdBy: ravi, ownerUid: ravi, memberUids: [ravi], budgets: {} }));
 
 // ── Your own member ──
 await allowed('Ravi changes what he shares', S.updateMe(R, id, ravi, { name: 'Ravi R', share: 'entries', shareFrom: '2026-09' }));

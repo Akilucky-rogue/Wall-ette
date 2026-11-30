@@ -178,10 +178,10 @@ Plain React context — no Redux/Zustand.
 | Service | Use |
 |---|---|
 | **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. Two-factor sign-in with an authenticator app (TOTP) is on from 1.8.0: TOTP switched on in Identity Platform's MFA settings (29 Nov 2026, 5 adjacent intervals; SMS stays off in the app), set up from Self → Account (`components/TwoFactorSheet.tsx`, `services/mfa.ts`: a verified email and a recent sign-in first, then a QR code or the key, then a code). No backup codes: someone who loses their authenticator app writes from the account's email and the owner removes the factor (`scripts/mfa-admin.mjs`). The Auth emulator doesn't do TOTP. |
-| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
-| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
+| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record; from 1.9.0 the wallets of profiles you manage, `users/{uid}/profiles/{pid}`, laid out the same way). Shared: Hub's `groups/` (1.7.0) and from 1.9.0 `families/{id}` with `members/` and `months/` (what each member shares; see Family below). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
+| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. Families (1.9.0): members read the family; each account changes only its own member and its profiles' (name, share, first month) and writes only their months, at the level and from the month chosen; joining, removing, leaving and invites are the server's (`scripts/check-family-rules.mjs`, `check-profile-rules.mjs`). One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
 | **Hosting** | Serves `dist/` as an SPA (`** → /index.html` rewrite). The self-hosted APK at `/downloads/wall-ette.apk` was removed on 19 Nov 2026. |
-| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. |
+| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. From 1.7.0 Hub's and from 1.9.0 the family's: `familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`, and on deletion `forgetFamily`, `forgetProfiles`, `forgetProfileInFamily` (`functions/src/family.ts`; `scripts/check-family.mjs`, `check-family-server.mjs`). |
 
 External network calls are limited to: Firebase, Google Fonts, `exchangerate-api.com`
 (public FX rates for the currency selector) and, on Android, Google Play's update check,
@@ -204,7 +204,7 @@ app's and the server's copies equal to them.
 
 Statement files never leave the device.
 
-**Consent gate** — new registrations must accept Terms & Privacy (version `2026-11-28` from 1.6.0);
+**Consent gate** — new registrations must accept Terms & Privacy (version `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
 acceptance is recorded with a server timestamp for auditability. Existing logins are unaffected.
 
 ---
@@ -455,8 +455,8 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   (a statement, payments from apps on Android, or by hand: where set-up ends), Your month (a
   savings goal, up to three budgets, the pay day: `payDay` in settings, which Left to spend
   uses from pay day to pay day until it sees a confirmed pay), Keep it safe (fingerprint
-  unlock and the lock delay on Android, two-factor sign-in), Family and friends (Hub, with
-  family mode to come) and Done. Every step has Skip and Back (Android's back button too);
+  unlock and the lock delay on Android, two-factor sign-in), Family and friends (Hub, and
+  from 1.9.0 "I'll start a family", which ends on the family page) and Done. Every step has Skip and Back (Android's back button too);
   a step's choices are saved when it's left forwards; the step reached is kept on the device
   so a restart resumes there. `SetupHost` decides once, only when the settings have come from
   the server (or the device is offline) and the wallet has arrived: an empty wallet with no
@@ -464,12 +464,37 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   record is a member from before 1.8.0, recorded as `existing`. The record is `onboarding:
   { version, done, at, existing?, listDismissed? }` in settings, so it shows once per account
   on any device. Home then shows Getting started (`components/GettingStarted.tsx`: accounts,
-  entries, the month, the lock where the phone can, two-factor, Hub), or New in Wall·ette for
-  existing members (name your accounts, Cash, two-factor); each item is done when the wallet
+  entries, the month, the lock where the phone can, two-factor, Hub, the family), or New in Wall·ette for
+  existing members (name your accounts, Cash, two-factor, from 1.9.0 the family); each item is done when the wallet
   shows it, and the card goes when all are done or on Hide. Your name is also in Self →
   Account and security. Checked by `check-onboarding` and `check-left-to-spend`, and against
   the emulators (a new account gets the steps; a member from before, also on a new device,
   never does).
+- **Family** (1.9.0, Home's third mode: Personal · Family · Hub; `components/family/`,
+  `context/FamilyContext.tsx`, `services/familyStore.ts`, `services/familyShare.ts`,
+  `components/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10
+  accounts, started by its owner, joined with a link (`/app/family/<CODE>`, 14 days, reused
+  while a week is left). Each member chooses what the family sees (Nothing, monthly totals,
+  every entry) and from which month (this one, 3 or 12 back). `FamilyShareHost` writes the
+  open wallet's months from the device, to the paisa of its Pulse (`monthShare`: spent, in,
+  sent to family, moved within the household when the payee is another member's name,
+  spending by category capped at 60, entries newest first capped at 3,000), only when a
+  month changed (`shareSignature`), after the wallet has arrived; sharing less is taken out
+  at once (`trimShared`). The family page shows the household's month (spent, in, kept, sent
+  to family, moved between members counted once), the members, categories and entries, and
+  offers to mark members' names as Family payees. Listeners wait until the server has the
+  family (`listenFamily`'s `saved`). Checked by `check-family`, `check-family-server`,
+  `check-family-rules`, `check-family-share` and the emulator runs.
+- **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
+  `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
+  sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a
+  wallet). `WalletProvider` takes the profile and is mounted again on a switch (Home's chip;
+  kept on the device as `activeProfile_<uid>`); the month store takes the wallet's path; the
+  device's copy is keyed `key~pid_uid`. Payments from apps wait, and Hub shares are off,
+  while a profile is open. A profile joins the family as its own member (`{uid}~{pid}`,
+  `role: profile`, `managedBy`), shared from the device while its wallet is open. Deleting
+  one deletes its wallet (out of the family first); deleting the account, from your own
+  wallet, deletes them all. Checked by `check-profile-rules` and the emulator runs.
 - **Payments from your apps** (1.6.0, Android, off until turned on in Self → Your data →
   Payments from your apps, after a disclosure) — `PaymentAlertListener` (a
   `NotificationListenerService`) keeps notifications from the apps in `PACKAGES` (Google Pay,
@@ -547,9 +572,9 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 | Code shrinking | Release builds run R8 (`proguard-android-optimize.txt`): shrinking, optimisation and obfuscation of the Java/Kotlin side, for Play's DEX optimisation check. Capacitor's consumer rules keep the plugin classes the bridge finds by name; `proguard-rules.pro` keeps `@JavascriptInterface` methods and line numbers. The Crashlytics Gradle plugin uploads the mapping file on each release build (needs network), and the bundle carries it for Play. Debug builds aren't minified |
 | Backups & screen | `allowBackup="false"`, plus `res/xml/data_extraction_rules.xml` (Android 12+) and `backup_rules.xml` (11 and earlier) excluding every domain, so neither Google backups nor phone-to-phone transfers copy the WebView's data (mirror, Firestore cache, sign-in). `MainActivity` sets `FLAG_SECURE` in release builds when `BLOCK_SCREEN_CAPTURE` is on: no screenshots, recordings or recent-apps preview. Debug builds leave capture on for store screenshots (audit M11). Off from 1.7.0 while the app is developed, so testers can take screenshots; on again before the Production release (PLAY_SUBMISSION.md §8) |
 | Test build | `npm run android:qa` (`scripts/build-qa.mjs`) builds the `qa` build type: id `com.wallette.app.test`, named "Wall-ette Test", so it installs next to the Play app on a phone or emulator. Its web code is built with `__QA_BUILD__` on, so it opens without the app lock and doesn't lock when you leave it unless Self → Account → Lock after you leave is given a time (it starts at Never); sign it in with a made-up account (Google sign-in isn't set up for it). The script leaves `QA_BUILD` next to the web code in `assets/public`, and `preReleaseBuild` stops while it's there, so a release can't pack the lock-free code: `npm run android` builds the regular code again. Its `src/qa/google-services.json` (gitignored) is made from the app's own by `scripts/qa-google-services.mjs`. Debug-like builds also read a notification posted with `adb shell cmd notification post -t <title> wallette-test:<package> <text>` as that package's, to try the reader without a payment app |
-| Invite links (App Links, from 1.8.0) | `https://wall-ette.com/app/join/<CODE>` opens the app straight away when it's installed: an `android:autoVerify="true"` intent filter for that path, and `android/assetlinks.json` served at `wall-ette.com/.well-known/assetlinks.json` (`scripts/build-hosting.mjs` copies it; firebase.json no longer leaves out dot folders) naming `com.wallette.app` with the SHA-256 of Play's app signing keys (three: the key is "Quantum-ready") and the upload key, and `com.wallette.app.test` with the PC's debug key (read from Firebase's Android app and the debug keystore, 29 Nov 2026). The `wallette://join/` filter stays for older links; Capacitor's `appUrlOpen` hands either to `services/hubInvites.ts`. A new signing key means a new fingerprint here and a hosting deploy. Checked by `scripts/check-app-links.mjs`; on a phone, `adb shell pm get-app-links com.wallette.app` |
+| Invite links (App Links, from 1.8.0) | `https://wall-ette.com/app/join/<CODE>` opens the app straight away when it's installed: an `android:autoVerify="true"` intent filter for that path, and `android/assetlinks.json` served at `wall-ette.com/.well-known/assetlinks.json` (`scripts/build-hosting.mjs` copies it; firebase.json no longer leaves out dot folders) naming `com.wallette.app` with the SHA-256 of Play's app signing keys (three: the key is "Quantum-ready") and the upload key, and `com.wallette.app.test` with the PC's debug key (read from Firebase's Android app and the debug keystore, 29 Nov 2026). From 1.9.0 the same filter takes `https://wall-ette.com/app/family/<CODE>`, a family link (`services/familyInvites.ts` `familyCodeFrom`). The `wallette://join/` filter stays for older links; Capacitor's `appUrlOpen` hands a Hub link to `services/hubInvites.ts` and a family link to the family page. A new signing key means a new fingerprint here and a hosting deploy. Checked by `scripts/check-app-links.mjs`; on a phone, `adb shell pm get-app-links com.wallette.app` |
 | Phone notifications | `@capacitor/local-notifications` (from 1.5.6): one channel, "Bills and budgets" (importance default, private on the lock screen), the status-bar icon `res/drawable/ic_stat_wallette.xml`. Inexact alarms only (`isExactNotification: false`); the manifest removes the plugin's `SCHEDULE_EXACT_ALARM`, so Android never shows the "Alarms & reminders" screen. `POST_NOTIFICATIONS` is asked for when the switch in Self → Alerts and limits is turned on |
-| Versioning | versionCode 21 · versionName 1.8.0 (1.5.9, versionCode 17, never went to Play), set only in `android/app/build.gradle`; `vite.config.ts` reads both into `__APP_VERSION__`/`__APP_BUILD__` for the web code (and stops the build if they're missing) |
+| Versioning | versionCode 22 · versionName 1.9.0 (1.5.9, versionCode 17, never went to Play), set only in `android/app/build.gradle`; `vite.config.ts` reads both into `__APP_VERSION__`/`__APP_BUILD__` for the web code (and stops the build if they're missing) |
 | Updates | Google Play in-app updates (`services/appUpdates.ts`; rules in `services/appUpdatePolicy.ts`), checked each time the main screen appears. Flexible by default: Google's prompt, download in the background, then an "Update ready · Restart" banner; "No thanks" quiets that version for 3 days. Required below `config/app.androidMinVersionCode` or at in-app update priority 4+: Google's full-screen update, and a blocking screen if the user backs out — only when Play offers an update, so it fails open. From 1.5.7 each check records what Play answered (`finding`: latest, available, downloading, ready, not-from-play, unavailable): the bell lists an update Play has even after "No thanks" ("Update available" → Google's dialog, else its full-screen update, else the store page), and Self → About has **Check for updates**, which asks again, skips the 3-day quiet and says the answer. Play only answers for a copy it installed: a build from Android Studio or an APK gets Install Error −10 (`ERROR_APP_NOT_OWNED`) and About says so. "What's new" (`services/releaseNotes.ts`) shows once after an update, never on a new install. Checklist: `docs/PLAY_SUBMISSION.md` §9; tests: `scripts/check-app-updates.mjs` |
 
 **iOS (parked):** `npm run ios` + `patch-ios.ps1` prepare the Xcode project; a manual-trigger

@@ -11,7 +11,11 @@
  * app; renaming unless you own it; changing anyone's member but your own,
  * or your role; months that aren't yours, aren't at the level you chose,
  * start before the month you chose or aren't in shape; anything once you've
- * left; and any use of links (server only).
+ * left; and any use of links (server only). A profile an account manages
+ * ({uid}~{pid}): added, changed and shared by that account only, only if
+ * the profile exists, never as an owner; its months at its level and from
+ * its first month, trimmed at once when it shares less; never taken out
+ * from the app.
  *
  * Needs the Firestore emulator:
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-family-rules.mjs"
@@ -183,6 +187,11 @@ await refused('Asha writes its month', S.writeMonth(A, id, kid, month(kid, '2026
 await refused('Asha deletes its month', S.deleteMonth(A, id, kid, '2026-11'));
 // From the server: Asha's device has her own month cached already.
 eq('the family sees it', (await allowed('Asha reads the month', F.getDocsFromServer(F.query(F.collection(A, 'families', id, 'months'), F.where('month', '==', '2026-11')))))?.docs.map(d => d.get('member')).sort(), [asha, kid].sort());
+// Sharing less for it, at once (services/familyStore.ts trimShared).
+await allowed('Ravi shares only its totals now', S.updateMember(R, id, kid, { share: 'totals' }));
+await allowed('its entries are taken out at once', S.trimShared(R, id, kid, 'totals', '2026-11'));
+const trimmed = (await F.getDocFromServer(F.doc(R, 'families', id, 'months', `${kid}_2026-11`))).data();
+eq('its month: totals, no entries', [trimmed?.level, !!trimmed && 'entries' in trimmed], ['totals', false]);
 await allowed('Ravi deletes its month', S.deleteMonth(R, id, kid, '2026-11'));
 await refused('taking it out from the app', F.deleteDoc(F.doc(R, 'families', id, 'members', kid)));
 

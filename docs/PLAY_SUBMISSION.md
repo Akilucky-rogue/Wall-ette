@@ -154,6 +154,23 @@ Hub keeps shared groups in Firestore (`hubGroups`), readable only by the account
 
 **Other Play points:** the new intent filter (`wallette://join/<CODE>`) needs no permission or declaration. Hub records splits and repayments only, with no interest or lending (Financial Services policy: personal loans don't apply). The release notes say what's new in plain words (services/releaseNotes.ts 1.7.0).
 
+## 5e. Family and profiles (from 1.9.0)
+
+A family keeps its members' shared months in Firestore (`families/{id}`, `members/`, `months/`), readable only by the accounts in it; links are made and checked by Cloud Functions (`familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`; `forgetFamily`, `forgetProfiles` and `forgetProfileInFamily` on deletion). Profiles you manage are wallets inside the account (`users/{uid}/profiles/`). docs/PLAN_1.9.0.md has the design.
+
+**Data safety (review with the 1.9.0 release):**
+
+| Question | Answer |
+|---|---|
+| Personal info → "Name" | Already declared (optional; App functionality and personalization; not shared). Also the name each member goes by in their family, and the names given to profiles. |
+| Financial info → "Other financial info" | Already declared. Also what each member chooses to share with their family: each month's spent, in, sent to family and moved within the household, spending by category and, if they choose, each entry's day, payee, category and amount; and the wallets of profiles you manage (the same kinds of data as your own). |
+| Shared? | Still **no**. Family members see what a member chose to share because that member joined and chose it: a transfer the user starts and expects, which Play doesn't count as sharing. |
+| Contacts | **Not collected.** No contacts permission or picker: links are sent by the person from their own phone. |
+| Children | Accounts stay 18 and over (terms). A parent or guardian may keep a profile for a child inside their own account; the child doesn't use the app, so the Target audience answers (18 and over) don't change. |
+| Deletion | Unchanged URL. Deleting the account deletes its profiles and takes it, its profiles and what they shared out of its family; the last one out deletes the family (privacy policy, Family). |
+
+**Other Play points:** the verified App Links filter gains `/app/family/` (same domain, already verified in 1.8.0); no new permission. Release notes: services/releaseNotes.ts 1.9.0.
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

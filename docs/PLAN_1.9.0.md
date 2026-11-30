@@ -158,3 +158,41 @@ Household budgets, more than one family per account, joint accounts.
 5. Profiles you manage.
 6. Release: versionCode 22, notes, privacy text, TECH_SPEC, Data safety
    review, checks, screens.
+
+## Status (30 November 2026)
+
+1.9.0 (versionCode 22) is committed on `feature/1.9.0`, which starts from
+`feature/1.8.0`. Not yet on the PC, and nothing of it is deployed.
+
+- **Families:** the server (links, joining, removing, leaving, handing
+  over, the last one out, deletion), the rules, the store, the share writer
+  (numbers equal to the member's Pulse), the family page and its sheets,
+  family links (`/app/family/`, App Links), set-up's step 7 and Getting
+  started.
+- **Profiles you manage:** wallets inside the account (switch at the top of
+  Home), in the family as their own members, shared while their wallet is
+  open; sharing less, for you or a profile, is taken out at once; deleting
+  one takes it out of the family first. Delete account deletes them, from
+  your own wallet (it asks you to switch back first).
+- **Checks:** family 71, family server 70, family rules 86, profile rules
+  24, family share 45, and the rest unchanged; on the emulators, family 20,
+  profiles 30, months 44, set-up 9; screens, family 51 and profiles 45.
+  Every other check script passes.
+- **Docs:** release notes, TECH_SPEC, PLAY_SUBMISSION 5e (Data safety:
+  nothing new to declare; names and shared months fall under what's
+  declared), the privacy page (Family, deletion, children), the terms
+  (Family and profiles), the deletion page; TERMS_VERSION 2026-11-30.
+
+Waiting on the owner:
+
+- **Deploy the server and the rules first:** the family functions
+  (`familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`,
+  `familyLeave`, `familyRemove`, `forgetFamily`, `forgetProfiles`,
+  `forgetProfileInFamily`) and the Firestore rules. 1.8.0 doesn't use them,
+  so they can go before 1.9.0 is out.
+- The test build on the phone: a family between two test accounts, a
+  profile in it, a family link from WhatsApp.
+- A hosting deploy for the privacy page, the terms and the web app, with
+  the release.
+- Play: the Data safety review (section 5e), then the release bundle.
+

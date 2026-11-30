@@ -7,6 +7,8 @@
  *   - leaving: the last one out deletes the family; an owner hands it to the
  *     member who has been in it longest
  *   - removing: the owner only, anyone but themselves
+ *   - profiles ({uid}~{pid}): taken out by their account or the owner, never
+ *     another member; an account's profiles go with it; never the owner
  *   - links: shared again while they have a week left; what a link tells
  *     someone before they join
  *

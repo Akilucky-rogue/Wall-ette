@@ -19,6 +19,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    versionCode: 22,
+    version: '1.9.0',
+    items: [
+      "Family, at the top of Home: see your household's money together.",
+      'Each person chooses what the family sees: nothing, monthly totals or every entry, and can change it any time.',
+      'Invite your family with a link you send. It opens the app.',
+      "Profiles: keep a wallet for someone who doesn't use Wall·ette, like a child or a parent. Switch at the top of Home.",
+      'Add a profile to your family to count it in the household.',
+    ],
+  },
+  {
     versionCode: 21,
     version: '1.8.0',
     items: [

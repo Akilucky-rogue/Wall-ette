@@ -77,6 +77,17 @@ const documents = {
         ],
       },
       {
+        id: "family",
+        title: "Family: your household’s money together",
+        paragraphs: [
+          "From version 1.9.0, you can start a family, or join one with a link, to see your household’s money together. A family keeps its name and, for each member, the name they go by in it, what they share and from which month. Up to 10 people who sign in can be in a family, and everyone in it sees what its members share; no one else can.",
+          "Each member chooses what the family sees, and can change it at any time: nothing (just their name); monthly totals (what they spent and received each month, what they sent to family in and outside the household, and their spending by category); or every entry (each entry’s day, payee, category and amount, never its notes or which account it was in). You also choose how far back: this month, or up to the last 12 months. Your device works out what you share from your wallet and keeps it up to date. Choosing less, or nothing, takes it out of the family at once. Your wallet itself stays yours: the family never sees your accounts or their balances, your statements, your notes, your settings or the entries you don’t share.",
+          "To let someone in, the family’s owner sends them a link themselves. A link works for 14 days, and the owner can turn the family’s links off. Anyone who has a link and signs in can see the family’s name, who invited them and how many people are in it, and can join. Wall·ette doesn’t read your contacts or contact anyone for you.",
+          "Profiles you manage are wallets you keep inside your account for family who don’t use Wall·ette, such as a child or a parent: a name you give it, and the entries, accounts, budgets and settings you add to it. Only you can see or change a profile. If you add one to your family, it shares as itself what you choose for it, written from your device while its wallet is open. Keep a profile for someone only if you look after their money or they agree to it, and for a child only if you are their parent or guardian.",
+          "Leaving a family takes you, your profiles and what you all shared out of it, and the family’s owner can take a member or a profile out. Deleting a profile deletes its wallet and takes it out of the family. Deleting your account deletes your profiles and takes you out of your family. A family is deleted, with its links, when its last member leaves.",
+        ],
+      },
+      {
         id: "information-we-use",
         title: "Everything else we keep",
         paragraphs: [
@@ -115,7 +126,7 @@ const documents = {
         id: "how-we-protect",
         title: "How we keep your data private",
         paragraphs: [
-          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Hub groups you’re in, which their members share), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
+          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Hub groups and the family you’re in, which their members share, and only what each member chose to share with the family), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
           "No system can be guaranteed completely secure. Use a device you trust, keep your password to yourself, and tell us at once if you suspect someone else has used your account. If a breach affects your personal data, we will tell you and the authorities as the law requires.",
         ],
       },
@@ -138,6 +149,7 @@ const documents = {
           "Deleted data doesn’t vanish from every copy at the same moment. Google, which runs our database, then removes it from its active systems and backups on its own deletion timeline, which it states takes no more than about six months; until then those copies can’t be opened in Wall·ette.",
           "Records are never deleted because a plan ends, lapses or moves down. Only you delete them, or we do when you ask us to.",
           "Hub groups are shared with their members, so they follow their own rule, described under Hub above: leaving a group or deleting your account takes you out of it, and a group is deleted when the last person who joined it deletes it or their account.",
+          "So is your family, described under Family above: what you share stays only while you share it, leaving or deleting your account takes it out, and a family is deleted when its last member leaves. Profiles you manage are part of your account: deleting one deletes its wallet, and deleting your account deletes them all.",
           "Your plan details, invite code and student-check records are kept while your account exists and are deleted with it. A gift or student code you used stays marked as used, without saying by whom. Google Play keeps its own record of your purchases under its terms; cancel a subscription in Google Play, because deleting your Wall·ette account doesn’t stop it renewing.",
         ],
       },
@@ -154,7 +166,7 @@ const documents = {
         id: "children-and-changes",
         title: "Children and changes to this policy",
         paragraphs: [
-          "Wall·ette is for people aged 18 and over. Do not create an account for a child. If you believe a child has given us personal data, tell us and we will delete it.",
+          "Wall·ette is for people aged 18 and over. Do not create an account for a child. A parent or guardian may keep a profile for their child inside their own account (see Family above); the child doesn’t use Wall·ette. If you believe a child has given us personal data, tell us and we will delete it.",
           "If this policy changes, the new version will be posted here with a new date, and material changes will be pointed out in the app. Where the law requires fresh consent, we will ask for it.",
         ],
       },
@@ -221,6 +233,14 @@ const documents = {
         paragraphs: [
           "Hub records what friends spent together, who paid and who owes whom, so you can settle up. It is not a lending, credit or payment service: Wall·ette doesn’t lend, charge interest, hold or move money. Payments happen in your own UPI app, in cash or however you choose, and Wall·ette only records what members tell it.",
           "Amounts, splits and payments in a group are what its members enter; check them before you pay. Any member can add, change or delete a group’s expenses and payments, and Hub keeps deleted ones visible. Add people only with their knowledge, share invite links only with the people they’re for, and don’t use Hub to pressure, shame or harass anyone about money.",
+        ],
+      },
+      {
+        id: "family",
+        title: "Family and profiles",
+        paragraphs: [
+          "A family shows what its members choose to share, worked out from their own entries; it can be incomplete or wrong, and Wall·ette doesn’t check it. Invite only the people you share a household with, send links only to them, and don’t use a family to pressure anyone into sharing more than they want to.",
+          "Profiles you manage are part of your account, and you are responsible for what you keep in them. Keep one only for someone whose money you look after or who agrees to it, and for a child only as their parent or guardian.",
         ],
       },
       {
@@ -432,7 +452,7 @@ const documents = {
         id: "what-is-removed",
         title: "What deletion covers",
         paragraphs: [
-          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records and security log.",
+          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records and security log; the profiles you manage and their wallets; and your place in a family, with what you shared there.",
           "Statement files were never uploaded, so there is nothing of them to delete on our side; delete your own copies if you no longer need them. Website contact messages and newsletter sign-ups are kept apart from your account: ask us in the same email and we will remove those too, or unsubscribe from any newsletter.",
         ],
       },
@@ -620,7 +640,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-11-29">29 November 2026</time>
+              <time dateTime="2026-11-30">30 November 2026</time>
             </p>
 
             <div

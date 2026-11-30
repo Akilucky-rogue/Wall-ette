@@ -533,7 +533,12 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 - **Importing in five steps** (1.6.0, `components/ImportStatement.tsx`) — Format (PDF or
   Excel; picking one opens the file picker for it), Statement, Balance check, Categories,
   Summary, with a step bar. The balance check's status and the categories' status are shown
-  apart, and both are labelled on the receipt.
+  apart, and both are labelled on the receipt. From 1.10.0 the screen is in parts:
+  `components/ImportStatement.tsx` lays out the steps, `components/import/useImport.ts` holds
+  the state and what each step does, and each step's screen has its own file in
+  `components/import/` (`ChooseStatement`, `ReviewBalance`, `ReviewCategories`, `EditRow`,
+  `ReviewFooter`, `ImportSummary`; shared pieces in `parts.tsx`; your own bank's set-up in
+  `BankSetup.tsx`).
 - **Vault's list** (1.5.9) — draws 100 entries, then 100 more per "Show 100 more"; a new
   search, filter or order starts again from 100. The count, the totals and the CSV export cover
   every match. A wallet of thousands drawn at once was slow to open and to scroll.

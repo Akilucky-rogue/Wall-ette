@@ -533,8 +533,10 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Undo (`planShared`), anything else waits for a tap. Sign-out turns the reader off. Checked by
   `check-payment-alerts` and `check-captured`.
 - **Payments from your apps while the app is closed** (1.10.0, Android) — when the listener
-  keeps a notice and `MainActivity` isn't in front, `CaptureJob` (JobScheduler, with a
-  connection, retried with backoff) runs `CaptureRunner`: a hidden WebView loads
+  keeps a notice and `MainActivity` isn't in front, `CaptureJob` (JobScheduler, two seconds
+  later so an app's repeat of the same payment is read with it; expedited from Android 12, as a
+  regular job can sit in Android's batches for many minutes; with a connection, retried with
+  backoff) runs `CaptureRunner`: a hidden WebView loads
   `capture.html` (a second Vite entry, `background/capture.ts`) from `assets/public` on the
   app's own origin, `https://localhost`, so it shares the signed-in session (Firebase Auth's
   IndexedDB), the inbox and "Ask me first" (localStorage) with the app. The page runs the same

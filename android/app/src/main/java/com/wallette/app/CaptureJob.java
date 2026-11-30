@@ -8,6 +8,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PersistableBundle;
 import android.util.Log;
 import androidx.annotation.Nullable;
@@ -40,22 +43,44 @@ public class CaptureJob extends JobService {
 
     /** A notices job is running; a payment kept meanwhile is read by the next one. */
     private static boolean readingNotices = false;
+    /** A notices job will be asked for in a moment (readNoticesSoon). */
+    private static boolean noticesSoon = false;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** The page runs of the jobs started and not yet answered, by job id (main thread). */
     private static final Map<Integer, CaptureRunner.Run> RUNS = new HashMap<>();
 
     /** A payment notification was kept while the app isn't in front: read it in a moment. */
+    static void readNoticesSoon(Context context) {
+        if (noticesSoon) return;
+        noticesSoon = true;
+        Context app = context.getApplicationContext();
+        // An app often posts a payment twice in a row: one run reads both.
+        MAIN.postDelayed(() -> {
+            noticesSoon = false;
+            if (!MainActivity.inFront) readNotices(app);
+        }, 2_000);
+    }
+
+    /** Reads the payments kept so far, as soon as there's a connection. */
     static void readNotices(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
         if (jobs == null || readingNotices || waitForApp(context) || jobs.getPendingJob(NOTICES_JOB) != null) return;
         PersistableBundle extras = new PersistableBundle();
         extras.putString(KIND, "notices");
-        jobs.schedule(new JobInfo.Builder(NOTICES_JOB, new ComponentName(context, CaptureJob.class))
+        jobs.schedule(now(new JobInfo.Builder(NOTICES_JOB, new ComponentName(context, CaptureJob.class))
             .setExtras(extras)
-            // An app often posts a payment twice in a row: one run reads both.
-            .setMinimumLatency(3_000)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL))
             .build());
+    }
+
+    /**
+     * Expedited from Android 12: a payment just came in or a button was just
+     * tapped, so it runs at once. A regular job from an app in the background
+     * can wait many minutes for Android to batch it (seen on the emulator).
+     */
+    private static JobInfo.Builder now(JobInfo.Builder job) {
+        return Build.VERSION.SDK_INT >= 31 ? job.setExpedited(true) : job;
     }
 
     /** A notification's button: `undo` or `add` (they write, so they wait for a connection) or `skip`. */
@@ -67,10 +92,10 @@ public class CaptureJob extends JobService {
         extras.putStringArray(IDS, ids);
         extras.putStringArray(DATES, dates);
         int id = ACTION_JOBS + Math.floorMod((kind + ":" + String.join(",", ids)).hashCode(), 1000);
-        jobs.schedule(new JobInfo.Builder(id, new ComponentName(context, CaptureJob.class))
+        jobs.schedule(now(new JobInfo.Builder(id, new ComponentName(context, CaptureJob.class))
             .setExtras(extras)
             .setRequiredNetworkType("skip".equals(kind) ? JobInfo.NETWORK_TYPE_NONE : JobInfo.NETWORK_TYPE_ANY)
-            .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL))
             .build());
     }
 

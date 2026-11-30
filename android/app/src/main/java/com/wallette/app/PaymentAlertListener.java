@@ -140,7 +140,7 @@ public class PaymentAlertListener extends NotificationListenerService {
             if (PaymentAlertStore.add(this, notice)) {
                 PaymentAlertsPlugin.noticeArrived();
                 // The app isn't in front: the phone adds it now (from 1.10.0).
-                if (!MainActivity.inFront) CaptureJob.readNotices(this);
+                if (!MainActivity.inFront) CaptureJob.readNoticesSoon(this);
             }
         } catch (JSONException e) {
             // Not kept; nothing else to do.

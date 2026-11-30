@@ -162,7 +162,10 @@ Household budgets, more than one family per account, joint accounts.
 ## Status (30 November 2026)
 
 1.9.0 (versionCode 22) is committed on `feature/1.9.0`, which starts from
-`feature/1.8.0`. Not yet on the PC, and nothing of it is deployed.
+`feature/1.8.0`, and is on the PC. The family's functions and the Firestore
+rules were deployed on 30 November (all nine functions listed, the callables
+answer). The test build is on the phone; Home's top bar now keeps the name
+on phones, with the switch on a row of its own (91262dd).
 
 - **Families:** the server (links, joining, removing, leaving, handing
   over, the last one out, deletion), the rules, the store, the share writer
@@ -185,13 +188,8 @@ Household budgets, more than one family per account, joint accounts.
 
 Waiting on the owner:
 
-- **Deploy the server and the rules first:** the family functions
-  (`familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`,
-  `familyLeave`, `familyRemove`, `forgetFamily`, `forgetProfiles`,
-  `forgetProfileInFamily`) and the Firestore rules. 1.8.0 doesn't use them,
-  so they can go before 1.9.0 is out.
-- The test build on the phone: a family between two test accounts, a
-  profile in it, a family link from WhatsApp.
+- Trying the test build on the phone: a family between two test accounts,
+  a profile in it, a family link from WhatsApp.
 - A hosting deploy for the privacy page, the terms and the web app, with
   the release.
 - Play: the Data safety review (section 5e), then the release bundle.

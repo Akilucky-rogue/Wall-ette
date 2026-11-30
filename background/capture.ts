@@ -65,9 +65,6 @@ export interface Result {
 const WRITE_TIMEOUT_MS = 25_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const bridge = (window as unknown as { WalletteCapture?: Bridge }).WalletteCapture;
-if (bridge) void main(bridge);
-
 async function main(b: Bridge): Promise<void> {
   let result: Result;
   try {
@@ -196,3 +193,8 @@ function localDay(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+// Last, once every constant above exists: main runs at once, and a constant
+// it reaches before its line has run throws (auth, db, …).
+const bridge = (window as unknown as { WalletteCapture?: Bridge }).WalletteCapture;
+if (bridge) void main(bridge);

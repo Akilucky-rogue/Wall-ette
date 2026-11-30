@@ -22,6 +22,10 @@
  *   - an import that replaces them leaves the balance and the number of
  *     entries as they should be, and the balance check agrees
  *   - lists kept on the phone stay small and fresh
+ *   - the page that adds payments while the app is closed
+ *     (background/capture.ts) starts on its own and answers once: signed
+ *     out, a job it can't read, offline; without the app's bridge it does
+ *     nothing
  *
  * Usage (after `npm ci`): node scripts/check-captured.mjs
  * Exits with code 1 if any check fails.
@@ -267,6 +271,54 @@ console.log('Lists');
   C.showAdded({ ids: ['h1'], apps: ['hdfc'], at: 3 });
   eq('once it has gone, the next payments start a new one', C.getInbox().added, { ids: ['h1'], apps: ['hdfc'], at: 3 });
   C.showAdded(null);
+}
+
+{
+  // The page CaptureRunner.java loads while the app is closed (background/capture.ts),
+  // run as the phone runs it: on its own, answering once through the bridge,
+  // with stand-ins for Firebase. (A constant reached before its line had run
+  // made every job fail at the start in a test build of 1.10.0.)
+  const FIRESTORE = ['collection', 'doc', 'documentId', 'getDoc', 'getDocs', 'query', 'where', 'deleteField', 'writeBatch'];
+  const stubs = {
+    'firebase/app': 'export const initializeApp = () => ({});',
+    'firebase/auth': 'export const browserLocalPersistence = {}; export const indexedDBLocalPersistence = {}; export const initializeAuth = () => globalThis.__auth;',
+    'firebase/firestore': [
+      ...FIRESTORE.map(n => `export const ${n} = (...a) => globalThis.__firestore(${JSON.stringify(n)}, a);`),
+      'export const initializeFirestore = () => ({});',
+      'export const memoryLocalCache = () => ({});',
+      'export class FieldPath { constructor(...p) { this.p = p; } }',
+    ].join('\n'),
+  };
+  const pageDir = mkdtempSync(join(tmpdir(), 'wallette-capture-page-'));
+  const page = join(pageDir, 'capture.mjs');
+  await build({
+    entryPoints: [join(root, 'background', 'capture.ts')], outfile: page, bundle: true, platform: 'neutral', format: 'esm', logLevel: 'error',
+    plugins: [{ name: 'firebase-stand-ins', setup(b) {
+      b.onResolve({ filter: /^firebase\/(app|auth|firestore)$/ }, a => ({ path: a.path, namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: stubs[a.path], loader: 'js' }));
+    } }],
+  });
+  let run = 0;
+  // Loads the page once with this bridge and auth; resolves with what it answered.
+  const loadPage = async ({ job = '{"kind":"notices"}', notices = '[]', user = null, firestore = () => { throw new Error('offline'); }, bridge = true } = {}) => {
+    const answers = [];
+    globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    globalThis.__auth = { authStateReady: async () => {}, currentUser: user };
+    globalThis.__firestore = (name, args) => firestore(name, args);
+    globalThis.window = bridge ? { WalletteCapture: { job: () => job, notices: () => notices, done: r => answers.push(JSON.parse(r)) } } : {};
+    await import(`${pathToFileURL(page).href}?run=${run++}`);
+    await new Promise(r => setTimeout(r, 50));
+    return answers;
+  };
+  eq('signed out: answers once, signed-out', await loadPage(), [{ status: 'signed-out' }]);
+  const broken = await loadPage({ job: 'not a job' });
+  eq('a job it can\'t read: answers once, to try again', broken.map(a => a.status), ['retry']);
+  ok('… saying why', typeof broken[0]?.error === 'string' && broken[0].error.length > 0);
+  const offline = await loadPage({ user: { uid: 'u1' }, notices: JSON.stringify([{ id: 'n1', pkg: 'com.google.android.apps.nbu.paisa.user', posted: Date.now(), text: '₹60 paid to Chai Point via UPI.' }]) });
+  eq('offline while signed in: answers once, to try again', offline.map(a => [a.status, a.error]), [['retry', 'offline']]);
+  eq('without the app\'s bridge (the web app\'s copy) it does nothing', await loadPage({ bridge: false }), []);
+  rmSync(pageDir, { recursive: true, force: true });
+  delete globalThis.window;
 }
 
 console.log(failures ? `\n${failures} of ${checks} checks failed` : `\nAll ${checks} checks passed`);

@@ -545,7 +545,12 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   plan, notices wait for the app, as there. `CaptureNotices` then posts "Added" (one per run,
   Undo) on a silent channel and "Add this?" (each, Add / Not a payment) on a normal one, both
   private on a locked screen; `CaptureActionReceiver` runs the buttons through the same page.
-  Opening the app clears them and reloads the inbox (`reloadInbox`). 1.10.0 also reads CRED,
+  Opening the app clears them and reloads the inbox (`reloadInbox`). One job runs at a time; one
+  that finds another running tries again with the backoff, so a button tapped meanwhile isn't
+  lost. Debug and test builds log each job's answer (`adb logcat -s WalletteCapture`) and post
+  a given answer's notifications when the app leaves the front (`--es fakeCapture <base64 of
+  the Result JSON>` on `am start`), so they can be tried without a signed-in wallet; the page
+  itself is run by `scripts/check-captured.mjs`. 1.10.0 also reads CRED,
   Navi, MobiKwik, super.money, Bank of Baroda, PNB, Canara, BOI, IndusInd, YES, Federal and AU.
   Still never SMS or a messaging app: Play's SMS policy forbids deriving SMS data by other
   means (PLAN_1.6.0.md).

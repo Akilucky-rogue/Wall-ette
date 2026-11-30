@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
@@ -14,6 +15,9 @@ import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends BridgeActivity {
 
@@ -30,6 +34,9 @@ public class MainActivity extends BridgeActivity {
      * then, so the phone doesn't in the background (CaptureJob, from 1.10.0).
      */
     static volatile boolean inFront = false;
+
+    /** Debug and test builds: a notices job's answer to post once the app leaves the front (takeTestHooks). */
+    private JSONObject fakeCapture;
 
     // Off while the app is being developed (agreed 29 Nov 2026), so testers
     // can take screenshots of the Play app too. Set it back to true before
@@ -95,6 +102,10 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         inFront = false;
         super.onPause();
+        if (fakeCapture != null) {
+            CaptureNotices.post(this, fakeCapture);
+            fakeCapture = null;
+        }
     }
 
     /**
@@ -102,10 +113,23 @@ public class MainActivity extends BridgeActivity {
      * `adb shell am start` makes the update check answer as if Google Play
      * offered that version (-1: nothing newer; 0: ask Play again), so its
      * notification can be tried without Play (UpdateCheckJob.fake).
+     * `--es fakeCapture <base64 of a result's JSON>` posts the notifications
+     * a notices job would for that answer (background/capture.ts's Result)
+     * once the app leaves the front, so they and their buttons can be tried
+     * without a signed-in wallet.
      */
     private void takeTestHooks(Intent intent) {
         if (intent == null || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
         if (intent.hasExtra("fakeUpdate")) UpdateCheckJob.fake(this, intent.getIntExtra("fakeUpdate", 0));
+        String capture = intent.getStringExtra("fakeCapture");
+        if (capture != null) {
+            try {
+                fakeCapture = new JSONObject(new String(Base64.decode(capture, Base64.DEFAULT), StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException | JSONException e) {
+                // Not a result: nothing to post.
+            }
+            intent.removeExtra("fakeCapture");
+        }
     }
 
     /**

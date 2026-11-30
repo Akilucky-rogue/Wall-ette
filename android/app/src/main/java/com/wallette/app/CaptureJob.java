@@ -6,7 +6,11 @@ import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PersistableBundle;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -29,6 +33,7 @@ public class CaptureJob extends JobService {
     private static final String KIND = "kind";
     private static final String IDS = "ids";
     private static final String DATES = "dates";
+    private static final String LOG_TAG = "WalletteCapture";
 
     /** A notices job is running; a payment kept meanwhile is read by the next one. */
     private static boolean readingNotices = false;
@@ -85,9 +90,10 @@ public class CaptureJob extends JobService {
         }
         if (notices) readingNotices = true;
         if (!CaptureRunner.run(this, job, pending.toString(), result -> finished(params, kind, result))) {
-            // Another job is running: this one comes back later.
+            // Another job is running: this one tries again shortly, so an
+            // Undo or an Add tapped meanwhile isn't lost.
             if (notices) readingNotices = false;
-            return false;
+            new Handler(Looper.getMainLooper()).post(() -> jobFinished(params, true));
         }
         return true;
     }
@@ -103,6 +109,11 @@ public class CaptureJob extends JobService {
         boolean notices = "notices".equals(kind);
         if (notices) readingNotices = false;
         String status = result == null ? "retry" : result.optString("status", "retry");
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // Debug and test builds: what the page answered (adb logcat -s WalletteCapture).
+            String error = result == null ? "no answer" : result.optString("error");
+            Log.i(LOG_TAG, kind + ": " + status + (error.isEmpty() ? "" : " (" + error + ")"));
+        }
         if (!"ok".equals(status)) {
             // Offline or not confirmed: again later. Signed out or no plan: they wait for the app.
             jobFinished(params, "retry".equals(status));

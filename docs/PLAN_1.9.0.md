@@ -104,8 +104,35 @@ the web app.
 
 ## Profiles you manage
 
-The second part of 1.9.0, as planned in docs/PLAN_1.8.0.md; its details are
-settled once members work end to end.
+For family who don't sign in (a child, a parent): a wallet inside your
+account, with its own accounts, Cash, entries, imports, budgets and set-up
+of its own.
+
+- **Data:** `users/{uid}/profiles/{pid}` (`name`, `createdAt`,
+  `updatedAt`), and the same wallet layout under it:
+  `settings/preferences` and `months/{YYYY-MM}`. A profile stores entries by
+  month from the start (never the old one-document-per-entry layout). At
+  most 5 profiles per account. Rules: the account's own, as its wallet.
+- **The wallet's root:** `WalletProvider` takes the root (`users/{uid}` or a
+  profile's) and is mounted again when you switch, so every screen reads the
+  wallet you chose. The month store takes the root instead of the uid. The
+  device's cache keys gain the profile (`key~pid_uid`), so signing out still
+  clears them.
+- **Switching:** at the top of Home (Personal): "You" or a profile, add,
+  rename and delete. While a profile is open, Home says whose wallet it is.
+  The choice is kept on this device.
+- **Stays with your own wallet:** payments read from your apps (they wait
+  until you switch back), Hub and its shares, plans, two-factor, the app
+  lock, alerts.
+- **In the family:** you add a profile you manage to your family (settings);
+  it's a member (`{uid}~{pid}`, `role: profile`, `managedBy`) with its own
+  share choice, written from your device when that profile is open. The
+  family's 10 are accounts; profiles come on top.
+- **Deleting:** a profile (with its wallet, and its member and months in the
+  family) from the switcher, after a confirmation; all of them when the
+  account is deleted (server: `forgetProfiles`, and `forgetFamily` takes out
+  the profiles the account managed).
+- **Backups and export:** of the wallet that's open.
 
 ## Not in 1.9.0
 

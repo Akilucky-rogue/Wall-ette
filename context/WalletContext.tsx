@@ -22,7 +22,7 @@ import type { BackupSettings } from '../services/backup';
 import { changesSynced } from '../services/session';
 import { emptyLayout, MONTH_DOC_ID, readMonths, type MonthLayout } from '../services/months';
 import {
-  clearOldEntries, deleteMonths, deleteOldEntries, listOldEntries, monthsCollection, moveToMonths, saveToMonths,
+  clearOldEntries, deleteMonths, deleteOldEntries, listOldEntries, monthsCollection, moveToMonths, saveToMonths, walletPath,
   type Moved, type RestTarget,
 } from '../services/monthStore';
 
@@ -325,8 +325,20 @@ const restTarget = (): RestTarget => ({
   token: () => (auth.currentUser ? auth.currentUser.getIdToken() : Promise.reject(new Error('Signed out'))),
 });
 
-export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+/**
+ * `profileId`: a profile this account manages (from 1.9.0, docs/PLAN_1.9.0.md);
+ * without one, the account's own wallet. Mount it again (a new key) to switch.
+ */
+export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string | null }> = ({ children, profileId = null }) => {
   const { user } = useAuth();
+  // Where this wallet lives: the account's uid, or a profile's path
+  // (services/monthStore.ts walletPath). A profile keeps entries by month
+  // from the start, and none of the account's own: Hub, payments read from
+  // apps, the old one-document-per-entry layout.
+  const wallet = user ? (profileId ? `users/${user.uid}/profiles/${profileId}` : user.uid) : null;
+  const preferencesPath = wallet ? `${walletPath(wallet)}/settings/preferences` : null;
+  // Cache keys end in the uid, so signing out clears a profile's too (services/session.ts).
+  const cacheTag = profileId ? `~${profileId}` : '';
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   // The newest list, ahead of React's next render: every change builds on it,
   // so two changes in a row (an import that also removes adjustments, two
@@ -459,17 +471,17 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       // a late mirror write can't put back a key services/session.ts removed.
       if (!user || auth.currentUser?.uid !== user.uid) return;
       try {
-        localStorage.setItem(`${key}_${user.uid}`, JSON.stringify(data));
+        localStorage.setItem(`${key}${cacheTag}_${user.uid}`, JSON.stringify(data));
       } catch (e) { log.error('Local storage save error'); }
-  }, [user]);
+  }, [user, cacheTag]);
 
   const loadFromLocal = useCallback((key: string) => {
       if (!user) return null;
       try {
-        const data = localStorage.getItem(`${key}_${user.uid}`);
+        const data = localStorage.getItem(`${key}${cacheTag}_${user.uid}`);
         return data ? JSON.parse(data) : null;
       } catch (e) { return null; }
-  }, [user]);
+  }, [user, cacheTag]);
 
   // Debounced transaction mirror (audit Phase 3.1).
   // Firestore's persistent cache already covers offline reads; this mirror only
@@ -683,7 +695,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const listenMonths = () => {
         storageRef.current = 'months';
-        unsubscribe = onSnapshot(monthsCollection(db, uid), { includeMetadataChanges: true }, (snapshot) => {
+        unsubscribe = onSnapshot(monthsCollection(db, wallet ?? uid), { includeMetadataChanges: true }, (snapshot) => {
             markArrived(snapshot.size, snapshot.metadata.fromCache);
             // Ignore echoes while Clear All is deleting.
             if (clearingRef.current) return;
@@ -732,6 +744,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         window.addEventListener('online', retry, { once: true });
         stopRetry = () => window.removeEventListener('online', retry);
     };
+
+    // A profile keeps its entries by month from the start.
+    if (profileId) {
+        listenMonths();
+        return () => { cancelled = true; unsubscribe(); stopRetry(); };
+    }
 
     void (async () => {
         try {
@@ -832,7 +850,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       let listenerNewer = false;
 
       try {
-          const settingsRef = doc(db, `users/${user.uid}/settings/preferences`);
+          const settingsRef = doc(db, preferencesPath!);
           // Set-up (services/onboarding.ts) decides on the server's answer.
           // A listener on a document this device has cached gives the copy
           // and then nothing more when the server agrees (only its metadata
@@ -981,10 +999,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   useEffect(() => { setCloudOwner(user?.uid ?? null); }, [user]);
 
   const saveSetting = useCallback((field: string, fields: Record<string, unknown>) => {
-      if (!user) return;
-      const settingsRef = doc(db, `users/${user.uid}/settings/preferences`);
+      if (!user || !preferencesPath) return;
+      const settingsRef = doc(db, preferencesPath);
       void sendToCloud(`settings:${field}`, 1, () => setDoc(settingsRef, fields, { merge: true }));
-  }, [user]);
+  }, [user, preferencesPath]);
 
   // Saves entries whole and takes entries out, wherever this wallet keeps
   // them (storageRef), after any move in progress. A refusal is kept for the
@@ -993,7 +1011,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       sendToCloud(key, Math.max(1, set.length + remove.length), async () => {
           await movingRef.current;
           if (storageRef.current === 'months') {
-              await saveToMonths(db, uid, layoutRef.current, set, remove);
+              await saveToMonths(db, wallet ?? uid, layoutRef.current, set, remove);
               return;
           }
           // One document per entry. Every batch is handed to Firestore at
@@ -1167,7 +1185,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       return cashSide.length ? [...withSplits, ...cashSide].sort(byNewest) : withSplits;
   }, [shown, hubViews, user, hubSharesOn, cashSide]);
   const owedShares = useMemo(() => {
-    const list = hubSharesOn && user ? hubShares(hub.groups, user.uid) : NO_SHARES;
+    const list = hubSharesOn && user && !profileId ? hubShares(hub.groups, user.uid) : NO_SHARES;
     return list.length ? list : NO_SHARES;
   }, [hubSharesOn, hub.groups, user]);
   const counted = useMemo(() => {
@@ -1335,7 +1353,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
 
     const uid = user.uid;
-    const settingsRef = doc(db, `users/${uid}/settings/preferences`);
+    const settingsRef = doc(db, preferencesPath!);
     const resetOpening = { openingBalance: 0, openingBalanceAsOf: null, accounts: deleteField() };
 
     if (waitForCloud) {
@@ -1347,9 +1365,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         try {
             await movingRef.current;
             await setDoc(settingsRef, resetOpening, { merge: true });
-            await deleteMonths(db, uid, monthIds, true);
-            const rest = restTarget();
-            await deleteOldEntries(rest, (await listOldEntries(rest, uid)).map(d => d.name));
+            await deleteMonths(db, wallet ?? uid, monthIds, true);
+            // A profile never had the old documents.
+            if (!profileId) {
+                const rest = restTarget();
+                await deleteOldEntries(rest, (await listOldEntries(rest, uid)).map(d => d.name));
+            }
         } finally {
             clearingRef.current = false;
         }
@@ -1365,7 +1386,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         // Whole month documents; with none known yet, every one the cloud has.
         work.push(sendToCloud('clear:months', 1, async () => {
             await movingRef.current;
-            await deleteMonths(db, uid, monthIds, monthIds.length === 0);
+            await deleteMonths(db, wallet ?? uid, monthIds, monthIds.length === 0);
         }));
     } else if (idsToDelete.length > 0) {
         work.push(...deleteInBatches(uid, idsToDelete));

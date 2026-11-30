@@ -17,8 +17,15 @@ import {
   type MonthChange, type MonthLayout, type RestDoc,
 } from './months';
 
-export const monthsCollection = (db: Firestore, uid: string): CollectionReference =>
-  collection(db, `users/${uid}/months`);
+/**
+ * Where a wallet lives: an account's uid (its own wallet, users/{uid}) or a
+ * wallet's path (a profile it manages, users/{uid}/profiles/{pid}, from
+ * 1.9.0). Every function below takes either.
+ */
+export const walletPath = (wallet: string): string => (wallet.includes('/') ? wallet : `users/${wallet}`);
+
+export const monthsCollection = (db: Firestore, wallet: string): CollectionReference =>
+  collection(db, `${walletPath(wallet)}/months`);
 
 // Firestore refuses fields set to undefined; leave them out.
 const forCloud = (t: Transaction): Record<string, unknown> =>
@@ -42,7 +49,7 @@ interface Write {
  * two documents (read once) rather than in none. Every batch is handed to
  * Firestore at once: offline, they all wait in its queue.
  */
-export function commitChanges(db: Firestore, uid: string, changes: readonly MonthChange[]): Promise<void>[] {
+export function commitChanges(db: Firestore, wallet: string, changes: readonly MonthChange[]): Promise<void>[] {
   const saves: Write[] = [];
   const takeOuts: Write[] = [];
   for (const c of changes) {
@@ -75,7 +82,7 @@ export function commitChanges(db: Firestore, uid: string, changes: readonly Mont
     const batch = writeBatch(db);
     for (const w of writes) {
       batch.set(
-        doc(db, `users/${uid}/months/${w.docId}`),
+        doc(db, `${walletPath(wallet)}/months/${w.docId}`),
         { entries: Object.fromEntries(w.items) },
         { mergeFields: w.items.map(([id]) => new FieldPath('entries', id)) },
       );
@@ -87,24 +94,24 @@ export function commitChanges(db: Firestore, uid: string, changes: readonly Mont
 /** Saves `set` and takes out `remove` wherever `layout` says they go (it's updated to match). */
 export const saveToMonths = (
   db: Firestore,
-  uid: string,
+  wallet: string,
   layout: MonthLayout,
   set: readonly Transaction[],
   remove: readonly Pick<Transaction, 'id' | 'date'>[] = [],
-): Promise<void> => Promise.all(commitChanges(db, uid, planChanges(layout, set, remove))).then(() => undefined);
+): Promise<void> => Promise.all(commitChanges(db, wallet, planChanges(layout, set, remove))).then(() => undefined);
 
 /**
  * Deletes month documents: every one named, and with `sweep`, every one the
  * cloud has (Clear all before the wallet arrived, and account deletion).
  */
-export async function deleteMonths(db: Firestore, uid: string, docIds: Iterable<string>, sweep = false): Promise<void> {
+export async function deleteMonths(db: Firestore, wallet: string, docIds: Iterable<string>, sweep = false): Promise<void> {
   const ids = new Set(docIds);
-  if (sweep) (await getDocs(monthsCollection(db, uid))).forEach(d => { ids.add(d.id); });
+  if (sweep) (await getDocs(monthsCollection(db, wallet))).forEach(d => { ids.add(d.id); });
   const list = [...ids].filter(id => MONTH_DOC_ID.test(id));
   const commits: Promise<void>[] = [];
   for (let i = 0; i < list.length; i += WRITES_PER_BATCH) {
     const batch = writeBatch(db);
-    list.slice(i, i + WRITES_PER_BATCH).forEach(id => batch.delete(doc(db, `users/${uid}/months/${id}`)));
+    list.slice(i, i + WRITES_PER_BATCH).forEach(id => batch.delete(doc(db, `${walletPath(wallet)}/months/${id}`)));
     commits.push(batch.commit());
   }
   await Promise.all(commits);

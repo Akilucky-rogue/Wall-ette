@@ -182,7 +182,7 @@ versionCode 23, versionName 1.10.0. What changes for Play:
 | Permissions | None new in the merged manifest: `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` were already there through @capacitor/local-notifications; the app now declares them itself too. Two JobScheduler services (`UpdateCheckJob`, `CaptureJob`) and a receiver, none exported. No foreground service. CSV files come through the same file picker. |
 | Required updates | From 1.10.0 every update Play offers is required (Google's full-screen update). Builds 1.5.3–1.9.0 only block below `config/app.androidMinVersionCode`, so **once 1.10.0 is out to everyone**: Firebase console → Firestore → `config` → `app` → `androidMinVersionCode` = 23 (a number). Leave it there; 1.10.0 and later don't read it. Builds before 1.5.3 can't be made to update. |
 
-Release notes: services/releaseNotes.ts 1.10.0 (479 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
+Release notes: services/releaseNotes.ts 1.10.0 (496 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 

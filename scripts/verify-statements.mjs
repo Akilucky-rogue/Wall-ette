@@ -13,6 +13,13 @@
  * When the folder holds both PDF and Excel exports covering the same rows, it
  * also checks that each row lands in the same category in both formats.
  *
+ * Row by row (from 1.10.0), each row's balance must follow from the one
+ * before it, and the report counts, without printing a narration:
+ *   - rows filed in a category of their own, not just "Transfer Out/In" or
+ *     "Other" (payments to people stay transfers, so this is never 100%)
+ *   - rows whose payee is shown by a known name (services/brands.ts)
+ * Rows in several exports of the same account are counted once.
+ *
  * Usage (after `npm ci`):
  *   node scripts/verify-statements.mjs [folder]     default: private/statements
  *
@@ -42,6 +49,8 @@ await build({
     contents: [
       `export { parseIDFCStatement } from ${JSON.stringify(join(root, 'services', 'idfcParser.ts'))};`,
       `export { default as IDFCBankParser } from ${JSON.stringify(join(root, 'services', 'IDFCBankParser.ts'))};`,
+      `export { brandIn } from ${JSON.stringify(join(root, 'services', 'brands.ts'))};`,
+      `export { payeeFields } from ${JSON.stringify(join(root, 'services', 'narration.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -62,7 +71,28 @@ await build({
     },
   }],
 });
-const { parseIDFCStatement, IDFCBankParser } = await import(pathToFileURL(bundle).href);
+const { parseIDFCStatement, IDFCBankParser, brandIn, payeeFields } = await import(pathToFileURL(bundle).href);
+
+// Categories that only say money moved, or nothing.
+const GENERIC = new Set(['Transfer Out', 'Transfer In', 'Other', 'Uncategorized']);
+
+/**
+ * Rows whose balance doesn't follow from the row before (as many as there
+ * are rows with a balance, less one, at worst). Statements that list the
+ * newest first are read the other way round.
+ */
+function balanceBreaks(rows) {
+  const withBalance = rows.filter((t) => t.balance !== undefined && t.balance !== null && !Number.isNaN(Number(t.balance)));
+  const count = (list) => {
+    let breaks = 0;
+    for (let i = 1; i < list.length; i++) {
+      const sign = String(list[i].type).toUpperCase() === 'INCOME' ? 1 : -1;
+      if (paise(list[i - 1].balance) + sign * paise(list[i].amount) !== paise(list[i].balance)) breaks++;
+    }
+    return breaks;
+  };
+  return { checked: withBalance.length, breaks: Math.min(count(withBalance), count([...withBalance].reverse())) };
+}
 
 const paise = (n) => Math.round((Number(n) || 0) * 100);
 const rupees = (p) => (p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 });
@@ -97,16 +127,28 @@ async function check(file) {
   const closing = paise(head.openingBalance) + credit - debit;
   const problems = [];
   if (rows.length === 0) problems.push('no rows');
-  if (debit !== paise(head.totalDebit)) problems.push(`debits ${rupees(debit)} vs bank ${rupees(paise(head.totalDebit))}`);
-  if (credit !== paise(head.totalCredit)) problems.push(`credits ${rupees(credit)} vs bank ${rupees(paise(head.totalCredit))}`);
+  // A bank that prints no totals (Equitas) shows 0 for both: its rows are
+  // checked by their running balance instead.
+  const totalsPrinted = paise(head.totalDebit) !== 0 || paise(head.totalCredit) !== 0 || (debit === 0 && credit === 0);
+  if (totalsPrinted && debit !== paise(head.totalDebit)) problems.push(`debits ${rupees(debit)} vs bank ${rupees(paise(head.totalDebit))}`);
+  if (totalsPrinted && credit !== paise(head.totalCredit)) problems.push(`credits ${rupees(credit)} vs bank ${rupees(paise(head.totalCredit))}`);
   if (closing !== paise(head.closingBalance)) problems.push(`closing ${rupees(closing)} vs bank ${rupees(paise(head.closingBalance))}`);
   if (!valid) problems.push('parser validation failed');
+  const { checked, breaks } = balanceBreaks(rows);
+  if (breaks > 0) problems.push(`${breaks} of ${checked} rows' balances don't follow from the row before`);
+  if (!totalsPrinted && checked < rows.length) problems.push('no totals printed and not every row has a balance');
   const categorised = rows.filter((t) => t.category && t.category !== 'Uncategorized').length;
   // Pair rows across formats on date, amount, direction and running balance.
-  const keyed = rows.map((t) => ({
-    key: `${t.date}|${paise(t.amount)}|${String(t.type).toUpperCase()}|${paise(t.balance)}`,
-    category: t.category || 'Uncategorized',
-  }));
+  const keyed = rows.map((t) => {
+    // The bank's narration as printed: Excel rows keep it in rawData, PDF rows in note.
+    const narration = String(t.rawData?.particulars ?? t.note ?? t.description ?? '');
+    return {
+      key: `${t.date}|${paise(t.amount)}|${String(t.type).toUpperCase()}|${paise(t.balance)}`,
+      category: t.category || 'Uncategorized',
+      specific: !GENERIC.has(t.category || 'Uncategorized'),
+      brand: !!brandIn(payeeFields(narration)),
+    };
+  });
   return { rows: rows.length, categorised, problems, isPdf: extname(file).toLowerCase() === '.pdf', keyed };
 }
 
@@ -161,6 +203,13 @@ if (paired) {
   console.log(`\nCategories: ${paired} PDF rows paired with Excel rows; ${disagree} disagree.`);
   for (const [kind, n] of kinds) console.log(`  ${String(n).padStart(5)} rows  ${kind}`);
 }
+
+// Each row once, whichever exports it is in.
+const unique = new Map();
+for (const r of results) for (const t of r.keyed) if (!unique.has(t.key)) unique.set(t.key, t);
+const all = [...unique.values()];
+const pct = (n) => `${((100 * n) / Math.max(1, all.length)).toFixed(1)}%`;
+console.log(`\nRows, each once: ${all.length}. In a category of their own: ${pct(all.filter((t) => t.specific).length)}. Payee shown by a known name: ${pct(all.filter((t) => t.brand).length)}.`);
 
 console.log(`\n${files.length - failed} of ${files.length} statements match the bank to the paisa.`);
 process.exit(failed || disagree ? 1 : 0);

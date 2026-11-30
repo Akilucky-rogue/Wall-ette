@@ -10,6 +10,7 @@ import { Transaction, TransactionType } from '../types';
 import { parseDay } from '../utils/dates';
 import { BANK_CODES, GATEWAYS, payeeName } from './spend';
 import { payeeFields } from './narration';
+import { brandIn } from './brands';
 import { tidyName } from '../utils/names';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -40,6 +41,9 @@ export function prettyMerchant(raw: string | undefined | null): string {
   const clip = (s: string) => (s.length > 32 ? s.slice(0, 31) + '…' : s);
   const fields = payeeFields(raw);
   if (fields.length <= 1) return clip(tidyName(raw));
+  // A shop, app or biller known by name, even cut short ("MC DONAL", "bookmys").
+  const brand = brandIn(fields);
+  if (brand) return brand.name;
 
   const isRef = (s: string) =>
     /^\d{4,}$/.test(s) ||                       // numeric reference

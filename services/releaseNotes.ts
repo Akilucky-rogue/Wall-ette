@@ -23,11 +23,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     version: '1.10.0',
     items: [
       "Your own bank: set up any bank's Excel or CSV statement once.",
+      'Imports name more shops and put more rows in the right category.',
       'Household budgets by category, for your whole family.',
-      'Payments from your apps are added even while Wall-ette is closed, with a notification to undo or check them. More bank and payment apps.',
+      'Payments from your apps are added even while Wall-ette is closed, with a notification to undo or check them. More apps.',
       'Updates are now required, and your phone tells you when one is out.',
       'Calculate on Home. Hub is now Split; Self is now Account.',
-      "Home's cards show 3, 6 or 12 months. Pulse stacks a card per account. Vault can show just transfers.",
+      "Home's cards show 3, 6 or 12 months. Pulse stacks a card per account.",
     ],
   },
   {

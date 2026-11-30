@@ -209,8 +209,8 @@ eq('pay: confirmed', pay([{ id: 's', match: 'ACME TECH SOLUTIONS', kind: 'salary
 eq('pay: ruled out', pay([{ id: 's', match: 'ACME TECH SOLUTIONS', kind: 'counts' }]), null);
 
 // ── Names as the screens show them ─────────────────────────────────────────
-eq('show: UPI payee, not the handle', prettyMerchant('UPI/DR/62000000001/NETFLIX COM/ICIC/netflix@icici/UPI'), 'Netflix.com');
-eq('show: UPI payee in capitals', prettyMerchant('UPI/DR/615230407557/ZOMATO L/UTIB/zomatoo/UPI'), 'Zomato L');
+eq('show: UPI payee, not the handle', prettyMerchant('UPI/DR/62000000001/NETFLIX COM/ICIC/netflix@icici/UPI'), 'Netflix');
+eq('show: a known shop by its name, even cut short', prettyMerchant('UPI/DR/615230407557/ZOMATO L/UTIB/zomatoo/UPI'), 'Zomato');
 eq('show: NEFT company', prettyMerchant('NEFT/CMS123456789/ACME BROKING PVT LTD/ICIC0001234'), 'Acme Broking Pvt Ltd');
 eq('show: HDFC dashes, not the note', prettyMerchant('UPI-RAVI KUMAR-ravi@okicici-ICIC0000000-615200000000-PAYMENT FROM PHONE'), 'Ravi Kumar');
 eq('show: short codes give way to a name', prettyMerchant('NACH/DR/MF SIP/BLUECHIP FUND'), 'Bluechip Fund');
@@ -219,6 +219,14 @@ eq('show: a bank charge', prettyMerchant('SMS ALERT CHARGES QTR SEP'), 'SMS Aler
 eq('show: typed names stay as typed', prettyMerchant('Starbucks Bandra'), 'Starbucks Bandra');
 eq('show: nothing but codes gives the rail (the narration stays under "From the bank")', prettyMerchant('UPI/DR/123456789012/UPI'), 'UPI payment');
 eq('show: only a handle', prettyMerchant('UPI/DR/123456789012/kirana@ybl'), 'kirana');
+// Known shops by their own name (services/brands.ts), even cut short.
+eq('show: a cut-short name', prettyMerchant('UPI/DR/612345678901/MC DONAL/HDFC/mcdonal/Generat'), "McDonald's");
+eq('show: the company behind a brand', prettyMerchant('UPI/DR/612345678902/HARDCAST/RATN/amznplm/UPI'), "McDonald's");
+eq('show: a brand by its UPI ID', prettyMerchant('UPI/DR/612345678903/BIGTREE /UTIB/bookmys/UPI'), 'BookMyShow');
+eq('show: a renamed company by its UPI ID', prettyMerchant('UPI/DR/612345678904/Eternal/UTIB/zomato/UPI'), 'Zomato');
+eq('show: HDFC style', prettyMerchant('UPI-ZOMATO LTD-zomato@axis-UTIB0000000-615230407557-PAY'), 'Zomato');
+eq('show: Google Pay or Play as printed', prettyMerchant('UPI/CR/612345678905/Google P/UTIB/googlep/UPI'), 'Google P');
+eq('show: a shop in the note is not the payee', prettyMerchant('UPI/DR/612345678906/RAVI SHAH/HDFC/ravisha/zomato split'), 'Ravi Shah');
 eq('tidy: acronyms and initials stay', tidyName('SBI LIFE KV TRADERS'), 'SBI Life KV Traders');
 eq('tidy: small words', tidyName('THE BANK OF INDIA'), 'The Bank Of India');
 eq('rail: from the first field', ['UPI/DR/1/X', 'NEFT/2/Y', 'MB/IMPS/3/Z', 'POS 1234 STORE', 'ATW/5/6', 'IFT/7/Z', 'Coffee'].map(paymentRail),

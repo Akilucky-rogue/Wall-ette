@@ -241,8 +241,22 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 - **Narrations** (`services/narration.ts`) — fields split on "/" (IDFC FIRST, Kotak, SBI,
   Union, Saraswat), ":" (some IMPS and ACH rows) or "-" (HDFC), with "MB/" and "IB/" channel
   prefixes dropped, for the payee (`services/spend.ts`) and the bank reference below.
+- **Known shops** (`services/brands.ts`, 1.10.0) — about 240 public brands, apps and billers
+  with their companies and UPI IDs ("Hardcastle Restaurants" is McDonald's, "BigTree" is
+  BookMyShow, "kiranakart" is Zepto). A row no rule of `categorize.ts` files goes in its
+  brand's category before falling back to Transfer Out, and the brand's name is shown
+  (`prettyMerchant`). Read from the payee field and the UPI ID only, never a note typed after
+  them. IDFC FIRST cuts a UPI payee to 8 characters and its UPI ID to 7 ("MC DONAL",
+  "bookmys"): a cut name matches the brand it can only be the start of, and a cut UPI ID only
+  when the payee was cut too, so a person whose whole name is shown ("TANISHQ") is never taken
+  for a shop. Payment apps (Google Pay, PhonePe, Paytm) name no shop. Money in from a known
+  shop is a refund; a company's NACH credit, "FINDIV"/"INT DIV" and a life insurer's payout
+  are investment returns; "UPI/REV", "UPI-REV" and "CREDIT ADJUSTMENT" are refunds.
 - **Checks** — `scripts/check-bank-statements.mjs` (made-up statements in every layout) and
-  `scripts/verify-statements.mjs <folder>` (real statements, to the paisa; counts only).
+  `scripts/verify-statements.mjs <folder>` (real statements, to the paisa, each row's balance
+  following from the one before; a bank that prints no totals is checked by its running
+  balance; counts only, with the share of rows filed in a category of their own and the share
+  shown by a known name).
 - **Order-independent correctness** — statements can be imported in *any* order:
   - one key per transaction (`services/statementImport.ts`, audit L1–L3): the bank's
     reference from the narration (the 12-digit RRN on UPI and IMPS, the UTR on NEFT and

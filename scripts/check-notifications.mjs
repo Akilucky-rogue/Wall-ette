@@ -167,7 +167,7 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('copies: opens Vault', copies[0]?.action, { kind: 'screen', screen: 'HISTORY' });
   eq('no double-charge or bank-charge notices', ids(got).filter(id => /^(double|fees):/.test(id)), []);
   const creep = byPrefix(got, 'creep:');
-  eq('creep: the price rise', creep[0]?.title, 'Spotify India costs more');
+  eq('creep: the price rise', creep[0]?.title, 'Spotify costs more');
   eq('creep: body', creep[0]?.body, 'Up from ₹119 to ₹139 a month, about ₹240 more a year.');
   eq('creep: opens Recurring', creep[0]?.action, { kind: 'screen', screen: 'PULSE_RECURRING' });
 
@@ -191,11 +191,11 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   ];
   const due = byPrefix(build_({ transactions: list }), 'due:');
   eq('due: Netflix in two days, not the gym in 11', ids(due), ['due:upidrnetflixcomicicnetflixiciciupi:2026-11-22']);
-  eq('due: title', due[0]?.title, 'Netflix.com is due on 22 Nov');
+  eq('due: title', due[0]?.title, 'Netflix is due on 22 Nov');
   eq('due: body', due[0]?.body, 'Usually about ₹649 a month.');
   eq('due: opens Recurring', due[0]?.action, { kind: 'screen', screen: 'PULSE_RECURRING' });
-  eq('due: tomorrow', byPrefix(build_({ transactions: list, now: new Date(2026, 10, 21, 9) }), 'due:')[0]?.title, 'Netflix.com is due tomorrow');
-  eq('due: today', byPrefix(build_({ transactions: list, now: new Date(2026, 10, 22, 9) }), 'due:')[0]?.title, 'Netflix.com is due today');
+  eq('due: tomorrow', byPrefix(build_({ transactions: list, now: new Date(2026, 10, 21, 9) }), 'due:')[0]?.title, 'Netflix is due tomorrow');
+  eq('due: today', byPrefix(build_({ transactions: list, now: new Date(2026, 10, 22, 9) }), 'due:')[0]?.title, 'Netflix is due today');
   eq('due: not when it is already past', ids(byPrefix(build_({ transactions: list, now: new Date(2026, 10, 24, 9) }), 'due:')), []);
   eq('due: not on Essential (recurring is in Plus)', ids(byPrefix(build_({ transactions: list, recurring: false }), 'due:')), []);
 }

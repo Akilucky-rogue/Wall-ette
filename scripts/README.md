@@ -4,7 +4,7 @@ One-off development and debugging tools. None of these ship with the app.
 
 | Script | Purpose |
 |---|---|
-| `verify-statements.mjs` | Regression check (any bank the app reads): runs the real PDF and Excel parsers over every statement in a folder and checks totals against the bank, to the paisa |
+| `verify-statements.mjs` | Regression check (any bank the app reads): runs the real PDF and Excel parsers over every statement in a folder and checks totals against the bank, to the paisa, and each row's balance against the row before (a bank that prints no totals by its running balance alone); reports, as counts only, the share of rows filed in a category of their own and shown by a known shop's name (services/brands.ts) |
 | `check-dates.mjs` | Regression check: transaction dates stay on the day picked, in several time zones (audit H4) |
 | `check-contrast.mjs` | Regression check: main, second and secondary text reach 4.5:1 on the page, cards and pale cards in every theme (utils/theme.ts) |
 | `check-spend.mjs` | Regression check: payee rules and defaults decide what counts as spending, income or money moved (audit H3, M8, M9); from 1.5.8, "To review" and rule categories, the review's guesses, reversals paired by bank reference, redemptions, and payee names (bank codes, UPI IDs, gateways, UPI Lite); from 1.5.9, Flow's money diagram names each payee and category once; from 1.8.0, withdrawals and cash deposits are money moved once Cash is counted, and both halves of a transfer between your own accounts are money moved |

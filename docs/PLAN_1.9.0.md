@@ -188,8 +188,10 @@ on phones, with the switch on a row of its own (91262dd).
 
 Waiting on the owner:
 
-- Trying the test build on the phone: a family between two test accounts,
-  a profile in it, a family link from WhatsApp.
+- ~~Trying the test build on the phone~~: done on 30 November (a family, a
+  link over WhatsApp joined from a second test account, a profile in the
+  family, sharing less). Home's account cards were added and tried the same
+  day (a stack to swipe through; its swipes don't change tabs).
 - A hosting deploy for the privacy page, the terms and the web app, with
   the release.
 - Play: the Data safety review (section 5e), then the release bundle.

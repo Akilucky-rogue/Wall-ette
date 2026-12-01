@@ -216,7 +216,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
       <Garden />
 
       {/* Header, with Expense or Income */}
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-5 pb-2 sticky top-0 z-30">
+      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-5 pb-2 page-head sticky top-0 z-30">
         <button
           onClick={() => onNavigate(AppScreen.DASHBOARD)}
           className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"

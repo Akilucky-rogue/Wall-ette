@@ -15,7 +15,7 @@ const PageHeader: React.FC<{
   right?: React.ReactNode;
   className?: string;
 }> = ({ title, subtitle, onBack, backLabel = 'Back', backIcon = 'arrow_back', right, className = '' }) => (
-  <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 lg:px-8 pt-6 pb-3 sticky top-0 z-30 ${className}`}>
+  <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 lg:px-8 pt-6 pb-3 page-head sticky top-0 z-30 ${className}`}>
     {onBack && (
       <button
         onClick={onBack}

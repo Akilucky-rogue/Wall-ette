@@ -314,7 +314,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
 
       {/* Toast */}
       {toast && (
-        <div role="status" className="fixed bottom-[calc(7rem_+_var(--sab))] left-1/2 -translate-x-1/2 bg-premium-charcoal text-white text-xs font-medium px-5 py-3 rounded-full shadow-float z-[100] animate-slide-up max-w-[90%] text-center">
+        <div role="status" className="fixed bottom-[calc(var(--nav-bottom)_+_5.5rem)] left-1/2 -translate-x-1/2 bg-premium-charcoal text-white text-xs font-medium px-5 py-3 rounded-full shadow-float z-[100] animate-slide-up max-w-[90%] text-center">
           {toast}
         </div>
       )}

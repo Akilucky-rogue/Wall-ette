@@ -80,7 +80,7 @@ export const TopBarRow: React.FC<{
  * the bar leads with `desktopLead` there instead (whose wallet, on Home).
  */
 const HomeBar: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; desktopLead?: React.ReactNode }> = ({ mode, onNavigate, desktopLead }) => (
-  <div className="bg-zen-bg/80 backdrop-blur-md px-6 pt-5 md:pt-6 pb-2 lg:px-8 sticky top-0 z-30">
+  <div className="bg-zen-bg/80 backdrop-blur-md px-6 pt-5 md:pt-6 pb-2 lg:px-8 page-head sticky top-0 z-30">
     <TopBarRow
       mode={mode}
       onNavigate={onNavigate}

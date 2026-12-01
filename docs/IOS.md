@@ -41,6 +41,16 @@ in the project doc "Plan iPhone launch".
 - **Google sign-in:** hidden on iPhone until its iOS client exists
   (`GOOGLE_IOS_CLIENT_ID` in `services/googleSignIn.ts`, below). Email
   sign-in works. Google-only accounts can't sign in on iPhone until then.
+- **Spacing at the top and bottom** (`html.platform-ios`, set by
+  `markPlatform()`; rules in index.html): iPhones' insets are taller than
+  Android's (59-62pt under the clock on Dynamic Island iPhones, 34pt at the
+  bottom with the home indicator in its lower half). So page headers
+  (`.page-head`) start 8px under the status bar instead of 20-24px and
+  scroll with the page, the bottom bar sits 8pt into the bottom inset
+  (`--nav-bottom`) instead of 24px above it, toasts follow the bar, and the
+  page doesn't rubber-band. Seen on an iPhone 16 Pro (iOS 27) in the first
+  TestFlight build: the bar floated 58pt up and titles sat 28pt under the
+  status bar.
 
 ## The cloud build
 

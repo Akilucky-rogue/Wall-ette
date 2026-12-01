@@ -8,11 +8,14 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
 import './styles.css';
 import { initTheme } from './utils/theme';
+import { markPlatform } from './utils/platform';
 import { initCrashReports, reportProblem } from './services/crashReports';
 import { onRefused } from './services/cloudSaves';
 
 // Apply the stored theme before first paint (no flash of default palette).
 initTheme();
+// The platform's layout rules (index.html), also before the first paint.
+markPlatform();
 
 // Crash reports (Android): WebView errors, and changes the cloud refused, as
 // their kind and error code only (audit M4).

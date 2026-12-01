@@ -155,7 +155,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       {IS_WEB && page === 'hub' ? (
         // The web app's top bar, as on Home and Vault: Personal, Family or
         // Split, and the bell. The month is picked on the cards, as Home's is.
-        <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 sticky top-0 z-30">
+        <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 page-head sticky top-0 z-30">
           <TopBarRow
             mode="personal"
             onNavigate={onNavigate}

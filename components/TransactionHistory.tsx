@@ -507,7 +507,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg`}>
       <Garden />
       {/* Header */}
-      <header className={`sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20${IS_WEB ? ' lg:px-8' : ''}`}>
+      <header className={`page-head sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20${IS_WEB ? ' lg:px-8' : ''}`}>
         {IS_WEB ? (
           // The web app's top bar, as on Home and Pulse: Personal, Family or Split, and the bell.
           <TopBarRow
@@ -1336,7 +1336,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
 
       {/* Success Toast */}
       {showToast && (
-          <div className="fixed bottom-[calc(6rem_+_var(--sab))] left-1/2 -translate-x-1/2 bg-premium-charcoal text-white px-6 py-3 rounded-full shadow-xl z-50 animate-slide-up flex items-center gap-2">
+          <div className="fixed bottom-[calc(var(--nav-bottom)_+_4.5rem)] left-1/2 -translate-x-1/2 bg-premium-charcoal text-white px-6 py-3 rounded-full shadow-xl z-50 animate-slide-up flex items-center gap-2">
               <span className="material-symbols-outlined text-sage text-[20px]">check_circle</span>
               <span className="text-[13px] font-medium">{toastMsg}</span>
           </div>

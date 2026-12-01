@@ -260,6 +260,12 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   layout is saved (`users/{uid}/bankProfiles`); the next statement whose heading row
   matches is read with no questions (`matchProfile`, `matchPdfProfile`). Checks:
   `scripts/check-bank-profile.mjs`, `scripts/check-pdf-grid.mjs`.
+- **Days and amounts** (`services/statementValues.ts`, from 1.13.0) — every reader takes the
+  month names (`monthNumber`), the day rules (`isoDay` for a real day; `rowDay` for a PDF
+  row's day, which lets an impossible day through so Import counts the row as unreadable),
+  reading a date from text (`readDateText`, day first unless a set-up says month first)
+  and IDFC FIRST's plain amounts (`plainAmount`) from here; before, each reader kept its own
+  copy. Two-digit years are 2000s everywhere.
 - **PDF path** (`services/idfcParser.ts`, `parseStatementPdf`) — pdf.js text items carry x/y
   coordinates. The account's own IFSC, by its label, picks the bank (a name in a narration
   can't); `services/bankPdfLayouts.ts` holds the four other banks' layouts: the date format,
@@ -633,7 +639,8 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   the state and what each step does, and each step's screen has its own file in
   `components/import/` (`ChooseStatement`, `ReviewBalance`, `ReviewCategories`, `EditRow`,
   `ReviewFooter`, `ImportSummary`; shared pieces in `parts.tsx`; your own bank's set-up in
-  `BankSetup.tsx`).
+  `BankSetup.tsx`). From 1.13.0 the review's words (the balance check's message, the account
+  line, both statuses) are pure functions in `reviewText.ts`, checked by `check-import.mjs`.
 - **Vault's list** (1.5.9) — draws 100 entries, then 100 more per "Show 100 more"; a new
   search, filter or order starts again from 100. The count, the totals and the CSV export cover
   every match. A wallet of thousands drawn at once was slow to open and to scroll.

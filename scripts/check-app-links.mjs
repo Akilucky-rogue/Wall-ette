@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Invite links that open the Android app (Android App Links, from 1.8.0).
+ * Invite links that open the Android app (Android App Links, from 1.8.0) and
+ * the iPhone app (Universal Links, from 1.13.0).
  *
  * Checks, without a network, that:
  *   - android/assetlinks.json says wall-ette.com's links may open
@@ -15,9 +16,16 @@
  *     services/familyInvites.ts), however the code is written
  *   - wall-ette.com serves the file: the hosting build copies it to
  *     .well-known/ and firebase.json doesn't leave dot folders out
+ *   - iPhone: ios/apple-app-site-association names the team's app
+ *     (2FX9LY64Z7.com.wallette.app) for /app/join/* and /app/family/* only,
+ *     the app asks for applinks:wall-ette.com (App.entitlements), and the
+ *     file is served from .well-known/ as JSON; the cloud build checks the
+ *     profile allows it and the team matches APPLE_TEAM_ID
  *
  * After a hosting deploy, on a phone with the app from Play:
  *   adb shell pm get-app-links com.wallette.app   (wall-ette.com: verified)
+ * and for the iPhone, Apple's copy (what iPhones read):
+ *   https://app-site-association.cdn-apple.com/a/v1/wall-ette.com
  *
  * Usage: node scripts/check-app-links.mjs. Exits with code 1 if any check fails.
  */
@@ -85,6 +93,34 @@ ok('firebase.json: junk still left out', ignored('.DS_Store') && ignored('app/.g
 ok('firebase.json: not rewritten to the app', !(hosting.rewrites ?? []).some(r => minimatch('/.well-known/assetlinks.json', r.source, { dot: true })));
 const build = read('scripts/build-hosting.mjs');
 ok('the hosting build copies it to .well-known', /android', 'assetlinks\.json'\), join\(out, '\.well-known', 'assetlinks\.json'\)/.test(build));
+
+// ── The iPhone app (Universal Links, from 1.13.0) ──────────────────────────
+const TEAM_APP = '2FX9LY64Z7.com.wallette.app';
+const aasa = JSON.parse(read('ios/apple-app-site-association'));
+const details = aasa?.applinks?.details ?? [];
+ok('iPhone: one app in the file', details.length === 1 && JSON.stringify(details[0].appIDs) === JSON.stringify([TEAM_APP]), JSON.stringify(details.map(d => d.appIDs)));
+ok('iPhone: the team ID is ten letters and digits', /^[A-Z0-9]{10}\.com\.wallette\.app$/.test(details[0]?.appIDs?.[0] ?? ''));
+const paths = (details[0]?.components ?? []).map(c => c['/']);
+ok('iPhone: Split and family invites, nothing else', JSON.stringify(paths) === JSON.stringify(['/app/join/*', '/app/family/*']), JSON.stringify(paths));
+ok('iPhone: no exclusions or query rules', (details[0]?.components ?? []).every(c => Object.keys(c).every(k => k === '/' || k === 'comment')));
+// Apple's patterns: * is any run of characters, as minimatch's ** with dots.
+const opens = (url) => paths.some(p => minimatch(new URL(url).pathname, p.replace('*', '**'), { dot: true }));
+ok('iPhone: a Split invite opens the app', opens('https://wall-ette.com/app/join/K7QM2XPAHD'));
+ok('iPhone: a family invite opens the app', opens('https://wall-ette.com/app/family/K7QM2XPAHD'));
+ok('iPhone: the web app itself stays in the browser', !opens('https://wall-ette.com/app/') && !opens('https://wall-ette.com/app/signin'));
+ok('iPhone: the website stays in the browser', !opens('https://wall-ette.com/privacy') && !opens('https://wall-ette.com/'));
+const entitlements = read('ios/App/App/App.entitlements');
+ok('iPhone: App.entitlements asks for applinks:wall-ette.com',
+  /<key>com\.apple\.developer\.associated-domains<\/key>\s*<array>\s*<string>applinks:wall-ette\.com<\/string>\s*<\/array>/.test(entitlements));
+ok('iPhone: the hosting build copies the file to .well-known',
+  /'ios', 'apple-app-site-association'\), join\(out, '\.well-known', 'apple-app-site-association'\)/.test(build));
+ok('iPhone: firebase.json serves it', !ignored('.well-known/apple-app-site-association')
+  && !(hosting.rewrites ?? []).some(r => minimatch('/.well-known/apple-app-site-association', r.source, { dot: true })));
+ok('iPhone: firebase.json serves it as JSON', (hosting.headers ?? []).some(h => h.source === '/.well-known/apple-app-site-association'
+  && h.headers.some(x => x.key === 'Content-Type' && x.value === 'application/json')));
+const workflow = read('.github/workflows/ios-build.yml');
+ok('iPhone: the cloud build checks the profile allows Associated Domains', workflow.includes("Print :Entitlements:com.apple.developer.associated-domains"));
+ok('iPhone: the cloud build checks the file names its team', /grep -qF .*\$APPLE_TEAM_ID\.com\.wallette\.app.* ios\/apple-app-site-association/.test(workflow));
 
 console.log(`app links: ${checks - failures}/${checks} checks passed`);
 process.exit(failures ? 1 : 0);

@@ -5,7 +5,9 @@
  *   - the web app (this repo, `vite build --base=/app/`) at /app;
  *   - 404.html from the website's not-found page;
  *   - .well-known/assetlinks.json (android/assetlinks.json), so invite links
- *     open the Android app (from 1.8.0).
+ *     open the Android app (from 1.8.0), and from 1.13.0
+ *     .well-known/apple-app-site-association (ios/apple-app-site-association),
+ *     so they open the iPhone app too.
  * firebase.json serves hosting/, sends /app/... to the app, and redirects the
  * old /privacy.html and /terms.html to the website's pages. The Android app
  * still builds from `npm run build` into dist/, at the root.
@@ -39,6 +41,9 @@ writeFileSync(join(out, '404.html'), notFound);
 // file before it opens wall-ette.com/app/join/... in the app (App Links).
 mkdirSync(join(out, '.well-known'), { recursive: true });
 cpSync(join(root, 'android', 'assetlinks.json'), join(out, '.well-known', 'assetlinks.json'));
+// And the iPhone app (from 1.13.0, Universal Links): iOS reads this file, by
+// way of Apple's servers, when the app is installed or updated.
+cpSync(join(root, 'ios', 'apple-app-site-association'), join(out, '.well-known', 'apple-app-site-association'));
 
 // What wall-ette.com must have, and old links that must keep working.
 const must = [
@@ -49,6 +54,7 @@ const must = [
   ['signin/index.html', 'Welcome back'],
   ['404.html', 'This page isn'],
   ['.well-known/assetlinks.json', 'com.wallette.app'],
+  ['.well-known/apple-app-site-association', '.com.wallette.app'],
 ];
 for (const [file, text] of must) {
   const path = join(out, file);
@@ -57,4 +63,4 @@ for (const [file, text] of must) {
     process.exit(1);
   }
 }
-console.log(`\nhosting/ is ready: the website, the web app at /app, 404.html and .well-known/assetlinks.json.`);
+console.log(`\nhosting/ is ready: the website, the web app at /app, 404.html, and in .well-known/ assetlinks.json and apple-app-site-association.`);

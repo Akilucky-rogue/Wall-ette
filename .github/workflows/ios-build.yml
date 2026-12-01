@@ -107,8 +107,11 @@ jobs:
 
       # Sign in with Apple asked for (App.entitlements), and Google's iOS client
       # with its URL scheme in Info.plist: without it Google's SDK stops the app.
-      - name: Sign-in checks
-        run: node scripts/check-sign-in.mjs
+      # And invite links (from 1.13.0): wall-ette.com's file names this app.
+      - name: Sign-in and link checks
+        run: |
+          node scripts/check-sign-in.mjs
+          node scripts/check-app-links.mjs
 
       # Crash reports (services/crashReports.ts, docs/IOS.md): Firebase's
       # GoogleService-Info.plist for the iOS app, kept out of the repo, from the
@@ -218,6 +221,13 @@ jobs:
           # profile has to allow it: one made before the App ID had it doesn't.
           /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.applesignin' "$RUNNER_TEMP/profile.plist" > /dev/null 2>&1 \
             || { echo "::error::The profile \"$NAME\" doesn't allow Sign in with Apple: in Apple Developer → Profiles, open it, Edit, Save, download it again and paste it into IOS_APPSTORE_PROFILE as base64 (docs/IOS.md)"; exit 1; }
+          # Invite links open the app (from 1.13.0): the app asks for wall-ette.com
+          # (App.entitlements), so the profile has to allow Associated Domains,
+          # and wall-ette.com's file has to name this team's app.
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.associated-domains' "$RUNNER_TEMP/profile.plist" > /dev/null 2>&1 \
+            || { echo "::error::The profile \"$NAME\" doesn't allow Associated Domains: in Apple Developer → Identifiers, tick Associated Domains for com.wallette.app; then in Profiles open the profile, Edit, Save, download it again and paste it into IOS_APPSTORE_PROFILE as base64 (docs/IOS.md)"; exit 1; }
+          grep -qF "\"$APPLE_TEAM_ID.com.wallette.app\"" ios/apple-app-site-association \
+            || { echo "::error::ios/apple-app-site-association doesn't name this team's app (APPLE_TEAM_ID.com.wallette.app), so invite links wouldn't open it (docs/IOS.md)"; exit 1; }
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$d"
             cp "$RUNNER_TEMP/profile.mobileprovision" "$d/$UUID.mobileprovision"

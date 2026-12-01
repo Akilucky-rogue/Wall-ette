@@ -55,6 +55,23 @@ in the project doc "Plan iPhone launch".
   iOS hands over a copy in the app's Documents/Inbox (not opened in place);
   the import screen reads it and deletes it (`services/incomingStatement.ts`).
   Android does the same through Open with and Share.
+- **Invite links** (from 1.13.0, Universal Links): a Split or family invite,
+  `https://wall-ette.com/app/join/<CODE>` or `/app/family/<CODE>`, opens the
+  iPhone app when it's installed, as on Android. The app asks for
+  `applinks:wall-ette.com` (App.entitlements); wall-ette.com serves
+  `ios/apple-app-site-association` at `/.well-known/` as JSON (the hosting
+  build copies it, next to `assetlinks.json`), naming `2FX9LY64Z7.com.wallette.app`
+  for those two paths only, so the rest of the site and the web app stay in
+  the browser. Capacitor hands the link to `appUrlOpen` and `getLaunchUrl`,
+  which App.tsx already reads for Android. iPhones fetch the file through
+  Apple's servers when the app is installed or updated, so the hosting
+  deploy goes first; Apple's copy:
+  `https://app-site-association.cdn-apple.com/a/v1/wall-ette.com`. An
+  upload run stops if the profile doesn't allow Associated Domains or the
+  file names another team than `APPLE_TEAM_ID`. Checked by
+  `scripts/check-app-links.mjs`, also in the cloud build. A link opened from
+  wall-ette.com itself stays in Safari: iOS opens apps only from links in
+  other apps and sites.
 - **Phone notifications:** work; Android's notification channel is skipped.
   The app doesn't ask on its own: the "Know when to update" sheet and
   Alerts → App updates are about Android's update notifications, so they
@@ -308,9 +325,6 @@ Sign in with Apple should no longer list Wall·ette.
 - **Crash reports on iPhone:** the `IOS_GOOGLE_SERVICE_INFO` secret
   (set-up step 7), before the build that goes to the App Store; App Privacy
   then lists crash data, as Play's Data safety does.
-- **Invite links (Universal Links):** the Associated Domains capability
-  (`applinks:wall-ette.com`) and an `apple-app-site-association` file on
-  wall-ette.com with the team ID, next to `assetlinks.json`.
 - **Policies:** the privacy policy and terms name SERNET Financial Services
   as the iPhone app's publisher (draft below), before external testers.
 - **The listing:** iPhone screenshots (6.9-inch, made-up data), App Privacy

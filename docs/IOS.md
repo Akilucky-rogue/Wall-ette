@@ -50,7 +50,12 @@ in the project doc "Plan iPhone launch".
   `feature/ios`** and Upload to TestFlight ticked: web code, `cap sync`, a
   signed archive with Xcode 26, uploaded to App Store Connect. (The button
   shows because `main` still has the old version of this workflow; run from
-  `main`, it would start that old one, which no longer builds.) `scripts/ios-signing.py` sets manual signing on the app
+  `main`, it would start that old one, which no longer builds.)
+- **Mac** in the same box: `macos-26` (Apple chip) by default. If a run
+  fails with "The job was not acquired by Runner of type hosted", GitHub had
+  no free Apple-chip Mac: run it again, or pick `macos-26-intel` (the same
+  macOS 26 and Xcode, a separate pool of Intel Macs). A push's check build
+  and an upload run don't cancel each other. `scripts/ios-signing.py` sets manual signing on the app
   target's Release build on the runner only (Swift package targets take no
   profile). The keychain made for the run is deleted at the end.
 - Free in a public repository. Secrets are encrypted by GitHub and masked in

@@ -174,6 +174,12 @@ Plain React context — no Redux/Zustand.
   (`localStorage` `crashReports`, plus `setEnabled` and `deleteUnsentReports`). Web builds
   send nothing. JS frames point into the minified bundle; the version code says which build.
   Turning reports back on first deletes whatever the SDK kept while they were off.
+  From 1.13.0 the iPhone app too, when the cloud build has the `IOS_GOOGLE_SERVICE_INFO`
+  secret: the workflow writes `GoogleService-Info.plist`, an Xcode build phase copies it
+  into the app, the web code is built with `__IOS_CRASH_REPORTS__`, and the build steps
+  check the two agree (Crashlytics stops an iOS app called without Firebase set up). The
+  plugin starts Firebase itself; native symbols are uploaded after an upload's archive.
+  Without the secret the iPhone app sends nothing and hides the switch (docs/IOS.md).
   Tests: `scripts/check-crash-reports.mjs`.
 - **Lost WebView renderer** — when the renderer crashes or Android kills it for memory,
   Chromium kills the app unless someone handles it, and Crashlytics never sees that.
@@ -196,7 +202,8 @@ Plain React context — no Redux/Zustand.
 
 External network calls are limited to: Firebase, Google Fonts, `exchangerate-api.com`
 (public FX rates for the currency selector), on iPhone Apple's App Store lookup (`itunes.apple.com`, the update check, from 1.13.0) and, on Android, Google Play's update check,
-Google Play billing (once plans are on) and Firebase Crashlytics' crash reports.
+Google Play billing (once plans are on) and Firebase Crashlytics' crash reports (on iPhone
+from 1.13.0, when its build has Firebase's file).
 
 ### Paid plans: Essential and Plus (from 1.6.0, switched off)
 

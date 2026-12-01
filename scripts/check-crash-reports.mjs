@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Crash report check (Crashlytics, Android).
+ * Crash report check (Crashlytics: Android, and iPhone from 1.13.0).
  *
  * Runs services/crashFormat.ts and services/crashReports.ts in Node, with
  * stand-ins for Capacitor and the Crashlytics plugin, and checks that:
@@ -14,6 +14,9 @@
  *     Crashlytics files each kind as its own issue
  *   - turning reports off stops them at once, tells the native SDK and drops
  *     unsent reports; nothing is sent on the web
+ *   - the iPhone app sends nothing unless its web code was built with
+ *     Firebase's file in the app (__IOS_CRASH_REPORTS__), and then reports
+ *     like Android
  *
  * Usage (after `npm ci`):
  *   node scripts/check-crash-reports.mjs
@@ -39,11 +42,11 @@ const stubs = {
       setEnabled: call('setEnabled'), deleteUnsentReports: call('deleteUnsentReports'),
     };`,
 };
-async function load(entry, name) {
+async function load(entry, name, define = {}) {
   const outfile = join(tmp, `${name}.mjs`);
   await build({
     entryPoints: [join(root, 'services', entry)],
-    outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
+    outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', define,
     plugins: [{
       name: 'stubs',
       setup(b) {
@@ -188,18 +191,42 @@ eq('nothing on the web', globalThis.__calls.length, 0);
 eq('… and no switch there', web.crashReportsSupported(), false);
 eq('the Android app has the switch', crash.crashReportsSupported(), true);
 
-// The iPhone app (from 1.11): nothing until its build has Firebase's file,
-// since the native SDK would stop the app without it (docs/IOS.md).
+// The iPhone app (from 1.11): nothing when its build lacks Firebase's file,
+// since the native SDK would stop the app without it (docs/IOS.md): the web
+// code built without __IOS_CRASH_REPORTS__ (or with it false) never calls it.
 globalThis.__native = true;
 globalThis.__platform = 'ios';
-globalThis.__calls = [];
-const ios = await load('crashReports.ts', 'reports-ios');
-ios.initCrashReports();
-ios.reportError(new Error('on an iPhone'), 'error');
-ios.reportProblem('Cloud write refused', { code: 'x' });
-await ios.setCrashReports(false);
-eq('nothing on iPhone yet', globalThis.__calls.length, 0);
-eq('… and no switch there', ios.crashReportsSupported(), false);
+for (const [label, define] of [['not defined', {}], ['false', { __IOS_CRASH_REPORTS__: 'false' }]]) {
+  globalThis.__calls = [];
+  const ios = await load('crashReports.ts', `reports-ios-${label.replace(/ /g, '-')}`, define);
+  ios.initCrashReports();
+  ios.reportError(new Error('on an iPhone'), 'error');
+  ios.reportProblem('Cloud write refused', { code: 'x' });
+  await ios.setCrashReports(false);
+  eq(`iPhone without Firebase's file (${label}): nothing`, globalThis.__calls.length, 0);
+  eq(`… and no switch there (${label})`, ios.crashReportsSupported(), false);
+}
+// From 1.13.0, with the file (the cloud build checks it's in the app): as on Android.
+{
+  store.clear();
+  globalThis.__calls = [];
+  const ios = await load('crashReports.ts', 'reports-ios-firebase', { __IOS_CRASH_REPORTS__: 'true' });
+  eq('iPhone with Firebase\'s file: the switch shows', ios.crashReportsSupported(), true);
+  ios.reportProblem('Cloud write refused', { code: 'unavailable' });
+  eq('… and reports are sent', calls('recordException').length, 1);
+  await ios.setCrashReports(false);
+  eq('… and turning off tells the SDK', calls('setEnabled').at(-1), { enabled: false });
+  ios.reportProblem('Another refusal', { code: 'x' });
+  eq('… and stops them', calls('recordException').length, 1);
+}
+// Android doesn't depend on it.
+{
+  delete globalThis.__platform;
+  store.clear();
+  globalThis.__calls = [];
+  const android = await load('crashReports.ts', 'reports-android-false', { __IOS_CRASH_REPORTS__: 'false' });
+  eq('Android sends whatever the iPhone flag says', android.crashReportsSupported(), true);
+}
 delete globalThis.__platform;
 
 rmSync(tmp, { recursive: true, force: true });

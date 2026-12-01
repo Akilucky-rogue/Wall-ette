@@ -90,6 +90,7 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				7A1C0E5E2F0D000000000001 /* Firebase file (crash reports) */,
 			);
 			buildRules = (
 			);
@@ -156,6 +157,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		7A1C0E5E2F0D000000000001 /* Firebase file (crash reports) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Firebase file (crash reports)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Firebase's GoogleService-Info.plist (crash reports, services/crashReports.ts)\n# is kept out of git (ios/.gitignore); the cloud build writes it from a secret\n# (docs/IOS.md). It goes into the app only when it's there, so a build\n# without it still works, with crash reports off.\nPLIST=\"${SRCROOT}/App/GoogleService-Info.plist\"\nif [ -f \"$PLIST\" ]; then\n  cp \"$PLIST\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n  echo \"GoogleService-Info.plist copied into the app: crash reports on\"\nelse\n  echo \"No GoogleService-Info.plist: crash reports off\"\nfi\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {

@@ -41,6 +41,11 @@ export default defineConfig({
     // The test build's web code (scripts/build-qa.mjs sets WALLETTE_QA=1):
     // never for a release, which `npm run android` rebuilds without it.
     __QA_BUILD__: JSON.stringify(process.env.WALLETTE_QA === '1'),
+    // The iPhone app's web code, when the cloud build has put Firebase's
+    // GoogleService-Info.plist in the app (.github/workflows/ios-build.yml
+    // sets WALLETTE_IOS_CRASH_REPORTS=1 and checks the file got there): only
+    // then may it send crash reports (services/crashReports.ts).
+    __IOS_CRASH_REPORTS__: JSON.stringify(process.env.WALLETTE_IOS_CRASH_REPORTS === '1'),
   },
   server: {
     host: '0.0.0.0',

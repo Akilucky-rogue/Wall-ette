@@ -1,6 +1,7 @@
 /**
- * Crash reports, through Firebase Crashlytics (Android only; on the web and,
- * until it has Firebase's file, on iOS every call does nothing).
+ * Crash reports, through Firebase Crashlytics: the Android app, and from
+ * 1.13.0 the iPhone app when its build carries Firebase's file. On the web,
+ * and on an iPhone build without the file, every call does nothing.
  *
  * The native SDK reports crashes of the app itself. This adds what happens in
  * the WebView, where nearly all of Wall-ette runs: uncaught errors, unhandled
@@ -21,9 +22,14 @@ const MAX_PER_SESSION = 20;
 // Browser noise with nothing to fix.
 const IGNORED = /ResizeObserver loop/;
 
-// Android only: on iOS the native SDK needs GoogleService-Info.plist in the
-// build, which comes with the iOS app in the Firebase project (docs/IOS.md).
-const native = Capacitor.getPlatform() === 'android';
+// On iOS the native SDK needs GoogleService-Info.plist in the app, written by
+// the cloud build from a secret (docs/IOS.md). Without it Firebase isn't set
+// up and Crashlytics would stop the app at the first call, so the iPhone app
+// calls it only when its web code was built with the file
+// (__IOS_CRASH_REPORTS__, which the workflow checks against the app). typeof:
+// test bundles that don't define it count as without.
+const iosWithFirebase = typeof __IOS_CRASH_REPORTS__ !== 'undefined' && __IOS_CRASH_REPORTS__;
+const native = Capacitor.getPlatform() === 'android' || (Capacitor.getPlatform() === 'ios' && iosWithFirebase);
 
 /** Whether this app sends crash reports at all (Account shows the switch). */
 export const crashReportsSupported = (): boolean => native;

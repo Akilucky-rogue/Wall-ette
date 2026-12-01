@@ -63,8 +63,24 @@ in the project doc "Plan iPhone launch".
 - **App lock:** on iPhone the app locks when it goes to the background
   (`pause`), not when it's only inactive, because Face ID, Control Center
   and banners make it inactive too.
-- **Crash reports:** off on iPhone until the build carries Firebase's
-  `GoogleService-Info.plist` (below); the switch in Account is hidden there.
+- **Crash reports** (from 1.13.0): on when the cloud build has the
+  optional `IOS_GOOGLE_SERVICE_INFO` secret (set-up step 7). The workflow
+  writes Firebase's `GoogleService-Info.plist` from it (checking it's the
+  file for `com.wallette.app`), the Xcode build phase "Firebase file (crash
+  reports)" copies it into the app, and the web code is built with
+  `__IOS_CRASH_REPORTS__` (vite.config.ts); the build steps check the app and
+  the web code agree, since Crashlytics stops the app if it's called without
+  the file. After an upload's archive, Crashlytics' `upload-symbols` sends
+  the native symbols (best effort). The Crashlytics plugin starts Firebase
+  itself. Without the secret: no file, crash reports off, and the switch in
+  Account hidden, as before.
+- **The app switcher** (from 1.13.0): it shows the splash screen instead of
+  the wallet. `SceneDelegate.swift` covers the window as the app stops being
+  active (the app switcher, Control Center, a call, Face ID's sheet) and
+  fades the cover out when it's active again, after a moment for the lock
+  screen to draw. Unlike Android's FLAG_SECURE (`BLOCK_SCREEN_CAPTURE`, off
+  while testing) it doesn't stop screenshots, so it's on now
+  (`coverInAppSwitcher`).
 - **Sign in with Apple and Google** (from 1.12.0, below): both or neither.
   Google shows on iPhone only beside Apple (App Review Guideline 4.8), so
   until Sign in with Apple is set up (`APPLE_SIGN_IN_ON`) and Google's iOS
@@ -184,6 +200,17 @@ in the project doc "Plan iPhone launch".
    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\*.mobileprovision).Path)) | Set-Clipboard
    ```
    With Windows clipboard history on (Win+V), delete those entries after.
+
+   Optional, for crash reports (from 1.13.0): **`IOS_GOOGLE_SERVICE_INFO`**,
+   Firebase's file for the iOS app as base64. Firebase console → Project
+   settings → General → Your apps → the iOS app `com.wallette.app` →
+   download `GoogleService-Info.plist` (outside the repo), then in that
+   folder:
+   ```
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\GoogleService-Info.plist")) | Set-Clipboard
+   ```
+   The next build sends crash reports; the workflow stops with a message if
+   the file is for another app.
 8. **Ship** as docs/RELEASE.md says: a push to `beta` that raises versionCode
    uploads to TestFlight. To upload by hand: Actions → iOS build → Run
    workflow → Use workflow from: `beta` → Upload to TestFlight ticked.
@@ -278,14 +305,12 @@ Sign in with Apple should no longer list Wall·ette.
 
 ## Before the App Store (later steps)
 
-- **Crash reports on iPhone:** `GoogleService-Info.plist` written into the
-  build from a secret, plus a build step that copies it into the app; then
-  `crashReportsSupported()` includes iOS.
+- **Crash reports on iPhone:** the `IOS_GOOGLE_SERVICE_INFO` secret
+  (set-up step 7), before the build that goes to the App Store; App Privacy
+  then lists crash data, as Play's Data safety does.
 - **Invite links (Universal Links):** the Associated Domains capability
   (`applinks:wall-ette.com`) and an `apple-app-site-association` file on
   wall-ette.com with the team ID, next to `assetlinks.json`.
-- **The app switcher:** blur the screen there when screen protection goes on
-  for production.
 - **Policies:** the privacy policy and terms name SERNET Financial Services
   as the iPhone app's publisher (draft below), before external testers.
 - **The listing:** iPhone screenshots (6.9-inch, made-up data), App Privacy

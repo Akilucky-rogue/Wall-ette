@@ -19,6 +19,8 @@ declare const __WEB_BUILD__: string;
  * opens without the app lock, so it can be tried with a made-up account.
  */
 declare const __QA_BUILD__: boolean;
+/** The iPhone build carries Firebase's GoogleService-Info.plist (vite.config.ts). */
+declare const __IOS_CRASH_REPORTS__: boolean;
 
 // Vite `?url` asset imports (used for the bundled pdf.js worker)
 declare module '*?url' {

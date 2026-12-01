@@ -110,7 +110,40 @@ jobs:
       - name: Sign-in checks
         run: node scripts/check-sign-in.mjs
 
+      # Crash reports (services/crashReports.ts, docs/IOS.md): Firebase's
+      # GoogleService-Info.plist for the iOS app, kept out of the repo, from the
+      # IOS_GOOGLE_SERVICE_INFO secret (the file as base64). Optional: without
+      # it the app builds with crash reports off. The web code is told (below),
+      # and the Xcode build phase "Firebase file (crash reports)" copies the
+      # file into the app; the build steps check the two agree.
+      - name: Firebase file (crash reports)
+        id: firebase
+        env:
+          IOS_GOOGLE_SERVICE_INFO: ${{ secrets.IOS_GOOGLE_SERVICE_INFO }}
+        run: |
+          set -euo pipefail
+          FILE=ios/App/App/GoogleService-Info.plist
+          if [ -z "$IOS_GOOGLE_SERVICE_INFO" ]; then
+            rm -f "$FILE"
+            echo "on=0" >> "$GITHUB_OUTPUT"
+            echo "No IOS_GOOGLE_SERVICE_INFO secret: this build has crash reports off."
+            exit 0
+          fi
+          printf '%s' "$IOS_GOOGLE_SERVICE_INFO" | tr -d '[:space:]' | base64 --decode > "$FILE" \
+            || { echo "::error::IOS_GOOGLE_SERVICE_INFO isn't base64: paste GoogleService-Info.plist as base64 (docs/IOS.md)"; exit 1; }
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$FILE" 2>/dev/null || true)
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$FILE" 2>/dev/null || true)
+          if [ "$BUNDLE" != "com.wallette.app" ] || [[ "$APP_ID" != *":ios:"* ]]; then
+            rm -f "$FILE"
+            echo "::error::IOS_GOOGLE_SERVICE_INFO isn't Firebase's GoogleService-Info.plist for the iOS app com.wallette.app. Download it from the Firebase console (Project settings → Your apps → the iOS app) and save it as base64 (docs/IOS.md)."
+            exit 1
+          fi
+          echo "on=1" >> "$GITHUB_OUTPUT"
+          echo "GoogleService-Info.plist written: this build sends crash reports."
+
       - name: Web code
+        env:
+          WALLETTE_IOS_CRASH_REPORTS: ${{ steps.firebase.outputs.on }}
         run: npm run build
 
       - name: iOS project (plugins and web code)
@@ -141,6 +174,13 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO \
             | tail -n 60
+          # The web code sends crash reports only if Firebase's file is in the app.
+          APP="$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/App.app"
+          if [ "${{ steps.firebase.outputs.on }}" = "1" ]; then
+            test -f "$APP/GoogleService-Info.plist" || { echo "::error::GoogleService-Info.plist didn't reach the app: check the build phase \"Firebase file (crash reports)\""; exit 1; }
+          else
+            test ! -e "$APP/GoogleService-Info.plist" || { echo "::error::GoogleService-Info.plist is in the app, but the web code has crash reports off"; exit 1; }
+          fi
 
       - name: Signing (certificate and profile)
         if: env.UPLOAD == 'true'
@@ -219,6 +259,22 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
             | tail -n 60
           test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::Archive failed"; exit 1; }
+          # The web code sends crash reports only if Firebase's file is in the app.
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          if [ "${{ steps.firebase.outputs.on }}" = "1" ]; then
+            test -f "$APP/GoogleService-Info.plist" || { echo "::error::GoogleService-Info.plist didn't reach the app: check the build phase \"Firebase file (crash reports)\""; exit 1; }
+            # Symbols, so Crashlytics can name the code in a native crash. Best
+            # effort: a failed upload doesn't stop the release.
+            UPLOAD_SYMBOLS="$RUNNER_TEMP/derived/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols"
+            if [ -x "$UPLOAD_SYMBOLS" ] && [ -d "$RUNNER_TEMP/App.xcarchive/dSYMs" ]; then
+              "$UPLOAD_SYMBOLS" -gsp App/GoogleService-Info.plist -p ios "$RUNNER_TEMP/App.xcarchive/dSYMs" \
+                || echo "::warning::Crashlytics' symbol upload failed: native crashes in this build won't name their code"
+            else
+              echo "::warning::Crashlytics' upload-symbols or the archive's dSYMs not found: symbols not uploaded"
+            fi
+          else
+            test ! -e "$APP/GoogleService-Info.plist" || { echo "::error::GoogleService-Info.plist is in the app, but the web code has crash reports off"; exit 1; }
+          fi
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -44,6 +44,31 @@
         :root {
             --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
             --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+            /* The bottom bar's distance from the screen's bottom edge
+               (components/Navigation.tsx). */
+            --nav-bottom: calc(1.5rem + var(--sab));
+        }
+        /* iPhones (utils/platform.ts marks html). Their insets are taller
+           than Android's: 59-62pt at the top on Dynamic Island iPhones,
+           which already leaves room under the clock and the island, and
+           34pt at the bottom, where the home indicator sits in the lower
+           half. So the page headers start 8px under the status bar instead
+           of 20-24px and scroll with the page (most already do: their page
+           is the sticky scroller; stuck at the top, Family's would sit
+           beneath the taller status bar), the bottom bar
+           sits just above the home indicator instead of 24px above the
+           inset, and the page never rubber-bands. Android and the web app
+           keep their spacing. */
+        html.platform-ios {
+            --nav-bottom: max(0.75rem, calc(var(--sab) - 0.5rem));
+            overscroll-behavior: none;
+        }
+        html.platform-ios body {
+            overscroll-behavior: none;
+        }
+        html.platform-ios .page-head {
+            position: relative;
+            padding-top: 0.5rem;
         }
         body {
             /* Shows behind the status and navigation bars, so it follows the
@@ -75,6 +100,11 @@
         body::after {
             bottom: 0;
             height: var(--sab);
+        }
+        /* On iPhones the bottom bar dips into the bottom strip's height, so
+           the strip goes under it (z-40) while still covering the page. */
+        html.platform-ios body::after {
+            z-index: 39;
         }
         .material-symbols-outlined {
             font-variation-settings: 'FILL' 0, 'wght' 200, 'GRAD' 0, 'opsz' 24;

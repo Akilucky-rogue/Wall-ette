@@ -19,6 +19,16 @@ export const IS_ANDROID = PLATFORM === 'android';
 export const IS_IOS = PLATFORM === 'ios';
 
 /**
+ * Marks <html> with the app it runs in (platform-ios, platform-android or
+ * platform-web), for the few layout rules that differ: index.html moves the
+ * page headers closer to the status bar and the bottom bar down to the home
+ * indicator on iPhones, whose insets are taller than Android's.
+ */
+export const markPlatform = (): void => {
+  document.documentElement.classList.add(`platform-${PLATFORM}`);
+};
+
+/**
  * Splitting costs with friends: "Split" (the code's Hub). Until 1.9.0 the
  * Android app called it Hub; from 1.10.0 both apps say Split.
  */

@@ -41,6 +41,16 @@ in the project doc "Plan iPhone launch".
 - **Google sign-in:** hidden on iPhone until its iOS client exists
   (`GOOGLE_IOS_CLIENT_ID` in `services/googleSignIn.ts`, below). Email
   sign-in works. Google-only accounts can't sign in on iPhone until then.
+- **Spacing at the top and bottom** (`html.platform-ios`, set by
+  `markPlatform()`; rules in index.html): iPhones' insets are taller than
+  Android's (59-62pt under the clock on Dynamic Island iPhones, 34pt at the
+  bottom with the home indicator in its lower half). So page headers
+  (`.page-head`) start 8px under the status bar instead of 20-24px and
+  scroll with the page, the bottom bar sits 8pt into the bottom inset
+  (`--nav-bottom`) instead of 24px above it, toasts follow the bar, and the
+  page doesn't rubber-band. Seen on an iPhone 16 Pro (iOS 27) in the first
+  TestFlight build: the bar floated 58pt up and titles sat 28pt under the
+  status bar.
 
 ## The cloud build
 
@@ -50,7 +60,19 @@ in the project doc "Plan iPhone launch".
   `feature/ios`** and Upload to TestFlight ticked: web code, `cap sync`, a
   signed archive with Xcode 26, uploaded to App Store Connect. (The button
   shows because `main` still has the old version of this workflow; run from
-  `main`, it would start that old one, which no longer builds.) `scripts/ios-signing.py` sets manual signing on the app
+  `main`, it would start that old one, which no longer builds.)
+- **Secrets** step, first in an upload run: names every missing or
+  mistyped secret at once, by its GitHub name (`IOS_DIST_P12`, not the
+  shorter names the signing step used before), and stops in seconds
+  instead of after the build.
+- **Mac** in the same box: `xcode-27` by default (Apple chip, Xcode 27,
+  the iOS 27 SDK that App Store Connect requires from April 2027; builds
+  made with Xcode 26 get warning 90725 until then). `macos-26` (Apple chip)
+  and `macos-26-intel` (a separate pool of Intel Macs) have Xcode 26: if a
+  run fails with "The job was not acquired by Runner of type hosted", GitHub
+  had no free Mac there, so run it again or pick another, until April 2027.
+  The Xcode step names the SDK and warns when it's older than 27. A push's
+  check build and an upload run don't cancel each other. `scripts/ios-signing.py` sets manual signing on the app
   target's Release build on the runner only (Swift package targets take no
   profile). The keychain made for the run is deleted at the end.
 - Free in a public repository. Secrets are encrypted by GitHub and masked in
@@ -60,13 +82,26 @@ in the project doc "Plan iPhone launch".
 
 1. **App ID.** developer.apple.com → Certificates, Identifiers & Profiles →
    Identifiers → + → App IDs → App. Explicit bundle ID `com.wallette.app`,
-   description "Wall-ette". No capabilities yet (Sign in with Apple and
-   Associated Domains come later).
-2. **Distribution certificate.** Make a signing request on the PC (Git Bash
-   has openssl), in a folder outside the repo. `MSYS_NO_PATHCONV=1` stops Git
-   Bash from turning the `/emailAddress=...` subject into a Windows path:
+   description "Wallette" (letters only: the description field turns down
+   some punctuation). Tick **Sign in with Apple** and **Associated Domains**
+   now: both are needed before the App Store, and with them on the App ID
+   from the start the profile in step 3 needn't be made again later (a
+   profile may carry capabilities the app doesn't use yet). Keep "Enable as
+   a primary App ID"; leave everything else as it is (In-App Purchase comes
+   on by itself). The "Finish Setting up Sign in with Apple" panel's later
+   steps (a Services ID for the web app and Android, a key so Firebase can
+   sign in and revoke Apple tokens when an account is deleted, email
+   sources) wait until Sign in with Apple is built.
+2. **Distribution certificate.** Make a signing request on the PC, in
+   **PowerShell**, in a folder outside the repo such as
+   `C:\Users\ADMIN\Documents\apple-signing`. Not Git Bash: it rewrites the
+   `/emailAddress=...` subject as a Windows path, and its terminal can hang
+   at openssl's password prompt. Git for Windows' openssl (3.5, with the
+   legacy provider) isn't on PowerShell's PATH (Git adds only its `cmd`
+   folder), so point to it first, once per PowerShell window:
    ```
-   MSYS_NO_PATHCONV=1 openssl req -new -newkey rsa:2048 -nodes -keyout wallette_dist.key -out wallette_dist.csr -subj "/emailAddress=YOUR_APPLE_ACCOUNT_EMAIL/CN=SERNET Financial Services/C=IN"
+   Set-Alias openssl "C:\Program Files\Git\mingw64\bin\openssl.exe"
+   openssl req -new -newkey rsa:2048 -noenc -keyout wallette_dist.key -out wallette_dist.csr -subj "/emailAddress=YOUR_APPLE_ACCOUNT_EMAIL/CN=SERNET Financial Services/C=IN"
    ```
    Certificates → + → **Apple Distribution** → upload `wallette_dist.csr` →
    download `distribution.cer`. Then make the .p12 (pick a password when
@@ -106,10 +141,14 @@ in the project doc "Plan iPhone launch".
    | `IOS_DIST_P12_PASSWORD` | The password chosen in step 2 |
    | `IOS_APPSTORE_PROFILE` | The `.mobileprovision` as base64 (below) |
 
-   Base64 of a file, copied to the clipboard, in PowerShell:
+   Copied to the clipboard in PowerShell, from the folder in step 2 (the
+   `.p8` as text, the other two as base64):
    ```
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\wallette_dist.p12")) | Set-Clipboard
+   Get-Content -Raw .\AuthKey_*.p8 | Set-Clipboard
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\wallette_dist.p12")) | Set-Clipboard
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\*.mobileprovision).Path)) | Set-Clipboard
    ```
+   With Windows clipboard history on (Win+V), delete those entries after.
 8. **Push** `feature/ios`. The check build runs by itself. Then Actions → iOS
    build → Run workflow → Use workflow from: `feature/ios` → Upload to
    TestFlight ticked → Run workflow.

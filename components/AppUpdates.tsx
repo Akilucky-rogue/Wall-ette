@@ -139,7 +139,7 @@ interface UpdateReadyBannerProps {
 
 /** A downloaded update waits for a restart. Sits above the bottom bar, like the install banner. */
 export const UpdateReadyBanner: React.FC<UpdateReadyBannerProps> = ({ installing, error, onRestart, onClose }) => (
-  <div role="status" className="fixed bottom-[calc(6rem_+_var(--sab))] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-32px)] max-w-[398px] animate-slide-up">
+  <div role="status" className="fixed bottom-[calc(var(--nav-bottom)_+_4.5rem)] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-32px)] max-w-[398px] animate-slide-up">
     <div className="bg-premium-charcoal rounded-3xl shadow-2xl p-4 flex items-center gap-3">
       <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sage to-sage/80 flex items-center justify-center shrink-0">
         <span className="material-symbols-outlined text-white text-[22px]">system_update</span>

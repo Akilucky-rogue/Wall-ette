@@ -1,11 +1,19 @@
 # The iPhone app, built on GitHub's Mac machines (free in a public repo).
+# Every release goes to Android, iPhone and the web together, from the
+# branches main, beta and stable (docs/RELEASE.md):
 #
-# - Every push to feature/ios: a check build for the simulator, unsigned, so
-#   a broken iOS build shows up without any secrets.
+# - Every push to main: a check build for the simulator, unsigned, so a
+#   broken iOS build shows up without any secrets.
+# - A push to beta that raises versionCode (android/app/build.gradle): a
+#   signed build, uploaded to App Store Connect for TestFlight, the same
+#   release Android's build in Play's testing is. Other pushes to beta are
+#   check builds (scripts/ios-beta-version.sh): Play takes each versionCode
+#   once, so TestFlight waits for a new one too.
 # - Run by hand (Actions → "iOS build" → Run workflow, "Use workflow from"
-#   feature/ios, "Upload to TestFlight" ticked): a signed build, uploaded to
-#   App Store Connect for TestFlight. (main still has this file's old
-#   version, which is why the button shows; don't run it from main.)
+#   beta, "Upload to TestFlight" ticked): the same upload again, for when
+#   GitHub had no free Mac for the push.
+# - stable gets no build: the App Store version is the TestFlight build
+#   that was tested, submitted in App Store Connect.
 # - "Mac": xcode-27 by default, GitHub's Apple-chip Macs with Xcode 27 and
 #   the iOS 27 SDK, which App Store Connect requires from April 2027 (its
 #   warning 90725 on builds made with Xcode 26). macos-26 (Apple chip) and
@@ -22,7 +30,7 @@ name: iOS build
 
 on:
   push:
-    branches: [feature/ios]
+    branches: [main, beta]
   workflow_dispatch:
     inputs:
       upload:
@@ -50,10 +58,18 @@ jobs:
     runs-on: ${{ inputs.mac || 'xcode-27' }}
     timeout-minutes: 60
     env:
-      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+      # By hand with Upload ticked, or a push to beta (which
+      # scripts/ios-beta-version.sh may turn into a check build).
+      UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && github.ref == 'refs/heads/beta') }}
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Beta, a new version?
+        if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/ios-beta-version.sh
 
       # Every secret the upload needs, checked before anything is built, so
       # all missing or mistyped ones show at once, by their GitHub names.

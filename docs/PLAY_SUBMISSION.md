@@ -289,13 +289,13 @@ Paid plans go through Google Play's billing: set up a merchant payments profile 
 
 ## 9. Shipping an update
 
-Play installs updates by itself. From 1.5.3 the app also offers them (Google's prompt, then an **Update ready · Restart** banner) and shows **What's new** once after an update (also under Self → About → What's new from 1.5.6). For each release:
+Play installs updates by itself. From 1.5.3 the app also offers them (Google's prompt, then an **Update ready · Restart** banner) and shows **What's new** once after an update (also under Self → About → What's new from 1.5.6).
 
-1. Bump `versionCode` (+1) and `versionName` in `android/app/build.gradle`. The web code reads both from there (Profile, splash screen, What's new).
-2. Add an entry at the top of `RELEASE_NOTES` in `services/releaseNotes.ts`: the new versionCode and versionName, one short sentence per change. Leave it out if there's nothing to announce; the card then stays hidden.
-3. `node scripts/check-app-updates.mjs` checks the notes against `build.gradle`.
-4. `npm run android:bundle`, upload the AAB to the track, and paste the same lines into **Release notes** (500 characters at most).
-5. Production: roll out to a percentage first if you like, then 100%.
+**Each release goes to Android, iPhone and the web together: follow docs/RELEASE.md** (branches main, beta and stable; one versionCode for all three). Android's part:
+
+1. `versionCode` (+1) and `versionName` in `android/app/build.gradle`, read by the iPhone build and the web code too; the notes at the top of `RELEASE_NOTES` in `services/releaseNotes.ts`; `node scripts/check-app-updates.mjs` checks them against `build.gradle`.
+2. Beta: `npm run android:bundle` from `beta`, upload the AAB to Closed testing, and paste the same lines into **Release notes** (500 characters at most).
+3. Stable: promote that release to Production with Managed publishing, and publish it when the App Store version is approved, as the web goes live.
 
 **When the app doesn't offer an update** (check in Self → About → Check for updates, from 1.5.7):
 - *"This copy wasn't installed from Google Play"*: the phone has a build from Android Studio or an APK. Play can't update it, and a Play copy won't install over it (different signature). Uninstall it, then install Wall-ette from the Play test link; the data comes back from the cloud.

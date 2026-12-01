@@ -16,6 +16,7 @@
     "android:qa": "node scripts/build-qa.mjs",
     "postandroid": "powershell -ExecutionPolicy Bypass -File patch-capacitor-gradle.ps1",
     "deploy": "npm run build:hosting && npx firebase-tools deploy --only hosting --project wall-e-7a113",
+    "deploy:beta": "npm run build:hosting && npx firebase-tools hosting:channel:deploy beta --expires 30d --project wall-e-7a113",
     "build:web": "vite build --base=/app/ --outDir dist-web",
     "build:hosting": "node scripts/build-hosting.mjs"
   },

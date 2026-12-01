@@ -54,13 +54,16 @@ in the project doc "Plan iPhone launch".
 
 ## The cloud build
 
-- **Every push to `feature/ios`:** a check build for the simulator, unsigned.
+- **Every push to `main`:** a check build for the simulator, unsigned.
   Needs no secrets; shows within about 15 minutes whether iOS still builds.
+- **A push to `beta` that raises versionCode:** the signed build, uploaded to
+  TestFlight, as Android's build goes to Play's testing (docs/RELEASE.md:
+  every release goes to all three together). Other pushes to beta are check
+  builds (`scripts/ios-beta-version.sh`).
 - **Actions → "iOS build" → Run workflow**, with **Use workflow from:
-  `feature/ios`** and Upload to TestFlight ticked: web code, `cap sync`, a
-  signed archive with Xcode 26, uploaded to App Store Connect. (The button
-  shows because `main` still has the old version of this workflow; run from
-  `main`, it would start that old one, which no longer builds.)
+  `beta`** and Upload to TestFlight ticked: the same upload by hand (web
+  code, `cap sync`, a signed archive, App Store Connect), for when GitHub had
+  no free Mac for the push.
 - **Secrets** step, first in an upload run: names every missing or
   mistyped secret at once, by its GitHub name (`IOS_DIST_P12`, not the
   shorter names the signing step used before), and stops in seconds
@@ -149,9 +152,9 @@ in the project doc "Plan iPhone launch".
    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\*.mobileprovision).Path)) | Set-Clipboard
    ```
    With Windows clipboard history on (Win+V), delete those entries after.
-8. **Push** `feature/ios`. The check build runs by itself. Then Actions → iOS
-   build → Run workflow → Use workflow from: `feature/ios` → Upload to
-   TestFlight ticked → Run workflow.
+8. **Ship** as docs/RELEASE.md says: a push to `beta` that raises versionCode
+   uploads to TestFlight. To upload by hand: Actions → iOS build → Run
+   workflow → Use workflow from: `beta` → Upload to TestFlight ticked.
 9. **TestFlight.** When Apple has processed the build (minutes to an hour):
    App Store Connect → the app → TestFlight → Internal Testing → a group with
    yourself (people in the App Store Connect team, up to 100). On the

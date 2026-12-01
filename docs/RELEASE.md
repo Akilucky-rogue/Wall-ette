@@ -1,0 +1,74 @@
+# Shipping a release: Android, iPhone and the web together
+
+Every release goes to all three at once, with one version: `versionName`
+and `versionCode` in `android/app/build.gradle`. The iPhone build and the
+web app read them from there too, so the app shows the same "Version X (N)"
+everywhere (TestFlight adds a run number to N: 1.11.1 (25.8)).
+
+## Branches
+
+| Branch | What it is | Where it goes |
+|---|---|---|
+| `main` | Work in progress. Every push gets an iPhone check build on GitHub. | Nowhere yet |
+| `beta` | What testers have. | Play closed testing (later open), TestFlight, and the web beta link |
+| `stable` | What everyone has. | Play production, the App Store, and wall-ette.com/app |
+
+Each stable release is tagged `vX.Y.Z`. Old branches are kept as
+`archive/<name>` tags (December 2026).
+
+Until Play production access and the App Store listing exist, stable is the
+web app alone; the stores' production steps below start then.
+
+## 1. Prepare, on main
+
+1. `android/app/build.gradle`: `versionCode` + 1, and the new `versionName`.
+2. `services/releaseNotes.ts`: an entry at the top, one short sentence per
+   change, true on all three (or none, if there's nothing to announce).
+3. Checks: `npx tsc --noEmit`, `node scripts/check-app-updates.mjs`, the
+   `scripts/check-*.mjs` for what changed, and `npm run build`.
+4. Commit (`1.12.0: …`) and `git push origin main`. The iPhone check build
+   runs (Actions → iOS build).
+
+## 2. Beta: the three testing builds, from the same commit
+
+1. `git push origin main:beta`. Because versionCode went up, GitHub builds
+   the iPhone app and uploads it to TestFlight (about 10 minutes; if GitHub
+   has no free Mac, Re-run, or Run workflow from beta with another Mac).
+   TestFlight gives it to the internal group by itself; paste the release
+   notes into "What to Test".
+2. Android, from the same commit (`main` = `beta` now):
+   `npm run android:bundle`, then Play Console → Closed testing → Create
+   release → the AAB → the same notes (500 characters at most).
+3. The web beta (optional): `npm run deploy:beta` puts the build on a
+   preview link for 30 days (Firebase adds it to sign-in's authorized
+   domains). wall-ette.com/app stays on stable.
+
+A fix during beta: back to step 1 with versionCode + 1. Play takes each
+versionCode once, and a push to beta that doesn't raise it is only a check
+build, so the three stay on the same version.
+
+## 3. Stable: release together
+
+1. When testing is done: `git push origin beta:stable`, then tag it:
+   `git tag -a v1.12.0 -m "1.12.0" stable` and `git push origin v1.12.0`.
+2. App Store Connect: the version's page → the TestFlight build → "Manually
+   release this version" → Submit for Review.
+3. Play Console: promote the closed-testing release to Production, with
+   Managed publishing on, so it waits for Publish.
+4. When both are approved, in the same hour: Publish on Play, Release on the
+   App Store, and `npm run deploy` for the web.
+5. Only for a required update: `config/app` → `androidMinVersionCode`
+   (docs/PLAY_SUBMISSION.md §9); the iPhone gets its own minimum once the
+   App Store update check exists.
+
+## Checklist (copy into the release's plan)
+
+- [ ] build.gradle version and release notes
+- [ ] checks pass; main pushed; the iPhone check build is green
+- [ ] beta pushed; the TestFlight build uploaded
+- [ ] the Play closed-testing release (same versionCode)
+- [ ] the web beta deployed (optional)
+- [ ] stable pushed and tagged
+- [ ] the App Store version submitted, released by hand
+- [ ] the Play production release, held by Managed publishing
+- [ ] Play and the App Store released and the web deployed, together

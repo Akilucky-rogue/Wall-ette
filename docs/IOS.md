@@ -51,6 +51,10 @@ in the project doc "Plan iPhone launch".
   signed archive with Xcode 26, uploaded to App Store Connect. (The button
   shows because `main` still has the old version of this workflow; run from
   `main`, it would start that old one, which no longer builds.)
+- **Secrets** step, first in an upload run: names every missing or
+  mistyped secret at once, by its GitHub name (`IOS_DIST_P12`, not the
+  shorter names the signing step used before), and stops in seconds
+  instead of after the build.
 - **Mac** in the same box: `macos-26` (Apple chip) by default. If a run
   fails with "The job was not acquired by Runner of type hosted", GitHub had
   no free Apple-chip Mac: run it again, or pick `macos-26-intel` (the same

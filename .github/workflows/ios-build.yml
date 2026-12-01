@@ -53,6 +53,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Every secret the upload needs, checked before anything is built, so
+      # all missing or mistyped ones show at once, by their GitHub names.
+      # Values are never printed.
+      - name: Secrets (signing and upload)
+        if: env.UPLOAD == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+        run: bash scripts/ios-check-secrets.sh
+
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -60,8 +75,9 @@ jobs:
 
       - name: Xcode
         run: |
-          xcodebuild -version
-          xcodebuild -version | head -1 | grep -Eq 'Xcode (2[6-9]|[3-9][0-9])' \
+          v=$(xcodebuild -version)
+          echo "$v"
+          [[ "${v%%$'\n'*}" =~ ^Xcode\ (2[6-9]|[3-9][0-9]) ]] \
             || { echo "::error::Xcode 26 or later is needed for App Store uploads"; exit 1; }
 
       - name: Install
@@ -103,36 +119,38 @@ jobs:
         if: env.UPLOAD == 'true'
         id: signing
         env:
-          DIST_P12: ${{ secrets.IOS_DIST_P12 }}
-          DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
-          APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          for v in DIST_P12 DIST_P12_PASSWORD APPSTORE_PROFILE APPLE_TEAM_ID; do
-            [ -n "${!v}" ] || { echo "::error::Secret for $v is missing (docs/IOS.md)"; exit 1; }
-          done
+          APPLE_TEAM_ID=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
           # A keychain for this run only, deleted at the end.
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          printf '%s' "$DIST_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
-          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          printf '%s' "$IOS_DIST_P12" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -P "$IOS_DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" \
+            || { echo "::error::The certificate didn't open: check IOS_DIST_P12_PASSWORD is the .p12's export password, and IOS_DIST_P12 the .p12 as base64 (docs/IOS.md)"; exit 1; }
           rm -f "$RUNNER_TEMP/dist.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          # The existing keychains, split into one argument each.
+          # shellcheck disable=SC2046
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           # The App Store profile, where Xcode looks for it.
-          printf '%s' "$APPSTORE_PROFILE" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          printf '%s' "$IOS_APPSTORE_PROFILE" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist" \
+            || { echo "::error::IOS_APPSTORE_PROFILE isn't a provisioning profile: paste the .mobileprovision as base64 (docs/IOS.md)"; exit 1; }
           UUID=$(plutil -extract UUID raw -o - "$RUNNER_TEMP/profile.plist")
           NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist")
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$d"
             cp "$RUNNER_TEMP/profile.mobileprovision" "$d/$UUID.mobileprovision"
           done
-          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
           echo "profile=$NAME" >> "$GITHUB_OUTPUT"
           echo "Profile: $NAME"
           # Manual signing for the app target only (Swift package targets
@@ -150,16 +168,16 @@ jobs:
           PROFILE_NAME: ${{ steps.signing.outputs.profile }}
         run: |
           set -euo pipefail
-          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
-            [ -n "${!v}" ] || { echo "::error::Secret for $v is missing (docs/IOS.md)"; exit 1; }
-          done
+          ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+          ASC_ISSUER_ID=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
+          APPLE_TEAM_ID=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
           # The App Store Connect API key signs the upload. Pasted as the
           # .p8 file's text, or base64.
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
-            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+            printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY"
           else
-            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+            printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]' | base64 --decode > "$KEY"
           fi
           xcodebuild archive \
             -project App.xcodeproj -scheme App -configuration Release \

@@ -22,25 +22,7 @@ export interface ReaderStatus {
   installed: string[];
 }
 
-/** A bank app the person added, or one found while looking (from 1.11.0). Kept on the phone. */
-export interface BankApp {
-  pkg: string;
-  name: string;
-  at: number;
-}
-
-export interface BankApps {
-  added: BankApp[];
-  found: BankApp[];
-  /** "Add your bank's app" is looking at notifications. */
-  watching: boolean;
-}
-
 interface PaymentAlertsPlugin {
-  apps(): Promise<BankApps>;
-  watchApps(options: { on: boolean }): Promise<void>;
-  addApp(options: { pkg: string; name: string }): Promise<void>;
-  removeApp(options: { pkg: string }): Promise<void>;
   status(): Promise<Omit<ReaderStatus, 'supported'>>;
   setOn(options: { on: boolean }): Promise<void>;
   openAccessSettings(): Promise<void>;
@@ -48,7 +30,7 @@ interface PaymentAlertsPlugin {
   pending(): Promise<{ notices: Notice[] }>;
   acknowledge(options: { ids: string[] }): Promise<void>;
   takeShared(): Promise<{ text?: string }>;
-  addListener(event: 'notice' | 'shared' | 'apps', listener: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'notice' | 'shared', listener: () => void): Promise<PluginListenerHandle>;
 }
 
 const Native = registerPlugin<PaymentAlertsPlugin>('PaymentAlerts');
@@ -119,43 +101,4 @@ export function onReaderEvent(listener: () => void): () => void {
   if (!readerSupported()) return () => {};
   const handles: Promise<PluginListenerHandle>[] = [Native.addListener('notice', listener), Native.addListener('shared', listener)];
   return () => { for (const h of handles) void h.then(x => x.remove()).catch(() => {}); };
-}
-
-// ── Your bank's own app (from 1.11.0) ─────────────────────────────────────────
-
-const appList = (raw: unknown): BankApp[] =>
-  Array.isArray(raw)
-    ? raw.filter((a): a is BankApp => !!a && typeof a.pkg === 'string' && typeof a.name === 'string').map(a => ({ pkg: a.pkg, name: a.name, at: Number(a.at) || 0 }))
-    : [];
-
-export async function bankApps(): Promise<BankApps> {
-  if (!readerSupported()) return { added: [], found: [], watching: false };
-  try {
-    const r = await Native.apps();
-    return { added: appList(r.added), found: appList(r.found), watching: r.watching === true };
-  } catch {
-    return { added: [], found: [], watching: false };
-  }
-}
-
-/** Looks for a bank app in the notifications showing and those that arrive, or stops looking. */
-export const watchBankApps = async (on: boolean): Promise<void> => {
-  if (!readerSupported()) return;
-  // Looking is best effort: when it can't start, nothing is found and the sheet keeps waiting.
-  try { await Native.watchApps({ on }); } catch { /* the reader isn't reachable */ }
-};
-
-export const addBankApp = async (pkg: string, name: string): Promise<void> => {
-  if (readerSupported()) await Native.addApp({ pkg, name });
-};
-
-export const removeBankApp = async (pkg: string): Promise<void> => {
-  if (readerSupported()) await Native.removeApp({ pkg });
-};
-
-/** Calls back when a bank app is found while looking. */
-export function onBankAppsEvent(listener: () => void): () => void {
-  if (!readerSupported()) return () => {};
-  const handle = Native.addListener('apps', listener);
-  return () => { void handle.then(x => x.remove()).catch(() => {}); };
 }

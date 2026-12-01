@@ -1,10 +1,12 @@
-# Plan: 1.11.0, the first public release
+# Plan: 1.11, your own bank's PDFs
 
-**Status (1 Dec 2026):** built (versionCode 24): your own bank from PDF
-statements, your bank's own app for payments, and the switches for a public
-release. 1.10.0 is on the closed test; production access opens about
-9 December, after 14 days with 12 testers. 1.11.0 is the version that goes
-public.
+**Status (1 Dec 2026):** 1.11.0 (versionCode 24) went to closed testing on
+1 December with PDF set-up, "Your bank's own app" and screenshots blocked.
+The same day the owner asked for screenshots to stay allowed until testing
+is done, and found Your bank's own app wasn't what was wanted (making a bank's
+statement reader in the app was), so 1.11.1 (versionCode 25) takes it out
+again and leaves screen capture on. Production access opens about
+9 December, after 14 days with 12 testers.
 
 ## 1. Your own bank from a PDF statement
 
@@ -44,70 +46,37 @@ PDFs, so PDFs get the same set-up and the same proof.
   are caught, a saved set-up finds the next statement, and nothing above the
   heading row is saved.
 
-## 2. Your bank's own app, for payments
+## 2. Your bank's own app (built in 1.11.0, removed in 1.11.1)
 
-1.10.0 reads 26 apps by name. A bank app that isn't on the list can be added
-by the person, from its own notifications (Self → Your data → Payments from
-your apps → Add your bank's app).
+1.11.0 let a person add a bank app that isn't among the 26 read by name, from
+its own payment notifications (commit a055c5e: the reader looked at
+notifications for a rupee amount only while "Add your bank's app" was open,
+never at messaging apps; an added app's payments asked "Add this?" until
+three were added). The owner found it wasn't what was wanted, so 1.11.1
+reverts it whole: the screen, the reader's looking and added apps, the
+checks, and its text in the disclosure, the privacy page and the release
+notes. If it comes back, revert the revert.
 
-- **Finding it, without listing installed apps:** Google Play treats the list
-  of installed apps as personal and sensitive, so Wall-ette doesn't read it
-  (no `QUERY_ALL_PACKAGES`, no new `<queries>`). While the sheet is open the
-  reader (`PaymentAlertListener.java`) looks at the notifications already
-  showing and those that arrive, and lists the apps whose notification shows
-  a rupee amount and no OTP. It keeps only the app's package and the name the
-  notification carries (`android.appInfo`), never the text; looking stops
-  when the sheet closes (or after ten minutes unless the open sheet asks
-  again), and what was found is forgotten.
-- **Never a messaging app:** a list of messaging, chat, email and dialer apps
-  (`NEVER_READ` in `services/paymentAlerts.ts`, `NEVER` in the reader), the
-  phone's default SMS app, apps Android files as social, and any notification
-  that is a message, email, call or conversation are never offered and never
-  read, even once added: the reader checks again on every notification, and
-  the app reads an added app's notice only when the reader marks it added
-  and its package is allowed. Play doesn't allow SMS data to be derived by
-  other means.
-- **Kept on the phone:** the apps added (package and name, ten at most) stay
-  in the reader's storage on the phone, not in the account, so the list of a
-  person's apps never leaves the device. Entries say they came from "your
-  bank's app" (`via: 'bankapp'`), not which one.
-- **Learning** (`services/addedApps.ts`): an added app's payments ask "Add
-  this?" (with what was read and why) until three of them have been added as
-  read; after that its clear ones are added with Undo, like a listed bank's.
-  Not a payment, or Undo on one it added, sends the app back to asking for
-  three more. Doubtful ones, "Ask me first", a payment another app already
-  added and one like an entry in the wallet are asked about as for any app.
-  The counts are kept on the phone (the app and the closed-app page share
-  them).
-- **Remove** in the same screen: its notifications not read yet and its count
-  go with it.
-- **On the web:** Your data lists Payments from your apps too (it was hidden
-  there), and its screen says it works in the Android app, since a browser
-  can't read the phone's notifications, with Import a statement and Add an
-  entry (and Get it on Google Play once the listing is public).
-- **Checks:** `check-payment-alerts.mjs` (an added app's notice is read like a
-  listed bank's only when marked added; messaging, chat and email apps never;
-  the reader's never-read list matches the app's; which packages can be
-  added), `check-captured.mjs` (asks until trusted, trust lost on Not a
-  payment or Undo, the count stored safely), and the screens
-  (`ui-harness/bank-app-shots.cjs`: finding, adding, removing, the reader
-  off, learning, trusted, Undo).
+On the web, Your data lists Payments from your apps (it was hidden there),
+and its screen says it works in the Android app, since a browser can't read
+the phone's notifications, with Import a statement and Add an entry (and Get
+it on Google Play once the listing is public).
 
-## 3. The public release
+## 3. Testing now, public later
 
-- `BLOCK_SCREEN_CAPTURE = true` (`MainActivity.java`), off since 1.7.0 for
-  testers (agreed 29 Nov 2026). Debug and test builds still allow
-  screenshots.
+- `BLOCK_SCREEN_CAPTURE` (`MainActivity.java`) stays false while the app is
+  tested (owner, 1 Dec 2026: "until the development is done / testing phase
+  is complete"). 1.11.0 (24) had it on; 1.11.1 (25) turns it off again. Turn
+  it on in the build that goes to production, with a release note.
 - `PLAY_LISTING_PUBLIC` (`utils/site.ts`) stays false until the listing is
   live, then true with a website deploy.
-- Release notes (`services/releaseNotes.ts`, 324 of 500 characters), the
-  privacy page (your own bank's PDFs; adding a bank's app), PLAY_SUBMISSION
-  5g (Data safety: nothing new; no new permissions; installed apps not
-  read), versionCode 24, versionName 1.11.0.
+- 1.11.1: versionCode 25, versionName 1.11.1. Its release note is the PDF
+  set-up; 1.11.0's entry is folded into it, since 24 only reached testers.
+- The privacy page covers PDF set-up; PLAY_SUBMISSION 5g has the Play side
+  (Data safety: nothing new; no new permissions).
 
 ## Order of work
 
 1. `pdfGrid.ts` and its check; then the import and the set-up screen.
-2. Adding a bank's app: the reader (Java), the plugin, `paymentAlerts.ts`,
-   `captured.ts`, the screen; checks.
+2. Adding a bank's app (removed again in 1.11.1).
 3. Switches, notes, legal text; every check; the emulator; the PC.

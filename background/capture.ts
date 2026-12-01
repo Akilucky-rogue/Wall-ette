@@ -25,7 +25,6 @@ import type { Transaction } from '../types';
 import { firebaseConfig } from '../services/firebaseConfig';
 import { planIntake } from '../services/captured';
 import { askFirst, getInbox, loadInbox, loadSeen, removeToCheck, saveSeen, setToCheck } from '../services/paymentInbox';
-import { checkedVerdicts, trustedApp, undoneVerdicts } from '../services/addedApps';
 import { MONTH_DOC_ID, monthOf, planChanges, readMonths, type MonthDoc } from '../services/months';
 import { commitChanges } from '../services/monthStore';
 import { accountByDigits, asAccountAnchors } from '../services/accounts';
@@ -91,7 +90,6 @@ async function run(job: Job, notices: () => Notice[]): Promise<Result> {
     case 'undo': return undo(uid, job.ids, job.dates);
     case 'add': return addChecked(uid, job.ids);
     case 'skip':
-      checkedVerdicts(getInbox().toCheck, job.ids, false);
       removeToCheck(job.ids);
       return { status: 'ok' };
   }
@@ -109,7 +107,6 @@ async function intake(uid: string, notices: Notice[]): Promise<Result> {
   const plan = planIntake(notices, entries, waiting, seen, {
     askFirst: askFirst(),
     accountFor: digits => accountByDigits(accounts, digits),
-    trusted: trustedApp,
   });
   if (plan.add.length > 0) await commit(uid, planChanges(layout, plan.add));
   if (plan.check.length > 0) setToCheck([...plan.check, ...waiting]);
@@ -128,7 +125,6 @@ async function intake(uid: string, notices: Notice[]): Promise<Result> {
 async function undo(uid: string, ids: string[], dates: string[]): Promise<Result> {
   const { layout } = await readMonthsOf(uid, dates);
   await commit(uid, planChanges(layout, [], ids.map((id, i) => ({ id, date: dates[i] ?? dates[0] }))));
-  undoneVerdicts(loadSeen(uid), ids);
   return { status: 'ok' };
 }
 
@@ -142,7 +138,6 @@ async function addChecked(uid: string, ids: string[]): Promise<Result> {
   const have = new Set(entries.map(t => t.id));
   const fresh: Transaction[] = list.map(w => w.entry).filter(t => !have.has(t.id));
   if (fresh.length > 0) await commit(uid, planChanges(layout, fresh));
-  checkedVerdicts(list, ids, true);
   removeToCheck(ids);
   return { status: 'ok' };
 }

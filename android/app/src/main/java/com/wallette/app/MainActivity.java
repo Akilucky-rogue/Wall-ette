@@ -38,10 +38,12 @@ public class MainActivity extends BridgeActivity {
     /** Debug and test builds: a notices job's answer to post once the app leaves the front (takeTestHooks). */
     private JSONObject fakeCapture;
 
-    // On from 1.11.0, the first public release (docs/PLAN_1.11.0.md §3); it
-    // was off from 1.7.0 (agreed 29 Nov 2026) so testers could take
-    // screenshots of the Play app. Debug builds still allow them.
-    private static final boolean BLOCK_SCREEN_CAPTURE = true;
+    // Off while the app is being developed and tested, so testers can take
+    // screenshots of the Play app too (agreed 29 Nov 2026; 1.11.0 turned it
+    // on and 1.11.1 off again, the owner asking on 1 Dec 2026 to wait until
+    // testing is done). Set it back to true in the build for the Production
+    // release (docs/PLAY_SUBMISSION.md, section 8).
+    private static final boolean BLOCK_SCREEN_CAPTURE = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

@@ -21,11 +21,6 @@
  *     only say money moved
  *   - an import that replaces them leaves the balance and the number of
  *     entries as they should be, and the balance check agrees
- *   - a bank app the person added (from 1.11.0) asks "Add this?" until
- *     three of its payments were added as read; then its sure ones are
- *     added; Not a payment or Undo sends it back to asking; a payment it
- *     shares with another app, or one already in the wallet, is asked about
- *     as before
  *   - lists kept on the phone stay small and fresh
  *   - the page that adds payments while the app is closed
  *     (background/capture.ts) starts on its own and answers once: signed
@@ -52,7 +47,6 @@ writeFileSync(entry, [
   `export { mergeImport, afterMerge, ledgerBalance, importTally } from ${JSON.stringify(join(root, 'services', 'statementImport.ts'))};`,
   `export { showAdded, getInbox } from ${JSON.stringify(join(root, 'services', 'paymentInbox.ts'))};`,
   `export { signedRupees, addedNote, checkNote } from ${JSON.stringify(join(root, 'services', 'captureText.ts'))};`,
-  `export { TRUST_AFTER, nextTrust, trustedApp, appVerdict, checkedVerdicts, undoneVerdicts, forgetAppTrust } from ${JSON.stringify(join(root, 'services', 'addedApps.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'captured.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
@@ -252,72 +246,6 @@ console.log('Notifications');
   const c = C.checkNote({ entry: out, text: 't', reason: 'maybe-twice', at: 0 });
   ok('to check: asks, with why', c.title.startsWith('Add this? −₹486 · ') && /Maybe you paid twice\?$/.test(c.text));
   eq('no payee: the category', C.checkNote({ entry: E('a5', 50, 'EXPENSE', '2026-11-24', undefined, { category: 'Shopping' }), text: 't', reason: 'unsure', at: 0 }).title, 'Add this? −₹50 · Shopping');
-}
-
-// ── A bank app you add (from 1.11.0) ─────────────────────────────────────────
-console.log('A bank app you add');
-{
-  const store = new Map();
-  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
-  const BANK = 'com.example.bank';
-  const added = (text, posted, key) => ({ ...notice('hdfc', '', text, posted, key), pkg: BANK, added: true });
-  const sms = (amount, ref, payee = 'shop1@okaxis') => `Rs.${amount}.00 debited from A/c XX7788 on 24-11-26 to VPA ${payee}. UPI Ref ${ref}`;
-  const opts = { askFirst: false, trusted: C.trustedApp };
-  eq('the count: one more each time, at most three; a wrong one starts over',
-    [C.nextTrust(0, true), C.nextTrust(2, true), C.nextTrust(3, true), C.nextTrust(-4, true), C.nextTrust(2, false), C.nextTrust(3, false)], [1, 3, 3, 1, 0, 0]);
-  eq('three before trusted', C.TRUST_AFTER, 3);
-
-  const first = C.planIntake([added(sms(101, '432100000101'), at(10, 0))], [], [], [], opts);
-  eq('a new app\'s sure payment asks, saying it\'s still learning', [first.add.length, first.check.map(w => w.reason)], [0, ['learning']]);
-  eq('… and remembers which app, on the phone', [first.check[0].pkg, first.seen[0].pkg], [BANK, BANK]);
-  eq('… marked as from an added bank app', first.check[0].entry.via, 'bankapp');
-  const noTrust = C.planIntake([added(sms(102, '432100000102'), at(10, 5))], [], [], [], { askFirst: false });
-  eq('without a way to tell trust, it asks', noTrust.check.map(w => w.reason), ['learning']);
-  const listed = C.planIntake([notice('hdfc', '', sms(103, '432100000103'), at(10, 10))], [], [], [], opts);
-  eq('a listed bank\'s app is added as before, no app kept', [listed.add.length, listed.add[0]?.via, listed.seen[0]?.pkg], [1, 'hdfc', undefined]);
-
-  // Added three as read: trusted.
-  for (let i = 0; i < 3; i++) {
-    ok(`not trusted after ${i}`, !C.trustedApp(BANK));
-    const p = C.planIntake([added(sms(110 + i, `43210000011${i}`), at(11, i))], [], [], [], opts);
-    C.checkedVerdicts(p.check, p.check.map(w => w.entry.id), true);
-  }
-  ok('trusted after three added as read', C.trustedApp(BANK));
-  ok('… only that app', !C.trustedApp('com.other.bank'));
-  const sure = C.planIntake([added(sms(120, '432100000120'), at(12, 0))], [], [], [], opts);
-  eq('then its sure payments are added', [sure.add.length, sure.check.length, sure.add[0]?.via], [1, 0, 'bankapp']);
-  const unsure = C.planIntake([added('₹150 cashback received. Reward credited to A/c XX7788.', at(12, 5))], [], [], [], opts);
-  eq('… one with doubt still asks, as for any app', unsure.check.map(w => w.reason), ['unsure']);
-  const asked = C.planIntake([added(sms(121, '432100000121'), at(12, 10))], [], [], [], { ...opts, askFirst: true });
-  eq('… and "Ask me first" still asks', asked.check.map(w => w.reason), ['ask-first']);
-  const typed = E('txn-1', 122, 'EXPENSE', '2026-11-24', 'Shop', { createdAt: new Date(at(12, 0)).toISOString() });
-  eq('… and one typed in within the hour still asks', C.planIntake([added(sms(122, '432100000122'), at(12, 20))], [typed], [], [], opts).check.map(w => w.reason), ['in-wallet']);
-  const gpay = notice('gpay', '', '₹130 paid to Shop', at(12, 30));
-  const both = C.planIntake([gpay, added(sms(130, '432100000130', 'shop@okaxis'), at(12, 31))], [], [], [], opts);
-  eq('a payment it shares with Google Pay is added once', both.add.length + both.check.length, 1);
-
-  // Undo on one it added: back to asking.
-  C.undoneVerdicts(sure.seen, sure.add.map(t => t.id));
-  ok('Undo on one it added: asks again', !C.trustedApp(BANK));
-  eq('… its next payment asks', C.planIntake([added(sms(140, '432100000140'), at(13, 0))], [], [], [], opts).check.map(w => w.reason), ['learning']);
-  for (let i = 0; i < 3; i++) C.appVerdict(BANK, true);
-  ok('trusted again after three more', C.trustedApp(BANK));
-  const wrong = C.planIntake([added('₹150 cashback received. Reward credited to A/c XX7788.', at(13, 5))], [], [], [], opts);
-  C.checkedVerdicts(wrong.check, wrong.check.map(w => w.entry.id), false);
-  ok('Not a payment: asks again', !C.trustedApp(BANK));
-  C.checkedVerdicts([{ entry: { id: 'x' } }], ['x'], true);
-  C.undoneVerdicts([{ entryId: 'y' }], ['y']);
-  ok('answers on other apps\' payments teach nothing', JSON.parse(store.get('wallette.bankAppTrust')).hasOwnProperty('undefined') === false);
-  C.appVerdict(BANK, true);
-  C.forgetAppTrust(BANK);
-  ok('removing the app forgets its count', !(BANK in JSON.parse(store.get('wallette.bankAppTrust'))));
-  store.set('wallette.bankAppTrust', '{"com.example.bank":"3","com.x.bank":null}');
-  ok('a count stored as anything but a number isn\'t trusted', !C.trustedApp(BANK) && !C.trustedApp('com.x.bank'));
-  store.set('wallette.bankAppTrust', 'not json');
-  ok('storage it can\'t read: asks', !C.trustedApp(BANK));
-  C.appVerdict(BANK, true);
-  eq('… and starts over', JSON.parse(store.get('wallette.bankAppTrust')), { [BANK]: 1 });
-  delete globalThis.localStorage;
 }
 
 // ── Kept on the phone ────────────────────────────────────────────────────────

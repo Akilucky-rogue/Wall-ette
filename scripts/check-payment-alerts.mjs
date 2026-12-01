@@ -24,10 +24,6 @@
  *     so a statement imported later finds it by reference; its category,
  *     time and app; the same notification always gives the same id
  *   - shared text is read like a bank alert and always waits for a tap
- *   - a bank app the person adds (from 1.11.0) is read like a listed bank's
- *     app only when the reader marks its notice added; messaging, chat and
- *     email apps never are, and the Android reader's never-read list is the
- *     same as the app's; its entries say "your bank's app", not which app
  *   - 10,000 notifications are read in well under a second
  *
  * IDFC FIRST's alerts follow the shape of the owner's real ones (with
@@ -383,44 +379,6 @@ console.log('Shared text');
   eq('shared text that is no payment', A.readShared('See you at 6, bring ₹500 for the tickets?', at), null);
   eq('shared OTP', A.readShared('123456 is your OTP for Rs.1,299.00 at AMAZON', at), null);
   eq('shared nothing', A.readShared('', at), null);
-}
-
-// ── A bank app you add (from 1.11.0) ─────────────────────────────────────────
-console.log('A bank app you add');
-{
-  const java = readFileSync(join(root, 'android/app/src/main/java/com/wallette/app/PaymentAlertListener.java'), 'utf8');
-  const from = java.indexOf('static final Set<String> NEVER');
-  const javaNever = java.slice(from, java.indexOf(')));', from)).match(/"([A-Za-z0-9_.]+)"/g).map(s => s.slice(1, -1)).sort();
-  eq('the Android reader never reads the same apps', javaNever, [...A.NEVER_READ].sort());
-  eq('… none of them twice', new Set(A.NEVER_READ).size, A.NEVER_READ.length);
-  const listed = new Set(A.PAYMENT_APPS.flatMap(a => a.packages));
-  eq('… and none of them is a listed app', A.NEVER_READ.filter(p => listed.has(p)), []);
-  for (const pkg of ['com.google.android.apps.messaging', 'com.samsung.android.messaging', 'com.whatsapp', 'com.truecaller', 'org.telegram.messenger', 'com.google.android.gm'])
-    ok(`${pkg} is never read, even added`, A.NEVER_READ.includes(pkg) && !A.addedPackage(pkg));
-  eq('which packages can be added', ['com.example.bank', 'in.co.examplebank.mobile', 'com.Example_Bank2'].map(A.addedPackage), [true, true, true]);
-  eq('… and which can\'t', [PKG.phonepe, PKG.idfc, '', 'examplebank', 'com.example bank', 'com..bank', '.com.bank', 'com.bank.', `com.${'a'.repeat(150)}`, 'com.example.bank;x'].map(A.addedPackage),
-    [false, false, false, false, false, false, false, false, false, false]);
-
-  const sms = 'Rs.1,250.00 debited from A/c XX7788 on 24-11-26 to VPA shop.owner@okaxis (UPI Ref No 432155550000). Avl Bal Rs.9,000.00. Not you? Call 1800-000-000';
-  const added = (pkg, title, text) => ({ ...notice(pkg, title, text), added: true });
-  eq('an added app\'s alert is read like a bank app\'s', tidy(A.readNotice(added('com.example.bank', 'Transaction alert', sms))),
-    { app: 'bankapp', direction: 'debit', amount: 1250, date: '2026-11-24', payee: 'shop.owner@okaxis', account: '7788', reference: '432155550000', rail: 'UPI', sure: true });
-  eq('… the same as a listed bank\'s app reads it', tidy({ ...A.readNotice(added('com.example.bank', 'Transaction alert', sms)), app: 'axis' }),
-    tidy(A.readNotice(notice('axis', 'Transaction alert', sms))));
-  eq('… a credit too', tidy(A.readNotice(added('com.example.bank', '', 'Your A/c XX7788 is credited with INR 5,000.00 on 24-11-26 by NEFT from RAVI SAMPLE. Ref N3281234567.'))),
-    { app: 'bankapp', direction: 'credit', amount: 5000, date: '2026-11-24', payee: 'RAVI SAMPLE', account: '7788', reference: 'N3281234567', rail: 'NEFT', sure: true });
-  eq('… only when the reader says it was added', A.readNotice(notice('com.example.bank', 'Transaction alert', sms)), null);
-  eq('… never from a messaging app, even marked added', A.readNotice(added('com.google.android.apps.messaging', 'VM-EXBANK', sms)), null);
-  eq('… nor a chat app', A.readNotice(added('com.whatsapp', 'Example Bank', sms)), null);
-  eq('… a listed app reads as itself, added or not', A.readNotice(added(PKG.axis, '', sms))?.app, 'axis');
-  eq('… an OTP gives nothing', A.readNotice(added('com.example.bank', '', '482913 is your OTP for a payment of Rs.1,250.00 to SHOP OWNER. Do not share it with anyone.')), null);
-  eq('… a balance alert gives nothing', A.readNotice(added('com.example.bank', 'Balance update', 'Available balance in A/c XX7788 is Rs.9,000.00 as on 24-11-26.')), null);
-  eq('… a payment due gives nothing', A.readNotice(added('com.example.bank', '', 'Your credit card bill of Rs.4,500.00 is due on 30-11-26. Pay now to avoid charges.')), null);
-  eq('… nor an offer', A.readNotice(added('com.example.bank', 'Pre-approved!', 'Get a personal loan of up to Rs.5,00,000 in 10 minutes. Apply now.')), null);
-  eq('what its entries show they came from', A.viaName('bankapp'), "your bank's app");
-  const p = A.readNotice(added('com.example.bank', 'Transaction alert', sms));
-  const e = A.paymentEntry(p, 'cap-x');
-  eq('its entry says it came from an added bank app, not which', [e.via, JSON.stringify(e).includes('com.example.bank')], ['bankapp', false]);
 }
 
 // ── Speed ────────────────────────────────────────────────────────────────────

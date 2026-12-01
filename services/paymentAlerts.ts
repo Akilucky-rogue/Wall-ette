@@ -7,12 +7,11 @@
  * until the app reads them; services/captured.ts decides what becomes an
  * entry.
  *
- * Which apps. Only the packages in PAYMENT_APPS, and from 1.11.0 a bank app
- * the person adds (BANK_APP; never one in NEVER_READ). Every other app's
+ * Which apps. Only the packages in PAYMENT_APPS. Every other app's
  * notifications are dropped unread by the native reader, and never a
  * messaging app: Play doesn't allow deriving SMS data by other means, and
- * a messaging app's notifications are messages. The Java lists must match
- * these (scripts/check-payment-alerts.mjs checks them).
+ * a messaging app's notifications are messages. The Java list must match
+ * this one (scripts/check-payment-alerts.mjs checks it).
  *
  * Wording. Payment apps say "Paid ₹249 to Swiggy" or "Rahul paid you ₹500";
  * bank apps mostly repeat their SMS alerts ("Rs.450.00 debited from A/c
@@ -86,13 +85,6 @@ export const PAYMENT_APPS: readonly PaymentApp[] = [
 /** Text shared to Wall-ette from another app. */
 export const SHARED = 'share';
 
-/**
- * A bank app the person added themselves (from 1.11.0, docs/PLAN_1.11.0.md):
- * its entries say so, not which app, since the list of a person's apps
- * stays on the phone.
- */
-export const BANK_APP = 'bankapp';
-
 const BY_PACKAGE = new Map(PAYMENT_APPS.flatMap(a => a.packages.map(p => [p, a] as const)));
 const BY_ID = new Map(PAYMENT_APPS.map(a => [a.id, a]));
 
@@ -101,7 +93,7 @@ export const appOfPackage = (pkg: string): PaymentApp | null => BY_PACKAGE.get(p
 
 /** What an entry's `via` says, for showing: "Google Pay", "Shared text". */
 export const viaName = (via: string | undefined): string | null =>
-  !via ? null : via === SHARED ? 'Shared text' : via === BANK_APP ? "your bank's app" : BY_ID.get(via)?.name ?? null;
+  !via ? null : via === SHARED ? 'Shared text' : BY_ID.get(via)?.name ?? null;
 
 // ── What the native reader hands over ────────────────────────────────────────
 
@@ -120,11 +112,6 @@ export interface Notice {
   text?: string;
   /** The expanded text, when the app gives one. */
   big?: string;
-  /**
-   * From an app the person added (from 1.11.0): the native reader keeps one
-   * only when it isn't a messaging app's and isn't written as a conversation.
-   */
-  added?: boolean;
 }
 
 export type Rail = 'UPI' | 'Card' | 'ATM' | 'NEFT' | 'IMPS' | 'RTGS';
@@ -460,37 +447,9 @@ function readText(app: string, title: string, body: string, arrived: Date, bankA
 /** A notification read as a payment, or null when it isn't one (or its app may not be read). */
 export function readNotice(n: Notice): AppPayment | null {
   const app = appOfPackage(n.pkg);
-  if (!Number.isFinite(n.posted)) return null;
+  if (!app || !Number.isFinite(n.posted)) return null;
   const { title, body } = noticeText(n);
-  // A bank app the person added reads like the listed banks' apps;
-  // services/captured.ts asks about its payments until it's trusted.
-  if (!app) return n.added === true && addedPackage(n.pkg) ? readText(BANK_APP, title, body, new Date(n.posted), true) : null;
   return readText(app.id, title, body, new Date(n.posted), !!app.bank);
-}
-
-/**
- * Apps that are never read, even when added: messaging, chat and email
- * apps (their notifications are messages, and Play doesn't allow SMS data
- * to be derived by other means). The native reader (PaymentAlertListener's
- * NEVER) also leaves out the phone's default SMS app, apps Android files as
- * social, and any notification written as a conversation.
- */
-export const NEVER_READ: readonly string[] = [
-  'com.google.android.apps.messaging', 'com.samsung.android.messaging', 'com.android.mms', 'com.android.messaging',
-  'com.oneplus.mms', 'com.motorola.messaging', 'com.sonyericsson.conversations', 'com.htc.sense.mms', 'com.asus.message',
-  'com.coloros.mms', 'com.oplus.mms', 'com.vivo.mms', 'com.miui.smsextra', 'com.truecaller', 'com.microsoft.android.smsorganizer',
-  'com.textra', 'com.p1.chompsms', 'xyz.klinker.messenger', 'com.whatsapp', 'com.whatsapp.w4b', 'org.telegram.messenger',
-  'org.thoughtcrime.securesms', 'com.facebook.orca', 'com.facebook.mlite', 'com.instagram.android', 'com.snapchat.android',
-  'com.discord', 'com.Slack', 'com.microsoft.teams', 'com.skype.raider', 'jp.naver.line.android', 'com.viber.voip',
-  'com.google.android.gm', 'com.microsoft.office.outlook', 'com.yahoo.mobile.client.android.mail', 'com.google.android.apps.dynamite',
-  'com.google.android.apps.tachyon', 'com.imo.android.imoim', 'com.zoho.mail', 'ch.protonmail.android', 'com.android.email',
-  'com.samsung.android.email.provider', 'com.google.android.dialer', 'com.samsung.android.dialer', 'com.android.dialer',
-];
-const NEVER = new Set(NEVER_READ);
-
-/** A package an added app can be: a real package name, not a listed app's and never a messaging app's. */
-export function addedPackage(pkg: string): boolean {
-  return /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(pkg) && pkg.length <= 150 && !NEVER.has(pkg) && !BY_PACKAGE.has(pkg);
 }
 
 /**

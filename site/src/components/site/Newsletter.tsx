@@ -48,7 +48,7 @@ export function Newsletter({ source = "footer", className }: { source?: string; 
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-12 min-w-0 flex-1 rounded-full border border-input bg-card px-5 text-base outline-none transition focus:border-forest focus:ring-2 focus:ring-sage/40"
+          className="h-12 min-w-0 rounded-full border border-input bg-card px-5 text-base outline-none transition focus:border-forest focus:ring-2 focus:ring-sage/40 sm:flex-1"
         />
         <Button type="submit" variant="hero" size="xl" disabled={state === "loading"}>
           {state === "loading" ? "Subscribing…" : "Subscribe"}

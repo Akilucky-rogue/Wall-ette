@@ -22,6 +22,10 @@
  *   - an import that replaces them leaves the balance and the number of
  *     entries as they should be, and the balance check agrees
  *   - lists kept on the phone stay small and fresh
+ *   - the page that adds payments while the app is closed
+ *     (background/capture.ts) starts on its own and answers once: signed
+ *     out, a job it can't read, offline; without the app's bridge it does
+ *     nothing
  *
  * Usage (after `npm ci`): node scripts/check-captured.mjs
  * Exits with code 1 if any check fails.
@@ -42,6 +46,7 @@ writeFileSync(entry, [
   `export { readNotice, noticeEntryId, paymentEntry } from ${JSON.stringify(join(root, 'services', 'paymentAlerts.ts'))};`,
   `export { mergeImport, afterMerge, ledgerBalance, importTally } from ${JSON.stringify(join(root, 'services', 'statementImport.ts'))};`,
   `export { showAdded, getInbox } from ${JSON.stringify(join(root, 'services', 'paymentInbox.ts'))};`,
+  `export { signedRupees, addedNote, checkNote } from ${JSON.stringify(join(root, 'services', 'captureText.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'captured.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
@@ -126,6 +131,7 @@ console.log('Statement rows');
   eq('a category that only says money moved isn\'t carried', C.carryOver({ ...rows[3], category: 'Tea' }, wallet[3]).category, 'Tea');
   eq('the row\'s own note stays', C.carryOver({ ...rows[0], note: 'bank note' }, wallet[0]).note, 'bank note');
   ok('no time of day is carried (statement rows have none)', !('createdAt' in C.carryOver(rows[0], { ...wallet[0], createdAt: '2026-11-24T14:45:00.000Z' })));
+  eq('a link to Hub is carried (a split payment, or money paid back)', C.carryOver(rows[0], { ...wallet[0], hub: { group: 'G1', item: 'I1', kind: 'expense', share: 100 } }).hub, { group: 'G1', item: 'I1', kind: 'expense', share: 100 });
 
   // The import: rows in, the entries they stand for out, in one step.
   const ledger = { transactions: wallet, openingBalance: 10000, openingBalanceAsOf: '2026-11-01' };
@@ -202,9 +208,44 @@ console.log('Intake');
 // ── Shared text ──────────────────────────────────────────────────────────────
 console.log('Shared text');
 {
-  const w = C.sharedToCheck('Sent Rs.450.00 From HDFC Bank A/C *1234 To SWIGGY On 24/11/26 Ref 432112345678', new Date(at(20, 0)));
-  eq('a shared alert waits for a tap', [w.reason, w.entry.amount, w.entry.via, /^share-/.test(w.entry.id)], ['shared', 450, 'share', true]);
-  eq('shared text that is no payment', C.sharedToCheck('hello there', new Date(at(20, 0))), null);
+  // From 1.10.0 a sure shared payment is added (planShared); the rest wait for a tap.
+  // HDFC's UPI alert as it arrives, footer and all.
+  const sms = 'Sent Rs.450.00\nFrom HDFC Bank A/C *1234\nTo SWIGGY\nOn 24/11/26\nRef 432112345678\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808';
+  const later = new Date(at(9, 0, 27)); // shared three days on
+  const opts = { askFirst: false };
+  const sure = C.planShared(sms, later, [], [], opts);
+  eq('a sure shared alert is added', [sure.add?.amount, sure.add?.via, sure.add?.date, /^share-/.test(sure.add?.id ?? '')], [450, 'share', '2026-11-24', true]);
+  eq('the same text shared again: nothing new', C.planShared(sms, later, [sure.add], [], opts), { already: true });
+  eq('… or while it waits to be checked', C.planShared(sms, later, [], [{ entry: sure.add, text: sms, reason: 'shared', at: 0 }], opts), { already: true });
+  const fromApp = E('app-1', 450, 'EXPENSE', '2026-11-24', 'UPI/432112345678/SWIGGY', { via: 'hdfc' });
+  eq('a payment the phone already added, by its reference: nothing new', C.planShared(sms, later, [fromApp], [], opts), { already: true });
+  const typed = E('txn-1', 450, 'EXPENSE', '2026-11-24', 'Swiggy');
+  eq('the same amount that day, no reference to tell: asked about', C.planShared(sms, later, [typed], [], opts).check?.reason, 'in-wallet');
+  eq('… the day before too', C.planShared(sms, later, [{ ...typed, date: '2026-11-23' }], [], opts).check?.reason, 'in-wallet');
+  ok('… but not two days before', 'add' in C.planShared(sms, later, [{ ...typed, date: '2026-11-22' }], [], opts));
+  ok('another amount that day: added', 'add' in C.planShared(sms, later, [{ ...typed, amount: 451 }], [], opts));
+  ok('money in that day for the same amount: added', 'add' in C.planShared(sms, later, [{ ...typed, type: 'INCOME' }], [], opts));
+  eq('"Ask me first": asked about', C.planShared(sms, later, [], [], { askFirst: true }).check?.reason, 'shared');
+  // Cashback said to have arrived is money in the reader isn't sure of.
+  eq('not sure: asked about', C.planShared('₹150 cashback received. Reward for paying with Google Pay at More Supermarket.', later, [], [], opts).check?.reason, 'shared');
+  eq('the account it names', C.planShared(sms, later, [], [], { askFirst: false, accountFor: d => (d === '1234' ? 'acct-hdfc' : undefined) }).add?.account, 'acct-hdfc');
+  eq('shared text that is no payment', C.planShared('hello there', later, [], [], opts), null);
+}
+
+// ── What the phone says while the app is closed (from 1.10.0) ───────────────
+console.log('Notifications');
+{
+  const out = E('a1', 486, 'EXPENSE', '2026-11-24', 'UPI/432112345678/SWIGGY', { via: 'gpay', category: 'Food Delivery' });
+  const inn = E('a2', 5000.5, 'INCOME', '2026-11-24', 'UPI/432112345679/RAHUL SHARMA', { via: 'phonepe', category: 'Transfers' });
+  eq('money out and in', [C.signedRupees(out), C.signedRupees(inn), C.signedRupees({ type: 'EXPENSE', amount: 123456 })], ['−₹486', '+₹5,000.50', '−₹1,23,456']);
+  const one = C.addedNote([out]);
+  ok('one added: amount and payee, then the app', one.title.startsWith('−₹486 · ') && one.text === 'Added to Wall-ette from Google Pay.');
+  const many = C.addedNote([out, inn, { ...out, id: 'a3' }, { ...out, id: 'a4' }]);
+  eq('four added: a count, three shown and how many more', [many.title, / and 1 more\.$/.test(many.text)], ['Added 4 payments', true]);
+  eq('two added: both, with "and"', / and \+₹5,000\.50 /.test(C.addedNote([out, inn]).text), true);
+  const c = C.checkNote({ entry: out, text: 't', reason: 'maybe-twice', at: 0 });
+  ok('to check: asks, with why', c.title.startsWith('Add this? −₹486 · ') && /Maybe you paid twice\?$/.test(c.text));
+  eq('no payee: the category', C.checkNote({ entry: E('a5', 50, 'EXPENSE', '2026-11-24', undefined, { category: 'Shopping' }), text: 't', reason: 'unsure', at: 0 }).title, 'Add this? −₹50 · Shopping');
 }
 
 // ── Kept on the phone ────────────────────────────────────────────────────────
@@ -230,6 +271,54 @@ console.log('Lists');
   C.showAdded({ ids: ['h1'], apps: ['hdfc'], at: 3 });
   eq('once it has gone, the next payments start a new one', C.getInbox().added, { ids: ['h1'], apps: ['hdfc'], at: 3 });
   C.showAdded(null);
+}
+
+{
+  // The page CaptureRunner.java loads while the app is closed (background/capture.ts),
+  // run as the phone runs it: on its own, answering once through the bridge,
+  // with stand-ins for Firebase. (A constant reached before its line had run
+  // made every job fail at the start in a test build of 1.10.0.)
+  const FIRESTORE = ['collection', 'doc', 'documentId', 'getDoc', 'getDocs', 'query', 'where', 'deleteField', 'writeBatch'];
+  const stubs = {
+    'firebase/app': 'export const initializeApp = () => ({});',
+    'firebase/auth': 'export const browserLocalPersistence = {}; export const indexedDBLocalPersistence = {}; export const initializeAuth = () => globalThis.__auth;',
+    'firebase/firestore': [
+      ...FIRESTORE.map(n => `export const ${n} = (...a) => globalThis.__firestore(${JSON.stringify(n)}, a);`),
+      'export const initializeFirestore = () => ({});',
+      'export const memoryLocalCache = () => ({});',
+      'export class FieldPath { constructor(...p) { this.p = p; } }',
+    ].join('\n'),
+  };
+  const pageDir = mkdtempSync(join(tmpdir(), 'wallette-capture-page-'));
+  const page = join(pageDir, 'capture.mjs');
+  await build({
+    entryPoints: [join(root, 'background', 'capture.ts')], outfile: page, bundle: true, platform: 'neutral', format: 'esm', logLevel: 'error',
+    plugins: [{ name: 'firebase-stand-ins', setup(b) {
+      b.onResolve({ filter: /^firebase\/(app|auth|firestore)$/ }, a => ({ path: a.path, namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: stubs[a.path], loader: 'js' }));
+    } }],
+  });
+  let run = 0;
+  // Loads the page once with this bridge and auth; resolves with what it answered.
+  const loadPage = async ({ job = '{"kind":"notices"}', notices = '[]', user = null, firestore = () => { throw new Error('offline'); }, bridge = true } = {}) => {
+    const answers = [];
+    globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    globalThis.__auth = { authStateReady: async () => {}, currentUser: user };
+    globalThis.__firestore = (name, args) => firestore(name, args);
+    globalThis.window = bridge ? { WalletteCapture: { job: () => job, notices: () => notices, done: r => answers.push(JSON.parse(r)) } } : {};
+    await import(`${pathToFileURL(page).href}?run=${run++}`);
+    await new Promise(r => setTimeout(r, 50));
+    return answers;
+  };
+  eq('signed out: answers once, signed-out', await loadPage(), [{ status: 'signed-out' }]);
+  const broken = await loadPage({ job: 'not a job' });
+  eq('a job it can\'t read: answers once, to try again', broken.map(a => a.status), ['retry']);
+  ok('… saying why', typeof broken[0]?.error === 'string' && broken[0].error.length > 0);
+  const offline = await loadPage({ user: { uid: 'u1' }, notices: JSON.stringify([{ id: 'n1', pkg: 'com.google.android.apps.nbu.paisa.user', posted: Date.now(), text: '₹60 paid to Chai Point via UPI.' }]) });
+  eq('offline while signed in: answers once, to try again', offline.map(a => [a.status, a.error]), [['retry', 'offline']]);
+  eq('without the app\'s bridge (the web app\'s copy) it does nothing', await loadPage({ bridge: false }), []);
+  rmSync(pageDir, { recursive: true, force: true });
+  delete globalThis.window;
 }
 
 console.log(failures ? `\n${failures} of ${checks} checks failed` : `\nAll ${checks} checks passed`);

@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
@@ -14,6 +15,9 @@ import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends BridgeActivity {
 
@@ -25,14 +29,31 @@ public class MainActivity extends BridgeActivity {
     // white (androidx's default dark scrim).
     private static final int DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b);
 
+    /**
+     * The app is in front (resumed): it reads payments from your apps itself
+     * then, so the phone doesn't in the background (CaptureJob, from 1.10.0).
+     */
+    static volatile boolean inFront = false;
+
+    /** Debug and test builds: a notices job's answer to post once the app leaves the front (takeTestHooks). */
+    private JSONObject fakeCapture;
+
+    // Off while the app is being developed and tested, so testers can take
+    // screenshots of the Play app too (agreed 29 Nov 2026; 1.11.0 turned it
+    // on and 1.11.1 off again, the owner asking on 1 Dec 2026 to wait until
+    // testing is done). Set it back to true in the build for the Production
+    // release (docs/PLAY_SUBMISSION.md, section 8).
+    private static final boolean BLOCK_SCREEN_CAPTURE = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Balances and statements stay out of screenshots, screen recordings
-        // and the recent-apps preview (audit M11). Set before the WebView is
-        // created so no frame is shown without it. Debug builds leave screen
-        // capture on, so test and store screenshots can still be taken there.
+        // and the recent-apps preview (audit M11), once BLOCK_SCREEN_CAPTURE
+        // is on again. Set before the WebView is created so no frame is shown
+        // without it. Debug builds leave screen capture on, so test and store
+        // screenshots can still be taken there.
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        if (!debuggable) {
+        if (BLOCK_SCREEN_CAPTURE && !debuggable) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
         // The app's own plugin: payments from notifications and Share to
@@ -59,12 +80,59 @@ public class MainActivity extends BridgeActivity {
         });
 
         takeShare(getIntent());
+        // Tells people when an update is out, even while the app is closed (from 1.10.0).
+        UpdateCheckJob.schedule(this);
+        takeTestHooks(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         takeShare(intent);
+        takeTestHooks(intent);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        inFront = true;
+        // The app shows these payments itself now.
+        CaptureNotices.clear(this);
+        CaptureJob.appOpened(this);
+    }
+
+    @Override
+    public void onPause() {
+        inFront = false;
+        super.onPause();
+        if (fakeCapture != null) {
+            CaptureNotices.post(this, fakeCapture);
+            fakeCapture = null;
+        }
+    }
+
+    /**
+     * Debug and test builds only: `--ei fakeUpdate <versionCode>` on
+     * `adb shell am start` makes the update check answer as if Google Play
+     * offered that version (-1: nothing newer; 0: ask Play again), so its
+     * notification can be tried without Play (UpdateCheckJob.fake).
+     * `--es fakeCapture <base64 of a result's JSON>` posts the notifications
+     * a notices job would for that answer (background/capture.ts's Result)
+     * once the app leaves the front, so they and their buttons can be tried
+     * without a signed-in wallet.
+     */
+    private void takeTestHooks(Intent intent) {
+        if (intent == null || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        if (intent.hasExtra("fakeUpdate")) UpdateCheckJob.fake(this, intent.getIntExtra("fakeUpdate", 0));
+        String capture = intent.getStringExtra("fakeCapture");
+        if (capture != null) {
+            try {
+                fakeCapture = new JSONObject(new String(Base64.decode(capture, Base64.DEFAULT), StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException | JSONException e) {
+                // Not a result: nothing to post.
+            }
+            intent.removeExtra("fakeCapture");
+        }
     }
 
     /**

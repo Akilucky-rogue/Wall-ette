@@ -8,6 +8,8 @@
 // be on CATEGORIES in types.ts; the return type makes tsc check that (M10).
 
 import type { Category } from '../types';
+import { brandIn, brandOf } from './brands';
+import { payeeFields } from './narration';
 
 export type RowDirection = 'income' | 'expense';
 
@@ -16,7 +18,7 @@ export type RowDirection = 'income' | 'expense';
  * to them are filed as Investment; services/spend.ts also treats credits from
  * them as money moved, not income.
  */
-export const INVESTMENT_PLATFORM = /zerodha|groww|kuvera|paytm.?money|coin.?zerodha|angel.?broking|motilaloswal|hdfc.?sec|icicidirect|upstox|trftochoice|choice.?equity|razorpaytp.*choice|indian.?clearing|\biccl\b|bse.?star|nsccl|etmoney|et.?money|scripbox|fisdom|5paisa|smallcase|indmoney|sharekhan|kotak.?sec|axis.?direct|mstock|samco/;
+export const INVESTMENT_PLATFORM = /zerodha|groww|nextbillion|kuvera|paytm.?money|coin.?zerodha|angel.?broking|angel.?one|motilaloswal|hdfc.?sec|icicidirect|upstox|\brksv\b|trftochoice|choice.?equity|razorpaytp.*choice|indian.?clearing|\biccl\b|bse.?star|nsccl|etmoney|et.?money|scripbox|fisdom|5paisa|smallcase|indmoney|sharekhan|kotak.?sec|axis.?direct|mstock|samco|cybrill|camsonline|\bcams\b|kfintech|karvy|mf.?central/;
 
 /**
  * Clean up a statement narration: collapse whitespace and drop punctuation,
@@ -39,16 +41,29 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
   // ── INCOME categories ────────────────────────────────────────────────────
   if (type === 'income') {
     if (desc.match(/\bsal\b|salary|payroll|stipend|ctc/)) return 'Salary';
+    // Cash paid in at a branch or a deposit machine (CDM, BNA): money moved
+    // from your cash, not income, once you keep a Cash account.
+    if (desc.match(/cash ?dep(osit)?|\bby cash\b|\bcdm\b|\bbna\b|\bcsh ?dep/)) return 'Cash Deposit';
     if (desc.match(/bonus|incentive|reward|cashback|\bcb\b/)) return 'Bonus';
     // Units sold back to a fund: your own money returning, not income (the
     // audits found redemptions filed as Investment Returns).
     if (desc.match(/redemption|redeem|\brdm\b|\bredm\b/)) return 'Redemption proceeds';
     // ACH credits from companies (HDFC "ACH C-", Saraswat "ACH Credit:") are dividends.
-    if (desc.match(/dividend|mutual.?fund|\bmf\b|sip.?return|nav|\bach ?c-|ach.?credit/)) return 'Investment Returns';
+    // Dividends also come as "FINDIV", "INT DIV", "FNLDIV" in a company's NACH credit.
+    if (desc.match(/dividend|mutual.?fund|\bmf\b|sip.?return|nav|\bach ?c-|ach.?credit|(?:fin|int|fnl|final|interim|spl|special) ?div|\bdiv\b/)) return 'Investment Returns';
     if (desc.match(/interest|fd.?int|recurring.?dep|int.?cr|\bint\.? ?pd\b|\bint\.? ?paid/)) return 'Interest Income';
-    if (desc.match(/refund|reversal|chargeback|return|rfd/)) return 'Refunds';
+    // "UPI-REV/…" and "UPI/CREDIT ADJUSTMENT/…": a failed payment's money back.
+    if (desc.match(/refund|reversal|reversed|chargeback|return|rfd|\brev\b|credit ?adjustment/)) return 'Refunds';
     if (desc.match(/freelance|invoice|consulting|payment.?received/)) return 'Freelance';
     if (desc.match(/rent.?received|rental.?income/)) return 'Rental Income';
+    // A life insurer paying out (maturity, survival benefit, annuity).
+    if (desc.match(/life ?insur|\blic\b|life ?ins\b/)) return 'Investment Returns';
+    // A company's NACH or ACH credit: dividends, bond interest, payouts.
+    if (desc.match(/^(?:nach|ach)\b|\bn?ach\//)) return 'Investment Returns';
+    // Money back from a shop, an app or a biller is a refund; from a broker,
+    // a lender or a card it's money moving (services/spend.ts).
+    const from = brandOfNarration(description);
+    if (from?.category && !['Investment', 'Loan & EMI', 'Credit Card'].includes(from.category)) return 'Refunds';
     // Generic transfers in — keep as last resort
     return 'Transfer In';
   }
@@ -61,6 +76,9 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
   if (desc.match(/dominos|dominoes|pizza.?hut|kfc|mcdonalds|mcd\b|burger.?king|subway|naturals.?ice/))
     return 'Dining';
   if (desc.match(/restaurant|dhaba|hotel.?food|biryani|thali|mess\b|canteen|cafeteria/))
+    return 'Dining';
+  // A note typed with the payment ("UPI/MOB/…/food").
+  if (desc.match(/\bfood\b|\blunch\b|\bdinner\b|\bbreakfast\b|\bsnacks\b/))
     return 'Dining';
 
   // ── EXPENSE: Groceries ───────────────────────────────────────────────────
@@ -146,7 +164,7 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
     return 'Investment';
 
   // ── EXPENSE: Loans & EMI ─────────────────────────────────────────────────
-  if (desc.match(/\bemi\b|loan.?emi|equated|home.?loan|car.?loan|personal.?loan|education.?loan|hl\b|pl\b/))
+  if (desc.match(/\bemi\b|loan.?emi|equated|home.?loan|car.?loan|personal.?loan|education.?loan|hl\b|pl\b|repayment/))
     return 'Loan & EMI';
   if (desc.match(/credit.?card.?bill|cc.?payment|card.?due|amex|hdfc.?cc|sbi.?card|cred.?club|\bcred\b/))
     return 'Credit Card';
@@ -170,6 +188,11 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
   if (desc.match(/gym\b|fitness|cult.?fit|gold.?gym|anytime.?fitness/))
     return 'Gym';
 
+  // ── EXPENSE: a shop, app or biller known by name (services/brands.ts) ────
+  // Even cut short: "UPI/DR/…/MC DONAL/HDFC/mcdonal/…", "…/BIGTREE/UTIB/bookmys/…".
+  const brand = brandOfNarration(description);
+  if (brand?.category) return brand.category;
+
   // ── EXPENSE: Transfers (classify last — very broad) ──────────────────────
   // UPIAR/UPIAB: Union Bank's UPI debits and credits.
   // "IMP P2A": Equitas's IMPS transfers.
@@ -177,4 +200,14 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
     return 'Transfer Out';
 
   return 'Other';
+}
+
+/**
+ * The shop, app or biller a narration names (services/brands.ts). A
+ * narration of one field is a name on its own (a payment app's "Blue Tokai
+ * Coffee"); otherwise the payee and UPI ID fields are read.
+ */
+function brandOfNarration(description: string) {
+  const fields = payeeFields(description);
+  return fields.length === 1 ? brandOf(fields[0]) : brandIn(fields);
 }

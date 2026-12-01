@@ -105,6 +105,347 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == userId;
     }
 
+    // ========== HUB: SPLITTING WITH FRIENDS (from 1.7.0) ==========
+    // Checked by scripts/check-hub-rules.mjs on the emulator.
+    // docs/PLAN_1.7.0_HUB.md. hubGroups/{groupId} is shared by the accounts
+    // in its memberUids; its members/ are people in the group (a placeholder
+    // has no uid until its friend claims it through an invite), items/ its
+    // expenses and settlements, amounts in whole paise. Only the server
+    // (functions/src/hub.ts) adds an account to a group or ties a member to
+    // an account, so nobody can join without an invite or pose as someone
+    // else; a member's UPI ID is changed by that member's own account only.
+    // hubInvites falls to the deny-by-default rule: server only.
+    function hubGroupPath(groupId) {
+      return /databases/$(database)/documents/hubGroups/$(groupId);
+    }
+    function inHub(groupId) {
+      return request.auth != null && request.auth.uid in get(hubGroupPath(groupId)).data.memberUids;
+    }
+    // In a batch that creates the group too (its first members).
+    function inHubAfter(groupId) {
+      return request.auth != null && request.auth.uid in getAfter(hubGroupPath(groupId)).data.memberUids;
+    }
+    function hubText(v, max) {
+      return v is string && v.size() > 0 && v.size() <= max;
+    }
+    function hubGroupShape(d) {
+      return d.keys().hasOnly(['name', 'kind', 'createdBy', 'memberUids', 'simplify', 'createdAt', 'updatedAt'])
+          && hubText(d.name, 60)
+          && d.kind in ['group', 'pair']
+          && d.simplify is bool
+          && d.memberUids is list && d.memberUids.size() >= 1 && d.memberUids.size() <= 50;
+    }
+    match /hubGroups/{groupId} {
+      allow get: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      // Queries must ask for the groups whose memberUids contain the caller.
+      allow list: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      allow create: if request.auth != null
+                    && hubGroupShape(request.resource.data)
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.memberUids == [request.auth.uid];
+      // Members change the name and Simplify; an account leaves by taking
+      // only itself out. Accounts are added by the server alone.
+      allow update: if request.auth != null
+                    && request.auth.uid in resource.data.memberUids
+                    && hubGroupShape(request.resource.data)
+                    && request.resource.data.createdBy == resource.data.createdBy
+                    && request.resource.data.kind == resource.data.kind
+                    && (request.resource.data.memberUids == resource.data.memberUids
+                        || request.resource.data.memberUids == resource.data.memberUids.removeAll([request.auth.uid]));
+      // A group nobody else has joined can be deleted by its one account
+      // (its items and members first: see the deletes below).
+      allow delete: if request.auth != null && resource.data.memberUids == [request.auth.uid];
+
+      match /members/{memberId} {
+        allow read: if inHub(groupId);
+        // A placeholder: a name only. Its creator's own member, with their
+        // uid (and their UPI ID, if they have one), only while creating the
+        // group they created.
+        allow create: if inHubAfter(groupId)
+                      && request.resource.data.keys().hasOnly(['name', 'uid', 'upi', 'addedBy', 'addedAt'])
+                      && hubText(request.resource.data.name, 40)
+                      && request.resource.data.addedBy == request.auth.uid
+                      && (!('upi' in request.resource.data)
+                          || (request.resource.data.get('uid', null) == request.auth.uid
+                              && hubText(request.resource.data.upi, 100)))
+                      && (!('uid' in request.resource.data)
+                          || (request.resource.data.uid == request.auth.uid
+                              && getAfter(hubGroupPath(groupId)).data.createdBy == request.auth.uid
+                              && !exists(hubGroupPath(groupId))));
+        // Names of placeholders and of yourself, and taking either out of
+        // the group (left); your own UPI ID. The tie to an account never
+        // changes here.
+        allow update: if inHub(groupId)
+                      && request.resource.data.keys().hasOnly(['name', 'uid', 'upi', 'left', 'addedBy', 'addedAt'])
+                      && hubText(request.resource.data.name, 40)
+                      && request.resource.data.get('uid', null) == resource.data.get('uid', null)
+                      && request.resource.data.addedBy == resource.data.addedBy
+                      && (request.resource.data.name == resource.data.name
+                          || !('uid' in resource.data)
+                          || resource.data.uid == request.auth.uid)
+                      && (request.resource.data.get('upi', null) == resource.data.get('upi', null)
+                          || resource.data.get('uid', null) == request.auth.uid)
+                      && (!('upi' in request.resource.data) || hubText(request.resource.data.upi, 100))
+                      && (!('left' in request.resource.data) || request.resource.data.left is bool)
+                      && (request.resource.data.get('left', false) == resource.data.get('left', false)
+                          || !('uid' in resource.data)
+                          || resource.data.uid == request.auth.uid);
+        allow delete: if hubSoleAccount(groupId);
+      }
+
+      match /items/{itemId} {
+        allow read: if inHub(groupId);
+        allow create: if inHub(groupId)
+                      && hubItemShape(request.resource.data)
+                      && request.resource.data.createdBy == request.auth.uid
+                      && (request.resource.data.kind == 'expense'
+                          || request.resource.data.get('status', 'confirmed') in ['pending', 'confirmed']);
+        // Anyone in the group edits or deletes (deleted: true; nothing is
+        // removed). A pending UPI settlement is confirmed by the person paid,
+        // or, for a placeholder, by whoever recorded it.
+        allow update: if inHub(groupId)
+                      && hubItemShape(request.resource.data)
+                      && request.resource.data.createdBy == resource.data.createdBy
+                      && request.resource.data.kind == resource.data.kind
+                      && (request.resource.data.get('status', null) == resource.data.get('status', null)
+                          || (resource.data.get('status', null) == 'pending'
+                              && request.resource.data.status == 'confirmed'
+                              && hubCanConfirm(groupId, resource.data)));
+        allow delete: if hubSoleAccount(groupId);
+      }
+    }
+    // The caller is the group's one account: nobody else can see what's deleted.
+    function hubSoleAccount(groupId) {
+      return request.auth != null && get(hubGroupPath(groupId)).data.memberUids == [request.auth.uid];
+    }
+    function hubItemShape(d) {
+      return d.keys().hasOnly(['kind', 'title', 'amount', 'date', 'paidBy', 'to', 'split', 'owed', 'category',
+                               'note', 'status', 'method', 'deleted', 'createdBy', 'createdAt', 'updatedAt', 'updatedBy'])
+          && d.kind in ['expense', 'settle']
+          && hubText(d.title, 80)
+          && d.amount is int && d.amount > 0 && d.amount <= 10000000000
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && hubText(d.paidBy, 40)
+          && (d.kind == 'expense'
+              ? (d.owed is map && d.owed.size() >= 1 && d.owed.size() <= 50)
+              : (hubText(d.get('to', ''), 40) && d.to != d.paidBy))
+          && (!('note' in d) || (d.note is string && d.note.size() <= 300))
+          && (!('category' in d) || hubText(d.category, 40))
+          && (!('deleted' in d) || d.deleted is bool)
+          && (!('method' in d) || d.method in ['upi', 'cash', 'other']);
+    }
+    function hubCanConfirm(groupId, item) {
+      let to = get(/databases/$(database)/documents/hubGroups/$(groupId)/members/$(item.to)).data;
+      return to.get('uid', null) == request.auth.uid
+          || (to.get('uid', null) == null && item.createdBy == request.auth.uid);
+    }
+
+    // ========== PROFILES YOU MANAGE (from 1.9.0) ==========
+    // Checked by scripts/check-profile-rules.mjs on the emulator.
+    // users/{uid}/profiles/{pid}: a wallet inside the account for family who
+    // don't sign in (services/profileStore.ts). The account's own, like its
+    // wallet: its settings, and its entries by month in the account's shape.
+    match /users/{userId}/profiles/{profileId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                    && profileId.matches('^[A-Za-z0-9]{1,40}$')
+                    && request.resource.data.keys().hasOnly(['name', 'createdAt', 'updatedAt'])
+                    && hubText(request.resource.data.name, 40);
+
+      match /settings/{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /months/{monthId} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null && request.auth.uid == userId
+                      && monthId.matches('^[0-9]{4}-[0-9]{2}(-[0-9]+)?$')
+                      && request.resource.data.keys().hasOnly(['entries'])
+                      && (!('entries' in request.resource.data)
+                          || (request.resource.data.entries is map
+                              && request.resource.data.entries.size() <= 5000));
+      }
+    }
+
+    // ========== YOUR OWN BANK (from 1.10.0) ==========
+    // Checked by scripts/check-bank-profile-rules.mjs on the emulator.
+    // users/{uid}/bankProfiles/{id}: how to read a bank's statements that
+    // Wall-ette can't read yet (services/bankProfileStore.ts). Only the
+    // layout: the heading row's signature and which column is which. No
+    // rows, amounts or names, so each is small (under 4 KB).
+    match /users/{userId}/bankProfiles/{setupId} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+                    && setupId.matches('^[A-Za-z0-9]{1,40}$')
+                    && bankSetupShape(request.resource.data);
+    }
+    function bankSetupShape(d) {
+      return d.keys().hasOnly(['v', 'name', 'bank', 'signature', 'columns', 'dates', 'amounts', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['v', 'name', 'bank', 'signature', 'columns', 'dates', 'amounts', 'createdAt', 'updatedAt'])
+          && d.v == 1
+          && hubText(d.name, 40)
+          && hubText(d.bank, 40)
+          && hubText(d.signature, 1000)
+          && d.dates in ['dmy', 'mdy']
+          && d.amounts in ['split', 'drcr', 'signed']
+          && hubText(d.createdAt, 30)
+          && hubText(d.updatedAt, 30)
+          && d.columns is map
+          && d.columns.keys().hasOnly(['date', 'narration', 'narration2', 'out', 'in', 'amount', 'drcr', 'balance', 'ref'])
+          && d.columns.keys().hasAll(['date', 'narration'])
+          && bankColumns(d.columns, ['date', 'narration', 'narration2', 'out', 'in', 'amount', 'drcr', 'balance', 'ref'])
+          && ((d.amounts == 'split' && d.columns.keys().hasAll(['out', 'in']) && !d.columns.keys().hasAny(['amount', 'drcr']))
+              || (d.amounts == 'drcr' && d.columns.keys().hasAll(['amount']) && !d.columns.keys().hasAny(['out', 'in']))
+              || (d.amounts == 'signed' && d.columns.keys().hasAll(['amount']) && !d.columns.keys().hasAny(['out', 'in', 'drcr'])));
+    }
+    // Each column given is a place from A (0) to CV (99).
+    function bankColumns(c, keys) {
+      return bankColumn(c, keys[0]) && bankColumn(c, keys[1]) && bankColumn(c, keys[2])
+          && bankColumn(c, keys[3]) && bankColumn(c, keys[4]) && bankColumn(c, keys[5])
+          && bankColumn(c, keys[6]) && bankColumn(c, keys[7]) && bankColumn(c, keys[8]);
+    }
+    function bankColumn(c, key) {
+      return !(key in c) || (c[key] is int && c[key] >= 0 && c[key] < 100);
+    }
+
+    // ========== FAMILY (from 1.9.0) ==========
+    // Checked by scripts/check-family-rules.mjs on the emulator.
+    // docs/PLAN_1.9.0.md. families/{familyId} is shared by the accounts in its
+    // memberUids (10 at most). The app creates a family with itself as its
+    // one account and owner; its owner renames it. Only the server
+    // (functions: familyJoin, familyLeave, familyRemove, forgetFamily) adds or
+    // takes out an account, changes the owner or deletes a family. Each member
+    // changes only its own member (name, what it shares, from which month)
+    // and writes only its own months, at the level it chose and from the
+    // month it chose. A profile an account manages ({uid}~{pid}, role
+    // profile) is added, changed and shared by that account alone; the
+    // server takes it out. familyInvites falls to the deny-by-default rule:
+    // server only.
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+    function inFamily(familyId) {
+      return request.auth != null && request.auth.uid in get(familyPath(familyId)).data.memberUids;
+    }
+    function familyShape(d) {
+      return d.keys().hasOnly(['name', 'createdBy', 'ownerUid', 'memberUids', 'budgets', 'createdAt', 'updatedAt'])
+          && hubText(d.name, 60)
+          && d.createdBy is string && d.ownerUid is string
+          && d.memberUids is list && d.memberUids.size() >= 1 && d.memberUids.size() <= 10
+          && (!('budgets' in d) || familyBudgets(d.budgets))
+          && d.get('createdAt', '') is string && d.get('updatedAt', '') is string;
+    }
+    // Household budgets (from 1.10.0, services/familyBudgets.ts): twenty at
+    // most, each a spending category from the app's list (BUDGET_CATEGORIES;
+    // scripts/check-family-budgets.mjs checks the lists match). Amounts are
+    // read through asFamilyBudgets, which leaves out anything not whole paise.
+    function familyBudgets(b) {
+      return b is map && b.size() <= 20
+          && b.keys().hasOnly([
+            'Groceries', 'Dining', 'Food Delivery', 'Coffee', 'Transport', 'Fuel', 'Parking', 'Taxi & Cab',
+            'Metro', 'Train', 'Flights', 'Shopping', 'Online Shopping', 'Electronics', 'Clothing',
+            'Furniture', 'Entertainment', 'Movies', 'Streaming', 'Music', 'Games', 'Utilities',
+            'Electricity', 'Water', 'Gas', 'Phone & Internet', 'Healthcare', 'Pharmacy', 'Doctor & Hospital',
+            'Insurance', 'Education', 'Books', 'Courses', 'Bills', 'Rent', 'Loan & EMI', 'Credit Card',
+            'Subscriptions', 'Software', 'Gym', 'Charity', 'Travel', 'Hotel', 'Vacation', 'Personal Care',
+            'Beauty', 'Pets', 'Gifts', 'Cash Withdrawal', 'Other'
+          ]);
+    }
+    function familyMonthKey(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+    function familyMemberShape(d) {
+      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'joinedAt', 'updatedAt', 'managedBy'])
+          && hubText(d.name, 40)
+          && d.role in ['owner', 'member', 'profile']
+          && (d.role == 'profile') == ('managedBy' in d)
+          && d.share in ['none', 'totals', 'entries']
+          && familyMonthKey(d.shareFrom)
+          && d.joinedAt is string
+          && d.get('updatedAt', '') is string;
+    }
+    // Whole paise, up to ₹1,000 crore.
+    function familyPaise(v) {
+      return v is int && v >= 0 && v <= 100000000000;
+    }
+    function familyMonthShape(d) {
+      return d.keys().hasOnly(['member', 'month', 'level', 'spent', 'in', 'family', 'household', 'byCategory', 'entries', 'updatedAt'])
+          && familyMonthKey(d.month)
+          && d.level in ['totals', 'entries']
+          && familyPaise(d.get('spent', -1)) && familyPaise(d.get('in', -1))
+          && familyPaise(d.get('family', -1)) && familyPaise(d.get('household', -1))
+          && d.byCategory is map && d.byCategory.size() <= 60
+          && (d.level == 'entries'
+              ? (d.get('entries', null) is list && d.entries.size() <= 3000)
+              : !('entries' in d))
+          && d.updatedAt is string;
+    }
+    // A profile this account manages, by its member key.
+    function familyProfileOfMine(memberId) {
+      return memberId is string && memberId.matches('^' + request.auth.uid + '~[A-Za-z0-9]{1,40}$');
+    }
+    // A month its member chose to share, at their level, from their first
+    // month: yours, or a profile's you manage.
+    function familyMayShare(familyId, d) {
+      let m = get(/databases/$(database)/documents/families/$(familyId)/members/$(d.member)).data;
+      return m.share == d.level && d.month >= m.shareFrom
+          && (d.member == request.auth.uid || m.get('managedBy', '') == request.auth.uid);
+    }
+    match /families/{familyId} {
+      allow get: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      // Queries must ask for the families whose memberUids contain the caller.
+      allow list: if request.auth != null && request.auth.uid in resource.data.memberUids;
+      allow create: if request.auth != null
+                    && familyShape(request.resource.data)
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.memberUids == [request.auth.uid];
+      // The owner renames it and sets its budgets; nothing else changes from the app.
+      allow update: if request.auth != null
+                    && resource.data.ownerUid == request.auth.uid
+                    && familyShape(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'budgets', 'updatedAt']);
+
+      match /members/{memberId} {
+        allow read: if inFamily(familyId);
+        // Its starter's own member, while starting the family (one batch);
+        // or a profile you manage, one of your account's.
+        allow create: if request.auth != null
+                      && familyMemberShape(request.resource.data)
+                      && ((memberId == request.auth.uid
+                           && !exists(familyPath(familyId))
+                           && getAfter(familyPath(familyId)).data.createdBy == request.auth.uid
+                           && request.resource.data.role == 'owner')
+                          || (familyProfileOfMine(memberId)
+                              && inFamily(familyId)
+                              && request.resource.data.role == 'profile'
+                              && request.resource.data.managedBy == request.auth.uid
+                              && exists(/databases/$(database)/documents/users/$(request.auth.uid)/profiles/$(memberId.split('~')[1]))));
+        // Your own, or a profile's you manage: the name in the family, what
+        // it shares and from when.
+        allow update: if inFamily(familyId)
+                      && (memberId == request.auth.uid
+                          || (familyProfileOfMine(memberId) && resource.data.get('managedBy', '') == request.auth.uid))
+                      && familyMemberShape(request.resource.data)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'share', 'shareFrom', 'updatedAt']);
+      }
+
+      match /months/{monthId} {
+        allow read: if inFamily(familyId);
+        allow create, update: if inFamily(familyId)
+                      && familyMonthShape(request.resource.data)
+                      && (request.resource.data.member == request.auth.uid
+                          || familyProfileOfMine(request.resource.data.member))
+                      && monthId == request.resource.data.member + '_' + request.resource.data.month
+                      && familyMayShare(familyId, request.resource.data);
+        // Your own months, or a profile's you manage, any time you're in the
+        // family (changing what's shared).
+        allow delete: if inFamily(familyId)
+                      && (resource.data.member == request.auth.uid
+                          || (familyProfileOfMine(resource.data.member)
+                              && get(/databases/$(database)/documents/families/$(familyId)/members/$(resource.data.member)).data.get('managedBy', '') == request.auth.uid));
+      }
+    }
+
     // ========== WEBSITE FORMS (wall-ette.com) ==========
     // Anyone may send a contact message or join the Monthly Check-in; no one
     // can read, change or delete them from outside (read them in the Firebase

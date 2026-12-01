@@ -13,6 +13,13 @@
 //   1. (as above)
 //   2. Investments (debits filed as Investment, credits from a broker or a
 //      fund redemption) and balance adjustments are money moved.
+//   Hub (from 1.7.0): money paid back between friends, and the part of a
+//   split payment they owe you (services/hubLedger.ts), are money moved.
+//   Cash (from 1.8.0): with a Cash account, withdrawals and cash deposits
+//   after its cash was counted, and their Cash side, are money moved
+//   (services/accounts.ts); a transfer between two of your accounts found in
+//   both statements (services/ownTransfers.ts) is money moved unless a payee
+//   rule says otherwise.
 //   3. Everything else counts: debits as spending, credits as income.
 // Money moved stays in the balance but is neither spending nor income. Every
 // screen reads totals through flowClassifier (via the wallet's flowOf and
@@ -21,9 +28,10 @@
 import { Transaction, TransactionType, type PayeeKind, type PayeeRule } from '../types';
 import { INVESTMENT_PLATFORM } from './categorize';
 import { payeeFields } from './narration';
+import { movesCash } from './accounts';
 
 export type Flow = 'spend' | 'income' | 'moved';
-export type MovedKind = 'mine' | 'family' | 'investment' | 'ignore' | 'adjustment' | 'reversal';
+export type MovedKind = 'mine' | 'family' | 'investment' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash';
 
 export interface FlowInfo {
   flow: Flow;
@@ -40,6 +48,8 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   ignore: 'Not counted',
   adjustment: 'Adjustments',
   reversal: 'Reversed',
+  hub: 'Split with friends',
+  cash: 'Cash',
 };
 
 const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore']);
@@ -64,10 +74,21 @@ export const MIN_MATCH = 2;
  * their reversals. Results are cached per transaction object; make a new
  * classifier when either changes.
  */
+/** What the wallet knows beyond payee rules: Cash and transfers between your accounts. */
+export interface FlowExtras {
+  /** cashSince(accounts): from this day on, withdrawals and deposits move cash. */
+  cashSince?: string | null;
+  /** ownTransferPairs(…): entries that are one half of a transfer between your accounts. */
+  ownPairs?: ReadonlyMap<string, string>;
+}
+
 export function flowClassifier(
   rules: readonly PayeeRule[],
   reversed: ReadonlySet<string> = new Set(),
+  extras: FlowExtras = {},
 ): (t: Transaction) => FlowInfo {
+  const since = extras.cashSince ?? null;
+  const own = extras.ownPairs;
   const compiled = rules
     .map(rule => ({ rule, needle: ` ${matchText(rule.match)} ` }))
     .filter(r => r.needle.trim().length >= MIN_MATCH)
@@ -85,11 +106,19 @@ export function flowClassifier(
     const match = reversed.has(t.id) ? undefined : compiled.find(c => haystack.includes(c.needle));
     if (reversed.has(t.id)) {
       info = { flow: 'moved', moved: 'reversal', rule: null };
+    } else if (t.cashOf || movesCash(t, since)) {
+      info = { flow: 'moved', moved: 'cash', rule: null };
+    } else if (t.hub?.kind === 'settle' || t.hubPart === 'lent') {
+      info = { flow: 'moved', moved: 'hub', rule: null };
+    } else if (t.hubPart === 'owed') {
+      info = { flow: 'spend', moved: null, rule: null };
     } else if (match) {
       const kind = match.rule.kind;
       info = MOVED_KINDS.has(kind)
         ? { flow: 'moved', moved: kind as MovedKind, rule: match.rule }
         : { flow: counted, moved: null, rule: match.rule };
+    } else if (own?.has(t.id)) {
+      info = { flow: 'moved', moved: 'mine', rule: null };
     } else if (t.category === 'Adjustment') {
       info = { flow: 'moved', moved: 'adjustment', rule: null };
     } else if (!income && t.category === 'Investment') {

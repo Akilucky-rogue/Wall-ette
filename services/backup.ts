@@ -8,7 +8,11 @@
  * holds every entry and the settings that rebuild the wallet: the opening
  * balance and the day it's anchored to, budgets, the savings goal, the daily
  * limit and the Money moved rules. Version 1 files (1.5.7 and earlier) hold
- * the entries and the opening balance.
+ * the entries and the opening balance. From 1.8.0 version 3 files also
+ * carry Cash (an account with the key "cash", and entries in it), accounts'
+ * names, entries refused as transfers between your accounts, the name you
+ * gave Wall·ette and your pay day; an older Wall-ette reads them without
+ * those.
  *
  * A restore only adds. Entries the wallet already has (same id) are skipped,
  * so restoring a file twice changes nothing, and nothing in the wallet is
@@ -18,11 +22,13 @@
  * only the fields an entry has are kept, ids must be usable as Firestore
  * document ids, and anything malformed is counted and left out.
  *
- * Types, the TransactionType enum and services/accounts.ts only, so
+ * Types, the TransactionType enum, services/accounts.ts and
+ * services/onboarding.ts only, so
  * scripts/check-restore.mjs can test it in Node.
  */
 import { TransactionType, type PayeeKind, type PayeeRule, type Transaction } from '../types';
-import { type AccountAnchor, type AccountAnchors, asAccountAnchors } from './accounts';
+import { type AccountAnchor, type AccountAnchors, asAccountAnchors, CASH_KEY } from './accounts';
+import { cleanPayDay } from './onboarding';
 
 export const BACKUP_APP = 'Wall-ette';
 export const BACKUP_VERSION = 3;
@@ -41,6 +47,12 @@ export interface BackupSettings {
   savingsGoal?: number;
   dailyLimit?: number;
   payeeRules?: PayeeRule[];
+  /** Entries the person said aren't a transfer between their accounts (from 1.8.0). */
+  notPaired?: string[];
+  /** The name the person gave Wall·ette (from 1.8.0). */
+  profileName?: string;
+  /** The day of the month their pay comes, 1–31 (from 1.8.0). */
+  payDay?: number;
 }
 
 export interface WalletBackup {
@@ -63,6 +75,9 @@ export interface WalletForBackup {
   savingsGoal: number;
   dailyLimit: number;
   payeeRules: readonly PayeeRule[];
+  notPaired?: readonly string[];
+  profileName?: string;
+  payDay?: number | null;
 }
 
 export function buildBackup(wallet: WalletForBackup, now: Date = new Date()): WalletBackup {
@@ -83,6 +98,9 @@ export function buildBackup(wallet: WalletForBackup, now: Date = new Date()): Wa
       savingsGoal: wallet.savingsGoal,
       dailyLimit: wallet.dailyLimit,
       payeeRules: wallet.payeeRules.map(r => ({ ...r })),
+      ...(wallet.notPaired && wallet.notPaired.length > 0 ? { notPaired: [...wallet.notPaired] } : {}),
+      ...(wallet.profileName ? { profileName: wallet.profileName } : {}),
+      ...(wallet.payDay ? { payDay: wallet.payDay } : {}),
     },
   };
 }
@@ -138,6 +156,8 @@ const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore'
 const CURRENCY = /^[A-Z]{3}$/;
 const ACCOUNT_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*:\d{4}$/;
 const VIA = /^[a-z][a-z0-9]{1,19}$/;
+/** A Hub group's or item's id (Firestore's own). */
+const HUB_ID = /^[A-Za-z0-9]{1,40}$/;
 /** Far above any real entry; guards against nonsense, not against big spenders. */
 const MAX_AMOUNT = 1e12;
 
@@ -166,10 +186,19 @@ export function asEntry(raw: unknown): Transaction | null {
   if (merchant !== undefined) entry.merchant = merchant;
   const createdAt = text(raw.createdAt, 40);
   if (createdAt !== undefined) entry.createdAt = createdAt;
-  // The account it was imported from: an account key ("hdfc-bank:1234").
-  if (typeof raw.account === 'string' && ACCOUNT_KEY.test(raw.account)) entry.account = raw.account;
+  // The account it's in: an account key ("hdfc-bank:1234"), or Cash (from 1.8.0).
+  if (typeof raw.account === 'string' && (ACCOUNT_KEY.test(raw.account) || raw.account === CASH_KEY)) entry.account = raw.account;
   // The app it was read from ("gpay"), or "share" (from 1.6.0).
   if (typeof raw.via === 'string' && VIA.test(raw.via)) entry.via = raw.via;
+
+  // Linked to Hub (from 1.7.0): the group and item, and your share of a split payment.
+  if (isObject(raw.hub)) {
+    const { group, item, kind, share } = raw.hub;
+    if (typeof group === 'string' && HUB_ID.test(group) && typeof item === 'string' && HUB_ID.test(item) && (kind === 'expense' || kind === 'settle')) {
+      entry.hub = { group, item, kind };
+      if (kind === 'expense' && isFiniteNumber(share) && share >= 0 && share <= MAX_AMOUNT) entry.hub.share = share;
+    }
+  }
 
   const { typedAmount, typedCurrency } = raw;
   if (typedAmount !== undefined || typedCurrency !== undefined) {
@@ -216,12 +245,23 @@ function readSettings(raw: unknown, version: number, legacyOpening: unknown): Ba
     }
     if (rules.length > 0) s.payeeRules = rules;
   }
+  if (Array.isArray(raw.notPaired)) {
+    const ids = [...new Set(raw.notPaired.filter(isEntryId))].slice(-500);
+    if (ids.length > 0) s.notPaired = ids;
+  }
+  if (typeof raw.profileName === 'string') {
+    const name = raw.profileName.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (name) s.profileName = name;
+  }
+  const payDay = cleanPayDay(raw.payDay);
+  if (payDay) s.payDay = payDay;
   return s;
 }
 
 export function hasSettings(s: BackupSettings): boolean {
   return (s.openingBalance !== undefined && (s.openingBalance !== 0 || !!s.openingBalanceAsOf))
-    || !!s.accounts || !!s.budgets || !!s.savingsGoal || !!s.dailyLimit || !!s.payeeRules;
+    || !!s.accounts || !!s.budgets || !!s.savingsGoal || !!s.dailyLimit || !!s.payeeRules
+    || !!s.notPaired || !!s.profileName || !!s.payDay;
 }
 
 /** Reads a backup file's text. `limit` is for tests. */

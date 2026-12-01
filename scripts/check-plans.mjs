@@ -61,6 +61,7 @@ const ent = (plan, extra = {}) => ({
   eq('nothing to ask while it runs or when switched off', [P.needsRefresh({ live: true, entitlement: ent('plus', { expiresAt: '2026-12-28T00:00:00Z' }), now }), P.needsRefresh({ live: false, entitlement: justEnded, now })], [false, false]);
   eq('Plus features: open and Plus only', ['open', 'plus', 'essential', 'none'].map(a => P.opens(a, 'rewind')), [true, true, false, false]);
   eq('adding: every plan, not without one', ['open', 'plus', 'essential', 'none'].map(P.canAdd), [true, true, true, false]);
+  eq('Hub: splitting on every plan (and while plans are off), not without one', ['open', 'plus', 'essential', 'none'].map(P.canSplit), [true, true, true, false]);
 }
 
 // ── Essential's limits ──

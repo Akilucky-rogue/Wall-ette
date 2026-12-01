@@ -1,8 +1,12 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { checkForUpdate, closeBanner, getUpdateState, restartToUpdate, subscribe, updateNow } from '../services/appUpdates';
+import { checkForUpdate, checkIfDue, closeBanner, getUpdateState, restartToUpdate, subscribe, updateNow } from '../services/appUpdates';
 import { markSeen, notesToShow, readSeenVersion, type ReleaseNote } from '../services/releaseNotes';
+import { deployedBuild, isStale, WEB_MIN_GAP_MS, WEB_RECHECK_MS } from '../services/webVersion';
 import WhatsNewSheet from './WhatsNewSheet';
+import NotifyAskSheet, { askedToNotify, markAskedToNotify } from './NotifyAskSheet';
+import { askPhonePermission, phonePermission } from '../services/phoneNotifier';
 import { BrandIcon } from './ui/Brand';
 import { SplashGarden } from './ui/Decor';
 
@@ -17,12 +21,19 @@ interface AppUpdatesProps {
 /**
  * Mounted with the main screen, so it runs at start-up and after every
  * unlock: shows "What's new" once after an update, checks Google Play for a
- * newer version (services/appUpdates.ts), and shows the "Restart" banner or
- * the blocking "Time to update" screen when needed. Native only.
+ * newer version (services/appUpdates.ts), again when the app comes back to
+ * the front after a while, and shows the blocking "Time to update" screen
+ * when there is one: every update is required. Then, once per phone, it
+ * asks to allow notifications, so the phone can say when an update is out
+ * (not on the run that signed in, which has set-up to go through). In the web app, a tab
+ * opened before the last deploy gets the same screen with a Reload button
+ * (services/webVersion.ts).
  */
 const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
   const update = useSyncExternalStore(subscribe, getUpdateState);
   const [notes, setNotes] = useState<ReleaseNote[]>([]);
+  const [webStale, setWebStale] = useState(false);
+  const [askNotify, setAskNotify] = useState(false);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -30,14 +41,67 @@ const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
     if (pending.length) setNotes(pending);
     else markSeen(__APP_BUILD__);
     const timer = setTimeout(() => { void checkForUpdate(); }, CHECK_DELAY_MS);
-    return () => clearTimeout(timer);
+    // With the app lock off the main screen stays mounted, so ask again on the way back.
+    const resumed = App.addListener('resume', () => { void checkIfDue(); });
+    return () => {
+      clearTimeout(timer);
+      void resumed.then(h => h.remove());
+    };
     // Once per mount: signedInThisRun only matters for the first decision.
   }, []);
+
+  // The web app: asks which build is out, at start, when the tab comes back
+  // into view and every half hour.
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    let live = true;
+    let last = 0;
+    const ask = async () => {
+      if (Date.now() - last < WEB_MIN_GAP_MS) return;
+      last = Date.now();
+      const deployed = await deployedBuild();
+      if (live && isStale(__WEB_BUILD__, deployed)) setWebStale(true);
+    };
+    const onView = () => { if (document.visibilityState === 'visible') void ask(); };
+    const first = setTimeout(() => { void ask(); }, CHECK_DELAY_MS);
+    const every = setInterval(() => { void ask(); }, WEB_RECHECK_MS);
+    document.addEventListener('visibilitychange', onView);
+    window.addEventListener('focus', onView);
+    return () => {
+      live = false;
+      clearTimeout(first);
+      clearInterval(every);
+      document.removeEventListener('visibilitychange', onView);
+      window.removeEventListener('focus', onView);
+    };
+  }, []);
+
+  // After "What's new": allow notifications? Once per phone, and only while
+  // Android would still ask (13+, not answered).
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || signedInThisRun || notes.length > 0 || askedToNotify()) return;
+    let live = true;
+    void phonePermission().then(p => {
+      if (!live) return;
+      if (p === 'prompt') setAskNotify(true);
+      else markAskedToNotify();
+    });
+    return () => { live = false; };
+  }, [notes.length, signedInThisRun]);
+  const closeAsk = (allow: boolean) => {
+    markAskedToNotify();
+    setAskNotify(false);
+    if (allow) void askPhonePermission();
+  };
 
   const closeNotes = () => {
     markSeen(__APP_BUILD__);
     setNotes([]);
   };
+
+  if (webStale) {
+    return <UpdateRequired reload downloaded={false} busy={false} error={null} onUpdate={() => window.location.reload()} />;
+  }
 
   if (update.phase === 'required') {
     return (
@@ -61,6 +125,7 @@ const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
         />
       )}
       {notes.length > 0 && <WhatsNewSheet notes={notes} onClose={closeNotes} />}
+      {notes.length === 0 && askNotify && <NotifyAskSheet onAllow={() => closeAsk(true)} onLater={() => closeAsk(false)} />}
     </>
   );
 };
@@ -105,6 +170,8 @@ export const UpdateReadyBanner: React.FC<UpdateReadyBannerProps> = ({ installing
 );
 
 interface UpdateRequiredProps {
+  /** The web app: a newer version is out; the button reloads the page. */
+  reload?: boolean;
   /** The update has already downloaded; the button restarts to install it. */
   downloaded: boolean;
   busy: boolean;
@@ -113,7 +180,7 @@ interface UpdateRequiredProps {
 }
 
 /** Covers the whole app until a required update is installed. */
-export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ downloaded, busy, error, onUpdate }) => (
+export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ reload = false, downloaded, busy, error, onUpdate }) => (
   <div
     role="alertdialog"
     aria-modal="true"
@@ -127,14 +194,16 @@ export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ downloaded, busy
       <div className="relative inline-flex items-center justify-center mb-6">
         <BrandIcon size={80} className="drop-shadow-md" />
         <div className="absolute -bottom-1.5 -right-1.5 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center border-2 border-sage-light">
-          <span className="material-symbols-outlined text-sage text-[16px]" aria-hidden="true">system_update</span>
+          <span className="material-symbols-outlined text-sage text-[16px]" aria-hidden="true">{reload ? 'refresh' : 'system_update'}</span>
         </div>
       </div>
       <h1 id="update-required-title" className="text-premium-charcoal font-display text-2xl font-bold mb-2">Time to update</h1>
       <p id="update-required-text" className="text-muted-taupe text-[14px] leading-relaxed max-w-[280px] mx-auto mb-8">
-        {downloaded
-          ? 'This version of Wall-ette is out of date, and the update has downloaded. Restart to finish installing it. Your data stays safe in your account.'
-          : 'This version of Wall-ette is out of date. Update it from Google Play to keep going. Your data stays safe in your account.'}
+        {reload
+          ? 'A new version of Wall-ette is out. Reload the page to keep going. Your data stays safe in your account.'
+          : downloaded
+            ? 'This version of Wall-ette is out of date, and the update has downloaded. Restart to finish installing it. Your data stays safe in your account.'
+            : 'This version of Wall-ette is out of date. Update it from Google Play to keep going. Your data stays safe in your account.'}
       </p>
       {error && <p className="mb-4 text-rose text-xs font-medium">{error}</p>}
       <button
@@ -142,9 +211,11 @@ export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ downloaded, busy
         disabled={busy}
         className="w-full bg-sage text-white py-4 rounded-2xl text-lg font-semibold shadow-soft hover:bg-sage/90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {downloaded
-          ? (busy ? 'Restarting…' : 'Restart to update')
-          : (busy ? 'Opening Google Play…' : 'Update now')}
+        {reload
+          ? 'Reload'
+          : downloaded
+            ? (busy ? 'Restarting…' : 'Restart to update')
+            : (busy ? 'Opening Google Play…' : 'Update now')}
       </button>
     </div>
   </div>

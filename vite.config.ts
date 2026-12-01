@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -13,11 +14,30 @@ if (!versionName || !Number.isInteger(versionCode) || versionCode < 1) {
   throw new Error('vite.config.ts: no versionCode/versionName in android/app/build.gradle');
 }
 
+// Each build's own id. The web app compares it with version.json, written
+// next to it, to find out a tab is running code from before the last deploy
+// (services/webVersion.ts).
+const buildId = `${versionCode}-${Date.now().toString(36)}`;
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'wallette-version-json',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'version.json',
+          source: `${JSON.stringify({ build: buildId, version: versionName })}\n`,
+        });
+      },
+    },
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(versionName),
     __APP_BUILD__: JSON.stringify(versionCode),
+    __WEB_BUILD__: JSON.stringify(buildId),
     // The test build's web code (scripts/build-qa.mjs sets WALLETTE_QA=1):
     // never for a release, which `npm run android` rebuilds without it.
     __QA_BUILD__: JSON.stringify(process.env.WALLETTE_QA === '1'),
@@ -41,5 +61,13 @@ export default defineConfig({
     sourcemap: false,
     // Always clear stale hashed chunks from previous builds (audit Phase 4.4).
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        // Payments from your apps while the Android app is closed: a hidden
+        // WebView loads it (background/capture.ts, CaptureRunner.java).
+        capture: fileURLToPath(new URL('./capture.html', import.meta.url)),
+      },
+    },
   },
 });

@@ -11,3 +11,8 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Firebase's iOS config: made in the Firebase console, kept out of the
+# public repo like android/app/google-services.json; CI writes it from a
+# secret (docs/IOS.md).
+App/App/GoogleService-Info.plist

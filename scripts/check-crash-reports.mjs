@@ -31,7 +31,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'wallette-crash-'));
 
 // Stand-ins: Capacitor says whether this is the app, the plugin records calls.
 const stubs = {
-  '@capacitor/core': 'export const Capacitor = { isNativePlatform: () => globalThis.__native };',
+  '@capacitor/core': "export const Capacitor = { isNativePlatform: () => globalThis.__native, getPlatform: () => (globalThis.__native ? globalThis.__platform ?? 'android' : 'web') };",
   '@capacitor-firebase/crashlytics': `
     const call = (name) => (options) => { globalThis.__calls.push([name, options]); return Promise.resolve(); };
     export const FirebaseCrashlytics = {
@@ -185,6 +185,22 @@ web.reportError(new Error('on the web'), 'error');
 web.reportProblem('Cloud write refused', { code: 'x' });
 await web.setCrashReports(false);
 eq('nothing on the web', globalThis.__calls.length, 0);
+eq('… and no switch there', web.crashReportsSupported(), false);
+eq('the Android app has the switch', crash.crashReportsSupported(), true);
+
+// The iPhone app (from 1.11): nothing until its build has Firebase's file,
+// since the native SDK would stop the app without it (docs/IOS.md).
+globalThis.__native = true;
+globalThis.__platform = 'ios';
+globalThis.__calls = [];
+const ios = await load('crashReports.ts', 'reports-ios');
+ios.initCrashReports();
+ios.reportError(new Error('on an iPhone'), 'error');
+ios.reportProblem('Cloud write refused', { code: 'x' });
+await ios.setCrashReports(false);
+eq('nothing on iPhone yet', globalThis.__calls.length, 0);
+eq('… and no switch there', ios.crashReportsSupported(), false);
+delete globalThis.__platform;
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`${checks - failures}/${checks} checks pass`);

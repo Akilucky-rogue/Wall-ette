@@ -4,15 +4,14 @@
  *
  * Runs services/appUpdatePolicy.ts and services/releaseNotes.ts on made-up
  * answers from Google Play and checks that:
- *   - a finished download offers a restart, and blocks the app until then
- *     when the update is required
- *   - an update is required below the minimum versionCode, or at in-app update
- *     priority 4 and up, using Google's full-screen update when Play allows it
- *     and the store page when it doesn't
- *   - any other update gets Google's dialog, and "No thanks" keeps that
- *     version quiet for 3 days, but not a newer one
- *   - nothing happens with no update, while a normal one is running, or when
- *     Play allows neither kind
+ *   - every update Play offers is required (from 1.10.0): Google's
+ *     full-screen update when Play allows it, the store page when it doesn't
+ *     or one is already running, and a restart before use once one has
+ *     downloaded
+ *   - nothing happens when Play has no update or can't say, so a phone the
+ *     update hasn't reached is never blocked
+ *   - a web tab counts as out of date only when version.json names another
+ *     build, never when it can't be read
  *   - "What's new" shows nothing on a new install or after a downgrade, the
  *     current notes after an update from a build that didn't record them, and
  *     otherwise everything since the last version shown, newest first, at most 3
@@ -38,6 +37,7 @@ await build({
     contents: [
       `export * from ${JSON.stringify(join(root, 'services', 'appUpdatePolicy.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'services', 'releaseNotes.ts'))};`,
+      `export * from ${JSON.stringify(join(root, 'services', 'webVersion.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -49,9 +49,9 @@ await build({
   logLevel: 'error',
 });
 const {
-  planUpdate, needsMinimum, UpdateAvailability: A, INSTALL_DOWNLOADED, ASK_AGAIN_AFTER_MS,
+  planUpdate, UpdateAvailability: A, INSTALL_DOWNLOADED,
   findingOf, failureOf,
-  RELEASE_NOTES, notesToShow, latestNotes,
+  RELEASE_NOTES, notesToShow, latestNotes, isStale,
 } = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
@@ -68,58 +68,31 @@ const eq = (label, actual, expected) => {
 const ok = (label, condition) => eq(label, Boolean(condition), true);
 
 // ── Update plans ───────────────────────────────────────────────────────────
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 10, 19, 6, 0, 0);
 const facts = (over = {}) => ({
   availability: A.AVAILABLE,
   installStatus: 0,
-  currentVersionCode: 10,
-  availableVersionCode: 11,
   immediateAllowed: true,
-  flexibleAllowed: true,
-  priority: 0,
-  minVersionCode: 0,
-  declined: null,
-  now: NOW,
   ...over,
 });
 
 console.log('Update plans');
-eq('normal update', planUpdate(facts()), 'flexible');
+eq('any update is required', planUpdate(facts()), 'immediate');
+eq('full-screen not allowed: the store page', planUpdate(facts({ immediateAllowed: false })), 'required-store');
+eq('an update already running', planUpdate(facts({ availability: A.IN_PROGRESS })), 'required-store');
 eq('no update', planUpdate(facts({ availability: A.NOT_AVAILABLE })), 'none');
-eq('unknown availability', planUpdate(facts({ availability: A.UNKNOWN })), 'none');
-eq('flexible not allowed', planUpdate(facts({ flexibleAllowed: false })), 'none');
-eq('neither kind allowed', planUpdate(facts({ flexibleAllowed: false, immediateAllowed: false })), 'none');
-eq('normal update already running', planUpdate(facts({ availability: A.IN_PROGRESS })), 'none');
+eq('Play unsure', planUpdate(facts({ availability: A.UNKNOWN })), 'none');
+eq('nothing on Play: never blocks', planUpdate(facts({ availability: A.NOT_AVAILABLE, immediateAllowed: false })), 'none');
+eq('downloaded: a restart before use', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED })), 'ready-required');
+eq('downloaded with no update reported', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED, availability: A.NOT_AVAILABLE })), 'ready-required');
 
-eq('downloaded → restart', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED })), 'ready');
-eq('downloaded and required', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED, minVersionCode: 11 })), 'ready-required');
-eq('downloaded at priority 5', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED, priority: 5 })), 'ready-required');
-eq('downloaded, at the minimum', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED, minVersionCode: 10 })), 'ready');
-eq('downloaded with no update reported', planUpdate(facts({ installStatus: INSTALL_DOWNLOADED, availability: A.NOT_AVAILABLE })), 'ready');
-
-eq('below the minimum', planUpdate(facts({ minVersionCode: 11 })), 'immediate');
-eq('at the minimum', planUpdate(facts({ minVersionCode: 10 })), 'flexible');
-eq('below the minimum, full-screen not allowed', planUpdate(facts({ minVersionCode: 11, immediateAllowed: false })), 'required-store');
-eq('below the minimum, update already running', planUpdate(facts({ minVersionCode: 11, availability: A.IN_PROGRESS })), 'required-store');
-eq('below the minimum, nothing on Play yet', planUpdate(facts({ minVersionCode: 12, availability: A.NOT_AVAILABLE })), 'none');
-eq('minimum above what Play offers', planUpdate(facts({ minVersionCode: 12, availableVersionCode: 11 })), 'immediate');
-eq('priority 4', planUpdate(facts({ priority: 4 })), 'immediate');
-eq('priority 5', planUpdate(facts({ priority: 5 })), 'immediate');
-eq('priority 3', planUpdate(facts({ priority: 3 })), 'flexible');
-
-const declined = (code, daysAgo) => ({ code, at: NOW - daysAgo * DAY });
-eq('declined this version 1 day ago', planUpdate(facts({ declined: declined(11, 1) })), 'none');
-eq('declined this version just under 3 days ago', planUpdate(facts({ declined: { code: 11, at: NOW - ASK_AGAIN_AFTER_MS + 1000 } })), 'none');
-eq('declined this version 3 days ago', planUpdate(facts({ declined: { code: 11, at: NOW - ASK_AGAIN_AFTER_MS } })), 'flexible');
-eq('declined an older version', planUpdate(facts({ declined: declined(11, 1), availableVersionCode: 12 })), 'flexible');
-eq('declined, then it became required', planUpdate(facts({ declined: declined(11, 1), minVersionCode: 11 })), 'immediate');
-
-eq('minimum needed: update available', needsMinimum(A.AVAILABLE, 0), true);
-eq('minimum needed: update running', needsMinimum(A.IN_PROGRESS, 2), true);
-eq('minimum needed: downloaded', needsMinimum(A.AVAILABLE, INSTALL_DOWNLOADED), true);
-eq('minimum needed: downloaded, no update reported', needsMinimum(A.NOT_AVAILABLE, INSTALL_DOWNLOADED), true);
-eq('minimum needed: no update', needsMinimum(A.NOT_AVAILABLE, 0), false);
+console.log('Web app after a deploy');
+eq('the same build', isStale('23-abc', '23-abc'), false);
+eq('another build', isStale('23-abc', '23-abd'), true);
+eq('a newer version', isStale('23-abc', '24-abc'), true);
+eq('version.json unreadable', isStale('23-abc', null), false);
+eq('version.json without a build', isStale('23-abc', undefined), false);
+eq('an empty build', isStale('23-abc', ''), false);
+eq('a build that is not text', isStale('23-abc', 24), false);
 
 // What a check found (Self → About, the bell).
 eq('found: nothing newer', findingOf(A.NOT_AVAILABLE, 0), 'latest');

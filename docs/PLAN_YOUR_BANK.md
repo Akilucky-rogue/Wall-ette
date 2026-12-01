@@ -1,8 +1,46 @@
 # Plan: your own bank
 
-**Status (25 Nov 2026):** asked for by the owner; designed, not started. It
-comes after 1.5.8 and SMS capture, before Hub phase 1 (release order in the
-"Wall-ette next steps" doc).
+**Status (1 Dec 2026):** Excel and CSV built for 1.10.0, as below; PDFs and
+bank apps for 1.11.0 (`docs/PLAN_1.11.0.md`). Designed 25 Nov 2026.
+
+As built:
+
+- `services/bankProfile.ts` (no React, Firebase or xlsx): the heading row's
+  signature (headings lower-cased, any digits as `#`, so a date or an account
+  number never goes in one), guessing the heading row and the columns,
+  reading every row with a layout, and the proof. `IDFCBankParser.parseExcel`
+  throws `NoTableError` when it finds no table; `readGrid` gives the sheet
+  from A1 (a CSV's cells as written, so 01/10 stays 1 October).
+- **Reading:** rows with no date and a description only carry the row above's
+  description on; rows with money and an empty date are on the row above's
+  day; "Opening balance" and "Closing balance" rows, totals, blank rows and
+  the heading row repeated at page breaks are skipped as transactions.
+  Balances may be on some rows only: the rows between are checked at the
+  next balance. Newest-first statements are read either way round.
+- **The proof:** with a balance column, every balance follows from the one
+  before to the paisa, the closing printed apart from the rows (a "Closing
+  balance" row or a summary) agrees, and every row with money on it was
+  read. Without one, printed opening and closing balances prove it;
+  otherwise the person ticks that the totals match. A broken row is shown
+  with its numbers and a hint ("Money out and Money in look swapped").
+- **The heading row** must be right above the table (four rows at most), so
+  a row above it, which can carry a name or account number, is never saved.
+- **Saved:** `users/{uid}/bankProfiles/{id}`: `v`, `name` (renamable),
+  `bank` (accounts are named after it, so renaming never moves statements),
+  `signature`, `columns`, `dates` (`dmy`/`mdy`), `amounts`
+  (`split`/`drcr`/`signed`), `createdAt`, `updatedAt`. Twenty at most. Rules
+  check the shape (`bankSetupShape`); deleting the account deletes them (the
+  app, and `forgetProfiles` on the server).
+- **Import:** a matching set-up reads the statement straight into the
+  review ("Your bank: read with your Axis Bank set-up", Change set-up); one
+  that no longer adds up opens the set-up with its choices and a note.
+  Self → Your data → Banks you've set up: rename or forget.
+- **Also:** a standard table from a bank other than IDFC FIRST, HDFC and
+  Equitas is named by its IFSC or name (up to 1.9.0 it was taken for IDFC
+  FIRST); the receipt says CSV for CSV files.
+- **Checks:** `scripts/check-bank-profile.mjs` (178),
+  `scripts/check-bank-profile-rules.mjs` on the emulator (41); the screens in
+  the harness (`bank-setup-shots.cjs`, 27).
 
 People whose bank Wall-ette can't read yet set it up once: they say which
 column is which, Wall-ette proves the mapping against the statement's own
@@ -44,11 +82,11 @@ bank. Only the layout is saved, never a row.
 
 ## PDF statements
 
-`bankPdfLayouts.detectBank` knows each built-in layout; anything else goes to
-the generic line reader. For an unknown PDF the set-up suggests the bank's
-Excel or CSV download (most Indian banks offer one in net banking), which
-reads exactly. Mapping a PDF's columns by position can come later, with the
-same balance proof.
+From 1.11.0 a PDF from a bank with no built-in layout is set up the same
+way: `services/pdfGrid.ts` turns its positioned text into a sheet (a row per
+line, the heading row's columns), and the set-up, the proof and the saved
+layout are the ones above (`docs/PLAN_1.11.0.md`). The generic line reader is
+left for a PDF with no table to set up.
 
 ## Bank apps (once notification capture ships)
 

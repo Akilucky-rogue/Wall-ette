@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type DoodleKind = "leaf" | "coin" | "rupee" | "arrow" | "spark" | "receipt";
@@ -21,13 +21,22 @@ export function Doodle({ kind, className, style }: { kind: DoodleKind; className
   );
 }
 
-/** Small tilted floating card around product shots. */
-export function Sticker({ children, className, tilt = -4, delay = 0 }: { children: ReactNode; className?: string; tilt?: number; delay?: number }) {
+/**
+ * Small tilted floating card around product shots. `inline` puts it in the
+ * page's flow (a StickerRow under the shot) rather than over the shot, so it
+ * never covers text (dark-mode review, 1.10.0).
+ */
+export function Sticker({ children, className, tilt = -4, delay = 0, inline = false }: { children: ReactNode; className?: string; tilt?: number; delay?: number; inline?: boolean }) {
   return (
-    <div className={cn("sticker absolute z-10 rounded-2xl border border-border bg-popover px-3.5 py-2.5 text-sm shadow-lift", className)} style={{ "--tilt": `${tilt}deg`, "--fd": `${delay}ms` } as CSSProperties}>
+    <div className={cn("sticker z-10 rounded-2xl border border-border bg-popover px-3.5 py-2.5 text-sm shadow-lift", inline ? "relative" : "absolute", className)} style={{ "--tilt": `${tilt}deg`, "--fd": `${delay}ms` } as CSSProperties}>
       {children}
     </div>
   );
+}
+
+/** Stickers in a row under a product shot. */
+export function StickerRow({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("relative z-10 mt-6 flex flex-wrap items-center justify-center gap-3", className)}>{children}</div>;
 }
 
 /** Soft wave edge between tinted sections. `fill` is a CSS colour variable name. */
@@ -80,5 +89,21 @@ export function ShapeStage({ kind, tone, children, className }: { kind: ShapeKin
       </svg>
       {children}
     </div>
+  );
+}
+
+const BADGE_SIZE = { sm: "size-10", md: "size-14", lg: "size-16" } as const;
+const BADGE_ICON = { sm: "size-4", md: "size-6", lg: "size-7" } as const;
+
+/**
+ * An icon or a step number on a round badge. Every icon on the site sits on
+ * the same shape, centred on it, so a row of them lines up; the organic
+ * shapes stay as backdrops behind product shots.
+ */
+export function IconBadge({ icon: Icon, tone = "--sage-soft", size = "md", className, children }: { icon?: ComponentType<{ className?: string }>; tone?: string; size?: keyof typeof BADGE_SIZE; className?: string; children?: ReactNode }) {
+  return (
+    <span className={cn("relative grid shrink-0 place-items-center rounded-full ring-1 ring-inset ring-forest/15", BADGE_SIZE[size], className)} style={{ background: `var(${tone})` }}>
+      {Icon ? <Icon aria-hidden className={cn("text-forest", BADGE_ICON[size])} /> : children}
+    </span>
   );
 }

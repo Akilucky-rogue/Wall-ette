@@ -73,15 +73,15 @@ The app, the privacy policy and the terms point to **wall-ette.com**. The contac
 |---|---|
 | Does your app collect or share user data? | Collects: yes. Shares: **no** |
 | Email address | Collected · App functionality (account management) · Not shared |
-| Name (from 1.5.9) | Collected, **optional** (only for people who sign in with Google: Google sends their name and profile-picture address with the sign-in; kept in Firebase Authentication's sign-in record) · App functionality (account management) · Not shared |
-| Financial info → "Other financial info" | Collected (user-entered/imported transactions; from 1.5.9 also each bank account's opening balance, bank name and the last four digits of its number, to tell accounts apart; from 1.6.0 also payments read from payment and bank apps' notifications, once added: amount, day, payee, reference and the app) · App functionality · Not shared |
+| Name (from 1.5.9) | Collected, **optional** (people who sign in with Google: Google sends their name and profile-picture address with the sign-in; kept in Firebase Authentication's sign-in record. From 1.8.0 anyone may type the name Wall·ette calls them, kept in their settings and used to tell their own transfers apart) · App functionality (account management; from 1.8.0 also personalization) · Not shared |
+| Financial info → "Other financial info" | Collected (user-entered/imported transactions; from 1.5.9 also each bank account's opening balance, bank name and the last four digits of its number, to tell accounts apart; from 1.6.0 also payments read from payment and bank apps' notifications, once added: amount, day, payee, reference and the app; from 1.8.0 also accounts added by hand with a name and what they held that day, Cash and the day it was last counted, and the account each entry is in) · App functionality · Not shared |
 | App activity → "App interactions" | Collected (unlock attempts: time and method, for the in-app security log) · App functionality; Fraud prevention, security, and compliance · Not shared |
 | App info and performance (from 1.5.3) | Google's in-app updates library sends device metadata, the app version and the list of installed modules to Google Play to find updates; Google says it's encrypted and not shared ([In-app updates → Data safety](https://developer.android.com/guide/playcore/in-app-updates)). `play-services-base`, which it pulls in, collects nothing. Google leaves the answer to you; the cautious one is Collected → "Other app performance data" · App functionality · Not shared |
 | App info and performance → "Crash logs" (from 1.5.5) | Collected (Firebase Crashlytics: the stack trace, app state, masked error message and recent screen names when the app crashes or reports an error) · Analytics (Play's purpose for diagnosing and fixing crashes) · Not shared (Google processes it for us) · Optional: Self → Crash reports (Self → Your data from 1.5.6) turns it off |
 | App info and performance → "Diagnostics" (from 1.5.5) | Collected (device details at the time of a crash, such as model, Android version, free memory and storage) · Analytics · Not shared · Optional |
 | Device or other IDs (from 1.5.5) | Collected (the Crashlytics installation ID, which counts how many installs a crash affects; no user ID is set) · Analytics · Not shared · Optional |
-| Account creation | **Username and password**, and from 1.5.9 **OAuth** (Sign in with Google). Two-factor sign-in is still Coming Soon; the fingerprint unlock is on the device, not a way to sign in |
-| Personal info | **Email address**, and from 1.5.9 **Name** for Google sign-ins (above). No phone number is asked for, and statement files are processed on the device, so Files and docs isn't collected either |
+| Account creation | **Username and password**, and from 1.5.9 **OAuth** (Sign in with Google). From 1.8.0, optional two-factor sign-in with an authenticator app (its key is kept by Firebase Authentication, not in the app's database; no phone number); the fingerprint unlock is on the device, not a way to sign in |
+| Personal info | **Email address**, and **Name**: from 1.5.9 for Google sign-ins, from 1.8.0 for anyone who types one (above). No phone number is asked for, and statement files are processed on the device, so Files and docs isn't collected either |
 | Data encrypted in transit? | **Yes** (Firebase TLS) |
 | Can users request deletion? | **Yes** — in the app (Self → Account and security → Delete account and all data from 1.5.6), or by email to akshatbvora@gmail.com; URL in section 4 |
 | Data processed ephemerally? | No |
@@ -137,6 +137,66 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 - Testers: `node scripts/plans-admin.mjs tester <email>`, then sign out and in. Buy, move up, move to yearly, cancel and restore on the closed-test build; Self → Your plan shows the state.
 - Production: Firebase console → Firestore → `config/app` → boolean `plansLive` = true, with the release that announces paid plans. Everything stays as it is for members until then.
 
+## 5d. Hub: splitting with friends (from 1.7.0)
+
+Hub keeps shared groups in Firestore (`hubGroups`), readable only by the accounts that joined each one; invite links are made and checked by Cloud Functions (`hubInvite`, `hubInvitePeek`, `hubJoin`, `hubRevokeInvite`; `forgetHub` on account deletion). docs/PLAN_1.7.0_HUB.md has the design.
+
+**Data safety (update with the 1.7.0 release):**
+
+| Question | Answer |
+|---|---|
+| Personal info → "Name" | Already declared (optional, App functionality, not shared). Also the names people type in Hub for themselves and for friends they add. |
+| Financial info → "Other financial info" | Already declared. Also Hub's expenses and payments: what for, amount, day, who paid, how it's split, category, note. |
+| Financial info → "User payment info" | Collected, **optional** · App functionality · Not shared: a member's own UPI ID, added to be paid back by UPI. (The cautious category: a UPI ID can carry a phone number.) |
+| Shared? | Still **no**. Group members see a group's data because a member put them in it and they joined: a transfer the user starts and expects, which Play doesn't count as sharing. |
+| Contacts | **Not collected.** No contacts permission or picker: friends are added by name, and invite links are sent by the person from their own phone. |
+| Deletion | Unchanged URL. Deleting the account deletes the groups only that account was in; in shared groups it leaves just the name, marked as left (privacy policy, Hub). |
+
+**Other Play points:** the new intent filter (`wallette://join/<CODE>`) needs no permission or declaration. Hub records splits and repayments only, with no interest or lending (Financial Services policy: personal loans don't apply). The release notes say what's new in plain words (services/releaseNotes.ts 1.7.0).
+
+## 5e. Family and profiles (from 1.9.0)
+
+A family keeps its members' shared months in Firestore (`families/{id}`, `members/`, `months/`), readable only by the accounts in it; links are made and checked by Cloud Functions (`familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`; `forgetFamily`, `forgetProfiles` and `forgetProfileInFamily` on deletion). Profiles you manage are wallets inside the account (`users/{uid}/profiles/`). docs/PLAN_1.9.0.md has the design.
+
+**Data safety (review with the 1.9.0 release):**
+
+| Question | Answer |
+|---|---|
+| Personal info → "Name" | Already declared (optional; App functionality and personalization; not shared). Also the name each member goes by in their family, and the names given to profiles. |
+| Financial info → "Other financial info" | Already declared. Also what each member chooses to share with their family: each month's spent, in, sent to family and moved within the household, spending by category and, if they choose, each entry's day, payee, category and amount; and the wallets of profiles you manage (the same kinds of data as your own). |
+| Shared? | Still **no**. Family members see what a member chose to share because that member joined and chose it: a transfer the user starts and expects, which Play doesn't count as sharing. |
+| Contacts | **Not collected.** No contacts permission or picker: links are sent by the person from their own phone. |
+| Children | Accounts stay 18 and over (terms). A parent or guardian may keep a profile for a child inside their own account; the child doesn't use the app, so the Target audience answers (18 and over) don't change. |
+| Deletion | Unchanged URL. Deleting the account deletes its profiles and takes it, its profiles and what they shared out of its family; the last one out deletes the family (privacy policy, Family). |
+
+**Other Play points:** the verified App Links filter gains `/app/family/` (same domain, already verified in 1.8.0); no new permission. Release notes: services/releaseNotes.ts 1.9.0.
+
+## 5f. 1.10.0: your own bank, household budgets, Split and Account, required updates, payments while closed
+
+versionCode 23, versionName 1.10.0. What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Data safety | **Nothing new to declare.** Bank set-ups (`users/{uid}/bankProfiles`) keep only a statement's layout: its column headings with numbers taken out, which column is which and how dates and amounts are written; no rows, amounts or names (app configuration, like settings). Household budgets (category and amount, on the family document) fall under Financial info → "Other financial info", already declared; family members see them because they joined the family, which Play doesn't count as sharing (5e). Payments added while the app is closed come from the same notification text as before, processed on the phone and deleted; the payments are financial info, already declared. The update check asks Google Play only. Still no SMS. |
+| Deletion | Unchanged URL. In the app the path is now Account → Account and security → Delete account and all data (the tab was Self); it also deletes bank set-ups. |
+| Permissions | None new in the merged manifest: `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` were already there through @capacitor/local-notifications; the app now declares them itself too. Two JobScheduler services (`UpdateCheckJob`, `CaptureJob`) and a receiver, none exported. No foreground service. CSV files come through the same file picker. |
+| Required updates | From 1.10.0 every update Play offers is required (Google's full-screen update). Builds 1.5.3–1.9.0 only block below `config/app.androidMinVersionCode`, so **once 1.10.0 is out to everyone**: Firebase console → Firestore → `config` → `app` → `androidMinVersionCode` = 23 (a number). Leave it there; 1.10.0 and later don't read it. Builds before 1.5.3 can't be made to update. |
+
+Release notes: services/releaseNotes.ts 1.10.0 (496 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
+
+## 5g. 1.11: your own bank from PDFs
+
+1.11.0 (versionCode 24) went to closed testing on 1 Dec 2026 and was replaced the same day by 1.11.1 (versionCode 25), which takes out "Add your bank's app" (adding a bank app not on the list, from its notifications) and allows screenshots again while testing. What changes for Play with 1.11.1:
+
+| Question | Answer |
+|---|---|
+| Data safety | **Nothing new to declare.** A PDF set-up is saved like an Excel or CSV one (5f): the statement's layout only, no rows, amounts or names. |
+| Permissions | None new in the merged manifest. |
+| Payments from your apps | As in 1.10.0: only the listed apps; the disclosure and the privacy policy are back to 1.10.0's wording on what is read. |
+| Screen capture | Allowed in this build, for testers (section 8 turns it off for Production). |
+
+Release notes: services/releaseNotes.ts 1.11.1 (one line). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, "Another bank's PDF, Excel or CSV statement can be set up once, and its next statements read by themselves."
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.
@@ -149,6 +209,13 @@ The app signs in with Google through Android's own account picker (Credential Ma
   Without the right one, Google's picker says Wall·ette isn't set up (`[28444] Developer console is not set up correctly`). A new fingerprint can take a while to work, sometimes hours. If Play's app signing key changes again, add the new key's fingerprints here too.
 - [x] Authentication → Settings → **Authorized domains**: `wall-ette.com` and `www.wall-ette.com` are there (with `localhost` and the two Firebase domains), so the popup works on the website and the web app. "Link accounts that use the same email" is on (the default).
 - [x] Google Cloud console (project wall-e-7a113) → Google Auth Platform → **Branding**: app name "Wall·ette" (it read "project-881370415293", Google's placeholder, which Google shows to everyone who signs in: "to continue to …"; Firebase's Google provider calls the same name "Public-facing name for project"), with the links wall-ette.com, wall-ette.com/privacy and wall-ette.com/terms and the authorized domain `wall-ette.com`. Changed by the owner, 27 Nov 2026. Support email is set. Leave the logo empty: adding one starts a Google review. **Audience**: External, **In production** (in Testing only listed test users could sign in). With only the email and profile scopes no Google review is needed.
+- [x] Google Cloud console (project wall-e-7a113) → Google Auth Platform → **Clients** → the web client `881370415293-3n8j6fo1j38c…` ("Web client (auto created by Google Service)"):
+  - **Authorized redirect URIs**: `https://wall-ette.com/__/auth/handler`, beside `https://wall-e-7a113.firebaseapp.com/__/auth/handler` (keep both).
+  - **Authorized JavaScript origins**: `https://wall-ette.com`, beside the firebaseapp.com origin. An origin is the domain alone; a path there is refused ("Invalid Origin: URIs must not contain a path"), and the page won't save.
+
+  Saved by the owner on 30 Nov 2026. Google accepted the redirect at 10:29 UTC that day; Firebase's own sign-in start for wall-ette.com reached Google's sign-in page.
+
+  Since the 1.9.0 web build, the web app and website sign in with `authDomain: "wall-ette.com"` (services/firebase.ts, site/src/lib/firebase.ts), so Google's popup runs on wall-ette.com instead of wall-e-7a113.firebaseapp.com. Without the redirect, Google sign-in on the web fails with `redirect_uri_mismatch`. Email and password sign-in is unaffected, and so is the Android app, which doesn't use the popup.
 - [x] Play Console → **Data safety**: "OAuth" under account creation, and Name (collected, not shared, not ephemeral, optional; App functionality and Account management, like Email address). Saved 27 Nov 2026 and checked; Managed publishing is off, so it goes for review when submitted from Publishing overview.
 - Accounts: a Google sign-in with the same Gmail address as an existing email-and-password account opens that same wallet. If that email address was never verified, Firebase replaces the password with Google for it (Google is trusted for Gmail addresses), so from then on it unlocks with Google: the lock screen, Change password and Delete account follow whichever ways in the account has.
 
@@ -188,10 +255,14 @@ For 1.5.9, three changes to paste: the first paragraph becomes "🌿 CALM BY DES
 The "KNOW WHAT'S LEFT" paragraph went into the listing with 1.5.6 (24 Nov 2026). The currency line was rewritten on 25 Nov 2026: the old one named only INR, USD, EUR and GBP, but since 1.5.6 any currency can be shown, at live rates. The owner put it into the listing on 25 Nov 2026 (Play Console → Grow users → Store presence → Main store listing → Full description).
 
 **Graphics (in `store-assets/`):**
-- [x] App icon 512×512 — `store-assets/icon-512.png` (1.5.9: the brand kit's icon, drawn by `scripts/brand-icons.mjs`; upload it with the 1.5.9 release)
-- [x] Feature graphic 1024×500 — `store-assets/feature-graphic-1024x500.png` (1.5.9: the mascot, wordmark and tagline; upload it with the 1.5.9 release)
+- [x] App icon 512×512 — `store-assets/icon-512.png` (1.5.9: the brand kit's icon, drawn by `scripts/brand-icons.mjs`). Saved as a 32-bit PNG on 30 Nov 2026 (same pixels, fully opaque), because Play asks for a 32-bit PNG with alpha.
+- [x] Feature graphic 1024×500 — `store-assets/feature-graphic-1024x500.png` (1.5.9: the mascot, wordmark and tagline; a 24-bit PNG, as Play asks).
 - [x] Phone screenshots for the 1.5.6 look — `store-assets/screenshots-1.5.6/` (8 × 1080×1920: Home, Pulse, Left to spend, Trends, Categories, Import, Vault, Flow). Sample data only, never a real account. The Play build blocks screenshots (audit M11), so they're taken from the web build with made-up data (the 19 Nov set in `store-assets/screenshots/` is the old look).
-- [ ] Phone screenshots for the 1.5.9 brand look — `store-assets/screenshots-1.5.9/`, the same eight screens with the same made-up data; upload them with the 1.5.9 release to replace the 1.5.6 set.
+- [x] Phone screenshots for 1.9.0 — `store-assets/screenshots-1.9.0/` (on the PC, not in git): the same eight screens, 1080×1920, made-up data, taken on 30 Nov 2026 from the web build with the UI harness. The import is shown at its balance check. Two real shop names in the made-up data were swapped for invented ones. They replace the 1.5.6 and 1.5.9 sets.
+- [x] Uploaded by the owner on 30 Nov 2026: the icon, the feature graphic and the eight 1.9.0 phone screenshots. They replace the old icon and feature graphic (a round head with square, binocular-style eyes, the image closest to WALL-E) and the 1.5.6 screenshots, whose Home header showed that old head.
+- [x] Desktop screenshots for 1.9.0 — `store-assets/screenshots-desktop-1.9.0/` (on the PC, not in git): the same eight screens at 2560×1440 (16:9), the web build's desktop layout with the same made-up data. Play asks for 4–8, PNG or JPEG, up to 8 MB each, 16:9 or 9:16, each side 1,080–7,680 px.
+- [ ] Preview video (owner): the 61-second listing cut (1920×1080; its music was generated for it, so nothing for Content ID to claim). Upload it to YouTube as unlisted or public: not made for kids, no age restriction, no monetisation, embedding left on. Paste the full `https://www.youtube.com/watch?v=…` link (no playlist or time parameters) into the listing's Video field.
+- [ ] Owner: save the listing and send the changes for review.
 
 ## 7. Remaining Play Console forms (~20 min, all simple)
 
@@ -209,6 +280,8 @@ A new personal account can't release to Production until a closed test has had *
 - [ ] **Internal testing:** upload the AAB and install it from the test link on your phone. It installs next to the old sideloaded Wall-ette (`com.wallet.walle`), so sign in on it, then uninstall the old one; your data comes back from the cloud. A local build of `com.wallette.app` has a different signature, so uninstall that first.
 - [ ] **Closed testing:** add the testers by email list or Google Group and send them the opt-in link. They must stay opted in for 14 days in a row (leaving restarts their count). Keep notes of their feedback.
 - [ ] Dashboard → **Apply for production**. It asks about the closed test (recruiting, engagement, feedback), the app (audience, value, expected installs) and readiness (what you changed after testing). Review usually takes up to 7 days.
+- [ ] Before the Production release: tidy the test accounts in Firebase console → Authentication. Keep the made-up `@example.com` ones in use (the test app on the phone and the test emulator) and whichever login Play Console → App content → App access gives the reviewers; delete the `@gmail.com` test accounts nobody uses (real mailboxes that may belong to someone else). Deleting is permanent.
+- [ ] Before the Production release: block screenshots again. Set `BLOCK_SCREEN_CAPTURE = true` in `android/app/src/main/java/com/wallette/app/MainActivity.java` in the build that goes to Production, with a release note (off from 1.7.0 so testers can take screenshots, agreed 29 Nov 2026; on in 1.11.0 for a day, off again in 1.11.1 at the owner's request until testing is done). Debug and test builds always allow them, for store screenshots.
 - [ ] **Production:** create the release and submit it for review (typically 1–7 days).
 - [ ] Once Production is live: set `PLAY_LISTING_PUBLIC = true` in `utils/site.ts` and deploy the website, so wall-ette.com shows Android visitors a banner that opens Google Play.
 

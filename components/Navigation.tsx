@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppScreen } from '../types';
 import { tick } from '../utils/haptics';
+import { IS_WEB, SELF_NAME } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
 
 interface NavigationProps {
@@ -11,11 +12,12 @@ interface NavigationProps {
 }
 
 // The four tabs, and the screens that belong to each, so a page opened from a
-// tab keeps that tab lit.
+// tab keeps that tab lit. Hub is Home's other mode (the switch at the top of
+// Home), so Home stays lit there.
 const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] }[] = [
   {
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
-    owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT],
+    owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.HUB, AppScreen.FAMILY, AppScreen.CALCULATORS],
   },
   { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [] },
   {
@@ -23,7 +25,7 @@ const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] 
     owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH, AppScreen.CATEGORY_SPLIT],
   },
   {
-    screen: AppScreen.SELF, label: 'Self', icon: 'account_circle',
+    screen: AppScreen.SELF, label: SELF_NAME, icon: 'account_circle',
     owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_DATA, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.MONEY_MOVED, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN],
   },
 ];
@@ -35,6 +37,8 @@ const isActive = (tab: typeof TABS[number], current: AppScreen) => current === t
  * bottom of the page; wide screens (lg, 1024px and up) get a rail down the
  * left with the same four tabs and the two things people do most, adding an
  * entry and importing a statement. App.tsx pads the content for the rail.
+ * In the web app the rail also holds Ask Wall-ette (coming soon), which
+ * Pulse shows on phones and tablets, and a way back to the website.
  */
 const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, showDock = true }) => {
   const go = (screen: AppScreen) => { if (currentScreen !== screen) tick(); onNavigate(screen); };
@@ -95,6 +99,21 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
         </ul>
 
         <div className="mt-auto space-y-2">
+          {IS_WEB && (
+            <div
+              className="flex items-center gap-2.5 rounded-2xl border border-dashed border-premium-charcoal/[0.14] px-3 py-2.5 mb-1"
+              aria-label="Ask Wall-ette: questions about your money, answered in plain words. Coming soon."
+              role="note"
+            >
+              <span className="w-8 h-8 rounded-xl bg-lavender-light text-lavender flex items-center justify-center shrink-0" aria-hidden="true">
+                <span className="material-symbols-outlined icon-fill text-[18px]">forum</span>
+              </span>
+              <span className="min-w-0" aria-hidden="true">
+                <span className="block text-[13px] font-semibold text-premium-charcoal leading-tight">Ask Wall-ette</span>
+                <span className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mt-0.5">Coming soon</span>
+              </span>
+            </div>
+          )}
           <button
             onClick={() => go(AppScreen.NEW_ENTRY)}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-sage text-white text-[13px] font-semibold shadow-raised"
@@ -109,6 +128,16 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
             <span className="material-symbols-outlined text-[20px]" aria-hidden="true">upload_file</span>
             Import a statement
           </button>
+          {/* The web app: back to the website the app lives in (wall-ette.com) */}
+          {IS_WEB && (
+            <a
+              href="/"
+              className="w-full flex items-center justify-center gap-1.5 pt-2 pb-0.5 rounded-xl text-[12px] font-semibold text-muted-taupe hover:text-sage focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              Back to the website
+            </a>
+          )}
         </div>
       </nav>
     </>

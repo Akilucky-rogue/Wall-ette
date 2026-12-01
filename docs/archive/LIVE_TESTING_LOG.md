@@ -13,7 +13,7 @@
 **Expected**: Create new account with valid email/password  
 **Steps**:
 - [ ] Click "Sign Up" button
-- [ ] Enter test email (e.g., testuser@wall-e.app)
+- [ ] Enter test email (e.g., testuser@example.com)
 - [ ] Enter password (min 6 chars)
 - [ ] Confirm password
 - [ ] Click "Create Account"

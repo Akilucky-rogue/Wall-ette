@@ -3,8 +3,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   // The Google Play package name: permanent once the Play app exists, and it
   // must match applicationId in android/app/build.gradle. Builds before Play
-  // used com.wallet.walle; those installs stay a separate app. The iOS project
-  // still has that bundle ID.
+  // used com.wallet.walle; those installs stay a separate app. The iOS bundle
+  // ID is the same (ios/, from 1.11; docs/IOS.md).
   appId: 'com.wallette.app',
   appName: 'Wall-ette',
   webDir: 'dist',

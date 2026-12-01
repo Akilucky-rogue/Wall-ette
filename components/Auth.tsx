@@ -3,11 +3,11 @@ import { createUserWithEmailAndPassword, signInWithEmailAndPassword, type MultiF
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../services/mfa';
-import { googleErrorMessage, isGoogleCancel, signInWithGoogle } from '../services/googleSignIn';
+import { googleErrorMessage, googleSignInAvailable, isGoogleCancel, signInWithGoogle } from '../services/googleSignIn';
 import { sendResetLink } from '../services/passwordReset';
 import { isEmailLike, suggestEmail } from '../utils/emailHints';
 import { log } from '../utils/log';
-import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, TERMS_URL } from '../utils/site';
+import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../utils/site';
 import { Mascot, TAGLINE, Wordmark } from './ui/Brand';
 import { GoogleButton } from './ui/GoogleButton';
 import { RangoliCorner, SplashGarden } from './ui/Decor';
@@ -15,15 +15,17 @@ import { RangoliCorner, SplashGarden } from './ui/Decor';
 // Bump when the website's terms or privacy policy change materially —
 // recorded with each registration as the version the user agreed to. The
 // website's sign-up records the same (site/src/lib/auth-rules.ts).
-const TERMS_VERSION = '2026-11-28';
+const TERMS_VERSION = '2026-12-01';
 
 export type AuthType = 'login' | 'register';
 
 interface AuthProps {
   onAuthSuccess?: (type: AuthType) => void;
+  /** A line above the form: why signing in now (a Hub invite waiting). */
+  notice?: string;
 }
 
-const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
+const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -235,6 +237,13 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
         <p className="mt-2 text-muted-taupe text-[15px] font-medium">{TAGLINE}</p>
       </div>
 
+      {notice && (
+        <p className="relative mb-4 px-4 py-3 rounded-2xl bg-sage-light text-premium-charcoal text-[13px] leading-snug flex items-start gap-2.5" role="status">
+          <span className="material-symbols-outlined text-sage text-[20px] shrink-0" aria-hidden="true">group_add</span>
+          {notice}
+        </p>
+      )}
+
       <div className="relative bg-white rounded-[32px] p-8 shadow-soft border border-black/[0.02] overflow-hidden">
         {/* Corner decorations */}
         <RangoliCorner className="absolute -top-1 -left-1 opacity-30" color="var(--sage-2)" />
@@ -280,6 +289,11 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
           >
             Back
           </button>
+          <p className="text-center text-[12px] text-muted-taupe leading-relaxed">
+            Lost your authenticator app? Add Wall·ette to a new one with the key you kept, or write to{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-sage hover:underline underline-offset-2">{SUPPORT_EMAIL}</a>{' '}
+            from this account's email.
+          </p>
         </form>
         ) : resetMode ? (
         <div className="space-y-4">
@@ -368,6 +382,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
         </div>
         ) : (
         <>
+        {googleSignInAvailable() && (
         <div className="space-y-3 mb-5">
           <GoogleButton label="Continue with Google" busy={googleBusy} disabled={loading} onClick={handleGoogle} />
           <p className="text-[11px] text-muted-taupe leading-relaxed text-center px-1">
@@ -382,6 +397,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
             <span className="h-px flex-1 bg-premium-charcoal/[0.08]" />
           </div>
         </div>
+        )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-[11px] font-bold text-muted-taupe uppercase tracking-wider mb-1.5 ml-2">Email</label>

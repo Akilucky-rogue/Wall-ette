@@ -122,6 +122,13 @@ export const opens = (access: Access, _feature: PlusFeature): boolean => access 
 /** New entries, imports and payments from apps. Export and deletion never depend on a plan. */
 export const canAdd = (access: Access): boolean => access !== 'none';
 
+/**
+ * Hub (from 1.7.0): Essential and Plus make groups and add expenses. Without
+ * a plan, groups stay readable, invites can be opened and debts can still be
+ * settled up; nothing new is split.
+ */
+export const canSplit = (access: Access): boolean => access !== 'none';
+
 // ── Essential's limits ───────────────────────────────────────────────────────
 
 /** First day (YYYY-MM-DD) of Essential's history: this month and the 11 before it. */
@@ -133,14 +140,18 @@ export function historyStart(today: string, months: number = ESSENTIAL_LIMITS.hi
   return `${year}-${String(month + 1).padStart(2, '0')}-01`;
 }
 
+/** Cash (services/accounts.ts CASH_KEY): not a bank account, so on every plan. */
+const CASH = 'cash';
+
 /**
  * The bank account Essential keeps: the one with the earliest statement in
  * the wallet (accounts as services/accounts.ts keeps them), the first one
- * added when no day is known. Null while the wallet has none.
+ * added when no day is known. Null while the wallet has none. Cash isn't a
+ * bank account and doesn't count.
  */
 export function essentialAccount(accounts: Readonly<Record<string, { asOf: string | null }>>): string | null {
   let best: { key: string; asOf: string } | null = null;
-  const keys = Object.keys(accounts);
+  const keys = Object.keys(accounts).filter(k => k !== CASH);
   for (const key of keys) {
     const asOf = accounts[key].asOf ?? '9999-12-31';
     if (!best || asOf < best.asOf) best = { key, asOf };
@@ -166,12 +177,12 @@ export function editable(l: Limits, entry: { date: string; account: string }, ot
   if (l.access === 'open' || l.access === 'plus') return true;
   if (l.access === 'none') return false;
   if (entry.date.slice(0, 10) < l.from) return false;
-  return entry.account === other || l.account === null || entry.account === l.account;
+  return entry.account === other || entry.account === CASH || l.account === null || entry.account === l.account;
 }
 
 /** Whether Essential takes a statement of this account: its own, or the first. */
 export const takesAccount = (l: Limits, key: string | null): boolean =>
-  l.access !== 'essential' || key === null || l.account === null || key === l.account;
+  l.access !== 'essential' || key === null || key === CASH || l.account === null || key === l.account;
 
 // ── Moving between plans ─────────────────────────────────────────────────────
 

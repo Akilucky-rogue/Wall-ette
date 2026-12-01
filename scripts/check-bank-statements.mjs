@@ -274,6 +274,44 @@ eq('mutual fund NACH', category('NACH-MUT-DR-INDIAN CLEARING CORP-', 'expense'),
 eq('a bank code ending in CB is not cashback', category('UPI/Ravi/SVCB/612345678901/UPI', 'income'), 'Transfer In');
 eq('Kotak interest', category('Int.Pd:1234567890:01-07-2026 to 30-09-2026', 'income'), 'Interest Income');
 
+// Known shops, apps and billers (services/brands.ts, from 1.10.0), even where
+// IDFC FIRST cut the name to 8 letters and the UPI ID to 7.
+const brandCases = [
+  ['UPI/DR/612345678901/MC DONAL/HDFC/mcdonal/UPI', 'expense', 'Dining'],
+  ['UPI/DR/612345678902/HARDCAST/RATN/amznplm/UPI', 'expense', 'Dining'],         // the company behind McDonald's
+  ['UPI/DR/612345678903/BIGTREE /UTIB/bookmys/UPI', 'expense', 'Movies'],          // BookMyShow
+  ['UPI/DR/612345678904/MUMBAI M/YESB/mumbaim/Payment', 'expense', 'Metro'],
+  ['UPI/DR/612345678905/Maha Mum/ICIC/mmmocl./UPI', 'expense', 'Metro'],
+  ['UPI/DR/612345678906/Google P/UTIB/playsto/Mandate', 'expense', 'Subscriptions'],
+  ['UPI/DR/612345678907/JUMBO KI/YESB/paytmqr/UPI', 'expense', 'Dining'],
+  ['UPI/DR/612345678908/Cybrilla/ICIC/cybrill/Mandate', 'expense', 'Investment'],
+  ['POS-VISA/LOVABLE/412345XXXXXX1234/612345678909/12:37:27', 'expense', 'Software'],
+  ['UPI/MOB/612345678910/Sold by Bumble Dating', 'expense', 'Subscriptions'],
+  ['UPI-ROPPEN TRANSPORTATION-rapido@ybl-YESB0000001-612345678911-RIDE', 'expense', 'Taxi & Cab'],
+  ['NEFT/CMS1234567/INTERGLOBE AVIATION LIMITED/ICIC0000104', 'expense', 'Flights'],
+  ['Hostinger', 'expense', 'Software'],                                              // a payment app's shop name
+  // Not a shop: Google Pay or Google Play can't be told apart; a first name isn't a jeweller.
+  ['UPI/DR/612345678912/Google P/UTIB/googlep/UPI', 'expense', 'Transfer Out'],
+  ['UPI/CR/612345678913/TANISHQ /HDFC/tanishq/UPI', 'income', 'Transfer In'],
+  ['UPI/DR/612345678914/KIRANA S/YESB/kiranas/UPI', 'expense', 'Groceries'],         // the word, not Zepto's company
+  // Money back from a shop is a refund; from a broker it's money moving.
+  ['UPI/CR/612345678915/SWIGGY L/YESB/swiggys/UPI', 'income', 'Refunds'],
+  ['UPI/CR/612345678916/ZERODHA B/HDFC/zerodha/UPI', 'income', 'Transfer In'],
+  // Income rules
+  ['NACH/ACME LIMITED/123456', 'income', 'Investment Returns'],
+  ['NACH/ACMEFINDIV123456/123456', 'income', 'Investment Returns'],
+  ['NACH/ACME FIN DIV 2026 27/12345678901234567890', 'income', 'Investment Returns'],
+  ['UPI-REV/MOB/612345678917/', 'income', 'Refunds'],
+  ['UPI/REV/612345678918/ASHA K/AIRP/1234567', 'income', 'Refunds'],
+  ['UPI/CREDIT ADJUSTMENT/612345678919/01-12-26', 'income', 'Refunds'],
+  ['NEFT/AXNH12345678/ACME LIFE INSURANCE LIMITED/UTIB0000123', 'income', 'Investment Returns'],
+  // A note typed with the payment, and a loan repaid through an app
+  ['UPI/MOB/612345678920/food', 'expense', 'Dining'],
+  ['UPI/MOB/612345678921/RepaymentTransaction', 'expense', 'Loan & EMI'],
+  ['UPI/MOB/612345678922/UPI', 'expense', 'Transfer Out'],
+];
+for (const [n, type, want] of brandCases) eq(`category: ${n}`, category(n, type), want);
+
 // ── A PDF with no text ──────────────────────────────────────────────────────
 const noText = Buffer.from([
   '%PDF-1.4',

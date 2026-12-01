@@ -1,18 +1,21 @@
-import React, { useState, useEffect, useSyncExternalStore } from 'react';
-import QRCode from 'qrcode';
+import React, { useState, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, type MultiFactorResolver } from 'firebase/auth';
 import { collection, doc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { inputDigits, toBase, toShown } from '../utils/currencyUtils';
 import { useAuth } from '../context/AuthContext';
+import { useProfiles } from '../context/ProfilesContext';
+import { deleteProfile } from '../services/profileStore';
+import { deleteBankProfiles } from '../services/bankProfileStore';
+import BankSetups from './BankSetups';
 import { db } from '../services/firebase';
 import {
-  isTotpEnrolled, startTotpEnrollment, finishTotpEnrollment, unenrollTotp,
-  isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
-  type TotpEnrollmentStart,
+  isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
 } from '../services/mfa';
+import TwoFactorSheet from './TwoFactorSheet';
 import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled, authenticateBiometric, isNative } from '../utils/biometric';
+import { LOCK_NEVER, lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../utils/lockAfter';
 import { log } from '../utils/log';
 import { PRIVACY_URL, TERMS_URL } from '../utils/site';
 import { BrandIcon, TAGLINE, Wordmark } from './ui/Brand';
@@ -26,9 +29,9 @@ import type { UpdateFinding } from '../services/appUpdatePolicy';
 import { forgetDeletedAccount, signOutOfDevice } from '../services/session';
 import { getUnsaved, retryUnsaved, subscribeUnsaved } from '../services/cloudSaves';
 import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
-import { crashReportsOn, setCrashReports } from '../services/crashReports';
+import { crashReportsOn, crashReportsSupported, setCrashReports } from '../services/crashReports';
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../utils/theme';
-import { openAt } from '../utils/screenSection';
+import { openAt, takeSection } from '../utils/screenSection';
 import { PREVIEWS, setPreview, usePlan, type Preview } from '../services/plan';
 import { opens } from '../services/planRules';
 import { billingSupported, manageSubscription } from '../services/billing';
@@ -36,23 +39,30 @@ import { useBackHandler } from '../utils/backStack';
 import {
   currentAlerts, loadShown, markShown, phoneNotificationsOn, saveShown, setPhoneNotificationsOn, subscribePhoneSwitch,
 } from '../services/phoneNotifications';
-import { askPhonePermission, clearPhoneNotes, phonePermission } from '../services/phoneNotifier';
+import { askPhonePermission, clearPhoneNotes, phonePermission, type PhonePermission } from '../services/phoneNotifier';
 import { hapticsOn, setHapticsOn, tick } from '../utils/haptics';
 import { readerSupported } from '../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../services/paymentInbox';
 import Garden from './ui/Garden';
+import { IS_IOS, IS_WEB, SELF_NAME } from '../utils/platform';
 
 /** Self is a hub (who you are, and links) and a page for each group of settings. */
 export type SelfPage = 'hub' | 'account' | 'alerts' | 'data' | 'appearance' | 'about';
 
 const PAGE_TITLE: Record<SelfPage, string> = {
-  hub: 'Self',
+  hub: SELF_NAME,
   account: 'Account and security',
   alerts: 'Alerts and limits',
   data: 'Your data',
   appearance: 'Appearance',
   about: 'About',
 };
+
+/**
+ * A page's body. In the web app (after 1.9.0) it lines up with the other
+ * tabs on desktops: the same left edge as the title, at settings' width.
+ */
+const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8 lg:max-w-3xl' : 'px-6 pt-2 space-y-4';
 
 interface ProfileProps {
   onNavigate: (screen: AppScreen) => void;
@@ -107,12 +117,12 @@ const UPDATE_LINES: Record<UpdateFinding, string> = {
   unavailable: "Couldn't reach Google Play. Check your connection and try again.",
 };
 
-/** Asks Google Play again, even for a version turned down with "No thanks". */
+/** Asks Google Play again; an update it finds is required, so the blocking screen follows. */
 const UpdateCheckButton: React.FC = () => {
   const { checking } = useSyncExternalStore(subscribeUpdates, getUpdateState);
   return (
     <button
-      onClick={() => { void checkForUpdate(true); }}
+      onClick={() => { void checkForUpdate(); }}
       disabled={checking}
       className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold shadow-soft disabled:opacity-60"
     >
@@ -155,8 +165,14 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const { user } = useAuth();
   const {
     dailyLimit, setDailyLimit, formatAmount, formatWhole, lastLoginTime, transactions, getMonthlyIncome, getMonthlyExpense,
-    clearAllTransactions, currency, counted, budgets, shownRate, shownCurrency, accounts,
+    clearAllTransactions, currency, counted, budgets, shownRate, shownCurrency, accounts, profileName, setProfileName,
   } = useWallet();
+  // Profiles you manage (1.9.0): deleting the account deletes them, from your own wallet.
+  const { profiles, active: profileOpen, activeProfile, switchTo } = useProfiles();
+  // The name you go by (set-up, from 1.8.0), edited in Account and security.
+  const [nameDraft, setNameDraft] = useState(profileName);
+  useEffect(() => { setNameDraft(profileName); }, [profileName]);
+  const shownName = profileName || user?.email?.split('@')[0] || '';
   const accountCount = Object.keys(accounts).length;
   const toCheckCount = useSyncExternalStore(subscribeInbox, getInbox).toCheck.length;
 
@@ -208,6 +224,20 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     saveShown(uid, markShown(loadShown(uid), already, now.getTime()));
     setPhoneMsg('');
     setPhoneNotificationsOn(uid, true);
+  };
+
+  // ── App updates (Android, from 1.10.0): the phone says when one is out ──
+  const [updatePermission, setUpdatePermission] = useState<PhonePermission | null>(null);
+  const [updateMsg, setUpdateMsg] = useState('');
+  useEffect(() => {
+    let live = true;
+    void phonePermission().then(p => { if (live) setUpdatePermission(p); });
+    return () => { live = false; };
+  }, [phoneOn]);
+  const allowUpdateNotes = async () => {
+    const allowed = await askPhonePermission();
+    setUpdatePermission(allowed ? 'granted' : await phonePermission());
+    setUpdateMsg(allowed ? '' : "Android didn't allow notifications. Allow them for Wall-ette in your phone's settings.");
   };
 
   // ── Change password (reauthenticate, then update) ──
@@ -296,6 +326,16 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     }
   };
 
+  // ── How long away before the app locks (this device, utils/lockAfter.ts) ──
+  const [lockAfter, setLockAfter] = useState(() => (user ? lockAfterSeconds(user.uid) : 0));
+  useEffect(() => { if (user) setLockAfter(lockAfterSeconds(user.uid)); }, [user]);
+  const chooseLockAfter = (seconds: number) => {
+    if (!user || seconds === lockAfter) return;
+    tick();
+    setLockAfterSeconds(user.uid, seconds);
+    setLockAfter(lockAfterSeconds(user.uid));
+  };
+
   // ── Vibration on taps (Android, this device) ──
   const [buzz, setBuzz] = useState(hapticsOn);
   const toggleBuzz = () => { setHapticsOn(!buzz); setBuzz(!buzz); };
@@ -308,62 +348,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     void setCrashReports(next);
   };
 
-  // ── Two-factor (TOTP) ──
+  // ── Two-factor sign-in (TwoFactorSheet) ──
   const [mfaOn, setMfaOn] = useState(false);
   useEffect(() => { if (user) setMfaOn(isTotpEnrolled(user)); }, [user]);
-
-  const [mfaModal, setMfaModal] = useState(false);
-  const [enrollment, setEnrollment] = useState<TotpEnrollmentStart | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [mfaCode, setMfaCode] = useState('');
-  const [mfaBusy, setMfaBusy] = useState(false);
-  const [mfaError, setMfaError] = useState('');
-
-  const openMfaEnroll = async () => {
-    if (!user) return;
-    setMfaModal(true); setMfaError(''); setMfaCode(''); setEnrollment(null); setQrDataUrl('');
-    setMfaBusy(true);
-    try {
-      const start = await startTotpEnrollment(user);
-      setEnrollment(start);
-      try {
-        const url = await QRCode.toDataURL(start.uri, { width: 220, margin: 1, color: { dark: '#333333', light: '#FFFFFF' } });
-        setQrDataUrl(url);
-      } catch { /* QR optional — manual key shown regardless */ }
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
-
-  const confirmMfaEnroll = async () => {
-    if (!user || !enrollment) return;
-    setMfaBusy(true); setMfaError('');
-    try {
-      await finishTotpEnrollment(user, enrollment.secret, mfaCode);
-      setMfaOn(true);
-      setMfaModal(false);
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
-
-  const disableMfa = async () => {
-    if (!user) return;
-    setMfaBusy(true); setMfaError('');
-    try {
-      await unenrollTotp(user);
-      setMfaOn(false);
-      setMfaModal(false);
-    } catch (e: any) {
-      setMfaError(mfaErrorMessage(e));
-    } finally {
-      setMfaBusy(false);
-    }
-  };
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
+  // Home's Getting started opens two-factor sign-in's sheet.
+  useLayoutEffect(() => { if (page === 'account' && takeSection('twoFactor')) setTwoFactorOpen(true); }, [page]);
 
   // ── Delete account ──
   // Sign out: changes the cloud refused live only in this session, so signing
@@ -385,6 +375,11 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     // otherwise security rules orphan the remaining docs.
     await clearAllTransactions(true);
     try { await deleteDoc(doc(db, `users/${uid}/settings/preferences`)); } catch { /* may not exist */ }
+    // The wallets you keep for others go with it (1.9.0). Your own wallet is
+    // the open one: deleting waits until you switch back to it.
+    for (const p of profiles) await deleteProfile(db, uid, p.id);
+    // Bank set-ups (1.10.0): layouts only, but the account's.
+    try { await deleteBankProfiles(db, uid); } catch { /* best-effort; forgetProfiles catches any left */ }
     try {
       const logs = await getDocs(collection(db, `users/${uid}/security_logs`));
       for (let i = 0; i < logs.docs.length; i += 400) {
@@ -401,7 +396,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const delWithPassword = hasPassword(user) || !signsInWithGoogle(user);
 
   const handleDeleteAccount = async () => {
-    if (!user || !user.email || delConfirm.toUpperCase() !== 'DELETE') return;
+    if (!user || !user.email || delConfirm.toUpperCase() !== 'DELETE' || profileOpen) return;
     setDelBusy(true); setDelError('');
     try {
       if (delResolver) {
@@ -485,38 +480,39 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   ];
 
   // Back closes these dialogs first, unless they're busy (utils/backStack.ts).
-  useBackHandler(mfaModal, () => { if (!mfaBusy) setMfaModal(false); });
   useBackHandler(pwModal, () => { if (!pwBusy) setPwModal(false); });
   useBackHandler(delOpen, () => { if (!delBusy) setDelOpen(false); });
   useBackHandler(outWarn, () => setOutWarn(false));
 
   return (
-    <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
+    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-3xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      {/* Header: Self, or the page's title with a way back */}
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30">
+      {/* Header: Account, or the page's title with a way back */}
+      <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 sticky top-0 z-30${IS_WEB ? ' lg:px-8' : ''}`}>
         {page !== 'hub' && (
           <button
             onClick={() => onNavigate(AppScreen.SELF)}
             className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-            aria-label="Back to Self"
+            aria-label={`Back to ${SELF_NAME}`}
           >
             <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
           </button>
         )}
-        <h2 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight truncate">{PAGE_TITLE[page]}</h2>
+        <h2 className={`text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight truncate${IS_WEB ? ' lg:text-[26px]' : ''}`}>{PAGE_TITLE[page]}</h2>
+        {/* The web app: the row as tall as the other tabs' top bars, so titles line up */}
+        {IS_WEB && <span className="hidden lg:block h-10 w-0 shrink-0" aria-hidden="true" />}
       </div>
 
       {page === 'hub' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           {/* You */}
           <div className="bg-white rounded-[28px] p-5 shadow-raised border border-black/[0.02]">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-full bg-sage-light text-sage flex items-center justify-center shadow-soft shrink-0" aria-hidden="true">
-                <span className="font-display text-[26px] font-bold uppercase">{(user?.email ?? '?').charAt(0)}</span>
+                <span className="font-display text-[26px] font-bold uppercase">{(shownName || '?').charAt(0)}</span>
               </div>
               <div className="min-w-0">
-                <p className="font-display text-[20px] font-bold text-premium-charcoal truncate">{user?.email?.split('@')[0]}</p>
+                <p className="font-display text-[20px] font-bold text-premium-charcoal truncate">{shownName}</p>
                 <p className="text-[12px] text-muted-taupe truncate">{user?.email}</p>
               </div>
             </div>
@@ -573,13 +569,72 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'account' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
+          <Card>
+            <div className="px-4 py-3.5">
+              <label htmlFor="your-name" className="block text-[14px] font-semibold text-premium-charcoal">Your name</label>
+              <span className="block text-[12px] text-muted-taupe leading-snug mb-2">Shown to friends when you split costs, and used to spot transfers between your own accounts.</span>
+              <input
+                id="your-name"
+                value={nameDraft}
+                onChange={e => setNameDraft(e.target.value)}
+                onBlur={() => { if (nameDraft.trim() !== profileName) setProfileName(nameDraft); }}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                maxLength={40}
+                autoComplete="name"
+                placeholder={user?.email?.split('@')[0] ?? 'Your name'}
+                enterKeyHint="done"
+                className="w-full bg-zen-bg border border-black/[0.06] rounded-2xl px-4 py-2.5 text-[15px] text-premium-charcoal placeholder:text-muted-taupe/70 focus:outline-none focus:ring-2 focus:ring-sage/30"
+              />
+            </div>
+          </Card>
           <Card>
             {isNative() && (
               <Row icon="fingerprint" iconCls="bg-sage-light text-sage" title="Biometric unlock"
                    sub={bioSupported ? 'Use your fingerprint or face to unlock Wall-ette' : 'No fingerprint or face is set up on this phone'}>
                 {bioSupported && <Toggle checked={bioOn} onChange={toggleBiometric} label="Biometric unlock" />}
               </Row>
+            )}
+            {isNative() && (
+              <div className="px-4 py-3.5">
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 bg-sand-light text-sand-ink">
+                    <span className="material-symbols-outlined icon-fill text-[20px]" aria-hidden="true">timer</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span id="lock-after-title" className="block text-[14px] font-semibold text-premium-charcoal">Lock after you leave</span>
+                    <span className="block text-[12px] text-muted-taupe leading-snug">
+                      {lockAfter === LOCK_NEVER
+                        ? "This test build doesn't lock when you leave it. Pick a time to try the lock."
+                        : lockAfter === 0
+                          ? 'Wall-ette locks as soon as you leave it.'
+                          : `Back within ${lockAfterWords(lockAfter)}, you carry on without unlocking.`}
+                    </span>
+                  </span>
+                </span>
+                <div role="radiogroup" aria-labelledby="lock-after-title" className="mt-3 flex flex-wrap gap-2">
+                  {lockAfterChoices().map(sec => {
+                    const on = sec === lockAfter;
+                    return (
+                      <button
+                        key={sec}
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={lockAfterWords(sec)}
+                        onClick={() => chooseLockAfter(sec)}
+                        className={`px-3.5 py-2 rounded-full text-[12px] font-semibold transition-all min-h-[36px] ${
+                          on ? 'bg-sage text-white shadow-soft' : 'bg-zen-bg text-muted-taupe shadow-pressed hover:text-premium-charcoal'
+                        }`}
+                      >
+                        {lockAfterChip(sec)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-taupe">
+                  Five minutes at most.{__QA_BUILD__ ? '' : ' Once Wall-ette has been closed, opening it always asks to unlock.'}
+                </p>
+              </div>
             )}
             {hasPassword(user) && (
               <Row icon="password" iconCls="bg-lavender-light text-lavender" title="Change password"
@@ -588,8 +643,10 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               </Row>
             )}
             <Row icon="shield_lock" iconCls="bg-blue-zen-light text-blue-zen" title="Two-factor sign-in"
-                 sub="A code from an authenticator app">
-              <span className="text-[11px] font-semibold px-3 py-1.5 rounded-full bg-zen-bg text-muted-taupe shadow-pressed">Coming soon</span>
+                 sub="A code from an authenticator app"
+                 onClick={() => setTwoFactorOpen(true)}>
+              <span className={`text-[11px] font-semibold px-3 py-1.5 rounded-full ${mfaOn ? 'bg-sage-light text-sage' : 'bg-zen-bg text-muted-taupe shadow-pressed'}`}>{mfaOn ? 'On' : 'Off'}</span>
+              {chevron}
             </Row>
           </Card>
           <p className="text-[12px] text-muted-taupe px-1">
@@ -611,7 +668,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'alerts' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           {isNative() && (
             <Card>
               <Row icon="notifications_active" iconCls="bg-ocean-light text-ocean" title="Phone notifications"
@@ -619,6 +676,17 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 <Toggle checked={phoneOn} onChange={() => { void togglePhone(); }} label="Phone notifications" />
               </Row>
               {phoneMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{phoneMsg}</p>}
+              <Row icon="system_update" iconCls="bg-sage-light text-sage" title="App updates"
+                   sub="Your phone says when a new version is out. You need each one to keep going.">
+                {updatePermission === 'granted'
+                  ? <span className="text-[12px] font-semibold text-sage">On</span>
+                  : (
+                    <button onClick={() => { void allowUpdateNotes(); }} className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold">
+                      Allow
+                    </button>
+                  )}
+              </Row>
+              {updateMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{updateMsg}</p>}
             </Card>
           )}
           <Card>
@@ -651,33 +719,35 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'data' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <Card>
-            <Row icon="upload_file" iconCls="bg-sage-light text-sage" title="Import a statement" sub="A bank statement, PDF or Excel" onClick={() => onNavigate(AppScreen.IMPORT)}>
+            <Row icon="upload_file" iconCls="bg-sage-light text-sage" title="Import a statement" sub="A bank statement: PDF, Excel or CSV" onClick={() => onNavigate(AppScreen.IMPORT)}>
               {chevron}
             </Row>
             <Row icon="description" iconCls="bg-blue-zen-light text-blue-zen" title="Export and reports" sub="Statements, CSV and a full backup" onClick={() => onNavigate(AppScreen.EXPORT)}>
               {chevron}
             </Row>
-            <Row icon="account_balance" iconCls="bg-sage-light text-sage" title="Bank accounts"
-                 sub={accountCount > 0 ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}, each with its balance` : 'Each account from your statements, with its balance'}
+            <Row icon="account_balance" iconCls="bg-sage-light text-sage" title="Accounts"
+                 sub={accountCount > 0 ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}, each with its balance` : 'Your bank accounts and Cash, each with its balance'}
                  onClick={() => onNavigate(AppScreen.BANK_ACCOUNTS)}>
               {chevron}
             </Row>
             <Row icon="swap_horiz" iconCls="bg-lavender-light text-lavender" title="Money moved" sub="Your own accounts, family and investments" onClick={() => onNavigate(AppScreen.MONEY_MOVED)}>
               {chevron}
             </Row>
-            {readerSupported() && (
-              <Row icon="bolt" iconCls="bg-ocean-light text-ocean" title="Payments from your apps"
-                   sub={toCheckCount > 0
+            {/* On the web too (from 1.11.0), so people there know it's in the Android app */}
+            <Row icon="bolt" iconCls="bg-ocean-light text-ocean" title="Payments from your apps"
+                 sub={!readerSupported()
+                   ? (IS_IOS ? 'Android only: iPhones keep other apps\' notifications private' : 'In the Android app: adds UPI and bank app payments')
+                   : toCheckCount > 0
                      ? `${toCheckCount} ${toCheckCount === 1 ? 'payment' : 'payments'} to check`
                      : 'Adds payments from Google Pay, PhonePe, Paytm and bank apps'}
-                   onClick={() => onNavigate(AppScreen.PAYMENT_APPS)}>
-                {chevron}
-              </Row>
-            )}
+                 onClick={() => onNavigate(AppScreen.PAYMENT_APPS)}>
+              {chevron}
+            </Row>
           </Card>
-          {isNative() && (
+          <BankSetups />
+          {crashReportsSupported() && (
             <Card>
               <Row icon="bug_report" iconCls="bg-sand-light text-sand-ink" title="Crash reports"
                    sub="Errors go to Firebase Crashlytics, never your transactions">
@@ -689,7 +759,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'appearance' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <Card>
             <Row icon="brightness_auto" iconCls="bg-ocean-light text-ocean" title="Match your phone" sub="Light or dark, as your phone is set">
               <Toggle checked={themeMode === 'auto'} onChange={() => pickTheme(themeMode === 'auto' ? 'sage' : 'auto')} label="Match system theme" />
@@ -746,7 +816,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       )}
 
       {page === 'about' && (
-        <div className="px-6 pt-2 space-y-4">
+        <div className={SECTION}>
           <div className="bg-white rounded-[28px] p-6 shadow-raised border border-black/[0.02] flex flex-col items-center text-center">
             <BrandIcon size={64} className="drop-shadow-sm" />
             <h3 className="mt-4"><Wordmark height={26} /></h3>
@@ -798,63 +868,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
 
       {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__)} onClose={() => setNotesOpen(false)} />}
 
-      {/* ── 2FA modal ── */}
-      {mfaModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[100]" onClick={() => !mfaBusy && setMfaModal(false)}>
-          <div className="bg-white w-full max-w-[430px] rounded-t-[32px] md:rounded-[32px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] animate-slide-up max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-display font-bold text-premium-charcoal">Two-factor authentication</h3>
-              <button onClick={() => setMfaModal(false)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center" disabled={mfaBusy}>
-                <span className="material-symbols-outlined text-muted-taupe">close</span>
-              </button>
-            </div>
-
-            {mfaError && <div className="mb-4 p-3 bg-rose-light/40 border border-rose/20 rounded-xl text-rose text-xs font-medium leading-relaxed">{mfaError}</div>}
-
-            {mfaOn ? (
-              <>
-                <p className="text-[13px] text-muted-taupe leading-relaxed mb-5">
-                  Your account requires an authenticator code at every sign-in. Disabling removes this protection.
-                </p>
-                <button onClick={disableMfa} disabled={mfaBusy}
-                        className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50">
-                  {mfaBusy ? 'Removing…' : 'Turn off two-factor authentication'}
-                </button>
-              </>
-            ) : mfaBusy && !enrollment ? (
-              <div className="flex justify-center py-10">
-                <div className="h-8 w-8 rounded-full border-4 border-sage/20 border-t-sage animate-spin" />
-              </div>
-            ) : enrollment ? (
-              <>
-                <p className="text-[12px] text-muted-taupe leading-relaxed mb-4">
-                  1. Scan with Google Authenticator, Authy, or any TOTP app — or enter the key manually.
-                </p>
-                {qrDataUrl && (
-                  <div className="flex justify-center mb-4">
-                    <img src={qrDataUrl} alt="2FA QR code" className="rounded-xl border border-premium-charcoal/[0.08]" width={200} height={200} />
-                  </div>
-                )}
-                <div className="bg-zen-bg rounded-xl px-4 py-3 mb-5">
-                  <p className="text-[9px] uppercase tracking-wider text-muted-taupe font-bold mb-1">Manual key</p>
-                  <p className="text-[12px] font-mono text-premium-charcoal break-all select-all">{enrollment.secretKey}</p>
-                </div>
-                <p className="text-[12px] text-muted-taupe leading-relaxed mb-2">2. Enter the 6-digit code the app shows:</p>
-                <input
-                  type="text" inputMode="numeric" maxLength={6} value={mfaCode}
-                  onChange={e => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full text-center bg-zen-bg rounded-2xl px-5 py-3.5 text-premium-charcoal text-xl tracking-[0.5em] font-mono outline-none focus:ring-1 focus:ring-sage mb-4"
-                  placeholder="000000"
-                />
-                <button onClick={confirmMfaEnroll} disabled={mfaBusy || mfaCode.length < 6}
-                        className="w-full bg-sage text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50">
-                  {mfaBusy ? 'Verifying…' : 'Activate'}
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      )}
+      {twoFactorOpen && <TwoFactorSheet onClose={() => setTwoFactorOpen(false)} onChange={setMfaOn} />}
 
       {/* ── Change password modal ── */}
       {pwModal && (
@@ -982,9 +996,18 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
           <div className="bg-white w-full max-w-[430px] rounded-t-[32px] md:rounded-[32px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] animate-slide-up" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-display font-bold text-rose mb-2">Delete account</h3>
             <p className="text-[12px] text-muted-taupe leading-relaxed mb-4">
-              This permanently erases your account and every transaction from the cloud. There is no undo.
-              Consider exporting a backup first.
+              This permanently erases your account and every transaction from the cloud
+              {profiles.length > 0 && <>, with the profiles you manage ({profiles.map(p => p.name).join(', ')}) and their wallets</>}.
+              There is no undo. Consider exporting a backup first.
             </p>
+            {profileOpen && (
+              <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
+                You're in {activeProfile ? `${activeProfile.name}'s wallet` : 'a profile'}. Switch to your own to delete your account.
+                <button onClick={() => { setDelOpen(false); switchTo(null); }} className="block mt-1.5 font-semibold text-sage">
+                  Switch to your wallet
+                </button>
+              </div>
+            )}
             {plan.entitlement?.source === 'play' && (
               <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
                 Deleting your account doesn't cancel your plan. It keeps renewing in Google Play until you cancel it there.
@@ -1022,7 +1045,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
 
             <button
               onClick={handleDeleteAccount}
-              disabled={delBusy || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delWithPassword && delPassword.length === 0)))}
+              disabled={delBusy || !!profileOpen || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delWithPassword && delPassword.length === 0)))}
               className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50 mb-2"
             >
               {delBusy ? 'Deleting…' : 'Permanently Delete Everything'}

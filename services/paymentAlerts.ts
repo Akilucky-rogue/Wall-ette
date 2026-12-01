@@ -49,8 +49,9 @@ export interface PaymentApp {
 
 /**
  * The apps whose notifications may be read. Package names are from each
- * app's Google Play listing (checked 27 Nov 2026), except Axis Mobile's,
- * which is to be confirmed before release.
+ * app's Google Play listing (checked 27 Nov 2026; the ones from 1.10.0 on
+ * 1 Dec 2026), except Axis Mobile's, which is to be confirmed before release.
+ * A bank's own UPI app counts as the bank's.
  */
 export const PAYMENT_APPS: readonly PaymentApp[] = [
   { id: 'gpay', name: 'Google Pay', packages: ['com.google.android.apps.nbu.paisa.user'] },
@@ -66,9 +67,22 @@ export const PAYMENT_APPS: readonly PaymentApp[] = [
   { id: 'union', name: 'Union Bank Vyom', bank: 'Union Bank of India', packages: ['com.infrasoft.uboi'] },
   { id: 'saraswat', name: 'Saraswat Bank', bank: 'Saraswat Bank', packages: ['com.saraswatbank.retailbanking', 'com.saraswat.mobilebankingv2'] },
   { id: 'equitas', name: 'Equitas', bank: 'Equitas Small Finance Bank', packages: ['com.equitas.elevate'] },
+  // From 1.10.0
+  { id: 'cred', name: 'CRED', packages: ['com.dreamplug.androidapp'] },
+  { id: 'navi', name: 'Navi', packages: ['com.naviapp'] },
+  { id: 'mobikwik', name: 'MobiKwik', packages: ['com.mobikwik_new'] },
+  { id: 'supermoney', name: 'super.money', packages: ['money.super.payments'] },
+  { id: 'bob', name: 'Bank of Baroda', bank: 'Bank of Baroda', packages: ['com.bankofbaroda.mconnect', 'com.bankofbaroda.upi'] },
+  { id: 'pnb', name: 'PNB ONE', bank: 'Punjab National Bank', packages: ['com.Version1', 'com.mgs.pnbupi'] },
+  { id: 'canara', name: 'Canara ai1', bank: 'Canara Bank', packages: ['com.canarabank.mobility', 'com.canarabhim.upiapp.mobility'] },
+  { id: 'boi', name: 'BOI Mobile', bank: 'Bank of India', packages: ['com.boi.ua.android'] },
+  { id: 'indusind', name: 'IndusInd Bank', bank: 'IndusInd Bank', packages: ['com.indusind.indie'] },
+  { id: 'yes', name: 'IRIS by YES BANK', bank: 'YES BANK', packages: ['in.irisbyyes.app'] },
+  { id: 'federal', name: 'FedMobile', bank: 'Federal Bank', packages: ['com.fedmobile'] },
+  { id: 'au', name: 'AU 0101', bank: 'AU Small Finance Bank', packages: ['com.ausmallfinancebank.amb'] },
 ];
 
-/** Text shared to Wall-ette from another app (always waits for a tap). */
+/** Text shared to Wall-ette from another app. */
 export const SHARED = 'share';
 
 const BY_PACKAGE = new Map(PAYMENT_APPS.flatMap(a => a.packages.map(p => [p, a] as const)));
@@ -190,7 +204,8 @@ function accountOf(text: string): string | undefined {
   return digits ? digits.slice(-4) : undefined;
 }
 
-const UPI_PATH_REF = /\bUPI\/(?:(?:P2[AMP]|MOB|IMPS)\/)?(\d{12})\//i;
+// "UPI/432177778888/SWIGGY", and Bank of Baroda's "thru UPI/432177778888 by NAME".
+const UPI_PATH_REF = /\bUPI\/(?:(?:P2[AMP]|MOB|IMPS)\/)?(\d{12})(?=\/|\s|\.|$)/i;
 const REFERENCE = /\b(?:UPI\s*Ref(?:erence)?(?:\s*(?:No|ID)\.?)?|UPI\s*(?:transaction|txn)\s*ID|UPI|Ref(?:erence)?(?:\s*No\.?)?|Refno|RRN|UTR(?:\s*No\.?)?)\s*[:\-#]?\s*([A-Z0-9]{8,22})\b/gi;
 
 function referenceOf(text: string): string | undefined {
@@ -437,13 +452,17 @@ export function readNotice(n: Notice): AppPayment | null {
   return readText(app.id, title, body, new Date(n.posted), !!app.bank);
 }
 
-/** Text shared to Wall-ette read as a payment, or null. Never sure: it always waits for a tap. */
+/**
+ * Text shared to Wall-ette read as a payment, or null. `sure` as for a bank
+ * app's alert: from 1.10.0 a sure one is added straight away
+ * (services/captured.ts planShared), since the person chose to share it.
+ */
 export function readShared(text: string, at: Date): AppPayment | null {
   const clean = tidyText(text).slice(0, 2000);
   const lines = clean.replace(/([.!?])\s+/g, '$1\n').split('\n');
   // Shared text is often a whole bank SMS, so it reads like a bank app's.
   const p = readText(SHARED, '', clean, at, true) ?? (lines.length > 1 ? readText(SHARED, lines[0], lines.slice(1).join(' '), at, true) : null);
-  return p ? { ...p, sure: false } : null;
+  return p;
 }
 
 // ── The entry it becomes ─────────────────────────────────────────────────────

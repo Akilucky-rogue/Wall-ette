@@ -50,8 +50,9 @@ const documents = {
         id: "statement-reading",
         title: "Statements are processed on your device",
         paragraphs: [
-          "Statement files (PDF or Excel) are processed entirely on your device, in the app or your browser. The file itself is never uploaded to any server. A password you type to open a protected PDF is used only to open that file and is never saved. We never need your internet-banking password, PIN, CVV or OTP; never send these to anyone, including us.",
+          "Statement files (PDF, Excel or CSV) are processed entirely on your device, in the app or your browser. The file itself is never uploaded to any server. A password you type to open a protected PDF is used only to open that file and is never saved. We never need your internet-banking password, PIN, CVV or OTP; never send these to anyone, including us.",
           "What is saved from an import is the transactions you choose to keep: date, amount, the bank’s description of each payment, category and notes. To tell your bank accounts apart and keep each one’s balance right, Wall·ette also keeps each account’s opening balance, the bank’s name and the last four digits of the account number, never the full number. Each import leaves a record of the statement’s bank, period, how many rows were added or skipped, and the balance check.",
+          "From version 1.10.0, a bank’s Excel or CSV statement that Wall·ette can’t read yet can be set up once, and from version 1.11 its PDF statement too: you show it which column is which. The set-up is kept in your account so that bank’s next statements read without questions: the statement’s column headings (with any numbers in them taken out), which column is which, how its dates and amounts are written, the bank’s name and a name you can change; never its rows, amounts or the names in it. Account → Your data lists your set-ups, to rename or forget.",
           "Bank descriptions can contain the names of people and businesses you paid. Import only statements you are entitled to use. If you send a statement or screenshot to us by email, that copy leaves your device; cover account numbers and anything unrelated first.",
         ],
       },
@@ -59,20 +60,43 @@ const documents = {
         id: "payments-from-apps",
         title: "Payments from your apps (Android)",
         paragraphs: [
-          "From version 1.6.0, the Android app can add payments for you from the notifications that payment and bank apps show. It is off until you turn it on in Self → Your data → Payments from your apps, after a screen that explains it, and Android then asks you to allow notification access for Wall·ette.",
-          "Once on, Android shows Wall·ette every notification, but it keeps only those from Google Pay, PhonePe, Paytm, BHIM and the banks’ apps listed in that screen, and only ones that show an amount. Every other notification is dropped at once, unread, including your messages, chats, emails and one-time passwords. It never reads SMS.",
-          "What it keeps (the app, the notification’s title and text, and when it arrived) stays in the app’s private storage on your phone until Wall·ette next opens, when it is processed on your device and deleted. From each payment it keeps the amount, the day and time, who it was with, the payment reference and the last digits of an account, and adds that entry to your wallet like one you type; payments it isn’t sure about wait on your phone for you to add or dismiss. Each entry is marked with the app it came from. A statement you import later takes that entry’s place.",
-          "Turn it off in the same screen, or remove Wall·ette’s notification access in Android’s settings; signing out turns it off too. Text you share to Wall·ette from another app (Share → Wall·ette) is processed on your device the same way, and only when you share it.",
+          "From version 1.6.0, the Android app can add payments for you from the notifications that payment and bank apps show. It is off until you turn it on in Account → Your data → Payments from your apps, after a screen that explains it, and Android then asks you to allow notification access for Wall·ette.",
+          "Once on, Android shows Wall·ette every notification, but it keeps only those from Google Pay, PhonePe, Paytm, BHIM, CRED, Navi, MobiKwik, super.money and the banks’ apps listed in that screen, and only ones that show an amount. Every other notification is dropped at once, unread, including your messages, chats, emails and one-time passwords. It never reads SMS.",
+          "What it keeps (the app, the notification’s title and text, and when it arrived) stays in the app’s private storage on your phone until it is processed on your device and deleted: from version 1.10.0 straight away, even while Wall·ette is closed, and otherwise when Wall·ette next opens. From each payment it keeps the amount, the day and time, who it was with, the payment reference and the last digits of an account, and adds that entry to your wallet like one you type; payments it isn’t sure about wait on your phone for you to add or dismiss. Each entry is marked with the app it came from. A statement you import later takes that entry’s place.",
+          "From version 1.10.0, while Wall·ette is closed your phone shows a notification for each payment added, with Undo, and for each one it isn’t sure about, with Add and Not a payment. On a locked screen they say only that there’s a payment. They are made on your phone; nothing is sent to show them.",
+          "Turn it off in the same screen, or remove Wall·ette’s notification access in Android’s settings; signing out turns it off too. Text you share to Wall·ette from another app (Share → Wall·ette) is processed on your device the same way, and only when you share it: from version 1.10.0 a payment it reads with certainty is added, with Undo, and anything else waits for you.",
+        ],
+      },
+      {
+        id: "hub",
+        title: "Split: sharing costs with friends",
+        paragraphs: [
+          "From version 1.7.0, Split (called Hub in the Android app until version 1.10.0) lets you split costs with friends, in a group (a trip, a flat) or with one person. A group keeps its name; the people in it, by the names you or they type; and its expenses and payments: what for, the amount, the day, who paid, how it’s split, a category and a note. Unlike the rest of your wallet, a group is shared: everyone who has joined it can see it and add to it, and no one else can.",
+          "Friends are added by name only. Wall·ette doesn’t read your contacts, doesn’t ask for anyone’s phone number or email address, and never contacts the people you add. To let someone into a group, you send them an invite link yourself, on WhatsApp for example. A link works for 14 days and any member can turn the group’s links off. Anyone who has a link and signs in can see the group’s name, who invited them and the names of the friends who haven’t joined, and can join. Add other people’s names only if they would expect you to.",
+          "Your UPI ID, if you add it, is kept on your place in each of your groups so the others can pay you back: their UPI app opens with your UPI ID and the amount. Only you can change it, and only the people in your groups see it. Wall·ette doesn’t move money or see your payments: a payment by UPI counts once the person paid confirms it arrived.",
+          "Linking Split to your wallet is up to you. A payment you split counts only your share as your spending, and your shares of what friends paid count too unless you turn that off (Split → Your shares in Pulse). That is worked out on your device from data the app already holds.",
+          "Leaving a group takes your account and your UPI ID out of it; your name stays in its history for the others. Deleting your account deletes the groups only you were in, and in the others leaves just your name, marked as someone who has left, so the people you shared costs with keep their records. Invite links you made are deleted with it.",
+        ],
+      },
+      {
+        id: "family",
+        title: "Family: your household’s money together",
+        paragraphs: [
+          "From version 1.9.0, you can start a family, or join one with a link, to see your household’s money together. A family keeps its name and, for each member, the name they go by in it, what they share and from which month. From version 1.10.0, its owner can also set monthly budgets by category for the household (a category and an amount each), which every member sees against what members share. Up to 10 people who sign in can be in a family, and everyone in it sees what its members share; no one else can.",
+          "Each member chooses what the family sees, and can change it at any time: nothing (just their name); monthly totals (what they spent and received each month, what they sent to family in and outside the household, and their spending by category); or every entry (each entry’s day, payee, category and amount, never its notes or which account it was in). You also choose how far back: this month, or up to the last 12 months. Your device works out what you share from your wallet and keeps it up to date. Choosing less, or nothing, takes it out of the family at once. Your wallet itself stays yours: the family never sees your accounts or their balances, your statements, your notes, your settings or the entries you don’t share.",
+          "To let someone in, the family’s owner sends them a link themselves. A link works for 14 days, and the owner can turn the family’s links off. Anyone who has a link and signs in can see the family’s name, who invited them and how many people are in it, and can join. Wall·ette doesn’t read your contacts or contact anyone for you.",
+          "Profiles you manage are wallets you keep inside your account for family who don’t use Wall·ette, such as a child or a parent: a name you give it, and the entries, accounts, budgets and settings you add to it. Only you can see or change a profile. If you add one to your family, it shares as itself what you choose for it, written from your device while its wallet is open. Keep a profile for someone only if you look after their money or they agree to it, and for a child only if you are their parent or guardian.",
+          "Leaving a family takes you, your profiles and what you all shared out of it, and the family’s owner can take a member or a profile out. Deleting a profile deletes its wallet and takes it out of the family. Deleting your account deletes your profiles and takes you out of your family. A family is deleted, with its links, when its last member leaves.",
         ],
       },
       {
         id: "information-we-use",
         title: "Everything else we keep",
         paragraphs: [
-          "Your account: your email address and a password, handled by Google Firebase Authentication (we never see your password). When you sign up we record which version of the terms you accepted, and when.",
+          "Your account: your email address and a password, handled by Google Firebase Authentication (we never see your password). If you turn on two-step sign-in, Firebase Authentication also keeps the key your authenticator app makes its codes from; it isn’t stored in our database. When you sign up we record which version of the terms you accepted, and when.",
           "If you sign in with Google instead, Google tells us your email address, your name and the address of your profile picture, and confirms it’s you; we never see your Google password and get no access to your Gmail, Drive, contacts or anything else in your Google account. We use your email address to run your account; your name and picture stay in your sign-in record. You can remove Wall·ette’s access at any time in your Google Account (Security → Your connections to third-party apps and services).",
-          "Your settings: currency, daily limit, budgets, savings goal, alerts, and which payees count as spending. Security log (Android app): the time and method (password or biometric) of each unlock, kept in your account so you can see who opened your wallet.",
-          "Crash reports (Android app): when the app crashes or hits an error, it sends what went wrong (the error, with email addresses, IDs and numbers removed), where in the app’s code it happened, the screens opened just before, the app version, device details such as model, Android version and free memory, and a random ID for this installation. Reports never include your transactions, statements, balances, payee names or account details, and aren’t linked to your account. Turn them off in Self → Your data.",
+          "Your settings: currency, daily limit, budgets, savings goal, alerts, which payees count as spending, the name you give Wall·ette and your pay day if you give them, and your accounts: for each, the bank, the last four digits of its number, a name if you give it one and what it held when you added it or before its first statement; for Cash, what you counted and when. Security log (Android app): the time and method (password or biometric) of each unlock, kept in your account so you can see who opened your wallet.",
+          "Crash reports (Android app): when the app crashes or hits an error, it sends what went wrong (the error, with email addresses, IDs and numbers removed), where in the app’s code it happened, the screens opened just before, the app version, device details such as model, Android version and free memory, and a random ID for this installation. Reports never include your transactions, statements, balances, payee names or account details, and aren’t linked to your account. Turn them off in Account → Your data.",
           "Your plan, once paid plans start (Android app): which plan and billing period you have, when it started, renews or ends, whether it is in its free month, renews or is moving to another plan, and whether it was a test purchase. Our server reads this from Google Play using the purchase token Google Play gives the app, and keeps that token to check the purchase again. Google Play handles the payment itself: we never see your card, UPI or bank details.",
           "Invites, codes and student access, once paid plans start: your invite code; if you joined with a friend’s code, whose code it was and when, so both of you can get your month; and the gift or institution codes you redeem. If you apply for student access by institution email, we send a code to that address; the email and any unused code are deleted within two days, and after that we keep only a one-way fingerprint (a hash) of the address, so it can’t be used for a second account, together with your course end date. If you ask for a review instead, we keep the institution, course and course end date you give us. Either way you confirm you are 18 or over; we don’t ask for your date of birth or any ID document.",
           "This website: what you send in the contact form (name, email, topic and message), and, if you subscribe to the Monthly Check-in, your email address and where you signed up. Website forms are optional.",
@@ -94,7 +118,7 @@ const documents = {
         title: "Services we use",
         paragraphs: [
           "Google, through Firebase, is our data processor: Firebase Authentication runs sign-in, including Sign in with Google; Cloud Firestore stores your wallet (entries, settings, security log) and what you send through this website’s forms; Firebase Hosting serves this website and the web app; and Firebase Crashlytics receives the crash reports described above and deletes them after 90 days.",
-          "Google Play distributes the Android app and, on Android, says whether a newer version is available; it receives the app version and device details for that, as it does when it updates apps. When paid plans start, purchases in the Android app go through Google Play’s billing: Google Play takes the payment under its own terms and privacy policy, and tells our server, through Cloud Functions for Firebase, when a subscription starts, renews, changes or ends.",
+          "Google Play distributes the Android app and, on Android, says whether a newer version is available; it receives the app version and device details for that, as it does when it updates apps. From version 1.10.0 the app asks it about twice a day, also while Wall·ette is closed, so your phone can tell you when an update is out. When paid plans start, purchases in the Android app go through Google Play’s billing: Google Play takes the payment under its own terms and privacy policy, and tells our server, through Cloud Functions for Firebase, when a subscription starts, renews, changes or ends. Split’s invite links are made and checked by our server through Cloud Functions for Firebase too.",
           "If student checks by institution email open, the code is sent by Firebase’s Trigger Email extension through an email delivery service; we will name that service here before the check opens.",
           "The app fetches public currency exchange rates from exchangerate-api.com; that request carries no personal or financial information. The app and this website load fonts from Google Fonts, which sees the usual web-request details such as your IP address. Email you send us is handled by Google (Gmail).",
           "We share data only with these providers, for these purposes, or where the law requires it. Google’s servers may be outside India; any transfer follows Indian law. Ask us for details of the providers handling your data.",
@@ -104,7 +128,7 @@ const documents = {
         id: "how-we-protect",
         title: "How we keep your data private",
         paragraphs: [
-          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t, and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
+          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Split groups and the family you’re in, which their members share, and only what each member chose to share with the family), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
           "No system can be guaranteed completely secure. Use a device you trust, keep your password to yourself, and tell us at once if you suspect someone else has used your account. If a breach affects your personal data, we will tell you and the authorities as the law requires.",
         ],
       },
@@ -120,12 +144,14 @@ const documents = {
         id: "delete",
         title: "Keeping and deleting your data",
         paragraphs: [
-          "Your data is kept for as long as your account exists. To delete everything yourself: in the app open Self → Account and security → Delete account and all data, type DELETE and enter your password (or confirm with Google, if you sign in with Google). Your transactions, settings, security log and account are removed at once from our live database and from that device. To remove only transactions, use Vault → Clear all history.",
+          "Your data is kept for as long as your account exists. To delete everything yourself: in the app open Account → Account and security → Delete account and all data, type DELETE and enter your password (or confirm with Google, if you sign in with Google). Your transactions, settings, security log and account are removed at once from our live database and from that device. To remove only transactions, use Vault → Clear all history.",
           "If you can no longer use the app, email us from your registered address with the subject “Data deletion request” and we will delete everything within 30 days. See the data-deletion page for details.",
           "Each device keeps an offline copy of your wallet so the app works without a connection. Signing out (once your changes have synced), deleting your account or uninstalling the app removes it from that device.",
           "Contact messages are kept while we need them to answer you. Newsletter addresses are kept until you unsubscribe. Crash reports are deleted after 90 days.",
           "Deleted data doesn’t vanish from every copy at the same moment. Google, which runs our database, then removes it from its active systems and backups on its own deletion timeline, which it states takes no more than about six months; until then those copies can’t be opened in Wall·ette.",
           "Records are never deleted because a plan ends, lapses or moves down. Only you delete them, or we do when you ask us to.",
+          "Split groups are shared with their members, so they follow their own rule, described under Split above: leaving a group or deleting your account takes you out of it, and a group is deleted when the last person who joined it deletes it or their account.",
+          "So is your family, described under Family above: what you share stays only while you share it, leaving or deleting your account takes it out, and a family is deleted when its last member leaves. Profiles you manage are part of your account: deleting one deletes its wallet, and deleting your account deletes them all.",
           "Your plan details, invite code and student-check records are kept while your account exists and are deleted with it. A gift or student code you used stays marked as used, without saying by whom. Google Play keeps its own record of your purchases under its terms; cancel a subscription in Google Play, because deleting your Wall·ette account doesn’t stop it renewing.",
         ],
       },
@@ -134,7 +160,7 @@ const documents = {
         title: "Your rights under Indian law",
         paragraphs: [
           "Under the Digital Personal Data Protection Act, 2023 and its rules, you can ask what we hold and how it’s used, have it corrected or completed, have it erased, withdraw consent, nominate someone to act for you, and have grievances heard.",
-          "Most of this you can do yourself: edit any entry in the app, export a full copy from Data Studio (Export → Full backup), and delete your account from Self. For anything else, email us with the subject “Privacy rights request”. We may ask for proportionate proof that the account is yours, never your password or an OTP. We reply within two working days and resolve requests within 30 days.",
+          "Most of this you can do yourself: edit any entry in the app, export a full copy from Data Studio (Export → Full backup), and delete your account in Account → Account and security. For anything else, email us with the subject “Privacy rights request”. We may ask for proportionate proof that the account is yours, never your password or an OTP. We reply within two working days and resolve requests within 30 days.",
           "If you are not satisfied, contact the Grievance Officer. After that, you may approach the Data Protection Board of India where it is available, or another competent authority.",
         ],
       },
@@ -142,7 +168,7 @@ const documents = {
         id: "children-and-changes",
         title: "Children and changes to this policy",
         paragraphs: [
-          "Wall·ette is for people aged 18 and over. Do not create an account for a child. If you believe a child has given us personal data, tell us and we will delete it.",
+          "Wall·ette is for people aged 18 and over. Do not create an account for a child. A parent or guardian may keep a profile for their child inside their own account (see Family above); the child doesn’t use Wall·ette. If you believe a child has given us personal data, tell us and we will delete it.",
           "If this policy changes, the new version will be posted here with a new date, and material changes will be pointed out in the app. Where the law requires fresh consent, we will ask for it.",
         ],
       },
@@ -204,11 +230,28 @@ const documents = {
         ],
       },
       {
+        id: "hub",
+        title: "Split: sharing costs with friends",
+        paragraphs: [
+          "Split records what friends spent together, who paid and who owes whom, so you can settle up. It is not a lending, credit or payment service: Wall·ette doesn’t lend, charge interest, hold or move money. Payments happen in your own UPI app, in cash or however you choose, and Wall·ette only records what members tell it.",
+          "Amounts, splits and payments in a group are what its members enter; check them before you pay. Any member can add, change or delete a group’s expenses and payments, and Split keeps deleted ones visible. Add people only with their knowledge, share invite links only with the people they’re for, and don’t use Split to pressure, shame or harass anyone about money.",
+        ],
+      },
+      {
+        id: "family",
+        title: "Family and profiles",
+        paragraphs: [
+          "A family shows what its members choose to share, worked out from their own entries; it can be incomplete or wrong, and Wall·ette doesn’t check it. Invite only the people you share a household with, send links only to them, and don’t use a family to pressure anyone into sharing more than they want to.",
+          "Profiles you manage are part of your account, and you are responsible for what you keep in them. Keep one only for someone whose money you look after or who agrees to it, and for a child only as their parent or guardian.",
+        ],
+      },
+      {
         id: "accuracy-and-availability",
         title: "Accuracy, availability and your decisions",
         paragraphs: [
           "Statement reading, categories, balances, forecasts and calculations can be incomplete or wrong because of statement formats, missing transactions, your own entries, rounding or software errors. Compare important figures with your bank’s records before acting on them.",
           "Wall·ette is provided “as is” and “as available” by an individual developer. We don’t guarantee uninterrupted availability or support for every statement format, and features may change. Where we reasonably can, we will give notice before any permanent shutdown so you can export your data.",
+          "Wall·ette needs its latest version to keep working correctly and securely. When Google Play has an update for your phone, the Android app asks you to install it before you go on; on the web, a page opened before an update asks you to reload it. Your data stays in your account meanwhile.",
           decisions,
         ],
       },
@@ -389,7 +432,7 @@ const documents = {
         id: "in-the-app",
         title: "Delete it yourself, in the app",
         paragraphs: [
-          "Open Self → Account and security → Delete account and all data, type DELETE and enter your password (or confirm with Google, if you sign in with Google). Your transactions, settings, security log and account are removed at once from our live database and from that device.",
+          "Open Account → Account and security → Delete account and all data, type DELETE and enter your password (or confirm with Google, if you sign in with Google). Your transactions, settings, security log and account are removed at once from our live database and from that device.",
           "Want a copy first? Data Studio → Export → Full backup saves everything as a file you keep. To remove only transactions and keep the account, use Vault → Clear all history.",
         ],
       },
@@ -412,7 +455,7 @@ const documents = {
         id: "what-is-removed",
         title: "What deletion covers",
         paragraphs: [
-          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records and security log.",
+          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records, bank set-ups and security log; the profiles you manage and their wallets; and your place in a family, with what you shared there.",
           "Statement files were never uploaded, so there is nothing of them to delete on our side; delete your own copies if you no longer need them. Website contact messages and newsletter sign-ups are kept apart from your account: ask us in the same email and we will remove those too, or unsubscribe from any newsletter.",
         ],
       },
@@ -600,7 +643,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-11-28">28 November 2026</time>
+              <time dateTime="2026-12-01">1 December 2026</time>
             </p>
 
             <div

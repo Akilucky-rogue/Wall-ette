@@ -134,8 +134,8 @@ function Contact() {
   ];
   return (
     <>
-      <PageHeader crumbs={[{ label: "Contact" }]} eyebrow="Contact" title={<>Talk to a human <span className="text-forest">who built it.</span></>} lead="Questions, a bank you'd like supported, or something that doesn't add up — tell us. Real people read every message." aside={<img src={encourage.url} alt="The Wall·ette mascot giving a thumbs up" width={260} height={332} className="float-y mx-auto hidden w-44 lg:block" />} />
-      <section className="section-fit container-site grid gap-10 py-16 lg:grid-cols-[1.5fr_1fr]">
+      <PageHeader crumbs={[{ label: "Contact" }]} title={<>Talk to a human <span className="text-forest">who built it.</span></>} lead="Questions, a bank you'd like supported, or something that doesn't add up — tell us. Real people read every message." aside={<img src={encourage.url} alt="The Wall·ette mascot giving a thumbs up" width={260} height={332} className="float-y mx-auto hidden w-44 lg:block" />} />
+      <section className="container-site grid gap-10 pb-16 !pt-[calc(var(--edge-h)+0.5rem)] lg:grid-cols-[1.5fr_1fr]">
         <Reveal><ContactForm /></Reveal>
         <div className="space-y-3">
           {cards.map((c, i) => (

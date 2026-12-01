@@ -19,6 +19,63 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    // 1.11.0 (versionCode 24) went to testers only, for a day; its lasting change is here.
+    versionCode: 25,
+    version: '1.11.1',
+    items: [
+      "Your own bank: set up its PDF statement once too, like Excel and CSV.",
+    ],
+  },
+  {
+    versionCode: 23,
+    version: '1.10.0',
+    items: [
+      "Your own bank: set up any bank's Excel or CSV statement once.",
+      'Imports name more shops and put more rows in the right category.',
+      'Household budgets by category, for your whole family.',
+      'Payments from your apps are added even while Wall-ette is closed, with a notification to undo or check them. More apps.',
+      'Updates are now required, and your phone tells you when one is out.',
+      'Calculate on Home. Hub is now Split; Self is now Account.',
+      "Home's cards show 3, 6 or 12 months. Pulse stacks a card per account.",
+    ],
+  },
+  {
+    versionCode: 22,
+    version: '1.9.0',
+    items: [
+      "Family, at the top of Home: see your household's money together.",
+      'Each person chooses what the family sees: nothing, monthly totals or every entry, and can change it any time.',
+      'Invite your family with a link you send. It opens the app.',
+      "Profiles: keep a wallet for someone who doesn't use Wall·ette, like a child or a parent. Switch at the top of Home.",
+      'Add a profile to your family to count it in the household.',
+      'More than one account? Home stacks a card for each: swipe through them.',
+    ],
+  },
+  {
+    versionCode: 21,
+    version: '1.8.0',
+    items: [
+      'Cash: withdrawals move into your Cash instead of counting as spending.',
+      'Add and name your bank accounts, and pick one on each entry. Home shows what each holds.',
+      'Transfers between your own accounts no longer count as spending.',
+      'Pulse shows the money you send family, against last month.',
+      'Two-factor sign-in with an authenticator app (Self → Account).',
+      'Invite links open the app straight away.',
+    ],
+  },
+  {
+    versionCode: 20,
+    version: '1.7.0',
+    items: [
+      'Hub, at the top of Home: split costs with friends, in a group or with one person, and see who owes whom in the fewest payments.',
+      'Settle up by UPI: your UPI app opens with the amount; it counts once your friend confirms.',
+      'Invite friends with a link you send. Wall·ette never reads your contacts.',
+      'Split a payment from the Vault: only your share counts as spending.',
+      'Choose how long Wall·ette waits to lock after you leave it, up to 5 minutes (Self → Account).',
+      'Currency is now set in Self → Appearance.',
+    ],
+  },
+  {
     versionCode: 19,
     version: '1.6.1',
     items: [

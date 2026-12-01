@@ -12,7 +12,8 @@ import DuplicateEntries from './DuplicateEntries';
 import WalletArriving from './WalletArriving';
 import { removed } from '../utils/haptics';
 import { useBackHandler } from '../utils/backStack';
-import { accountSummaries, entryAccount, legacyAccount, OTHER_ENTRIES } from '../services/accounts';
+import { CASH_KEY, accountSummaries, entryAccount, legacyAccount, OTHER_ENTRIES } from '../services/accounts';
+import AccountPicker from './AccountPicker';
 import { useLimits } from '../services/plan';
 import { editable } from '../services/planRules';
 import { openPlans } from '../services/planSheet';
@@ -20,6 +21,14 @@ import { takeVaultAccount } from '../utils/vaultAccount';
 import { moneyInPayer, viaName } from '../services/paymentAlerts';
 import { bankReference } from '../services/statementImport';
 import Garden from './ui/Garden';
+import { useAuth } from '../context/AuthContext';
+import { groupTitle } from '../services/hub';
+import { hubById, linkState, shareOf } from '../services/hubLedger';
+import { useHub } from './hub/useHub';
+import SplitEntrySheet from './hub/SplitEntrySheet';
+import { canSplit } from '../services/planRules';
+import { IS_WEB } from '../utils/platform';
+import { TopBarRow } from './HomeBar';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -49,8 +58,11 @@ const entryTime = (t: Transaction): string | null =>
     ? new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : null;
 
+/** Entries typed in or read from an app can change account; a statement's rows stay in its account. */
+const accountEditable = (t: Transaction | null): boolean => !!t && !t.cashOf && (!!t.createdAt || !!t.via) && !t.id.startsWith('import-');
+
 const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) => {
-  const { transactions, flowOf, deleteTransaction, editTransaction, clearAllTransactions, formatAmount, formatAmountCompact, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh } = useWallet();
+  const { transactions, flowOf, deleteTransaction, editTransaction, clearAllTransactions, formatAmount, formatAmountCompact, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh, cashMoves, ownPairs, refusePair } = useWallet();
   // A saved amount as the edit box and the amount filter see it: as typed
   // when typed in the currency shown, else converted, to the decimals that
   // currency can hold.
@@ -60,7 +72,10 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       : toShown(t.amount, shownRate, inputDigits(shownCurrency, shownRate));
   // Amounts typed here (filters, edits) are in the currency shown; saved amounts are rupees.
   const symbol = getSymbol(shownCurrency);
-  const [activeType, setActiveType] = useState<'ALL' | TransactionType>('ALL');
+  // All, money in, money out, or (the web app, after 1.9.0) transfers: money
+  // moved between your accounts, to family or investments, and transfers
+  // still to sort.
+  const [activeType, setActiveType] = useState<'ALL' | TransactionType | 'TRANSFER'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   
   // Filter States
@@ -69,22 +84,38 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   // One bank account's entries (services/accounts.ts), or 'ALL'.
   const [accountFilter, setAccountFilter] = useState<string>('ALL');
-  // Opened from Bank accounts: just that account's entries.
+  // Opened from Accounts: just that account's entries.
   React.useEffect(() => {
     const key = takeVaultAccount();
     if (key) setAccountFilter(key);
   }, []);
   // The accounts to filter by, once there's more than one place entries are.
   const accountChoices = useMemo(() => {
-    const { accounts: list, other } = accountSummaries(transactions, accounts, unassignedOpening);
+    const { accounts: list, other } = accountSummaries([...transactions, ...cashMoves], accounts, unassignedOpening);
     const all = other ? [...list, other] : list;
     return all.length > 1 || accountFilter !== 'ALL' ? all : [];
-  }, [transactions, accounts, unassignedOpening, accountFilter]);
+  }, [transactions, cashMoves, accounts, unassignedOpening, accountFilter]);
+  // Which account an entry is in, by name, once there's more than one place.
+  const placeOf = (t: Transaction): string | null => {
+    if (accountChoices.length < 2 || accountFilter !== 'ALL') return null;
+    const key = entryAccount(t, legacy);
+    return key === OTHER_ENTRIES ? null : accountChoices.find(a => a.key === key)?.short ?? null;
+  };
+  const byId = useMemo(() => new Map(transactions.map(t => [t.id, t])), [transactions]);
   const legacy = useMemo(() => legacyAccount(accounts), [accounts]);
   // Essential's limits: older than its 12 months, or in a second bank
   // account, reads but doesn't change (services/planRules.ts).
   const limits = useLimits(accounts);
-  const canEdit = (t: Transaction) => editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
+  const canEdit = (t: Transaction) => !t.cashOf && editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
+  // Hub (from 1.7.0): a payment split with friends, or money paid back.
+  const { user } = useAuth();
+  const hub = useHub(user?.uid);
+  const [splitting, setSplitting] = useState<Transaction | null>(null);
+  const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
+  const hubPlace = (groupId: string): string | null => {
+    const g = hub.groups.find(x => x.group.id === groupId)?.group;
+    return g && user ? groupTitle(g, user.uid) : null;
+  };
   const [sortBy, setSortBy] = useState<'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'AMOUNT_ASC'>('DATE_DESC');
   const [minAmount, setMinAmount] = useState<string>('');
   const [maxAmount, setMaxAmount] = useState<string>('');
@@ -108,7 +139,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     category: '',
     date: '',
     note: '',
-    type: TransactionType.EXPENSE as TransactionType
+    type: TransactionType.EXPENSE as TransactionType,
+    account: '',
   });
   const [editSaving, setEditSaving] = useState(false);
 
@@ -131,7 +163,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const today = localDay();
-    const filtered = transactions.filter(t => {
+    // Cash's own view shows the cash that came from withdrawals too.
+    const source = accountFilter === CASH_KEY ? [...transactions, ...cashMoves] : transactions;
+    const filtered = source.filter(t => {
       // Search filter
       if (q) {
         const inMerchant = (t.merchant || '').toLowerCase().includes(q);
@@ -141,7 +175,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         if (!inMerchant && !inCategory && !inNote && !inAmount) return false;
       }
       // Type Filter
-      if (activeType !== 'ALL' && t.type !== activeType) return false;
+      if (activeType === 'TRANSFER') {
+        if (flowOf(t).flow !== 'moved' && t.category !== 'Transfer In' && t.category !== 'Transfer Out') return false;
+      } else if (activeType !== 'ALL' && t.type !== activeType) return false;
       
       // Category Filter
       if (categoryFilter !== 'ALL' && t.category !== categoryFilter) return false;
@@ -170,7 +206,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     if (sortBy === 'AMOUNT_DESC') return filtered.sort((a, b) => b.amount - a.amount);
     if (sortBy === 'AMOUNT_ASC') return filtered.sort((a, b) => a.amount - b.amount);
     return filtered.sort(sortBy === 'DATE_ASC' ? (a, b) => byNewest(b, a) : byNewest);
-  }, [transactions, activeType, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
+  }, [transactions, cashMoves, activeType, flowOf, dateFilter, categoryFilter, accountFilter, legacy, sortBy, minAmount, maxAmount, searchQuery, shownRate]);
 
   // One group per day, newest first, with the day's net; sorted by amount,
   // one group in that order instead.
@@ -339,7 +375,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       category: transaction.category || 'Uncategorized',
       date: toDay(transaction.date),
       note: transaction.note || '',
-      type: transaction.type
+      type: transaction.type,
+      account: transaction.account ?? '',
     });
   };
 
@@ -351,7 +388,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       category: '',
       date: '',
       note: '',
-      type: TransactionType.EXPENSE
+      type: TransactionType.EXPENSE,
+      account: '',
     });
   };
 
@@ -390,6 +428,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         note: editForm.note.trim(),
         type: editForm.type,
         ...typedFields,
+        // Typed-in and app entries can move account; a statement's rows stay in its own.
+        ...(accountEditable(editingTransaction) ? { account: accounts[editForm.account] ? editForm.account : undefined } : {}),
       };
       
       await editTransaction(editingTransaction.id, updates);
@@ -404,69 +444,100 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     }
   };
 
+  // Clear all, export and filters: by the title in the Android app; in the
+  // web app (after 1.9.0) at the end of the row of type filters on desktops,
+  // so the top bar is the same as Home's (by the title on phones and tablets).
+  const tools = (
+    <div className="flex items-center gap-0.5 -mr-2">
+       <button
+          onClick={() => setShowClearConfirm(true)}
+          className="w-10 h-10 flex items-center justify-center text-rose hover:bg-rose-light/20 rounded-full transition-colors"
+          title="Clear all history"
+          aria-label="Clear all history"
+       >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">delete_sweep</span>
+       </button>
+       <button
+          onClick={handleExportCSV}
+          className="w-10 h-10 flex items-center justify-center rounded-full text-muted-taupe hover:text-sage transition-colors"
+          title="Export CSV"
+          aria-label="Export CSV"
+       >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">download</span>
+       </button>
+       <button 
+          aria-label="Filters"
+          onClick={() => setShowFilters(true)}
+          className={`relative w-10 h-10 flex items-center justify-center rounded-full transition-colors ${activeFilterCount > 0 ? 'bg-sage text-white' : 'text-muted-taupe hover:text-sage hover:bg-sage-light/30'}`}
+       >
+          <span className="material-symbols-outlined text-[22px]">tune</span>
+          {activeFilterCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+          )}
+       </button>
+    </div>
+  );
+  // All, Income, Expenses and Transfers. On phones, short and without icons,
+  // so all four fit the row (from 1.10.0, when Transfers came to the Android app).
+  const TYPE_CHIPS: { type: typeof activeType; label: string; short?: string; icon: string; on: string }[] = [
+    { type: 'ALL', label: 'All activity', short: 'All', icon: 'apps', on: 'bg-sage text-white shadow-sm' },
+    { type: TransactionType.INCOME, label: 'Income', icon: 'arrow_downward', on: 'bg-sage text-white shadow-sm' },
+    { type: TransactionType.EXPENSE, label: 'Expenses', icon: 'arrow_upward', on: 'bg-rose/90 text-white shadow-sm' },
+    { type: 'TRANSFER', label: 'Transfers', icon: 'swap_horiz', on: 'bg-sage text-white shadow-sm' },
+  ];
+  const typeChips = (
+    <>
+      {TYPE_CHIPS.map(c => (
+        <button
+          key={c.type}
+          onClick={() => setActiveType(c.type)}
+          aria-pressed={activeType === c.type}
+          className={`px-3 min-[380px]:px-3.5 min-[480px]:px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === c.type ? c.on : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
+        >
+          <span className="hidden min-[480px]:inline-flex" aria-hidden="true"><span className="material-symbols-outlined text-[16px]">{c.icon}</span></span>
+          {c.short ? <><span className="min-[480px]:hidden">{c.short}</span><span className="hidden min-[480px]:inline">{c.label}</span></> : c.label}
+        </button>
+      ))}
+    </>
+  );
+
   return (
-    <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-4xl mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg">
+    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg`}>
       <Garden />
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20">
+      <header className={`sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20${IS_WEB ? ' lg:px-8' : ''}`}>
+        {IS_WEB ? (
+          // The web app's top bar, as on Home and Pulse: Personal, Family or Split, and the bell.
+          <TopBarRow
+            className="mb-4"
+            mode="personal"
+            onNavigate={onNavigate}
+            lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
+            // Phones and tablets keep the tools by the title, so the type filters have the row.
+            extra={<div className="lg:hidden">{tools}</div>}
+          />
+        ) : (
         <div className="flex items-center justify-between mb-5 -mt-0.5">
           <h1 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Vault</h1>
-          <div className="flex items-center gap-0.5 -mr-2">
-             <button
-                onClick={() => setShowClearConfirm(true)}
-                className="w-10 h-10 flex items-center justify-center text-rose hover:bg-rose-light/20 rounded-full transition-colors"
-                title="Clear all history"
-                aria-label="Clear all history"
-             >
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">delete_sweep</span>
-             </button>
-             <button
-                onClick={handleExportCSV}
-                className="w-10 h-10 flex items-center justify-center rounded-full text-muted-taupe hover:text-sage transition-colors"
-                title="Export CSV"
-                aria-label="Export CSV"
-             >
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">download</span>
-             </button>
-             <button 
-                aria-label="Filters"
-                onClick={() => setShowFilters(true)}
-                className={`relative w-10 h-10 flex items-center justify-center rounded-full transition-colors ${activeFilterCount > 0 ? 'bg-sage text-white' : 'text-muted-taupe hover:text-sage hover:bg-sage-light/30'}`}
-             >
-                <span className="material-symbols-outlined text-[22px]">tune</span>
-                {activeFilterCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                      {activeFilterCount}
-                    </span>
-                )}
-             </button>
-          </div>
+          {tools}
         </div>
+        )}
         
-        {/* Quick Type Filters */}
+        {/* Quick Type Filters (and, in the web app, the tools at the end) */}
+        {IS_WEB ? (
+          <div className="flex items-center gap-3">
+            <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar min-w-0 flex-1">
+              {typeChips}
+            </div>
+            <div className="hidden lg:block pb-2 shrink-0">{tools}</div>
+          </div>
+        ) : (
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-          <button 
-            onClick={() => setActiveType('ALL')}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === 'ALL' ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">apps</span>
-            All activity
-          </button>
-          <button 
-            onClick={() => setActiveType(TransactionType.INCOME)}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.INCOME ? 'bg-sage text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-            Income
-          </button>
-          <button 
-            onClick={() => setActiveType(TransactionType.EXPENSE)}
-            className={`px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeType === TransactionType.EXPENSE ? 'bg-rose/90 text-white shadow-sm' : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-white/80'}`}
-          >
-            <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-            Expenses
-          </button>
+          {typeChips}
         </div>
+        )}
         
         {/* Search Bar */}
         <div className="relative mt-3">
@@ -506,8 +577,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
             )}
             {accountFilter !== 'ALL' && (
               <span className="px-2 py-1 bg-sage/10 text-sage text-[10px] font-medium rounded-full flex items-center gap-1 max-w-[180px] truncate">
-                <span className="material-symbols-outlined text-[12px]">account_balance</span>
-                {accountChoices.find(a => a.key === accountFilter)?.label ?? 'One account'}
+                <span className="material-symbols-outlined text-[12px]" aria-hidden="true">{accountFilter === CASH_KEY ? 'payments' : accountFilter === OTHER_ENTRIES ? 'edit_note' : 'account_balance'}</span>
+                {accountChoices.find(a => a.key === accountFilter)?.short ?? 'One account'}
               </span>
             )}
             {(minAmount || maxAmount) && (
@@ -733,10 +804,10 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       )}
 
       {/* Entries imported twice: remove the extra copies (components/DuplicateEntries.tsx) */}
-      <DuplicateEntries className="px-6 mt-4" />
+      <DuplicateEntries className={IS_WEB ? 'px-6 lg:px-8 mt-4' : 'px-6 mt-4'} />
 
       {/* List: one card per day, slim rows; tap a row for details */}
-      <main className="px-6 space-y-5 mt-4">
+      <main className={`px-6 space-y-5 mt-4${IS_WEB ? ' lg:px-8' : ''}`}>
         {/* Totals for the current filters */}
         {filteredTransactions.length > 0 && (
           <div className="flex items-center justify-between gap-3 px-1 text-[12px]">
@@ -813,6 +884,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                     const isExpense = t.type === TransactionType.EXPENSE;
                     const name = t.merchant && t.merchant.trim() ? prettyMerchant(t.merchant) : unnamedPayer(t);
                     const sub = [
+                      placeOf(t),
                       paymentRail(t.merchant),
                       t.category && t.category.trim() ? t.category : 'Uncategorized',
                       t.via ? viaName(t.via) : null,
@@ -872,10 +944,71 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         </>
                                     );
                                 })()}
+                                {t.hub?.kind === 'expense' && (() => {
+                                    // Split in Hub: your share is spending, the rest is owed to you.
+                                    const link = linkState(t, hubViews);
+                                    const share = link.state === 'live' && user ? shareOf(link.group, link.item, user.uid) ?? t.hub.share : t.hub.share;
+                                    const where = hubPlace(t.hub.group);
+                                    if (link.state === 'gone') return (
+                                        <p className="flex items-start gap-1.5 text-[12px] text-muted-taupe font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">link_off</span>
+                                            <span className="flex-1">
+                                                Its expense was deleted in Split, so all of it counts again.
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); void editTransaction(t.id, { hub: undefined }); }} className="underline underline-offset-2">Unlink</button>
+                                            </span>
+                                        </p>
+                                    );
+                                    return (
+                                        <div className="flex items-start gap-1.5 text-[12px] text-sage font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">call_split</span>
+                                            <span className="flex-1">
+                                                Split{where ? ` in ${where}` : ' with friends'}
+                                                {share !== undefined && share < t.amount && <> · your share {formatAmount(share)} counts as spending; the rest is owed to you</>}
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.HUB); }} className="underline underline-offset-2">Open Hub</button>
+                                                {' · '}
+                                                <button onClick={(e) => { e.stopPropagation(); void editTransaction(t.id, { hub: undefined }); }} className="underline underline-offset-2 text-muted-taupe">Unlink</button>
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
+                                {t.cashOf && (() => {
+                                    // Cash's side of a withdrawal: worked out from the bank's row.
+                                    const from = byId.get(t.cashOf);
+                                    const bank = from?.account ? accountChoices.find(a => a.key === from.account)?.label : null;
+                                    return (
+                                        <p className="flex items-start gap-1.5 text-[12px] text-lavender font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">payments</span>
+                                            <span className="flex-1">
+                                                {t.type === TransactionType.INCOME ? 'Withdrawn' : 'Paid in'}{bank ? ` ${t.type === TransactionType.INCOME ? 'from' : 'to'} ${bank}` : ''}: money moved, not {t.type === TransactionType.INCOME ? 'income' : 'spending'}. Change or delete that entry to change this one.
+                                            </span>
+                                        </p>
+                                    );
+                                })()}
+                                {(() => {
+                                    // Half of a transfer between your accounts, paired with the other half.
+                                    const otherId = ownPairs.get(t.id);
+                                    const info = flowOf(t);
+                                    if (!otherId || info.moved !== 'mine' || info.rule) return null;
+                                    const other = byId.get(otherId);
+                                    const where = other?.account ? accountChoices.find(a => a.key === other.account)?.label : null;
+                                    return (
+                                        <div className="flex items-start gap-1.5 text-[12px] text-lavender font-semibold">
+                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">sync_alt</span>
+                                            <span className="flex-1">
+                                                Between your accounts{where ? `: ${t.type === TransactionType.INCOME ? 'from' : 'to'} ${where}` : ''}{other ? `, ${parseDay(other.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}. Money moved, not {t.type === TransactionType.INCOME ? 'income' : 'spending'}.
+                                                {' '}
+                                                <button onClick={(e) => { e.stopPropagation(); refusePair(t.id); }} className="underline underline-offset-2 text-muted-taupe">Not a transfer between my accounts</button>
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                                 {(() => {
                                     // Money moved isn't spending or income (audit H3): say why
                                     const info = flowOf(t);
                                     if (info.flow !== 'moved' || !info.moved) return null;
+                                    if (t.cashOf || (ownPairs.has(t.id) && info.moved === 'mine' && !info.rule)) return null;
                                     if (info.moved === 'reversal') return (
                                         <p className="flex items-center gap-1.5 text-[12px] text-lavender font-semibold">
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">undo</span>
@@ -886,7 +1019,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                     );
                                     return (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); onNavigate(AppScreen.MONEY_MOVED); }}
+                                            onClick={(e) => { e.stopPropagation(); onNavigate(info.moved === 'hub' ? AppScreen.HUB : AppScreen.MONEY_MOVED); }}
                                             className="flex items-center gap-1.5 text-[12px] text-lavender font-semibold"
                                         >
                                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">swap_horiz</span>
@@ -900,7 +1033,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         <p className="text-[13px] text-premium-charcoal">{entryTime(t) ?? parseDay(t.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        {canEdit(t) ? (
+                                        {t.cashOf ? null : canEdit(t) ? (
                                         <button
                                             onClick={(e) => openEditModal(t, e)}
                                             className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft"
@@ -917,12 +1050,23 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                             Read-only
                                         </button>
                                         )}
+                                        {canEdit(t) && t.type === TransactionType.EXPENSE && !t.hub && (
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); if (canSplit(limits.access)) setSplitting(t); else openPlans('hub'); }}
+                                            className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft flex items-center gap-1"
+                                        >
+                                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">call_split</span>
+                                            Split
+                                        </button>
+                                        )}
+                                        {!t.cashOf && (
                                         <button
                                             onClick={(e) => requestDelete(t.id, e)}
                                             className="text-[12px] bg-white text-rose px-4 py-1.5 rounded-full font-semibold shadow-soft"
                                         >
                                             Delete
                                         </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -949,6 +1093,20 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
           </div>
         )}
       </main>
+
+      {splitting && (
+        <SplitEntrySheet
+          entry={splitting}
+          onClose={() => setSplitting(null)}
+          onOpenHub={() => { setSplitting(null); onNavigate(AppScreen.HUB); }}
+          onSplit={(where) => {
+            setSplitting(null);
+            setToastMsg(`Split in ${where}: only your share counts as spending`);
+            setShowToast(true);
+            setTimeout(() => setShowToast(false), 3000);
+          }}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       {deleteId && (
@@ -1110,6 +1268,17 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                             ))}
                         </select>
                     </div>
+
+                    {/* Account: for entries typed in or read from an app */}
+                    {accountEditable(editingTransaction) && Object.keys(accounts).length > 0 && (
+                        <AccountPicker
+                            anchors={accounts}
+                            value={editForm.account}
+                            onChange={(key) => setEditForm(prev => ({ ...prev, account: key }))}
+                            label={editForm.type === TransactionType.EXPENSE ? 'Paid from' : 'Into'}
+                            className="mb-4"
+                        />
+                    )}
 
                     {/* Date */}
                     <div className="mb-4">

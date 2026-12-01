@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AppScreen, TransactionType } from '../types';
+import { AppScreen, TransactionType, type Transaction } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { localDay } from '../utils/dates';
 import { exportFile } from '../utils/exportFile';
@@ -7,6 +7,7 @@ import { log } from '../utils/log';
 import { takeSection } from '../utils/screenSection';
 import { buildStatementHtml, PERIOD_LABELS, transactionsCsv, type ReportPeriod } from '../services/statementReport';
 import { buildBackup, MAX_BACKUP_CHARS, planRestore, PROBLEM_TEXT, readBackup, type RestorePlan } from '../services/backup';
+import { accountLabel } from '../services/accounts';
 import RestoreBackupSheet from './RestoreBackupSheet';
 import PageHeader from './ui/PageHeader';
 import { Denim, DenimFigure, DenimLabel, Pocket } from './ui/Denim';
@@ -21,8 +22,8 @@ type Period = ReportPeriod;
 
 const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
   const {
-    transactions, storedTransactions, flowOf, openingBalance, unassignedOpening, openingBalanceAsOf, accounts, formatWhole, formatAmountCompact, shownCurrency,
-    budgets, savingsGoal, dailyLimit, payeeRules, importTransactions, restoreSettings,
+    transactions, ledger, storedTransactions, flowOf, openingBalance, unassignedOpening, openingBalanceAsOf, accounts, formatWhole, formatAmountCompact, shownCurrency,
+    budgets, savingsGoal, dailyLimit, payeeRules, importTransactions, restoreSettings, notPaired, profileName, payDay,
   } = useWallet();
   const [period, setPeriod] = useState<Period>('MONTH');
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,14 +44,15 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const start = period === 'MONTH' ? key(now) : period === 'QUARTER' ? key(new Date(now.getFullYear(), now.getMonth() - 2, 1)) : '';
     let entries = 0, cameIn = 0, spent = 0;
-    for (const t of transactions) {
+    // The ledger: a payment split in Hub as your share and the part lent.
+    for (const t of ledger) {
       if (start && t.date.slice(0, 7) < start) continue;
       entries++;
       if (isMoved(t)) continue;
       if (t.type === TransactionType.INCOME) cameIn += t.amount; else spent += t.amount;
     }
     return { entries, cameIn, spent };
-  }, [transactions, isMoved, period]);
+  }, [ledger, isMoved, period]);
 
   const stamp = localDay();
   const periodSlug = period.toLowerCase();
@@ -61,7 +63,11 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     if (busy) return;
     setBusy('csv');
     try {
-      const { csv } = transactionsCsv(transactions, isMoved, period);
+      const keys = Object.keys(accounts);
+      const accountOf = keys.length
+        ? (t: Transaction) => (t.account && accounts[t.account] ? accountLabel(accounts[t.account]) : '')
+        : undefined;
+      const { csv } = transactionsCsv(ledger, isMoved, period, new Date(), accountOf);
       const outcome = await exportFile(`wall-ette-transactions-${periodSlug}-${stamp}.csv`, 'text/csv;charset=utf-8;', csv);
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Spreadsheet downloaded');
     } catch {
@@ -77,7 +83,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     setBusy('statement');
     try {
       const { html } = buildStatementHtml({
-        transactions, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance, budgets,
+        transactions: ledger, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance, budgets,
       });
       const outcome = await exportFile(`wall-ette-statement-${periodSlug}-${stamp}.html`, 'text/html;charset=utf-8;', html);
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Statement downloaded — open it, then print to PDF if needed');
@@ -94,7 +100,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     setBusy('backup');
     try {
       // The entries as saved, not as shown ("To review" is a label, not data).
-      const backup = buildBackup({ transactions: storedTransactions, openingBalance: unassignedOpening, openingBalanceAsOf, accounts, budgets, savingsGoal, dailyLimit, payeeRules });
+      const backup = buildBackup({ transactions: storedTransactions, openingBalance: unassignedOpening, openingBalanceAsOf, accounts, budgets, savingsGoal, dailyLimit, payeeRules, notPaired, profileName, payDay });
       const outcome = await exportFile(`wall-ette-backup-${stamp}.json`, 'application/json;charset=utf-8;', JSON.stringify(backup, null, 2));
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Backup downloaded');
     } catch (e) {

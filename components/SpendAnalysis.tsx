@@ -6,7 +6,7 @@ import { Mascot } from './ui/Brand';
 import { pulseView, usePulseView } from './pulseView';
 import { tick } from '../utils/haptics';
 import { openAt, type ScreenSection } from '../utils/screenSection';
-import { analyzePulse, keptShare, type Insight, type PulseResult } from '../services/pulseAnalysis';
+import { analyzePulse, familyMoney, keptShare, type FamilyMoney, type Insight, type PulseResult } from '../services/pulseAnalysis';
 import { detectRecurringCharges, priceRises, prettyMerchant } from '../services/analyticsService';
 import UnsortedTransfers from './UnsortedTransfers';
 import PageHeader from './ui/PageHeader';
@@ -20,6 +20,12 @@ import { useLimits } from '../services/plan';
 import { opens } from '../services/planRules';
 import { openPlans } from '../services/planSheet';
 import Garden from './ui/Garden';
+import { IS_WEB } from '../utils/platform';
+import { TopBarRow } from './HomeBar';
+import { useAccountPlaces } from './AccountSheets';
+import { AccountCard, AccountStack, accountTints } from './AccountCards';
+import { CASH_KEY, entryAccount, legacyAccount } from '../services/accounts';
+import { showAccountInVault } from '../utils/vaultAccount';
 
 /** Pulse is a hub (the month at a glance) with a page for each topic. */
 export type PulsePage = 'hub' | 'trends' | 'categories' | 'recurring' | 'health';
@@ -42,10 +48,20 @@ const TONE: Record<Insight['tone'], { tint: string; group: string }> = {
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+/** Pulse's own quick services, as Home has them: the pages that go deeper (the web app after 1.9.0, both apps from 1.10.0). */
+const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint: string }[] = [
+  { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean' },
+  { screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage' },
+  { screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender' },
+  { screen: AppScreen.PULSE_HEALTH, title: 'Insights', icon: 'lightbulb', tint: 'bg-sand-light text-sand-ink' },
+  { screen: AppScreen.MONEY_MOVED, title: 'Money moved', icon: 'swap_horiz', tint: 'bg-rose-light text-rose' },
+  { screen: AppScreen.CATEGORY_SPLIT, title: 'Category split', icon: 'pie_chart', tint: 'bg-blue-zen-light text-blue-zen' },
+];
+
 const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' }) => {
   // Pulse analyses real spending and income only: money moved to your own
   // accounts, family or investments is left out (audit H3).
-  const { counted: all, formatWhole, formatAmountCompact, budgets, dailyLimit, accounts } = useWallet();
+  const { counted: all, transactions, flowOf, formatWhole, formatAmountCompact, budgets, dailyLimit, accounts } = useWallet();
   // Essential (and no plan) look at the last 12 months; older entries stay
   // saved, in Vault, read-only (services/planRules.ts).
   const limits = useLimits(accounts);
@@ -56,7 +72,6 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     [all, fullHistory, limits.from],
   );
   const olderHidden = counted.length < all.length;
-  const recurringOpen = opens(limits.access, 'recurring');
   const view = usePulseView();
   const [heatDay, setHeatDay] = useState<number | null>(null);
   const now = new Date();
@@ -85,9 +100,27 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     [counted, selKey, formatWhole, budgets],
   );
 
-  // Recurring charges for the hub's preview (hooks stay above the pages' early returns).
-  const recurringCount = useMemo(() => (recurringOpen ? detectRecurringCharges(counted, new Date(), Infinity) : []), [counted, recurringOpen]);
-  const recurringMonthly = recurringCount.reduce((s, c) => s + c.monthlyCost, 0);
+  // Money moved to Family payees: out of spending, shown on its own (from 1.8.0).
+  const family = useMemo(
+    () => familyMoney(transactions, flowOf, selected),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [transactions, flowOf, selKey],
+  );
+
+  // A stack of cards, as on Home (the web app after 1.9.0, both apps from
+  // 1.10.0): all your accounts, then each one with its own spending for the month.
+  const { places } = useAccountPlaces();
+  const stacked = page === 'hub' && places.length > 1;
+  const legacy = useMemo(() => legacyAccount(accounts), [accounts]);
+  const tints = useMemo(() => accountTints(places.map(pl => pl.key), CASH_KEY), [places]);
+  const accountPulses = useMemo(() => {
+    if (!stacked) return [];
+    return places.map(pl => ({
+      place: pl,
+      r: analyzePulse({ counted: counted.filter(t => entryAccount(t, legacy) === pl.key), month: selected, money: formatWhole, budgets }),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stacked, places, counted, legacy, selKey, formatWhole, budgets]);
 
   // Back from the first month Essential shows, with older ones saved: say why it stops.
   const atFloor = !!floorKey && olderHidden && selKey <= (firstKey || floorKey);
@@ -119,12 +152,25 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   const shell = (body: React.ReactNode) => (
     <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] lg:max-w-6xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
       <Garden />
+      {IS_WEB && page === 'hub' ? (
+        // The web app's top bar, as on Home and Vault: Personal, Family or
+        // Split, and the bell. The month is picked on the cards, as Home's is.
+        <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 sticky top-0 z-30">
+          <TopBarRow
+            mode="personal"
+            onNavigate={onNavigate}
+            lead={<h2 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Pulse</h2>}
+          />
+        </div>
+      ) : (
       <PageHeader
         title={PAGE_TITLE[page]}
         onBack={page === 'hub' ? undefined : () => onNavigate(AppScreen.ANALYSIS)}
         backLabel="Back to Pulse"
-        right={page === 'recurring' ? undefined : monthSwitch}
+        // Pulse's own month is picked on its cards, as Home's is.
+        right={page === 'recurring' || page === 'hub' ? undefined : monthSwitch}
       />
+      )}
       {body}
     </div>
   );
@@ -144,45 +190,44 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       ? `${Math.abs(r.compare.change)}% ${r.compare.change >= 0 ? 'more' : 'less'} than by this day in ${r.prevName}`
       : `${Math.abs(r.compare.change)}% ${r.compare.change >= 0 ? 'more' : 'less'} than ${r.prevName}`
     : null;
-  const usualTop = r.usual.find(u => Math.round(u.delta) !== 0);
-  const busiest = r.daily.reduce((b, v, i) => (v > r.daily[b] ? i : b), 0);
-  const pages = [
-    {
-      screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean',
-      preview: p.projected !== null ? `On course for ${formatWhole(p.projected)}`
-        : r.daily[busiest] > 0 ? `Biggest day ${busiest + 1} ${shortDay(selected).split(' ')[1]}, ${formatAmountCompact(r.daily[busiest])}` : 'Day by day, week by week',
-    },
-    {
-      screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage',
-      preview: usualTop ? `${usualTop.category} ${usualTop.delta > 0 ? 'up' : 'down'} ${formatWhole(Math.abs(usualTop.delta))} on usual`
-        : r.categories[0] ? `${r.categories[0].name} leads at ${r.categories[0].share}%` : 'Where your money goes',
-    },
-    {
-      screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender',
-      preview: !recurringOpen ? 'Bills and subscriptions, in Plus'
-        : recurringCount.length > 0 ? `${recurringCount.length} ${recurringCount.length === 1 ? 'charge' : 'charges'}, about ${formatAmountCompact(recurringMonthly)} a month` : 'Bills and subscriptions',
-    },
-    {
-      screen: AppScreen.PULSE_HEALTH, title: 'Insights', icon: 'lightbulb', tint: 'bg-sand-light text-sand-ink',
-      preview: r.insights.length > 0 ? `${r.insights.length} ${r.insights.length === 1 ? 'finding' : 'findings'} for ${r.name}` : 'What stands out',
-    },
-  ];
+  // The month is picked on the cards, as Home's is: one month for every card
+  // in the stack (the web app after 1.9.0, both apps from 1.10.0).
+  const cardMonthSwitch = (
+    <div className="flex items-center text-[12px] font-semibold whitespace-nowrap shrink-0 -mr-1.5">
+      <button onClick={() => goMonth(-1)} disabled={!canBack} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30" aria-label="Previous month">
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+      </button>
+      <button onClick={() => { setHeatDay(null); pulseView.setMonth(null); }} className="px-1 tabular-nums" title="Go to the newest month">
+        {selected.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
+      </button>
+      <button onClick={() => goMonth(1)} disabled={!canForward} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 disabled:opacity-30" aria-label="Next month">
+        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+      </button>
+    </div>
+  );
+  /** Against the month before, or how far into the month: under each card's figure. */
+  const compareOf = (x: PulseResult): string => x.compare
+    ? x.compare.kind === 'sameDay'
+      ? `${Math.abs(x.compare.change)}% ${x.compare.change >= 0 ? 'more' : 'less'} than by this day in ${x.prevName}`
+      : `${Math.abs(x.compare.change)}% ${x.compare.change >= 0 ? 'more' : 'less'} than ${x.prevName}`
+    : x.isCurrent ? `Day ${x.pace.through} of ${x.pace.daysInMonth}` : `${x.pace.daysInMonth} days`;
+  const heroLine = empty ? `No entries for ${r.name}`
+    : r.review ? (r.review.amount >= 1000 ? `${formatWhole(r.review.amount)} of this is still to review` : `${r.prevName} has ${formatWhole(r.review.prevAmount)} still to review`)
+    : compareLine ?? (r.isCurrent ? `Day ${p.through} of ${p.daysInMonth}` : `${p.daysInMonth} days`);
 
-  return shell(
-    <div className="px-5 lg:px-8 pt-1 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-      {/* The month's key figure, on the wallet */}
-      <Denim className="lg:col-span-7" aria-label={`Spending in ${r.name}`}>
+  // The month's key figure, on the wallet.
+  const heroBody = (
+    <>
         <div className="flex items-center justify-between gap-3">
           <DenimLabel className="tracking-wide">{r.isCurrent ? `Spent in ${r.name} so far` : `Spent in ${r.name}`}</DenimLabel>
           {p.behind && p.through > 0 && <DenimLabel className="text-[11px]">Entries up to {p.through} {shortDay(selected).split(' ')[1]}</DenimLabel>}
         </div>
         <DenimFigure className="mt-4">{formatWhole(r.spent)}</DenimFigure>
-        <p className="text-[12px] font-medium text-denim-mut mt-3 min-h-[18px]">
-          {empty ? `No entries for ${r.name}`
-            : r.review ? (r.review.amount >= 1000 ? `${formatWhole(r.review.amount)} of this is still to review` : `${r.prevName} has ${formatWhole(r.review.prevAmount)} still to review`)
-            : compareLine ?? (r.isCurrent ? `Day ${p.through} of ${p.daysInMonth}` : `${p.daysInMonth} days`)}
-        </p>
-        <div className="grid grid-cols-2 gap-2.5 mt-4">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
+          <p className="text-[12px] font-medium text-denim-mut min-w-0">{heroLine}</p>
+          {cardMonthSwitch}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 mt-3">
           <Pocket
             label="Came in" icon="south_west"
             value={`+${formatAmountCompact(r.cameIn)}`}
@@ -198,14 +243,96 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
             <Pocket label="A day" icon="calendar_month" value={formatAmountCompact(r.spent / p.daysInMonth)} note={`over ${p.daysInMonth} days`} />
           )}
         </div>
+    </>
+  );
+  // Each account's card in the stack: its spending for the month, what came in, and how it's going.
+  const accountSlides = accountPulses.map(({ place: pl, r: ar }) => {
+    const ap = ar.pace;
+    const aToday = ar.isCurrent && ap.today ? ar.daily[ap.today - 1] ?? 0 : 0;
+    return {
+      key: pl.key,
+      label: pl.label,
+      node: (
+        <AccountCard
+          label={pl.short}
+          plain={pl.plain}
+          cash={pl.key === CASH_KEY}
+          tint={tints[pl.key]}
+          balance={formatWhole(ar.spent)}
+          note={ar.isCurrent ? `Spent in ${ar.name} so far` : `Spent in ${ar.name}`}
+          onEntries={() => { showAccountInVault(pl.key); onNavigate(AppScreen.HISTORY); }}
+        >
+          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
+            <p className="text-[12px] font-medium min-w-0" style={{ color: 'var(--wallet-mut)' }}>
+              {ar.spent === 0 && ar.cameIn === 0 ? `No entries for ${ar.name}` : compareOf(ar)}
+            </p>
+            {cardMonthSwitch}
+          </div>
+          <div className="relative grid grid-cols-2 gap-2.5 mt-3">
+            <Pocket
+              label="Came in" icon="south_west"
+              value={`+${formatAmountCompact(ar.cameIn)}`}
+              note={ar.cameIn > 0 ? (ar.kept >= 0 ? `Kept ${formatAmountCompact(ar.kept)}, ${keptShare(ar.kept, ar.cameIn)}` : `${formatAmountCompact(-ar.kept)} more out`) : 'Nothing yet'}
+            />
+            {ar.isCurrent ? (
+              ap.projected !== null ? (
+                <Pocket label="On course for" icon="speed" value={formatAmountCompact(ap.projected)} note={`by ${ap.daysInMonth} ${shortDay(selected).split(' ')[1]}`} />
+              ) : (
+                <Pocket label="Today" icon="today" value={`−${formatAmountCompact(aToday)}`} note={shortDay(now)} />
+              )
+            ) : (
+              <Pocket label="A day" icon="calendar_month" value={formatAmountCompact(ar.spent / ap.daysInMonth)} note={`over ${ap.daysInMonth} days`} />
+            )}
+          </div>
+        </AccountCard>
+      ),
+    };
+  });
+
+  return shell(
+    <div className="px-5 lg:px-8 pt-1 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+      {stacked ? (
+        <AccountStack
+          arrows
+          label="Spending by account"
+          className="-mx-5 lg:mx-0 lg:col-span-7 lg:order-1"
+          slides={[
+            { key: 'all', label: 'All accounts', node: <Denim className="w-full" aria-label={`Spending in ${r.name}`}>{heroBody}</Denim> },
+            ...accountSlides,
+          ]}
+        />
+      ) : (
+      <Denim className="lg:col-span-7 lg:order-1" aria-label={`Spending in ${r.name}`}>
+        {heroBody}
       </Denim>
+      )}
+
+      {/* Dive deep: beside the wallet on wide screens, as Home's quick
+          services sit; on phones and tablets, further down (CSS order). */}
+      <nav className="lg:col-span-5 lg:order-2 order-last lg:pt-0" aria-label="Dive deep">
+          <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5 mt-2 lg:mt-0">Dive deep</h3>
+          <div className="grid grid-cols-3 gap-4">
+            {DIVE_DEEP.map(t => (
+              <button
+                key={t.screen}
+                onClick={() => onNavigate(t.screen)}
+                className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
+              >
+                <div className={`${t.tint} p-3 rounded-2xl`}>
+                  <span className="material-symbols-outlined" aria-hidden="true">{t.icon}</span>
+                </div>
+                <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">{t.title}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
 
       {/* Transfers to unsorted payees count as spending until sorted (audit H3);
           on wide screens, a full-width line above everything */}
       <UnsortedTransfers onNavigate={onNavigate} className="lg:col-span-12 lg:order-first" />
 
       {/* What stands out: the top findings */}
-      <Card className="lg:col-span-5">
+      <Card className="lg:col-span-5 lg:order-4 lg:row-span-2">
         <SectionTitle action={r.insights.length > 0 ? { label: 'All insights', onClick: () => onNavigate(AppScreen.PULSE_HEALTH) } : undefined}>
           What stands out
         </SectionTitle>
@@ -228,31 +355,84 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       </Card>
 
 
-      <MoneyInOut className="lg:col-span-7" months={r.months} selectedKey={r.key} liveKey={nowKey} />
-      <SplitBar className="lg:col-span-5" split={r.split} spent={r.spent} />
+      <MoneyInOut className="lg:col-span-7 lg:order-3" months={r.months} selectedKey={r.key} liveKey={nowKey} />
+      <SplitBar className="lg:col-span-7 lg:order-5" split={r.split} spent={r.spent} />
 
-      {/* Pages: each topic on its own screen */}
-      <nav className="lg:col-span-12" aria-label="More in Pulse">
-        <ul className="bg-white rounded-3xl shadow-soft border border-black/[0.02] overflow-hidden divide-y lg:divide-y-0 lg:grid lg:grid-cols-4 divide-premium-charcoal/[0.06]">
-          {pages.map(row => (
-            <li key={row.screen}>
-              <button onClick={() => onNavigate(row.screen)} className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-zen-cream hover:bg-zen-cream/60 transition-colors">
-                <IconChip icon={row.icon} tint={row.tint} />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[14px] font-semibold text-premium-charcoal">{row.title}</span>
-                  <span className="block text-[12px] text-muted-taupe truncate">{row.preview}</span>
-                </span>
-                <span className="material-symbols-outlined text-muted-taupe/60 text-[20px] shrink-0" aria-hidden="true">chevron_right</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {(family.out > 0 || family.prevOut > 0) && (
+        <FamilyCard
+          className="lg:col-span-12 lg:order-6"
+          family={family}
+          name={r.name}
+          prevName={r.prevName}
+          isCurrent={r.isCurrent}
+          money={formatWhole}
+          onOpen={() => open(AppScreen.MONEY_MOVED, 'family')}
+        />
+      )}
 
-      {olderHidden && <PlanLock reason="history" compact className="lg:col-span-12" />}
+      {olderHidden && <PlanLock reason="history" compact className="lg:col-span-12 lg:order-7" />}
 
-      <AskSoon className="lg:col-span-12" />
+      {/* Ask Wall-ette: last; in the web app's rail on desktops */}
+      <AskSoon className={`lg:col-span-12 order-last${IS_WEB ? ' lg:hidden' : ''}`} />
     </div>,
+  );
+};
+
+/**
+ * Sent to family (from 1.8.0): money moved to Family payees in the month,
+ * against the month before, and who it went to. It's out of spending, so it
+ * gets its own card; tapping opens Money moved's Family list.
+ */
+const FamilyCard: React.FC<{
+  family: FamilyMoney;
+  name: string;
+  prevName: string;
+  isCurrent: boolean;
+  money: (n: number) => string;
+  onOpen: () => void;
+  className?: string;
+}> = ({ family, name, prevName, isCurrent, money, onOpen, className = '' }) => {
+  const diff = Math.round(family.out - family.prevOut);
+  const compare = family.prevOut === 0
+    ? `Nothing in ${prevName}`
+    : diff === 0 ? `The same as ${prevName}`
+    : `${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${prevName}`;
+  const shown = family.people.slice(0, 3);
+  const rest = family.people.length - shown.length;
+  const widest = shown[0]?.amount ?? 0;
+  return (
+    <Card className={className}>
+      <SectionTitle action={{ label: 'Family payees', onClick: onOpen }}>Sent to family</SectionTitle>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-8">
+        <div>
+          <p className="text-[28px] font-display font-bold text-premium-charcoal tabular-nums leading-tight">{money(family.out)}</p>
+          <p className="text-[13px] text-muted-taupe mt-1">
+            {family.out === 0 ? `Nothing ${isCurrent ? 'yet ' : ''}in ${name}. ${prevName}: ${money(family.prevOut)}.` : `${compare}.`}
+          </p>
+          <p className="text-[12px] text-muted-taupe mt-2 leading-relaxed">
+            Money moved, not spent: it stays out of your spending and budgets.
+            {family.in > 0 && <> {money(family.in)} came from family, which isn't income either.</>}
+          </p>
+        </div>
+        {shown.length > 0 && (
+          <ul className="mt-4 lg:mt-0 space-y-2.5" aria-label={`Sent to family in ${name}`}>
+            {shown.map(p => (
+              <li key={p.name}>
+                <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span className="font-semibold text-premium-charcoal truncate">{p.name}</span>
+                  <span className="tabular-nums text-premium-charcoal shrink-0">{money(p.amount)}</span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-premium-charcoal/[0.06] overflow-hidden" aria-hidden="true">
+                  <div className="h-full rounded-full bg-lavender" style={{ width: `${widest > 0 ? Math.max(4, (p.amount / widest) * 100) : 0}%` }} />
+                </div>
+                <p className="text-[11px] text-muted-taupe mt-0.5">{p.count} {p.count === 1 ? 'payment' : 'payments'}</p>
+              </li>
+            ))}
+            {rest > 0 && <li className="text-[12px] text-muted-taupe">and {rest} more</li>}
+          </ul>
+        )}
+      </div>
+    </Card>
   );
 };
 

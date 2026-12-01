@@ -13,6 +13,26 @@ import * as XLSX from 'xlsx';
 import { log } from '../utils/log';
 import { categorizeNarration, cleanNarration } from './categorize';
 import { accountLast4 } from './accounts';
+import { bankFromText, type Cell, type Grid } from './bankProfile';
+
+/**
+ * No transactions table this reader knows: a bank Wall-ette can't read yet.
+ * Import offers to set it up (services/bankProfile.ts).
+ */
+export class NoTableError extends Error {
+  constructor() {
+    super('Could not find the transactions table: no row with Date, Debit (or Withdrawal) and Credit (or Deposit) columns.');
+    this.name = 'NoTableError';
+  }
+}
+
+/** A CSV statement (from 1.10.0). Read as text, so day-first dates stay day-first. */
+export const isCsvFile = (file: Pick<File, 'name' | 'type'>): boolean =>
+  /\.csv$/i.test(file.name) || /csv/i.test(file.type);
+
+/** The most of a sheet a set-up reads. */
+const GRID_ROWS = 20000;
+const GRID_COLUMNS = 60;
 
 interface Transaction {
   id: string;
@@ -68,15 +88,10 @@ export class IDFCBankParser {
   static async parseExcel(file: File): Promise<ParseResult> {
     try {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-
-      // Get the main statement sheet
-      const sheetName = workbook.SheetNames.find(name =>
-        name.toLowerCase().includes('account') ||
-        name.toLowerCase().includes('statement')
-      ) || workbook.SheetNames[0];
-
-      const worksheet = workbook.Sheets[sheetName];
+      // A CSV's cells are text as written: without raw, the reader would take
+      // 01/10/2026 for 10 January. Excel files are read as before.
+      const workbook = XLSX.read(buffer, { type: 'array', cellDates: true, ...(isCsvFile(file) ? { raw: true } : {}) });
+      const worksheet = workbook.Sheets[this.statementSheet(workbook)];
       const data: any[][] = XLSX.utils.sheet_to_json(worksheet, { 
         header: 1, 
         raw: false,
@@ -88,9 +103,7 @@ export class IDFCBankParser {
       // Balance", HDFC's "Date | Narration | Chq./Ref.No. | Value Dt |
       // Withdrawal Amt. | Deposit Amt. | Closing Balance".
       const columns = this.findColumns(data);
-      if (!columns) {
-        throw new Error('Could not find the transactions table: no row with Date, Debit (or Withdrawal) and Credit (or Deposit) columns.');
-      }
+      if (!columns) throw new NoTableError();
       const bank = this.detectBank(data.slice(0, columns.header));
       const summary = this.extractSummary(data);
 
@@ -140,9 +153,36 @@ export class IDFCBankParser {
         validation
       };
     } catch (error: any) {
+      if (error instanceof NoTableError) throw error;
       log.warn('Excel statement parsing failed:', error?.message);
       throw new Error(`Excel parsing failed: ${error.message}`);
     }
+  }
+
+  /** The sheet the statement is on: one named for the account or statement, else the first. */
+  private static statementSheet(workbook: XLSX.WorkBook): string {
+    return workbook.SheetNames.find(name =>
+      name.toLowerCase().includes('account') ||
+      name.toLowerCase().includes('statement')
+    ) || workbook.SheetNames[0];
+  }
+
+  /**
+   * The statement's sheet as cells, from A1, for setting up a bank Wall-ette
+   * can't read yet (services/bankProfile.ts): dates as dates, numbers as
+   * numbers, text as written (a CSV's too). Blank rows are kept, so a row's
+   * place is its row number.
+   */
+  static async readGrid(file: File): Promise<Grid> {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true, raw: true });
+    const worksheet = workbook.Sheets[this.statementSheet(workbook)];
+    if (!worksheet || !worksheet['!ref']) return [];
+    const range = XLSX.utils.decode_range(worksheet['!ref']);
+    range.s.r = 0;
+    range.s.c = 0;
+    range.e.r = Math.min(range.e.r, GRID_ROWS - 1);
+    range.e.c = Math.min(range.e.c, GRID_COLUMNS - 1);
+    return XLSX.utils.sheet_to_json<Cell[]>(worksheet, { header: 1, raw: true, defval: null, blankrows: true, range });
   }
 
   /** Where each column is, from the table's header row. */
@@ -181,7 +221,9 @@ export class IDFCBankParser {
     if (/HDFC\s*BANK|IFSC[^A-Z]{0,20}HDFC0/i.test(text)) return 'HDFC Bank';
     // Equitas's Excel table has the same columns Wall-ette reads for IDFC FIRST.
     if (/EQUITAS|IFSC[^A-Z]{0,20}ESFB0/i.test(text)) return 'Equitas Small Finance Bank';
-    return 'IDFC FIRST Bank';
+    // Another bank whose columns read the same way, named by its IFSC or
+    // name (from 1.10.0); up to 1.9.0 it was taken for IDFC FIRST.
+    return bankFromText(text) ?? 'IDFC FIRST Bank';
   }
 
   /**

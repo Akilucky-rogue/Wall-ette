@@ -15,7 +15,7 @@ interface BalanceTrendProps {
  * included, as the balance does.
  */
 const BalanceTrend: React.FC<BalanceTrendProps> = ({ endMonth, className = '' }) => {
-  const { transactions, openingBalance, formatWhole, formatAmountCompact } = useWallet();
+  const { transactions, cashMoves, openingBalance, formatWhole, formatAmountCompact } = useWallet();
   const money = formatWhole;
 
   // One pass: net flow per month in the window, then a running sum.
@@ -37,6 +37,18 @@ const BalanceTrend: React.FC<BalanceTrendProps> = ({ endMonth, className = '' })
         else exp[k - firstKey] += t.amount;
       }
     }
+    // Cash's side of a withdrawal (from 1.8.0): the money stayed in your
+    // wallet, so it takes the bank's row back out of what went out.
+    for (const t of cashMoves) {
+      const d = parseDay(t.date);
+      const k = d.getFullYear() * 12 + d.getMonth();
+      const isIncome = t.type === TransactionType.INCOME;
+      if (k < firstKey) beforeWindow += isIncome ? t.amount : -t.amount;
+      else if (k <= lastKey) {
+        if (isIncome) exp[k - firstKey] -= t.amount;
+        else inc[k - firstKey] -= t.amount;
+      }
+    }
     let running = openingBalance + beforeWindow;
     return inc.map((_, i) => {
       running += inc[i] - exp[i];
@@ -50,7 +62,7 @@ const BalanceTrend: React.FC<BalanceTrendProps> = ({ endMonth, className = '' })
         net: inc[i] - exp[i],
       };
     });
-  }, [transactions, openingBalance, endMonth]);
+  }, [transactions, cashMoves, openingBalance, endMonth]);
 
   // The newest month with activity, until one is tapped.
   const [picked, setPicked] = useState<number | null>(null);

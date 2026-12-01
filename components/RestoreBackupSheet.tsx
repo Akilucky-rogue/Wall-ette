@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { BackupSettings, RestorePlan } from '../services/backup';
 import { accountLabel } from '../services/accounts';
 import { useBackHandler } from '../utils/backStack';
+import { ordinal } from '../utils/dates';
 
 interface RestoreBackupSheetProps {
   plan: RestorePlan;
@@ -40,6 +41,9 @@ export function settingsText(s: BackupSettings, money: (inr: number) => string):
   if (s.savingsGoal) parts.push(`savings goal ${money(s.savingsGoal)}`);
   if (s.dailyLimit) parts.push(`daily limit ${money(s.dailyLimit)}`);
   if (s.payeeRules) parts.push(count(s.payeeRules.length, 'Money moved rule', 'Money moved rules'));
+  if (s.notPaired) parts.push(count(s.notPaired.length, 'transfer you said isn’t between your accounts', 'transfers you said aren’t between your accounts'));
+  if (s.profileName) parts.push('your name');
+  if (s.payDay) parts.push(`pay day the ${ordinal(s.payDay)}`);
   const text = listText(parts);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

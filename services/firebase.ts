@@ -11,17 +11,7 @@ import {
 import { initializeFirestore, persistentLocalCache } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
 import { log } from '../utils/log';
-
-// Configuration provided for the Wall-ette app
-const firebaseConfig = {
-  apiKey: "AIzaSyD-hkH72RsRSKwpltZQSZSfEzynqb8n4Os",
-  authDomain: "wall-e-7a113.firebaseapp.com",
-  projectId: "wall-e-7a113",
-  storageBucket: "wall-e-7a113.firebasestorage.app",
-  messagingSenderId: "881370415293",
-  appId: "1:881370415293:web:46ddaf1f8ae83fcd1877d4",
-  measurementId: "G-59W9LNWQ0K"
-};
+import { firebaseConfig } from './firebaseConfig';
 
 const app = initializeApp(firebaseConfig);
 

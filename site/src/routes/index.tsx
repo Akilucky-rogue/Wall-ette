@@ -2,14 +2,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowRight, FileCheck2, Lock, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { FaqList } from "@/components/site/FaqList";
 import { Reveal } from "@/components/site/Reveal";
 import { DeviceTrio } from "@/components/site/DeviceTrio";
 import { PhoneShot } from "@/components/site/PhoneShot";
 import { CountUp } from "@/components/site/CountUp";
 import { CtaBand } from "@/components/site/CtaBand";
 import { ProductProof } from "@/components/site/ProductProof";
-import { Doodle, Mark, Shape, ShapeStage } from "@/components/site/Decor";
+import { Doodle, IconBadge, Mark, Shape, ShapeStage } from "@/components/site/Decor";
+import { ZoomShot } from "@/components/site/ZoomShot";
 import { BANKS, COMPANY } from "@/lib/site";
 import { BANK_LOGOS } from "@/lib/bank-logos";
 import { inr } from "@/lib/money";
@@ -114,9 +115,9 @@ function Introduction() {
 
 function Steps() {
   const steps = [
-    { tint: "tint-sage", shape: "pebble", tone: "--sage-soft", t: "Choose your statement", b: "PDF or Excel from your bank's app. Password-locked PDFs are fine.", ex: <div className="flex items-center gap-2"><FileCheck2 className="size-5 text-forest" /><span className="font-semibold">HDFC_Nov.pdf</span><span className="ml-auto rounded-full bg-sage/30 px-2 text-xs">PDF · CSV</span></div> },
-    { tint: "tint-sand", shape: "cloud", tone: "--shape-sun", t: "We sort it for you", b: "Processed on your device and checked against your balance before anything is saved.", ex: <div><p className="text-xs text-muted-foreground line-through">UPI/SWIGGY8812/OK</p><p className="flex justify-between font-semibold"><span>Swiggy · Food</span><span>{inr(486)}</span></p></div> },
-    { tint: "tint-peach", shape: "arch", tone: "--shape-clay", t: "See where it went", b: "Mark your own accounts once, and every total counts only real spending.", ex: <div><p className="text-xs text-muted-foreground">Left before payday</p><p className="font-display text-xl font-bold text-forest">{inr(21384)}</p></div> },
+    { tint: "tint-sage", tone: "--sage-soft", t: "Choose your statement", b: "PDF or Excel from your bank's app. Password-locked PDFs are fine.", ex: <div className="flex items-center gap-2"><FileCheck2 className="size-5 text-forest" /><span className="font-semibold">HDFC_Nov.pdf</span><span className="ml-auto rounded-full bg-sage/30 px-2 text-xs">PDF · CSV</span></div> },
+    { tint: "tint-sand", tone: "--shape-sun", t: "We sort it for you", b: "Processed on your device and checked against your balance before anything is saved.", ex: <div><p className="text-xs text-muted-foreground line-through">UPI/SWIGGY8812/OK</p><p className="flex justify-between font-semibold"><span>Swiggy · Food</span><span>{inr(486)}</span></p></div> },
+    { tint: "tint-peach", tone: "--shape-clay", t: "See where it went", b: "Mark your own accounts once, and every total counts only real spending.", ex: <div><p className="text-xs text-muted-foreground">Left before payday</p><p className="font-display text-xl font-bold text-forest">{inr(21384)}</p></div> },
   ] as const;
   return (
     <section className="edge edge-arc z-[7] section-fit bg-card py-16 sm:py-24">
@@ -126,16 +127,13 @@ function Steps() {
           <h2 className="text-section mt-3">Three steps, about <Mark>ten minutes</Mark> a month</h2>
         </Reveal>
         <ol className="relative mt-12 grid gap-6 md:grid-cols-3">
-          <svg className="pointer-events-none absolute left-[10%] right-[10%] top-8 hidden h-6 w-[80%] text-sage md:block" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden><path d="M0 5 Q25 0 50 5 T100 5" fill="none" stroke="currentColor" strokeWidth="0.6" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" /></svg>
+          <svg className="pointer-events-none absolute left-[10%] right-[10%] top-[2.6rem] hidden h-6 w-[80%] text-sage md:block" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden><path d="M0 5 Q25 0 50 5 T100 5" fill="none" stroke="currentColor" strokeWidth="0.6" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" /></svg>
           {steps.map((s, i) => (
-            <Reveal as="li" key={s.t} delay={i * 120} className={cn(s.tint, "relative overflow-hidden rounded-[2rem_1.25rem_2rem_1rem] border border-border p-6 shadow-soft", i === 1 && "md:translate-y-6")}>
-              <div className="relative grid size-16 place-items-center">
-                <Shape kind={s.shape} tone={s.tone} className="inset-0 size-16" />
-                <span className="relative font-display text-2xl font-bold text-forest">{i + 1}</span>
-              </div>
+            <Reveal as="li" key={s.t} delay={i * 120} className={cn(s.tint, "relative flex flex-col overflow-hidden rounded-[2rem_1.25rem_2rem_1rem] border border-border p-6 shadow-soft")}>
+              <IconBadge tone={s.tone} size="lg"><span className="font-display text-2xl font-bold leading-none text-forest">{i + 1}</span></IconBadge>
               <h3 className="mt-4 text-xl">{s.t}</h3>
               <p className="mt-2 text-muted-foreground">{s.b}</p>
-              <div className="mt-5 rounded-2xl border border-border bg-popover p-3 text-sm">{s.ex}</div>
+              <div className="mt-auto pt-5"><div className="rounded-2xl border border-border bg-popover p-3 text-sm">{s.ex}</div></div>
             </Reveal>
           ))}
         </ol>
@@ -188,9 +186,11 @@ function Showcase() {
 function Bento() {
   return (
     <section className="edge edge-scallop z-[5] tint-sage relative overflow-hidden py-16 sm:py-24">
-      <Shape kind="burst" tone="--shape-sun" spin className="-right-16 top-10 size-48 opacity-60" />
+      <div aria-hidden className="pointer-events-none absolute -right-14 top-10 size-48 opacity-60">
+        <Shape kind="burst" tone="--shape-sun" spin className="inset-0 size-full" />
+        <Doodle kind="rupee" className="inset-0 m-auto size-14 text-forest/70" />
+      </div>
       <Shape kind="leaf" tone="--sage-soft" className="-left-24 bottom-10 size-72 opacity-70" />
-      <Doodle kind="rupee" className="right-[12%] top-24 hidden size-10 text-forest/40 md:block" />
       <div className="container-site relative">
         <Reveal className="max-w-2xl">
           <p className="text-eyebrow">Made for how money really moves</p>
@@ -198,7 +198,7 @@ function Bento() {
         </Reveal>
         <div className="mt-12 grid gap-6 lg:grid-cols-6">
           <Reveal className="relative rounded-[2.5rem_1.25rem_2.5rem_1.25rem] bg-card p-6 shadow-lift sm:p-8 lg:col-span-3 lg:-rotate-1">
-            <span className="relative grid size-14 place-items-center"><Shape kind="cloud" tone="--shape-sun" className="inset-0 size-full" /><Users className="relative size-6 text-forest" aria-hidden /></span>
+            <IconBadge icon={Users} tone="--shape-sun" />
             <h3 className="mt-4 text-xl">Transfers aren't spending</h3>
             <p className="mt-2 text-muted-foreground">Mark a payee once as your own account or investment, and Wall·ette keeps that money out of your spending. Money sent to family? You choose how it counts.</p>
             <ul className="mt-6 space-y-2">
@@ -211,7 +211,7 @@ function Bento() {
             </ul>
           </Reveal>
           <Reveal delay={120} className="relative overflow-hidden rounded-[1.25rem_2.5rem_1.25rem_2.5rem] bg-forest-gradient p-6 text-on-forest shadow-lift sm:p-8 lg:col-span-3 lg:rotate-1">
-            <Shape kind="wallet" tone="--forest-deep" className="-bottom-16 -right-16 size-56 opacity-30" />
+            <Shape kind="wallet" tone="--forest-deep" className="-bottom-16 -right-16 size-56 opacity-30 dark:hidden" />
             <Doodle kind="spark" className="right-6 top-6 size-8 text-on-forest/50" />
             <h3 className="relative text-xl">Left to spend</h3>
             <p className="relative mt-2 text-on-forest/80">An estimate for the period up to your next pay, from your recorded entries: money in, minus spending, bills still due and money you set aside. Opening balance isn't counted. Missing entries or changed bills change it; it's not a live bank balance.</p>
@@ -231,15 +231,15 @@ function Bento() {
           <Reveal className="relative flex flex-col items-center px-2 pt-4 text-center lg:col-span-2">
             <h3 className="text-xl">Every entry, findable</h3>
             <p className="mt-2 max-w-xs text-muted-foreground">Search by payee, category or note. Filter, edit and export.</p>
-            <ShapeStage kind="arch" tone="--shape-sun" className="max-w-[16rem]">
-              <img src={vault.url} alt="Vault screen with sample data: every entry, newest first" loading="lazy" width={640} height={1138} className="mx-auto h-64 w-40 rounded-[1.5rem] object-cover object-top shadow-lift" />
+            <ShapeStage kind="arch" tone="--shape-sun" className="max-w-[18rem]">
+              <ZoomShot src={vault.url} alt="Vault screen with sample data: every entry, newest first" className="mx-auto w-52" />
             </ShapeStage>
           </Reveal>
           <Reveal delay={100} className="relative flex flex-col items-center px-2 pt-4 text-center lg:col-span-2">
             <h3 className="text-xl">Rewind</h3>
             <p className="mt-2 max-w-xs text-muted-foreground">Your year at a glance, with records and streaks, ready to share.</p>
-            <ShapeStage kind="cloud" tone="--shape-clay" className="max-w-[16rem]">
-              <img src={rewind.url} alt="Rewind screen with sample data: a year of entries and records" loading="lazy" width={640} height={1138} className="mx-auto h-64 w-40 rotate-3 rounded-[1.5rem] object-cover object-top shadow-lift" />
+            <ShapeStage kind="cloud" tone="--shape-clay" className="max-w-[18rem]">
+              <ZoomShot src={rewind.url} alt="Rewind screen with sample data: a year of entries and records" className="mx-auto w-52 rotate-2" />
             </ShapeStage>
           </Reveal>
           <Reveal delay={200} className="relative flex flex-col items-center justify-center px-2 pt-4 text-center lg:col-span-2">
@@ -295,7 +295,7 @@ function Privacy() {
     <section className="edge edge-tilt z-[3] section-fit bg-forest-gradient py-16 text-on-forest sm:py-24">
       <div className="container-site grid items-center gap-12 lg:grid-cols-[1fr_1.1fr]">
         <Reveal>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sage-soft">Private by design</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sage-soft dark:text-sage">Private by design</p>
           <h2 className="text-section mt-3">A money app sees more of your life than almost anything else on your phone.</h2>
           <p className="mt-4 max-w-lg text-on-forest/80">Wall·ette is built to keep that to you — and to say plainly what's stored and where.</p>
           <Button asChild variant="ghostIvory" size="xl" className="mt-8"><Link to="/privacy" hash="how-we-protect">Read how we protect your data</Link></Button>
@@ -303,7 +303,7 @@ function Privacy() {
         <ul className="grid gap-3">
           {points.map((p, i) => (
             <Reveal as="li" key={p} delay={i * 100} className="flex gap-4 rounded-2xl bg-on-forest/8 p-5 ring-1 ring-on-forest/15">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-sage-soft" aria-hidden />
+              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-sage-soft dark:text-sage" aria-hidden />
               <span>{p}</span>
             </Reveal>
           ))}
@@ -315,13 +315,13 @@ function Privacy() {
 
 function Compare() {
   const reasons = [
-    { icon: FileCheck2, title: "Built around Indian statements", body: "Start with a PDF or Excel file from a supported bank. No bank-login connection is needed for statement imports.", example: "Your file → reviewed entries", shape: "arch", tone: "--shape-sun" },
-    { icon: Users, title: "Transfers aren't real spending", body: "Mark your own-account and investment payees once, so moving money doesn't inflate your spending totals.", example: "Savings transfer ≠ shopping", shape: "leaf", tone: "--sage-soft" },
-    { icon: Smartphone, title: "A clearer view before payday", body: "See what's left after spending, upcoming bills and your savings goal. A planning number, not a live bank balance.", example: "Income − commitments = left to spend", shape: "cloud", tone: "--shape-clay" },
+    { icon: FileCheck2, title: "Built around Indian statements", body: "Start with a PDF or Excel file from a supported bank. No bank-login connection is needed for statement imports.", example: "Your file → reviewed entries", tone: "--shape-sun" },
+    { icon: Users, title: "Transfers aren't real spending", body: "Mark your own-account and investment payees once, so moving money doesn't inflate your spending totals.", example: "Savings transfer ≠ shopping", tone: "--sage-soft" },
+    { icon: Smartphone, title: "A clearer view before payday", body: "See what's left after spending, upcoming bills and your savings goal. A planning number, not a live bank balance.", example: "Income − commitments = left to spend", tone: "--shape-clay" },
   ] as const;
   return <section className="container-site relative py-16 sm:py-20">
     <Reveal className="max-w-3xl"><p className="text-eyebrow">Why Wall·ette</p><h2 className="text-section mt-3">Choose the fit.<br />Not the <Mark>hype</Mark>.</h2><p className="mt-5 text-lg text-muted-foreground">Statement-first tracking is one way to understand your money. Here's where ours fits.</p></Reveal>
-    <div className="mt-10 grid gap-10 md:grid-cols-3">{reasons.map((r, i) => <Reveal key={r.title} delay={i * 100} className="border-t border-border pt-6"><span className="relative grid size-14 place-items-center"><Shape kind={r.shape} tone={r.tone} className="inset-0 size-full" /><r.icon className="relative size-6 text-forest" aria-hidden /></span><h3 className="mt-5 text-xl">{r.title}</h3><p className="mt-3 text-muted-foreground">{r.body}</p><p className="mt-5 text-sm font-semibold text-forest">{r.example}</p></Reveal>)}</div>
+    <div className="mt-10 grid gap-10 md:grid-cols-3">{reasons.map((r, i) => <Reveal key={r.title} delay={i * 100} className="border-t border-border pt-6"><IconBadge icon={r.icon} tone={r.tone} /><h3 className="mt-5 text-xl">{r.title}</h3><p className="mt-3 text-muted-foreground">{r.body}</p><p className="mt-5 text-sm font-semibold text-forest">{r.example}</p></Reveal>)}</div>
     <div className="mt-12 grid items-start gap-5 border-t border-dashed border-border pt-8 lg:grid-cols-[1fr_auto]"><p className="max-w-2xl text-muted-foreground">Prefer bank-connected automation, hands-on budgeting or business accounting? Another tool may suit you better. Compare features, country support, pricing and trade-offs using official sources.</p><Button asChild variant="outline" size="xl"><Link to="/compare">Compare Wall·ette with 21 money apps <ArrowRight className="size-4" /></Link></Button></div>
   </section>;
 }
@@ -381,14 +381,7 @@ function Faq() {
         <img src={think.url} alt="The Wall·ette mascot thinking" width={271} height={334} loading="lazy" className="mt-8 hidden w-40 lg:block" />
         <Link to="/faq" className="mt-6 inline-flex items-center gap-1 font-semibold text-forest hover:underline">All questions <ArrowRight className="size-4" /></Link>
       </Reveal>
-      <Accordion type="single" collapsible className="rounded-3xl border border-border bg-card px-5 sm:px-8">
-        {FAQ.map((f) => (
-          <AccordionItem key={f.q} value={f.q}>
-            <AccordionTrigger className="py-5 text-left text-base font-semibold">{f.q}</AccordionTrigger>
-            <AccordionContent className="pb-5 text-[0.95rem] text-muted-foreground">{f.a}</AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
+      <FaqList items={FAQ} single />
     </section>
   );
 }

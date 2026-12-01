@@ -10,7 +10,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { NativePurchases, PURCHASE_TYPE } from '@capgo/native-purchases';
-import { getApp } from 'firebase/app';
+import { callFunction } from './functions';
 import { log } from '../utils/log';
 import { holdLock, releaseLock, skipLockOnce } from '../utils/externalFlow';
 import {
@@ -18,20 +18,8 @@ import {
   type Cycle, type Entitlement, type PlanId,
 } from './planRules';
 
-/**
- * Where the functions run (functions/src/index.ts setGlobalOptions): next to
- * the Firestore database (nam5), as Firebase advises.
- */
-const REGION = 'us-central1';
-
 /** Google Play Billing: Android builds only. The web app says how to subscribe instead. */
 export const billingSupported = (): boolean => Capacitor.getPlatform() === 'android';
-
-export async function callFunction<T>(name: string, data?: unknown): Promise<T> {
-  const { getFunctions, httpsCallable } = await import('firebase/functions');
-  const fn = httpsCallable<unknown, T>(getFunctions(getApp(), REGION), name);
-  return (await fn(data)).data;
-}
 
 /**
  * SHA-256 of the uid, in hex: the account id given to Play with a purchase

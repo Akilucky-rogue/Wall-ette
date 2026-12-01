@@ -63,7 +63,7 @@ interface StatementHeader {
     totalCredit: number;
 }
 
-interface ParsedStatement {
+export interface ParsedStatement {
     header: StatementHeader;
     transactions: RawTransaction[];
     validationPassed: boolean;
@@ -86,6 +86,29 @@ export class StatementLockedError extends Error {
         this.name = 'StatementLockedError';
     }
 }
+
+/**
+ * A PDF from a bank with no layout here (from 1.11.0): Import sets it up as
+ * your own bank from its positioned text (services/pdfGrid.ts), or, when it
+ * has no table to set up, falls back to the generic line reader.
+ */
+export class UnknownPdfError extends Error {
+    constructor(
+        readonly pages: PdfItem[][],
+        readonly text: string,
+        /** The generic line reader's result, or null when it finds no rows. */
+        readonly generic: () => ParsedStatement | null,
+    ) {
+        super("This PDF is from a bank Wall·ette can't read yet.");
+        this.name = 'UnknownPdfError';
+    }
+}
+
+/** IDFC FIRST's own statements: its IFSC or its name. */
+const IDFC_TEXT = /\bIDFB0[A-Z0-9]{6}\b|IDFC\s*FIRST/i;
+
+/** A PDF's text, and each page's pieces with where they sit. */
+export const readPdfPages = (base64Data: string, password?: string) => extractFromPDF(base64Data, password);
 
 async function extractFromPDF(base64Data: string, password?: string): Promise<{ text: string; pages: PdfItem[][] }> {
     // Worker is bundled by Vite (?url emits it as a local asset) instead of
@@ -962,8 +985,19 @@ export async function parseStatementPdf(base64Data: string, password?: string): 
             }
             transactions = tableToTransactions(table);
         } else {
-            transactions = parseTransactionLines(text);
+            // IDFC FIRST's older text layout; any other bank is set up as
+            // your own bank, with the generic reader as the last resort.
+            const idfc = IDFC_TEXT.test(text);
+            transactions = idfc ? parseTransactionLines(text) : [];
             if (transactions.length === 0) {
+                const generic = (): ParsedStatement | null => {
+                    const rows = parseGenericTransactionLines(text, header.openingBalance);
+                    if (rows.length === 0) return null;
+                    const h = { ...header, bankName: 'Generic (auto-detected)' };
+                    const v = validateBalances(h, rows);
+                    return { header: h, transactions: rows, validationPassed: v.passed, errors: v.errors };
+                };
+                if (!idfc) throw new UnknownPdfError(pages, text, generic);
                 transactions = parseGenericTransactionLines(text, header.openingBalance);
                 if (transactions.length > 0) header.bankName = 'Generic (auto-detected)';
             }
@@ -986,7 +1020,8 @@ export async function parseStatementPdf(base64Data: string, password?: string): 
 
     } catch (error) {
         // A locked PDF is expected: Import asks for its password.
-        if (!(error instanceof StatementLockedError)) log.error('Statement PDF parser error'); // no payload — may contain statement content
+        // An unknown bank's is expected too: Import sets it up.
+        if (!(error instanceof StatementLockedError) && !(error instanceof UnknownPdfError)) log.error('Statement PDF parser error'); // no payload — may contain statement content
         throw error;
     }
 }

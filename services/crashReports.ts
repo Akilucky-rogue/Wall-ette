@@ -1,6 +1,6 @@
 /**
- * Crash reports, through Firebase Crashlytics (Android only; on the web every
- * call does nothing).
+ * Crash reports, through Firebase Crashlytics (Android only; on the web and,
+ * until it has Firebase's file, on iOS every call does nothing).
  *
  * The native SDK reports crashes of the app itself. This adds what happens in
  * the WebView, where nearly all of Wall-ette runs: uncaught errors, unhandled
@@ -21,7 +21,12 @@ const MAX_PER_SESSION = 20;
 // Browser noise with nothing to fix.
 const IGNORED = /ResizeObserver loop/;
 
-const native = Capacitor.isNativePlatform();
+// Android only: on iOS the native SDK needs GoogleService-Info.plist in the
+// build, which comes with the iOS app in the Firebase project (docs/IOS.md).
+const native = Capacitor.getPlatform() === 'android';
+
+/** Whether this app sends crash reports at all (Account shows the switch). */
+export const crashReportsSupported = (): boolean => native;
 const sent = new Set<string>();
 
 /** Whether crash reports are on for this device. */

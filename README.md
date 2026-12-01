@@ -97,6 +97,7 @@ Wall-ette (Wallet & Assets Logic / Living Economy) brings peace of mind to perso
 │   ├── Dashboard.tsx    # Main Hub
 │   ├── SecurityLock.tsx # Inactivity/Auth Lock Screen
 │   ├── ImportStatement.tsx # Statement import & review flow
+│   ├── import/          # Import's steps, its state (useImport.ts) and your own bank's set-up
 │   ├── Profile.tsx      # User Settings & Limits
 │   └── ...
 ├── context/

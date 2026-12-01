@@ -2,7 +2,7 @@ import React from 'react';
 import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { prettyMerchant } from '../services/analyticsService';
-import { addDays, localDay, parseDay } from '../utils/dates';
+import { addDays, localDay, ordinal, parseDay } from '../utils/dates';
 import { openAt } from '../utils/screenSection';
 import { shortDay, UsageBar, useLeftToSpend } from './LeftToSpendCard';
 import Garden from './ui/Garden';
@@ -20,7 +20,7 @@ interface LeftToSpendProps {
 
 /** The page: the figure, how it adds up, and the bills still to come. */
 const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
-  const { formatWhole, savingsGoal } = useWallet();
+  const { formatWhole, savingsGoal, payDay, setPayDay } = useWallet();
   const left = useLeftToSpend();
   const money = formatWhole;
   const movedLabel = !left || left.invested === 0 ? 'Sent to family' : left.invested >= left.moved ? 'Invested' : 'Sent to family and invested';
@@ -41,7 +41,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
           <h2 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Left to spend</h2>
           {left && (
             <p className="text-[12px] text-muted-taupe">
-              {left.basis === 'pay' ? `Pay to pay · ${shortDay(left.from)} to ${shortDay(left.until)}` : `${parseDay(left.from).toLocaleDateString('en-GB', { month: 'long' })}`}
+              {left.basis !== 'month' ? `Pay to pay · ${shortDay(left.from)} to ${shortDay(left.until)}` : `${parseDay(left.from).toLocaleDateString('en-GB', { month: 'long' })}`}
             </p>
           )}
         </div>
@@ -76,7 +76,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
               <>
                 <p className="font-semibold text-[44px] leading-none text-rose tabular-nums">{money(-left.left)} over</p>
                 <p className="text-[13px] text-muted-taupe mt-2 leading-relaxed">
-                  Spending, bills and your savings goal come to more than came in {left.basis === 'pay' ? 'since your last pay' : 'this month'}.
+                  Spending, bills and your savings goal come to more than came in {left.basis !== 'month' ? 'since your last pay' : 'this month'}.
                 </p>
               </>
             )}
@@ -89,7 +89,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {(left.behind || left.payLate || left.basis === 'month') && (
+          {(left.behind || left.payLate || left.basis !== 'pay') && (
             <div className="rounded-2xl bg-sand-light px-4 py-3 text-[12px] text-premium-charcoal leading-relaxed space-y-1.5">
               {left.payLate && <p>Your pay usually arrives by now and isn't in yet. This counts today only.</p>}
               {left.behind && (
@@ -103,8 +103,27 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
                 <p>
                   Wall-ette doesn't know your pay yet, so this covers the calendar month.{' '}
                   <button onClick={() => onNavigate(AppScreen.INCOME_INSIGHTS)} className="font-semibold text-sage underline-offset-2 hover:underline">Confirm your pay in Flow</button>
-                  {' '}to count from pay day to pay day.
+                  {' '}or give your pay day below to count from pay day to pay day.
                 </p>
+              )}
+              {left.basis === 'payday' && payDay && (
+                <p>
+                  Counted from your pay day, the {ordinal(payDay)}, until Wall-ette sees your pay in your entries.
+                </p>
+              )}
+              {left.basis !== 'pay' && (
+                <label className="flex items-center justify-between gap-3 pt-1">
+                  <span className="font-semibold">Your pay day</span>
+                  <select
+                    value={payDay ?? ''}
+                    onChange={e => setPayDay(e.target.value ? Number(e.target.value) : null)}
+                    className="bg-white rounded-xl border border-premium-charcoal/[0.1] px-2.5 py-1.5 text-[12px] font-semibold text-premium-charcoal"
+                    aria-label="The day of the month your pay comes"
+                  >
+                    <option value="">Not set</option>
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{ordinal(d)}</option>)}
+                  </select>
+                </label>
               )}
             </div>
           )}
@@ -115,7 +134,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
             <p className="text-[13px] font-semibold text-premium-charcoal mb-3">How it adds up</p>
             <dl className="space-y-2.5 text-[13px]">
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-taupe">{left.basis === 'pay' ? `Came in since ${shortDay(left.from)}` : 'Came in this month'}</dt>
+                <dt className="text-muted-taupe">{left.basis !== 'month' ? `Came in since ${shortDay(left.from)}` : 'Came in this month'}</dt>
                 <dd className="whitespace-nowrap tabular-nums text-sage font-semibold">+{money(left.cameIn)}</dd>
               </div>
               <div className="flex justify-between gap-3">

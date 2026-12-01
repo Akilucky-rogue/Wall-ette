@@ -99,11 +99,16 @@ export function capturedRows(rows: readonly Transaction[], wallet: readonly Tran
 /** Categories that only say money moved: a statement row's own is as good. */
 const PLAIN = new Set(['Other', 'Uncategorized', 'Transfer Out', 'Transfer In', 'To review']);
 
-/** The statement row that takes an app entry's place, with the category and note it was given. */
+/**
+ * The statement row that takes an app entry's place, with the category and
+ * note it was given, and its link to Hub (a payment split with friends, or
+ * money paid back).
+ */
 export function carryOver(row: Transaction, entry: Transaction): Transaction {
   const out: Transaction = { ...row };
   if (entry.category && !PLAIN.has(entry.category)) out.category = entry.category;
   if (entry.note && !row.note) out.note = entry.note;
+  if (entry.hub && !row.hub) out.hub = entry.hub;
   return out;
 }
 
@@ -171,7 +176,11 @@ export function planIntake(
   wallet: readonly Transaction[],
   waiting: readonly ToCheck[],
   seen: readonly Seen[],
-  options: { askFirst: boolean },
+  options: {
+    askFirst: boolean;
+    /** The wallet's account an alert's last digits name (accountByDigits), from 1.8.0. */
+    accountFor?: (digits: string) => string | undefined;
+  },
 ): IntakePlan {
   const plan: IntakePlan = { add: [], check: [], read: [], seen: [] };
   const ids = new Set([...wallet.map(t => t.id), ...waiting.map(w => w.entry.id)]);
@@ -188,6 +197,8 @@ export function planIntake(
     if (!p) continue;
     const id = noticeEntryId(n, p);
     const entry = paymentEntry(p, id);
+    const account = p.account ? options.accountFor?.(p.account) : undefined;
+    if (account) entry.account = account;
     const amount = paise(entry.amount);
     const remember = (): void => {
       const s: Seen = { app: p.app, key: n.key ?? n.id, type: entry.type, amount: entry.amount, at: p.at, entryId: id };
@@ -220,12 +231,42 @@ export function planIntake(
   return plan;
 }
 
-/** Shared text as a payment to check, or null when it holds none. */
-export function sharedToCheck(text: string, at: Date): ToCheck | null {
+/** What to do with text shared to Wall-ette: add it, ask about it, or nothing new. */
+export type SharedPlan =
+  | { add: Transaction }
+  | { check: ToCheck }
+  | { already: true };
+
+/**
+ * Text shared to Wall-ette (from 1.10.0). A payment read with certainty is
+ * added straight away, unless "Ask me first" is on or the wallet has one
+ * like it: the same reference is the same payment (nothing new); the same
+ * amount and direction within a day, or text shared before, is asked about.
+ * A shared SMS can be days old, so it's compared by its day, not by when it
+ * was shared. Null when the text holds no payment.
+ */
+export function planShared(
+  text: string,
+  at: Date,
+  wallet: readonly Transaction[],
+  waiting: readonly ToCheck[],
+  options: { askFirst: boolean; accountFor?: (digits: string) => string | undefined },
+): SharedPlan | null {
   const p: AppPayment | null = readShared(text, at);
   if (!p) return null;
   const entry = paymentEntry(p, sharedEntryId(text));
-  return { entry, text: text.replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX), reason: 'shared', at: at.getTime() };
+  const account = p.account ? options.accountFor?.(p.account) : undefined;
+  if (account) entry.account = account;
+  if (wallet.some(t => t.id === entry.id) || waiting.some(w => w.entry.id === entry.id)) return { already: true };
+  const amount = paise(entry.amount);
+  const ref = refOf(entry);
+  const alike = wallet.filter(t => t.type === entry.type && paise(t.amount) === amount && dayGap(t.date.slice(0, 10), entry.date) <= 1);
+  if (ref && alike.some(t => refOf(t) === ref)) return { already: true };
+  const check = (reason: ToCheck['reason']): SharedPlan =>
+    ({ check: { entry, text: text.replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX), reason, at: at.getTime() } });
+  if (alike.length > 0) return check('in-wallet');
+  if (!p.sure || options.askFirst) return check('shared');
+  return { add: entry };
 }
 
 // ── Kept on the phone ────────────────────────────────────────────────────────

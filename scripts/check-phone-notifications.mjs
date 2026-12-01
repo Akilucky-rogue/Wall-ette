@@ -79,7 +79,7 @@ const list = [
   const now = new Date(2026, 10, 20, 12, 0); // Fri 20 Nov, noon
   const r = P.billReminders(list, now, money);
   eq('bills: this week, soonest first; the gym on 1 Dec waits', r.map(b => [b.title, hhmm(b.at)]), [
-    ['Netflix.com is due tomorrow', '21 18:00'],
+    ['Netflix is due tomorrow', '21 18:00'],
     ['Sunrise Homes is due tomorrow', '24 18:00'],
   ]);
   eq('bills: body', r[0]?.body, 'Usually about ₹649, going by your past payments.');
@@ -88,7 +88,7 @@ const list = [
   eq('bills: planned again, same numbers', P.billReminders(list, new Date(2026, 10, 20, 15), money).map(b => b.id), r.map(b => b.id));
 
   const eveningGone = P.billReminders(list, new Date(2026, 10, 21, 19, 0), money);
-  eq('bills: evening before gone, that morning instead', eveningGone.map(b => [b.title, hhmm(b.at)])[0], ['Netflix.com is due today', '22 9:00']);
+  eq('bills: evening before gone, that morning instead', eveningGone.map(b => [b.title, hhmm(b.at)])[0], ['Netflix is due today', '22 9:00']);
   const morningGone = P.billReminders(list, new Date(2026, 10, 22, 10, 0), money);
   eq('bills: due today, morning gone: nothing for it', morningGone.map(b => b.title), ['Sunrise Homes is due tomorrow']);
   const later = P.billReminders(list, new Date(2026, 10, 26, 10, 0), money);

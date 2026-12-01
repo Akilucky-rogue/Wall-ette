@@ -92,6 +92,12 @@ eq("this month's insights are Pulse's", month.insights.map(i => i.id), pulse.ins
 const sheet = R.transactionsCsv([...list, tx('2026-11-16', 'EXPENSE', 99.99, 'Other', '=HYPERLINK("http://x")', '+1 note')], isMoved, 'MONTH', NOW);
 const lines = sheet.csv.split('\n');
 eq('csv: header', lines[0], 'Date,Payee,Category,Type,Amount (INR),Counts as,Note');
+{
+  const named = R.transactionsCsv([tx('2026-11-16', 'EXPENSE', 50, 'Dining', 'Tea stall', '')].map(t => ({ ...t, account: 'cash' })), isMoved, 'MONTH', NOW, t => (t.account === 'cash' ? 'Cash' : ''));
+  const [head, row] = named.csv.split('\n');
+  eq('csv: with accounts, Account is the last column', head, 'Date,Payee,Category,Type,Amount (INR),Counts as,Note,Account');
+  eq('csv: … named for each entry', row.split(',').pop(), '"Cash"');
+}
 eq('csv: rows this month, oldest first', lines.slice(1).map(l => l.slice(0, 10)), ['2026-11-01', '2026-11-03', '2026-11-06', '2026-11-14', '2026-11-15', '2026-11-16']);
 eq('csv: paise kept', lines[3].includes(',3100.50,'), true);
 eq('csv: money moved says so', lines[5].includes('Money moved'), true);

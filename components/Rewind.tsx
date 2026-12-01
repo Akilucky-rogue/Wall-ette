@@ -45,20 +45,25 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
     let maxExp: Transaction | null = null, maxInc: Transaction | null = null;
     const spendDates: string[] = [];
 
-    for (const t of transactions) {
-      const d = parseDay(t.date);
-      const y = d.getFullYear();
+    const yearOf = (y: number): YearAgg => {
       let ya = years.get(y);
       if (!ya) {
         ya = { inc: 0, out: 0, count: 0, spendDays: new Set(), merchants: new Map(), cats: new Map(), monthsOut: Array(12).fill(0) };
         years.set(y, ya);
       }
-      ya.count++;
+      return ya;
+    };
+    for (const t of transactions) {
+      yearOf(parseDay(t.date).getFullYear()).count++;
       if (t.date < first) first = t.date;
       if (t.date > last) last = t.date;
-      // Money moved to your own accounts, family or investments is neither
-      // income nor spending (audit H3): it counts as an entry, nothing more.
-      if (flowOf(t).flow === 'moved') continue;
+    }
+    // Income and spending as they count (the wallet's counted): money moved
+    // to your own accounts, family or investments is neither (audit H3), and
+    // of a payment split in Hub only your share is spending.
+    for (const t of counted) {
+      const d = parseDay(t.date);
+      const ya = yearOf(d.getFullYear());
       const isTransfer = TRANSFER_RX.test(t.merchant || '');
       if (t.type === TransactionType.INCOME) {
         totalInc += t.amount; ya.inc += t.amount;
@@ -111,7 +116,7 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
       yearRows, maxYearFlow,
       onThisDay,
     };
-  }, [transactions, flowOf]);
+  }, [transactions, counted]);
 
   const wrapYears = useMemo(() => (life ? life.yearRows.map(([y]) => y).reverse() : []), [life]);
   const activeWrapYear = pickedYear ?? (wrapYears[0] ?? null);

@@ -9,6 +9,13 @@ import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { prettyMerchant } from '../services/analyticsService';
 import { done } from '../utils/haptics';
 import Garden from './ui/Garden';
+import AccountPicker from './AccountPicker';
+import { CASH_KEY } from '../services/accounts';
+
+// The account New entry starts on: the one used last on this device.
+const LAST_ACCOUNT = 'wallette_entryAccount';
+const lastAccount = (): string => { try { return localStorage.getItem(LAST_ACCOUNT) ?? ''; } catch { return ''; } };
+const rememberAccount = (key: string) => { try { localStorage.setItem(LAST_ACCOUNT, key); } catch { /* private mode */ } };
 
 interface NewEntryProps {
   onNavigate: (screen: AppScreen) => void;
@@ -77,6 +84,12 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saveAndAdd, setSaveAndAdd] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Which account: the last one used here while it's still there, else Cash.
+  const [account, setAccount] = useState<string>(() => {
+    const last = lastAccount();
+    if (last && accounts[last] && !accounts[last].archived) return last;
+    return accounts[CASH_KEY] && !accounts[CASH_KEY].archived ? CASH_KEY : '';
+  });
 
   const numAmount = amountValue(amount);
 
@@ -143,7 +156,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
     if (savingRef.current) return;
     // Typed in the currency shown; saved in rupees, to the paisa.
     const entry = entryFromForm(
-      { typed: amount, rate: shownRate, currency: shownCurrency, type, category, merchant, note, day: localDay(selectedDate) },
+      { typed: amount, rate: shownRate, currency: shownCurrency, type, category, merchant, note, day: localDay(selectedDate), account: accounts[account] ? account : '' },
       `txn-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`,
       new Date(),
     );
@@ -155,6 +168,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
       const success = await addTransaction(entry);
       if (!success) return;
       done();
+      rememberAccount(entry.account ?? '');
       if (saveAndAdd) {
         setAmount('0.00'); setNote(''); setMerchant(''); setCategory(''); setAutoCat(false);
         setSelectedDate(new Date());
@@ -296,6 +310,19 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
               ))}
             </div>
           </div>
+
+          {/* The account the money left or came into */}
+          {Object.keys(accounts).length > 0 && (
+            <div className="px-4 py-3">
+              <AccountPicker
+                anchors={accounts}
+                value={account}
+                onChange={setAccount}
+                label={type === TransactionType.EXPENSE ? 'Paid from' : 'Into'}
+                row
+              />
+            </div>
+          )}
 
           {/* Date and note: one row */}
           <div className="flex items-center gap-2 px-3 py-2">

@@ -5,20 +5,9 @@
  * (functions/src/index.ts) decides everything; its refusals are written for
  * people and shown as they are.
  */
-import { callFunction } from './billing';
+import { callError as messageOf, callFunction } from './functions';
 import { applyEntitlement } from './plan';
 import type { Entitlement, PlanId } from './planRules';
-
-const messageOf = (e: unknown): string => {
-  const code = typeof e === 'object' && e && 'code' in e ? String((e as { code: unknown }).code) : '';
-  const m = e instanceof Error ? e.message : String(e);
-  // Offline, or the functions aren't deployed yet: Firebase's own words, not the server's.
-  const bare = /^(internal|unavailable|not-found|not_found|deadline-exceeded)$/i.test(m.trim());
-  if (bare || /failed to fetch|network/i.test(m) || code === 'functions/unavailable' || code === 'functions/deadline-exceeded') {
-    return "Couldn't reach Wall-ette just now. Check your connection and try again.";
-  }
-  return m;
-};
 
 export type Outcome<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 

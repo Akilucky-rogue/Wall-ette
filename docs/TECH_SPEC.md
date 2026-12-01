@@ -64,7 +64,12 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   motion-safe entrance: deeper pages slide in from the right, Back slides the other way, tabs
   rise into place (`motionFor` in `App.tsx`; tailwind `page-in`, `page-back`, `tab-in`).
 - **Splash & lock flow** — cold start on native boots into `SecurityLock` (biometric prompt)
-  before the app renders; 15-minute inactivity and app-backgrounding re-lock the session.
+  before the app renders; 15-minute inactivity re-locks the session, and so does leaving the
+  app: straight away, or once it has been in the background for the wait chosen in Self →
+  Account ("Lock after you leave": 15 s, 30 s, 1, 2 or 5 minutes; five minutes is the most).
+  The wait is per device and account (`utils/lockAfter.ts`, like biometric unlock); `App.tsx`
+  checks the time away on return, since timers can sleep in the background. The test build
+  also offers Never and starts there, its old behaviour.
 
 ### 2.2 Theme engine (`utils/theme.ts`)
 - Every color in the app resolves through **CSS variables** set on `<html>`:
@@ -112,7 +117,10 @@ Plain React context — no Redux/Zustand.
   **Sign in with Google** (`services/googleSignIn.ts`): on Android, Android's account picker
   (Credential Manager, through `@capgo/capacitor-social-login`, built with Google only) returns
   an ID token for the project's web client and Firebase signs in with
-  `signInWithCredential`; on the web, `signInWithPopup`. A first Google sign-in creates the
+  `signInWithCredential`; on the web, `signInWithPopup`, through `authDomain: "wall-ette.com"`
+  (Firebase Hosting's custom domain for the project, so the popup's handler is
+  `wall-ette.com/__/auth/handler`, an authorized redirect URI on the web client, and not the
+  project's firebaseapp.com address). A first Google sign-in creates the
   account and records the terms consent the note beside the button asks for. The lock screen,
   Change password and Delete account follow the account's providers (password, Google or
   both). Setup outside the code: docs/PLAY_SUBMISSION.md §5a.
@@ -172,11 +180,11 @@ Plain React context — no Redux/Zustand.
 
 | Service | Use |
 |---|---|
-| **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. TOTP MFA (authenticator apps) is fully implemented via `TotpMultiFactorGenerator` + QR enrollment but parked behind a "Coming Soon" UI. |
-| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
-| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
+| **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. Two-factor sign-in with an authenticator app (TOTP) is on from 1.8.0: TOTP switched on in Identity Platform's MFA settings (29 Nov 2026, 5 adjacent intervals; SMS stays off in the app), set up from Self → Account (`components/TwoFactorSheet.tsx`, `services/mfa.ts`: a verified email and a recent sign-in first, then a QR code or the key, then a code). No backup codes: someone who loses their authenticator app writes from the account's email and the owner removes the factor (`scripts/mfa-admin.mjs`). The Auth emulator doesn't do TOTP. |
+| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record; from 1.9.0 the wallets of profiles you manage, `users/{uid}/profiles/{pid}`, laid out the same way; from 1.10.0 bank set-ups, `users/{uid}/bankProfiles/{id}`: how to read a bank's statements that Wall-ette can't read yet, layout only). Shared: Hub's `groups/` (1.7.0) and from 1.9.0 `families/{id}` with `members/` and `months/` (what each member shares; see Family below; from 1.10.0 the family document's `budgets`, category → paise, set by its owner). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
+| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. Families (1.9.0): members read the family; each account changes only its own member and its profiles' (name, share, first month) and writes only their months, at the level and from the month chosen; joining, removing, leaving and invites are the server's (`scripts/check-family-rules.mjs`, `check-profile-rules.mjs`). One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
 | **Hosting** | Serves `dist/` as an SPA (`** → /index.html` rewrite). The self-hosted APK at `/downloads/wall-ette.apk` was removed on 19 Nov 2026. |
-| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. |
+| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. From 1.7.0 Hub's and from 1.9.0 the family's (deployed 30 Nov 2026): `familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`, and on deletion `forgetFamily`, `forgetProfiles`, `forgetProfileInFamily` (`functions/src/family.ts`; `scripts/check-family.mjs`, `check-family-server.mjs`). |
 
 External network calls are limited to: Firebase, Google Fonts, `exchangerate-api.com`
 (public FX rates for the currency selector) and, on Android, Google Play's update check,
@@ -192,14 +200,14 @@ app's and the server's copies equal to them.
 | `services/planRules.ts` | Pure rules shared by the screens and checks: prices, the free month, `accessOf` (open, plus, essential, none), what Plus opens, Essential's limits (`historyStart`: this month and the 11 before; `essentialAccount`: the account with the earliest statement), `editable`, `takesAccount`, `changeOf` (each change's Play replacement mode), code formats. |
 | `services/plan.ts` | `watchPlan(uid)` reads `config/app.plansLive`, `planTesters/{uid}` and follows `entitlements/{uid}`; `usePlan()`, `useLimits()`. Until the plan is read with plans on, nothing locks. Test builds: Self → About → Preview a plan. |
 | `services/billing.ts` | `@capgo/native-purchases` (Play Billing 9): offers, buying with the free month or a replacement (`oldPurchaseToken`, `replacementMode`), restore, Manage in Google Play. Every purchase goes to `verifyPlayPurchase`, which acknowledges it; the plugin never does (`autoFinishTransactions: false` in `capacitor.config.ts`). Google Play's screens don't trigger the app lock (`utils/externalFlow.ts`). |
-| Screens | `PlansSheet` (monthly/yearly, Essential/Plus, the terms of the change), `PlanLock` and `PlanGate` (Recurring, Rewind, New entry and Import without a plan), `YourPlan` (Self → Your plan: status, invite code, codes, students, help), read-only entries in Vault and accounts in Bank accounts, Pulse's 12 months, the import's account and older-rows checks, bell notes (free month ending from day 25, a failed payment, a plan that won't renew; bills due and price rises only where Recurring is open). |
+| Screens | `PlansSheet` (monthly/yearly, Essential/Plus, the terms of the change), `PlanLock` and `PlanGate` (Recurring, Rewind, New entry and Import without a plan), `YourPlan` (Self → Your plan: status, invite code, codes, students, help), read-only entries in Vault and accounts in Accounts, Pulse's 12 months, the import's account and older-rows checks, bell notes (free month ending from day 25, a failed payment, a plan that won't renew; bills due and price rises only where Recurring is open). |
 | Server (`functions/src`) | `verifyPlayPurchase`, `refreshPlan`, `playNotifications` (Pub/Sub `play-billing`), `myInviteCode`, `redeemCode`, `studentEmailStart`/`studentEmailConfirm`/`studentReview`, `referralRewards` (daily 06:30 IST), `tidyStudentChecks` (daily 04:30 IST: unused student codes and their emails go after a day), `forgetPlan` (account deletion). Grants (`play`, `gift`, `student`, `reward`, `early`, `web`) are summed up into `entitlements/{uid}`: Plus over Essential, then the later end. |
 | Firestore | Owner-read only: `entitlements/{uid}` and `grants/`, `referrals/{uid}`, `planTesters/{uid}`. Server only: `codes`, `playTokens`, `studentChecks`, `studentEmails` (hashes), `studentRequests`, `mail`. Nothing about a plan is written from the app (`scripts/check-plan-rules.mjs`). |
 | Owner's tool | `scripts/plans-admin.mjs`: gift and institution codes, approving a student review, early-member grants, plan testers, a member's grants. |
 
 Statement files never leave the device.
 
-**Consent gate** — new registrations must accept Terms & Privacy (version `2026-11-28` from 1.6.0);
+**Consent gate** — new registrations must accept Terms & Privacy (version `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
 acceptance is recorded with a server timestamp for auditability. Existing logins are unaffected.
 
 ---
@@ -212,7 +220,22 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Saraswat Co-operative, Union Bank of India and State Bank of India, each read in its own
   layout and checked to the paisa: every row against the running balance, and the bank's
   printed totals and closing balance where it prints them (Union Bank prints none).
-  Anything else goes through a generic reader that follows the running balance.
+  Any other bank is set up once as your own bank (Excel and CSV from 1.10.0, PDF from
+  1.11.0; see below); a PDF with no table to set up goes through a generic reader that
+  follows the running balance.
+- **Your own bank** (`services/bankProfile.ts`, `docs/PLAN_YOUR_BANK.md`) — a statement the
+  built-in readers don't know becomes a sheet: an Excel or CSV file as it is, a PDF through
+  `services/pdfGrid.ts` (1.11.0): pdf.js's pieces of text at one height make a line, each
+  line a row; the heading row's words (with a second heading line, "Withdrawal" over
+  "Amount") give the columns, whose edges sit in the widest gap the table's rows don't cross
+  (`columnBounds`), and every line below is cut into them; a line with no date or amount
+  joins the row it belongs to, above or below by the widest gap; page furniture (text
+  repeated at one height across pages, the repeated heading and what's above it, notes)
+  is blanked, never removed, so row numbers hold. The person confirms the heading row and
+  the columns (guessed), every row is proved against the running balance, and only the
+  layout is saved (`users/{uid}/bankProfiles`); the next statement whose heading row
+  matches is read with no questions (`matchProfile`, `matchPdfProfile`). Checks:
+  `scripts/check-bank-profile.mjs`, `scripts/check-pdf-grid.mjs`.
 - **PDF path** (`services/idfcParser.ts`, `parseStatementPdf`) — pdf.js text items carry x/y
   coordinates. The account's own IFSC, by its label, picks the bank (a name in a narration
   can't); `services/bankPdfLayouts.ts` holds the four other banks' layouts: the date format,
@@ -233,8 +256,22 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 - **Narrations** (`services/narration.ts`) — fields split on "/" (IDFC FIRST, Kotak, SBI,
   Union, Saraswat), ":" (some IMPS and ACH rows) or "-" (HDFC), with "MB/" and "IB/" channel
   prefixes dropped, for the payee (`services/spend.ts`) and the bank reference below.
+- **Known shops** (`services/brands.ts`, 1.10.0) — about 240 public brands, apps and billers
+  with their companies and UPI IDs ("Hardcastle Restaurants" is McDonald's, "BigTree" is
+  BookMyShow, "kiranakart" is Zepto). A row no rule of `categorize.ts` files goes in its
+  brand's category before falling back to Transfer Out, and the brand's name is shown
+  (`prettyMerchant`). Read from the payee field and the UPI ID only, never a note typed after
+  them. IDFC FIRST cuts a UPI payee to 8 characters and its UPI ID to 7 ("MC DONAL",
+  "bookmys"): a cut name matches the brand it can only be the start of, and a cut UPI ID only
+  when the payee was cut too, so a person whose whole name is shown ("TANISHQ") is never taken
+  for a shop. Payment apps (Google Pay, PhonePe, Paytm) name no shop. Money in from a known
+  shop is a refund; a company's NACH credit, "FINDIV"/"INT DIV" and a life insurer's payout
+  are investment returns; "UPI/REV", "UPI-REV" and "CREDIT ADJUSTMENT" are refunds.
 - **Checks** — `scripts/check-bank-statements.mjs` (made-up statements in every layout) and
-  `scripts/verify-statements.mjs <folder>` (real statements, to the paisa; counts only).
+  `scripts/verify-statements.mjs <folder>` (real statements, to the paisa, each row's balance
+  following from the one before; a bank that prints no totals is checked by its running
+  balance; counts only, with the share of rows filed in a category of their own and the share
+  shown by a known name).
 - **Order-independent correctness** — statements can be imported in *any* order:
   - one key per transaction (`services/statementImport.ts`, audit L1–L3): the bank's
     reference from the narration (the 12-digit RRN on UPI and IMPS, the UTR on NEFT and
@@ -317,12 +354,18 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   newest entry is more than 3 days old the live month is read up to it and says so; shares are
   whole percents that add up to 100 (largest remainder). Checked by `scripts/check-pulse.mjs`:
   a hand-worked example plus invariants on 300 random wallets (about 20,000 checks).
+  From 1.8.0, `familyMoney` adds money moved to Family payees (it's out of `counted`, so it
+  reads every entry with the flow classifier): the month, the month before, what came from
+  family and who it went to, to the paisa. Pulse shows it as "Sent to family" (tapping opens
+  Money moved on the Family payees, ScreenSection `family`), and Flow's story and money
+  diagram show it as its own outflow ("To family"), so Saved there is what was kept less it.
 - **Statement report** (`services/statementReport.ts`, from 1.5.6) — Data Studio's HTML
   statement and CSV, built from Pulse's analysis month by month, so the figures match. The page
   uses the app's look (the stitched wallet, Manrope headings, Inter figures, caps labels), escapes every
   payee and note, and prints to PDF; the CSV has ISO dates, rupees to the paisa, how each entry
   counts (spending, income or money moved) and writes formula-like text as text. Checked by
-  `scripts/check-report.mjs`. The old health check (`insightsService.ts`) is gone.
+  `scripts/check-report.mjs`. The old health check (`insightsService.ts`) is gone. From 1.8.0
+  the CSV gains a last Account column when the wallet has accounts.
 - **Full backup and restore** (`services/backup.ts`, from 1.5.8) — Data Studio's backup is
   version 2: every entry plus the opening balance and its day, budgets, the savings goal, the
   daily limit and the Money moved rules (version 1, up to 1.5.7, held entries and the opening
@@ -414,6 +457,86 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   number, are "Other entries". Together they make the balance on Home. Tapping one opens
   Vault filtered to it (`utils/vaultAccount.ts`); Vault's filters offer every account once
   entries are in more than one place. Checked by `check-accounts`.
+- **Accounts and Cash** (1.8.0, the same screen, now "Accounts") — accounts are added by hand
+  too (`components/AccountSheets.tsx`: bank, last four digits, a name, what it holds today;
+  the first seven banks named as their statement readers name them, so a later statement
+  joins the account), named, archived (kept, out of pickers and Home) or removed while empty.
+  Cash is an account (`cash` in `accounts`, `added`, `counted`): from the day it's counted,
+  withdrawals and cash deposits are money moved, and from the next day each has a Cash side
+  (`cashMoves`: the same amount the other way in Cash, worked out from the bank's row, never
+  saved, id `cash-<id>`, `cashOf`), so banks and Cash add up to the balance and what's spent
+  in cash counts from Cash. Count your cash turns a difference into one entry ("Cash spent,
+  not logged", or an Adjustment) and records the day; the bell reminds after a month of use
+  without a count. Every entry can carry an account: New entry and Edit offer the accounts
+  (last used, else Cash), an import without an account number asks which account, a
+  payment alert's last digits pick the one account they name (`accountByDigits`). Home shows
+  each place's balance under the total once there's more than one; the CSV export gains an
+  Account column. Transfers between your own accounts pair (`services/ownTransfers.ts`: same
+  amount, two of your bank accounts, the credit a day before to two days after; sure when a
+  narration names the other account's last four digits, both say SELF or both name you;
+  likely when both are Transfer Out/In of ₹1,000 or more within a day and nothing else could
+  be the match), and both halves are money moved ("My accounts") unless a payee rule or a
+  reversal says else; "Not a transfer between my accounts" in Vault records the entry in
+  `notPaired`. The name you give Wall-ette is `profileName` in settings. Essential holds one
+  bank account; Cash is on every plan. Checked by `check-accounts`, `check-own-transfers`,
+  `check-spend` and `check-notifications`.
+- **Set-up** (1.8.0, `components/Onboarding.tsx`, `components/SetupHost.tsx`,
+  `services/onboarding.ts`) — a new member's empty wallet gets eight short steps after the
+  account is created: Welcome (what stays private), You (a name, `profileName`, and the
+  currency shown), Your money (bank accounts and Cash, the sheets from Accounts), Bring it in
+  (a statement, payments from apps on Android, or by hand: where set-up ends), Your month (a
+  savings goal, up to three budgets, the pay day: `payDay` in settings, which Left to spend
+  uses from pay day to pay day until it sees a confirmed pay), Keep it safe (fingerprint
+  unlock and the lock delay on Android, two-factor sign-in), Family and friends (Hub, and
+  from 1.9.0 "I'll start a family", which ends on the family page) and Done. Every step has Skip and Back (Android's back button too);
+  a step's choices are saved when it's left forwards; the step reached is kept on the device
+  so a restart resumes there. `SetupHost` decides once, only when the settings have come from
+  the server (or the device is offline) and the wallet has arrived: an empty wallet with no
+  record gets the steps; a wallet with entries, accounts, budgets, a goal or rules and no
+  record is a member from before 1.8.0, recorded as `existing`. The record is `onboarding:
+  { version, done, at, existing?, listDismissed? }` in settings, so it shows once per account
+  on any device. Home then shows Getting started (`components/GettingStarted.tsx`: accounts,
+  entries, the month, the lock where the phone can, two-factor, Hub, the family), or New in Wall·ette for
+  existing members (name your accounts, Cash, two-factor, from 1.9.0 the family); each item is done when the wallet
+  shows it, and the card goes when all are done or on Hide. Your name is also in Self →
+  Account and security. Checked by `check-onboarding` and `check-left-to-spend`, and against
+  the emulators (a new account gets the steps; a member from before, also on a new device,
+  never does).
+- **Account cards** (1.9.0, `components/AccountCards.tsx`) — with more than one account,
+  Home's wallet is a stack: all accounts on top, each account and Cash behind it (their
+  edges show at the right, smaller), each in its own deep shade (from the account's key,
+  so it follows the account, never its place; Cash khaki; the first card the theme's).
+  Swipe the top card away (pointer events, `touch-action: pan-y`, a flick or a fifth of
+  its width) for the next, back for the one before, or tap a dot; arrow keys too. Each card
+  is the account's balance at the period's end and its month's income and spending as they
+  count (`services/accounts.ts` `accountPeriod`, to the paisa; with what no account claims
+  they make the wallet's own, `check-accounts`), Entries opens Vault on it, and the period
+  switch is shared. The strip of account chips is gone. One account keeps the one card.
+- **Family** (1.9.0, Home's third mode: Personal · Family · Hub; `components/family/`,
+  `context/FamilyContext.tsx`, `services/familyStore.ts`, `services/familyShare.ts`,
+  `components/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10
+  accounts, started by its owner, joined with a link (`/app/family/<CODE>`, 14 days, reused
+  while a week is left). Each member chooses what the family sees (Nothing, monthly totals,
+  every entry) and from which month (this one, 3 or 12 back). `FamilyShareHost` writes the
+  open wallet's months from the device, to the paisa of its Pulse (`monthShare`: spent, in,
+  sent to family, moved within the household when the payee is another member's name,
+  spending by category capped at 60, entries newest first capped at 3,000), only when a
+  month changed (`shareSignature`), after the wallet has arrived; sharing less is taken out
+  at once (`trimShared`). The family page shows the household's month (spent, in, kept, sent
+  to family, moved between members counted once), the members, categories and entries, and
+  offers to mark members' names as Family payees. Listeners wait until the server has the
+  family (`listenFamily`'s `saved`). Checked by `check-family`, `check-family-server`,
+  `check-family-rules`, `check-family-share` and the emulator runs.
+- **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
+  `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
+  sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a
+  wallet). `WalletProvider` takes the profile and is mounted again on a switch (Home's chip;
+  kept on the device as `activeProfile_<uid>`); the month store takes the wallet's path; the
+  device's copy is keyed `key~pid_uid`. Payments from apps wait, and Hub shares are off,
+  while a profile is open. A profile joins the family as its own member (`{uid}~{pid}`,
+  `role: profile`, `managedBy`), shared from the device while its wallet is open. Deleting
+  one deletes its wallet (out of the family first); deleting the account, from your own
+  wallet, deletes them all. Checked by `check-profile-rules` and the emulator runs.
 - **Payments from your apps** (1.6.0, Android, off until turned on in Self → Your data →
   Payments from your apps, after a disclosure) — `PaymentAlertListener` (a
   `NotificationListenerService`) keeps notifications from the apps in `PACKAGES` (Google Pay,
@@ -434,12 +557,57 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   rows with them (reference, else amount, a day either side and the payee's words) and the
   rows take their place with their category and note (`carryOver`), out of the wallet in the
   same step (`removeIds`, `importTally`'s `replaces`). Share to Wall-ette: an `ACTION_SEND`
-  text/plain filter on `MainActivity`; shared text always waits for a tap. Sign-out turns the
-  reader off. Checked by `check-payment-alerts` and `check-captured`.
+  text/plain filter on `MainActivity`; from 1.10.0 a payment it reads with certainty and like
+  nothing in the wallet (by reference, else amount and direction within a day) is added with
+  Undo (`planShared`), anything else waits for a tap. Sign-out turns the reader off. On the web
+  (from 1.11.0) Your data lists it too, and its screen says why it works only in the Android
+  app (a browser can't read the phone's notifications), with Import a statement and Add an
+  entry. Checked by `check-payment-alerts` and `check-captured`.
+- **Payments from your apps while the app is closed** (1.10.0, Android) — when the listener
+  keeps a notice and `MainActivity` isn't in front, `CaptureJob` (JobScheduler, two seconds
+  later so an app's repeat of the same payment is read with it; expedited from Android 12, as a
+  regular job can sit in Android's batches for many minutes; with a connection, retried with
+  backoff) runs `CaptureRunner`: a hidden WebView loads
+  `capture.html` (a second Vite entry, `background/capture.ts`) from `assets/public` on the
+  app's own origin, `https://localhost`, so it shares the signed-in session (Firebase Auth's
+  IndexedDB), the inbox and "Ask me first" (localStorage) with the app. The page runs the same
+  `planIntake` against the month documents around the notices (Firestore with a memory cache,
+  so it never competes with the app's own), writes with `commitChanges`, and answers within 45 s
+  through the `WalletteCapture` bridge; unconfirmed writes count as failed and are retried, and
+  entry ids come from the notification, so nothing is added twice. With paid plans on and no
+  plan, notices wait for the app, as there. `CaptureNotices` then posts "Added" (one per run,
+  Undo) on a silent channel and "Add this?" (each, Add / Not a payment) on a normal one, both
+  private on a locked screen; `CaptureActionReceiver` runs the buttons through the same page.
+  Opening the app clears them and reloads the inbox (`reloadInbox`). One page runs at a time; a job
+  that comes while one runs waits for it and runs right after (a button tapped while payments
+  are being added isn't lost or held back). Debug and test builds log each job's answer (`adb logcat -s WalletteCapture`) and post
+  a given answer's notifications when the app leaves the front (`--es fakeCapture <base64 of
+  the Result JSON>` on `am start`), so they can be tried without a signed-in wallet; the page
+  itself is run by `scripts/check-captured.mjs`. 1.10.0 also reads CRED,
+  Navi, MobiKwik, super.money, Bank of Baroda, PNB, Canara, BOI, IndusInd, YES, Federal and AU.
+  Still never SMS or a messaging app: Play's SMS policy forbids deriving SMS data by other
+  means (PLAN_1.6.0.md).
+- **The iPhone app** (from 1.11, `feature/ios`, docs/IOS.md) — the same web code in a Capacitor 8
+  iOS project (`ios/`, Swift packages; regenerated from Capacitor 8.6's template with
+  SceneDelegate), bundle ID `com.wallette.app`, iPhone only, published by SERNET Financial
+  Services. `utils/platform.ts` has `PLATFORM`, `IS_ANDROID`, `IS_IOS`: Payments from your apps,
+  Share to Wall-ette, Play updates and billing stay Android only (Account says why on iPhone);
+  notification channels are Android's; crash reports wait for `GoogleService-Info.plist`;
+  Google sign-in waits for `GOOGLE_IOS_CLIENT_ID`; the lock follows `pause`/`resume` on iOS
+  (Face ID and Control Center only make the app inactive). Built by
+  `.github/workflows/ios-build.yml` on GitHub's macOS 26 runners: an unsigned simulator
+  build on every push to `feature/ios`, and on demand a signed archive (`scripts/ios-signing.py`
+  sets manual signing on the app target only) uploaded to App Store Connect with the API key.
+  `PrivacyInfo.xcprivacy` declares UserDefaults and file timestamps, no tracking.
 - **Importing in five steps** (1.6.0, `components/ImportStatement.tsx`) — Format (PDF or
   Excel; picking one opens the file picker for it), Statement, Balance check, Categories,
   Summary, with a step bar. The balance check's status and the categories' status are shown
-  apart, and both are labelled on the receipt.
+  apart, and both are labelled on the receipt. From 1.10.0 the screen is in parts:
+  `components/ImportStatement.tsx` lays out the steps, `components/import/useImport.ts` holds
+  the state and what each step does, and each step's screen has its own file in
+  `components/import/` (`ChooseStatement`, `ReviewBalance`, `ReviewCategories`, `EditRow`,
+  `ReviewFooter`, `ImportSummary`; shared pieces in `parts.tsx`; your own bank's set-up in
+  `BankSetup.tsx`).
 - **Vault's list** (1.5.9) — draws 100 entries, then 100 more per "Show 100 more"; a new
   search, filter or order starts again from 100. The count, the totals and the CSV export cover
   every match. A wallet of thousands drawn at once was slow to open and to scroll.
@@ -489,11 +657,12 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 | Signing | Website APK: PKCS12 keystore at `private/my-release-key.keystore` via gitignored `android/key.properties` (exposed in audit C2; due to be retired). Google Play: a new upload key via gitignored `android/upload.properties`, used by `npm run android:bundle` (`-Pplay`); see `docs/PLAY_SUBMISSION.md` |
 | Windowing | Edge to edge on every version: `MainActivity` calls `EdgeToEdge.enable` with transparent bars (Android 15+ is edge to edge anyway). Capacitor's `SystemBars` passes the bar insets to CSS on WebView 140+; `index.html` turns them into `--sat`/`--sab`, pads the body and paints strips under both bars. Older WebViews get the insets as padding and the cream window background shows behind the bars. Fixed top/bottom UI must add `var(--sat)`/`var(--sab)`. The 3-button nav bar scrim is off. No `statusBarColor`/`navigationBarColor` in `styles.xml` and no StatusBar plugin (Android 15 deprecated those calls); Play may still list androidx's own `EdgeToEdge`, which uses them below Android 15 |
 | Code shrinking | Release builds run R8 (`proguard-android-optimize.txt`): shrinking, optimisation and obfuscation of the Java/Kotlin side, for Play's DEX optimisation check. Capacitor's consumer rules keep the plugin classes the bridge finds by name; `proguard-rules.pro` keeps `@JavascriptInterface` methods and line numbers. The Crashlytics Gradle plugin uploads the mapping file on each release build (needs network), and the bundle carries it for Play. Debug builds aren't minified |
-| Backups & screen | `allowBackup="false"`, plus `res/xml/data_extraction_rules.xml` (Android 12+) and `backup_rules.xml` (11 and earlier) excluding every domain, so neither Google backups nor phone-to-phone transfers copy the WebView's data (mirror, Firestore cache, sign-in). `MainActivity` sets `FLAG_SECURE` in release builds: no screenshots, recordings or recent-apps preview. Debug builds leave capture on for store screenshots (audit M11) |
-| Test build | `npm run android:qa` (`scripts/build-qa.mjs`) builds the `qa` build type: id `com.wallette.app.test`, named "Wall-ette Test", so it installs next to the Play app on a phone or emulator. Its web code is built with `__QA_BUILD__` on, so it opens without the app lock and never locks; sign it in with a made-up account (Google sign-in isn't set up for it). The script leaves `QA_BUILD` next to the web code in `assets/public`, and `preReleaseBuild` stops while it's there, so a release can't pack the lock-free code: `npm run android` builds the regular code again. Its `src/qa/google-services.json` (gitignored) is made from the app's own by `scripts/qa-google-services.mjs`. Debug-like builds also read a notification posted with `adb shell cmd notification post -t <title> wallette-test:<package> <text>` as that package's, to try the reader without a payment app |
+| Backups & screen | `allowBackup="false"`, plus `res/xml/data_extraction_rules.xml` (Android 12+) and `backup_rules.xml` (11 and earlier) excluding every domain, so neither Google backups nor phone-to-phone transfers copy the WebView's data (mirror, Firestore cache, sign-in). `MainActivity` sets `FLAG_SECURE` in release builds when `BLOCK_SCREEN_CAPTURE` is on: no screenshots, recordings or recent-apps preview. Debug builds leave capture on for store screenshots (audit M11). Off from 1.7.0 while the app is developed and tested, so testers can take screenshots (1.11.0 turned it on for a day; 1.11.1 off again, at the owner's request); on again in the build for the Production release (PLAY_SUBMISSION.md §8) |
+| Test build | `npm run android:qa` (`scripts/build-qa.mjs`) builds the `qa` build type: id `com.wallette.app.test`, named "Wall-ette Test", so it installs next to the Play app on a phone or emulator. Its web code is built with `__QA_BUILD__` on, so it opens without the app lock and doesn't lock when you leave it unless Self → Account → Lock after you leave is given a time (it starts at Never); sign it in with a made-up account (Google sign-in isn't set up for it). The script leaves `QA_BUILD` next to the web code in `assets/public`, and `preReleaseBuild` stops while it's there, so a release can't pack the lock-free code: `npm run android` builds the regular code again. Its `src/qa/google-services.json` (gitignored) is made from the app's own by `scripts/qa-google-services.mjs`. Debug-like builds also read a notification posted with `adb shell cmd notification post -t <title> wallette-test:<package> <text>` as that package's, to try the reader without a payment app |
+| Invite links (App Links, from 1.8.0) | `https://wall-ette.com/app/join/<CODE>` opens the app straight away when it's installed: an `android:autoVerify="true"` intent filter for that path, and `android/assetlinks.json` served at `wall-ette.com/.well-known/assetlinks.json` (`scripts/build-hosting.mjs` copies it; firebase.json no longer leaves out dot folders) naming `com.wallette.app` with the SHA-256 of Play's app signing keys (three: the key is "Quantum-ready") and the upload key, and `com.wallette.app.test` with the PC's debug key (read from Firebase's Android app and the debug keystore, 29 Nov 2026). From 1.9.0 the same filter takes `https://wall-ette.com/app/family/<CODE>`, a family link (`services/familyInvites.ts` `familyCodeFrom`). The `wallette://join/` filter stays for older links; Capacitor's `appUrlOpen` hands a Hub link to `services/hubInvites.ts` and a family link to the family page. A new signing key means a new fingerprint here and a hosting deploy. Checked by `scripts/check-app-links.mjs`; on a phone, `adb shell pm get-app-links com.wallette.app` |
 | Phone notifications | `@capacitor/local-notifications` (from 1.5.6): one channel, "Bills and budgets" (importance default, private on the lock screen), the status-bar icon `res/drawable/ic_stat_wallette.xml`. Inexact alarms only (`isExactNotification: false`); the manifest removes the plugin's `SCHEDULE_EXACT_ALARM`, so Android never shows the "Alarms & reminders" screen. `POST_NOTIFICATIONS` is asked for when the switch in Self → Alerts and limits is turned on |
-| Versioning | versionCode 18 · versionName 1.6.0 (1.5.9, versionCode 17, never went to Play), set only in `android/app/build.gradle`; `vite.config.ts` reads both into `__APP_VERSION__`/`__APP_BUILD__` for the web code (and stops the build if they're missing) |
-| Updates | Google Play in-app updates (`services/appUpdates.ts`; rules in `services/appUpdatePolicy.ts`), checked each time the main screen appears. Flexible by default: Google's prompt, download in the background, then an "Update ready · Restart" banner; "No thanks" quiets that version for 3 days. Required below `config/app.androidMinVersionCode` or at in-app update priority 4+: Google's full-screen update, and a blocking screen if the user backs out — only when Play offers an update, so it fails open. From 1.5.7 each check records what Play answered (`finding`: latest, available, downloading, ready, not-from-play, unavailable): the bell lists an update Play has even after "No thanks" ("Update available" → Google's dialog, else its full-screen update, else the store page), and Self → About has **Check for updates**, which asks again, skips the 3-day quiet and says the answer. Play only answers for a copy it installed: a build from Android Studio or an APK gets Install Error −10 (`ERROR_APP_NOT_OWNED`) and About says so. "What's new" (`services/releaseNotes.ts`) shows once after an update, never on a new install. Checklist: `docs/PLAY_SUBMISSION.md` §9; tests: `scripts/check-app-updates.mjs` |
+| Versioning | versionCode 22 · versionName 1.9.0 (1.5.9, versionCode 17, never went to Play), set only in `android/app/build.gradle`; `vite.config.ts` reads both into `__APP_VERSION__`/`__APP_BUILD__` for the web code (and stops the build if they're missing) |
+| Updates | Google Play in-app updates (`services/appUpdates.ts`; rules in `services/appUpdatePolicy.ts`), checked each time the main screen appears and when the app comes back to the front after 15 minutes. **From 1.10.0 every update Play offers is required:** Google's full-screen update, a blocking "Time to update" screen if the user backs out (the store page when the full-screen update can't start), and a restart before use once one has downloaded. It only blocks when Play actually offers an update, so offline phones, a staged rollout and copies not from Play fail open. Builds up to 1.9.0 still go by `config/app.androidMinVersionCode` (or in-app update priority 4+), so raising it is how they're made to update; 1.10.0 no longer reads it. Each check records what Play answered (`finding`: latest, available, downloading, ready, not-from-play, not-allowed, unavailable), which Account → About's **Check for updates** shows. While the app is closed, `UpdateCheckJob.java` (a persisted JobScheduler job, every 12 hours with a connection) asks Play itself and posts "Update Wall-ette" once per new versionCode, opening the Play page; it takes it back once nothing is newer. Debug and test builds can fake Play's answer (`--ei fakeUpdate <code>` on `am start`, then `cmd jobscheduler run -f <package> 7310`). Notification permission (Android 13+) is asked once, after "What's new" (`components/NotifyAskSheet.tsx`), and Account → Alerts → App updates asks on request. The web app compares its build id (`__WEB_BUILD__`) with `/app/version.json` (written by `vite.config.ts`, served `no-cache`) at start, on focus and every 30 minutes, and covers a tab from before a deploy with a Reload screen (`services/webVersion.ts`). "What's new" (`services/releaseNotes.ts`) shows once after an update, never on a new install. Checklist: `docs/PLAY_SUBMISSION.md` §9; tests: `scripts/check-app-updates.mjs`, harness `update-check.cjs` |
 
 **iOS (parked):** `npm run ios` + `patch-ios.ps1` prepare the Xcode project; a manual-trigger
 GitHub Actions workflow (`ios-build.yml`) produces an unsigned IPA on free macOS runners for
@@ -570,7 +739,8 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
   16,000 IndexedDB operations). 1.6.0 stores entries by month (§5), about 30 documents for that
   wallet. The cost: a change to one entry sends its whole month document (tens of KB) to each
   device listening.
-- **TOTP MFA** — built end-to-end, parked as "Coming Soon" (needs Firebase console MFA toggle before enabling the UI).
+- **Two-factor sign-in** — authenticator apps only, no backup codes: a lost app means writing
+  from the account's email (the owner removes the factor with `scripts/mfa-admin.mjs`).
 - **iOS** — pipeline exists, product decision parked.
 - **Android system bars** — follow the theme on every version with WebView 140+; with an
   older WebView they stay cream (Capacitor pads the page there).

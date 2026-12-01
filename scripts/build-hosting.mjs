@@ -3,7 +3,9 @@
  * Builds wall-ette.com for Firebase Hosting into hosting/:
  *   - the website (site/: prerendered pages, images, sitemap) at the root;
  *   - the web app (this repo, `vite build --base=/app/`) at /app;
- *   - 404.html from the website's not-found page.
+ *   - 404.html from the website's not-found page;
+ *   - .well-known/assetlinks.json (android/assetlinks.json), so invite links
+ *     open the Android app (from 1.8.0).
  * firebase.json serves hosting/, sends /app/... to the app, and redirects the
  * old /privacy.html and /terms.html to the website's pages. The Android app
  * still builds from `npm run build` into dist/, at the root.
@@ -11,7 +13,7 @@
  * Usage: npm run build:hosting   (npm run deploy builds and publishes)
  */
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +35,10 @@ const notFound = readFileSync(join(site, 'dist', 'client', 'not-found', 'index.h
   .replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g, (tag) => (tag.includes('localStorage.getItem("theme")') ? tag : ''))
   .replace(/<link[^>]+rel="modulepreload"[^>]*>/g, '');
 writeFileSync(join(out, '404.html'), notFound);
+// Invite links that open the Android app (from 1.8.0): Android checks this
+// file before it opens wall-ette.com/app/join/... in the app (App Links).
+mkdirSync(join(out, '.well-known'), { recursive: true });
+cpSync(join(root, 'android', 'assetlinks.json'), join(out, '.well-known', 'assetlinks.json'));
 
 // What wall-ette.com must have, and old links that must keep working.
 const must = [
@@ -42,6 +48,7 @@ const must = [
   ['terms/index.html', 'Akshat Vora'],
   ['signin/index.html', 'Welcome back'],
   ['404.html', 'This page isn'],
+  ['.well-known/assetlinks.json', 'com.wallette.app'],
 ];
 for (const [file, text] of must) {
   const path = join(out, file);
@@ -50,4 +57,4 @@ for (const [file, text] of must) {
     process.exit(1);
   }
 }
-console.log(`\nhosting/ is ready: the website, the web app at /app and 404.html.`);
+console.log(`\nhosting/ is ready: the website, the web app at /app, 404.html and .well-known/assetlinks.json.`);

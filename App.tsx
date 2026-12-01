@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore, Suspense } from 'react';
 
 import SecurityLock from './components/SecurityLock';
 import AndroidInstallBanner from './components/AndroidInstallBanner';
@@ -8,6 +8,10 @@ import PhoneNotifications from './components/PhoneNotifications';
 import PaymentIntake from './components/PaymentIntake';
 import PlanGate from './components/PlanGate';
 import PlansHost from './components/PlansHost';
+import SetupHost from './components/SetupHost';
+import FamilyShareHost from './components/FamilyShareHost';
+import { FamilyProvider } from './context/FamilyContext';
+import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
 import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
 import Navigation from './components/Navigation';
@@ -20,8 +24,13 @@ import { breadcrumb } from './services/crashReports';
 import { onPhoneNoteTap } from './services/phoneNotifier';
 import { openAt } from './utils/screenSection';
 import { lockHeld, resumed } from './utils/externalFlow';
+import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
 import { watchPlan } from './services/plan';
 import { closeNewestPanel } from './utils/backStack';
+import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
+import {
+  familyCodeFrom, onPendingFamilyInvite, pendingFamilyInvite, setPendingFamilyInvite, takeFamilyInviteFromAddress,
+} from './services/familyInvites';
 import { markTiming } from './utils/timing';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -41,6 +50,9 @@ const ExportReports = React.lazy(() => import('./components/ExportReports'));
 const Rewind = React.lazy(() => import('./components/Rewind'));
 const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
 const Profile = React.lazy(() => import('./components/Profile'));
+const Hub = React.lazy(() => import('./components/hub/Hub'));
+const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
+const Calculators = React.lazy(() => import('./components/Calculators'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -51,8 +63,10 @@ const WEBSITE_URL = '/';
 
 // ── Swipe navigation ──────────────────────────────────────────────────────
 // Swipe left/right on the four main tabs to move between them; swipe right
-// on a sub-screen to go back. Swipes that start on horizontally scrollable
-// strips, charts, or text fields are ignored so nothing fights the content.
+// on a sub-screen to go back (Hub, Home's other mode, back to Personal).
+// Swipes that start on horizontally scrollable strips, charts, text fields
+// or anything marked data-noswipe (Hub's group pages and sheets, Home's
+// stack of account cards) are ignored so nothing fights the content.
 const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.SELF];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,
@@ -76,13 +90,23 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
+  [AppScreen.CALCULATORS]: AppScreen.DASHBOARD,
+  // Family and Hub are Home's other modes (the switch at the top of Home): back is Personal.
+  [AppScreen.FAMILY]: AppScreen.DASHBOARD,
+  [AppScreen.HUB]: AppScreen.DASHBOARD,
 };
 
 // How a screen enters (tailwind animations, motion-safe only): deeper pages
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
+const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.HUB]);
+
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
+  // Switching Home between Personal, Family and Hub: one place, so no slide.
+  if (HOME_MODES.has(prev) && HOME_MODES.has(next)) {
+    return 'motion-safe:animate-tab-in';
+  }
   if (backOf(next) === prev || next === AppScreen.NEW_ENTRY || next === AppScreen.IMPORT) return 'motion-safe:animate-page-in';
   if (backOf(prev) === next) return 'motion-safe:animate-page-back';
   return 'motion-safe:animate-tab-in';
@@ -96,8 +120,19 @@ const DOCKLESS = new Set<AppScreen>([AppScreen.NEW_ENTRY, AppScreen.IMPORT]);
 // page load, outside React.
 const QUIET_START = consumeQuietStart();
 
+// A Hub invite link opened the web app (wall-ette.com/app/join/<CODE>): Hub
+// shows it once the person is signed in (services/hubInvites.ts).
+takeInviteFromAddress();
+// A family link (wall-ette.com/app/family/<CODE>, from 1.9.0): the family
+// page shows it once the person is signed in (services/familyInvites.ts).
+takeFamilyInviteFromAddress();
+
 function AppContent() {
   const { user, loading } = useAuth();
+  // The wallet shown: the account's own, or a profile it manages (1.9.0).
+  // Switching mounts the wallet again, so every screen reads the one chosen.
+  const { active: activeProfile } = useProfiles();
+  const walletKey = activeProfile ?? 'own';
   // Native cold start opens LOCKED: a signed-in session resumes behind the
   // biometric/password gate instead of straight onto the dashboard. This is
   // what makes "biometric login" real — open app → fingerprint → in.
@@ -107,10 +142,14 @@ function AppContent() {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.DASHBOARD);
   // The screen before this one, for the entrance motion.
   const shownScreenRef = useRef<AppScreen>(AppScreen.DASHBOARD);
-  // Where Money moved was opened from, for its Back.
+  // Where Money moved and Category split were opened from, for their Back
+  // (Pulse's Dive deep opens both, from 1.10.0 in the Android app too).
   const movedFromRef = useRef<AppScreen>(AppScreen.SELF_DATA);
+  const splitFromRef = useRef<AppScreen>(AppScreen.PULSE_CATEGORIES);
   const backOf = (screen: AppScreen): AppScreen | undefined =>
-    screen === AppScreen.MONEY_MOVED ? movedFromRef.current : BACK_TARGET[screen];
+    screen === AppScreen.MONEY_MOVED ? movedFromRef.current
+      : screen === AppScreen.CATEGORY_SPLIT ? splitFromRef.current
+      : BACK_TARGET[screen];
   const screenMotion = useMemo(() => motionFor(shownScreenRef.current, currentScreen, backOf), [currentScreen]);
   useEffect(() => { shownScreenRef.current = currentScreen; }, [currentScreen]);
   const [showSplash, setShowSplash] = useState(!QUIET_START && !IS_WEB);
@@ -132,6 +171,43 @@ function AppContent() {
     }
   }, [user, loading]);
 
+  // A Hub invite link opened the Android app (wallette://join/<CODE>), at
+  // launch or while it runs. It waits for sign-in (and the lock), then Hub
+  // (Home's other mode) shows it.
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => void } | null = null;
+    let stopped = false;
+    CapacitorApp.getLaunchUrl()
+      .then(r => {
+        const code = inviteCodeFrom(r?.url);
+        if (code) setPendingInvite(code, { launch: true });
+        const family = familyCodeFrom(r?.url);
+        if (family) setPendingFamilyInvite(family, { launch: true });
+      })
+      .catch(() => {});
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      const code = inviteCodeFrom(url);
+      if (code) setPendingInvite(code);
+      const family = familyCodeFrom(url);
+      if (family) setPendingFamilyInvite(family);
+    }).then(h => { if (stopped) h.remove(); else handle = h; });
+    return () => { stopped = true; handle?.remove(); };
+  }, []);
+  const invite = useSyncExternalStore(onPendingInvite, pendingInvite);
+  useEffect(() => {
+    if (!user || !invite || isLocked) return;
+    setCurrentScreen(AppScreen.HUB);
+    window.scrollTo(0, 0);
+  }, [user, invite, isLocked]);
+  // A family link waits the same way, then the family page shows it.
+  const familyInvite = useSyncExternalStore(onPendingFamilyInvite, pendingFamilyInvite);
+  useEffect(() => {
+    if (!user || !familyInvite || isLocked) return;
+    setCurrentScreen(AppScreen.FAMILY);
+    window.scrollTo(0, 0);
+  }, [user, familyInvite, isLocked]);
+
   // Ref mirror so long-lived native listeners read the current screen without
   // re-registering on every navigation (audit Phase 6.2).
   const currentScreenRef = useRef(currentScreen);
@@ -144,28 +220,56 @@ function AppContent() {
   // plans are switched on; until then everything stays open.
   useEffect(() => { watchPlan(user?.uid ?? null); }, [user]);
 
-  // Lock the app when it goes to background on native (Mobile Security).
-  // We lock (requiring re-authentication on resume) rather than sign the user
-  // out, so returning from a notification or quick context switch doesn't
-  // nuke in-progress work. The IMPORT screen is exempt because the native
-  // file picker briefly backgrounds the app.
+  // Lock the app when it goes to background on native (Mobile Security):
+  // straight away, or once it has been away as long as Self → Account says
+  // (utils/lockAfter.ts, five minutes at most). We lock (requiring
+  // re-authentication on resume) rather than sign the user out, so returning
+  // from a notification or quick context switch doesn't nuke in-progress
+  // work. The IMPORT screen is exempt because the native file picker briefly
+  // backgrounds the app.
   useEffect(() => {
     if (!user) return;
     if (!Capacitor.isNativePlatform()) return;
 
     let listenerHandle: any = null;
+    let leaveHandle: any = null;
     let backHandle: any = null;
+    // Away with a wait before the lock: since when, and for how long.
+    let away: { at: number; seconds: number } | null = null;
+    let lockTimer: ReturnType<typeof setTimeout> | null = null;
+    const stopLockTimer = () => { if (lockTimer) { clearTimeout(lockTimer); lockTimer = null; } };
+    const back = () => {
+      stopLockTimer();
+      // Timers can sleep while the app is in the background, so the
+      // time away decides, not the timer.
+      if (away && lockOnReturn(Date.now() - away.at, away.seconds)) setIsLocked(true);
+      away = null;
+      resumed();
+    };
+    const left = () => {
+      // Android's notification access screen, opened from Payments from
+      // your apps, backgrounds the app the same way the file picker does;
+      // so do Google Play's purchase sheet and subscriptions page
+      // (utils/externalFlow.ts).
+      if (lockHeld() || currentScreenRef.current === AppScreen.IMPORT || currentScreenRef.current === AppScreen.PAYMENT_APPS) return;
+      const seconds = lockAfterSeconds(user.uid);
+      if (seconds === LOCK_NEVER) return;
+      if (seconds === 0) { setIsLocked(true); return; }
+      away = { at: Date.now(), seconds };
+      stopLockTimer();
+      // Locked already if the wait runs out before they're back.
+      lockTimer = setTimeout(() => setIsLocked(true), seconds * 1000);
+    };
     (async () => {
-      listenerHandle = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) { resumed(); return; }
-        // Android's notification access screen, opened from Payments from
-        // your apps, backgrounds the app the same way the file picker does;
-        // so do Google Play's purchase sheet and subscriptions page
-        // (utils/externalFlow.ts).
-        if (!__QA_BUILD__ && !lockHeld() && currentScreenRef.current !== AppScreen.IMPORT && currentScreenRef.current !== AppScreen.PAYMENT_APPS) {
-          setIsLocked(true);
-        }
-      });
+      if (Capacitor.getPlatform() === 'ios') {
+        // iOS makes the app inactive for Face ID, Control Center and
+        // banners too, so it locks only when the app really goes to the
+        // background (pause) and checks on the way back (resume).
+        leaveHandle = await CapacitorApp.addListener('pause', left);
+        listenerHandle = await CapacitorApp.addListener('resume', back);
+      } else {
+        listenerHandle = await CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) back(); else left(); });
+      }
 
       // System back gesture / back button: navigate WITHIN the app instead
       // of exiting. An open sheet, dialog or panel closes first
@@ -191,8 +295,12 @@ function AppContent() {
       });
     })();
     return () => {
+      stopLockTimer();
       if (listenerHandle && typeof listenerHandle.remove === 'function') {
         listenerHandle.remove();
+      }
+      if (leaveHandle && typeof leaveHandle.remove === 'function') {
+        leaveHandle.remove();
       }
       if (backHandle && typeof backHandle.remove === 'function') {
         backHandle.remove();
@@ -255,7 +363,7 @@ function AppContent() {
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
     const el = e.target as HTMLElement;
-    const skip = !!el.closest('.overflow-x-auto, .no-scrollbar, svg, input, textarea, select, canvas');
+    const skip = !!el.closest('.overflow-x-auto, .no-scrollbar, svg, input, textarea, select, canvas, [data-noswipe]');
     swipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now(), skip };
   };
   const onTouchEnd = (e: React.TouchEvent) => {
@@ -282,6 +390,10 @@ function AppContent() {
   const handleNavigate = (screen: AppScreen) => {
     const from = currentScreenRef.current;
     if (screen === AppScreen.MONEY_MOVED && from !== AppScreen.MONEY_MOVED) movedFromRef.current = from;
+    // Category split goes back to Pulse or its Categories, whichever opened it.
+    if (screen === AppScreen.CATEGORY_SPLIT && from !== AppScreen.CATEGORY_SPLIT) {
+      splitFromRef.current = from === AppScreen.ANALYSIS ? AppScreen.ANALYSIS : AppScreen.PULSE_CATEGORIES;
+    }
     setCurrentScreen(screen);
     window.scrollTo(0,0);
   };
@@ -332,7 +444,7 @@ function AppContent() {
     // splash: the same WalletProvider stays mounted into the app below, so a
     // device signing in for the first time has its entries two seconds sooner.
     return user && (splashVariant === 'login' || splashVariant === 'register')
-      ? <WalletProvider>{splash}</WalletProvider>
+      ? <WalletProvider key={walletKey} profileId={activeProfile}>{splash}</WalletProvider>
       : splash;
   }
 
@@ -352,7 +464,10 @@ function AppContent() {
               About Wall·ette
             </a>
           )}
-          <Auth onAuthSuccess={handleAuthSuccess} />
+          <Auth
+            onAuthSuccess={handleAuthSuccess}
+            notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
+          />
           <AndroidInstallBanner />
         </>
       );
@@ -368,6 +483,10 @@ function AppContent() {
         return <Dashboard onNavigate={handleNavigate} />;
       case AppScreen.HISTORY:
         return <TransactionHistory onNavigate={handleNavigate} />;
+      case AppScreen.FAMILY:
+        return <FamilyPage onNavigate={handleNavigate} />;
+      case AppScreen.HUB:
+        return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
         return (
           <PlanGate adds="add" title="New entry" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>
@@ -391,7 +510,7 @@ function AppContent() {
       case AppScreen.INCOME_INSIGHTS:
         return <IncomeInsights onNavigate={handleNavigate} />;
       case AppScreen.CATEGORY_SPLIT:
-        return <CategorySplit onNavigate={handleNavigate} />;
+        return <CategorySplit onNavigate={handleNavigate} backTo={splitFromRef.current} />;
       case AppScreen.MONEY_MOVED:
         return <MoneyMoved onNavigate={handleNavigate} backTo={movedFromRef.current} />;
       case AppScreen.BANK_ACCOUNTS:
@@ -414,6 +533,8 @@ function AppContent() {
         );
       case AppScreen.LEFT_TO_SPEND:
         return <LeftToSpend onNavigate={handleNavigate} />;
+      case AppScreen.CALCULATORS:
+        return <Calculators onNavigate={handleNavigate} />;
       case AppScreen.SELF:
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} />;
       case AppScreen.SELF_ACCOUNT:
@@ -434,7 +555,8 @@ function AppContent() {
   };
 
   return (
-    <WalletProvider>
+    <WalletProvider key={walletKey} profileId={activeProfile}>
+     <FamilyProvider>
       <div
         className="font-sans antialiased text-premium-charcoal bg-zen-bg min-h-page"
         onTouchStart={onTouchStart}
@@ -461,6 +583,11 @@ function AppContent() {
       <PhoneNotifications />
       <PaymentIntake />
       <PlansHost />
+      {/* Set-up for a new member's empty wallet (from 1.8.0) */}
+      <SetupHost onNavigate={handleNavigate} />
+      {/* What this member shares with their family (from 1.9.0) */}
+      <FamilyShareHost />
+     </FamilyProvider>
     </WalletProvider>
   );
 }
@@ -468,7 +595,9 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <ProfilesProvider>
+        <AppContent />
+      </ProfilesProvider>
     </AuthProvider>
   );
 }

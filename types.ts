@@ -36,6 +36,36 @@ export interface Transaction {
    * same one, whose row then takes its place (services/captured.ts).
    */
   via?: string;
+  /**
+   * Linked to Hub (from 1.7.0): a payment you split with friends there
+   * ('expense', with your share), or money paid back between you
+   * ('settle'). services/hubLedger.ts counts it: of a split payment only
+   * your share is spending, the rest is lent (money moved); a settlement is
+   * money moved, neither spending nor income.
+   */
+  hub?: HubLink;
+  /**
+   * Never saved: set on the entries services/hubLedger.ts derives for
+   * counting. 'lent': the part of a split payment friends owe you (money
+   * moved). 'owed': your share of an expense a friend paid in Hub (spending,
+   * not in your balance).
+   */
+  hubPart?: 'lent' | 'owed';
+  /**
+   * Never saved: set on the Cash side of a withdrawal or a cash deposit
+   * (services/accounts.ts cashMoves), worked out from the bank's row, whose
+   * id this is. Money moved, in the Cash account.
+   */
+  cashOf?: string;
+}
+
+export interface HubLink {
+  /** The Hub group and item (expense or settlement). */
+  group: string;
+  item: string;
+  kind: 'expense' | 'settle';
+  /** 'expense': your share of the payment, in rupees, as last seen. */
+  share?: number;
 }
 
 export interface IncomeSource {
@@ -80,6 +110,8 @@ export enum AppScreen {
   DASHBOARD = 'DASHBOARD',
   LEFT_TO_SPEND = 'LEFT_TO_SPEND', // Home's "what's left until pay day"
   HISTORY = 'HISTORY', // Vault
+  HUB = 'HUB', // Hub: splitting costs with friends (1.7.0)
+  FAMILY = 'FAMILY', // Family: the household's money together (1.9.0)
   NEW_ENTRY = 'NEW_ENTRY',
   ANALYSIS = 'ANALYSIS', // Pulse
   PULSE_TRENDS = 'PULSE_TRENDS',
@@ -89,7 +121,7 @@ export enum AppScreen {
   INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Flow
   CATEGORY_SPLIT = 'CATEGORY_SPLIT',
   MONEY_MOVED = 'MONEY_MOVED', // payee rules: what counts as spending
-  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Bank accounts
+  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Accounts (banks and Cash)
   PAYMENT_APPS = 'PAYMENT_APPS', // Self → Your data → Payments from your apps (Android)
   IMPORT = 'IMPORT',
   EXPORT = 'EXPORT',
@@ -101,6 +133,7 @@ export enum AppScreen {
   SELF_APPEARANCE = 'SELF_APPEARANCE',
   SELF_ABOUT = 'SELF_ABOUT',
   SELF_PLAN = 'SELF_PLAN', // Self → Your plan (once paid plans are on)
+  CALCULATORS = 'CALCULATORS', // Home → Calculate: money calculators (after 1.9.0)
 }
 
 // The one category list: statement parsers (services/categorize.ts), New
@@ -120,7 +153,7 @@ export const CATEGORIES = [
   'Pets', 'Gifts',
   'Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend',
   'Investment Returns', 'Redemption proceeds', 'Rental Income', 'Refunds',
-  'Investment', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Adjustment',
+  'Investment', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Cash Deposit', 'Adjustment',
   'Other', 'Uncategorized',
 ] as const;
 

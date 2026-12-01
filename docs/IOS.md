@@ -65,11 +65,14 @@ in the project doc "Plan iPhone launch".
   mistyped secret at once, by its GitHub name (`IOS_DIST_P12`, not the
   shorter names the signing step used before), and stops in seconds
   instead of after the build.
-- **Mac** in the same box: `macos-26` (Apple chip) by default. If a run
-  fails with "The job was not acquired by Runner of type hosted", GitHub had
-  no free Apple-chip Mac: run it again, or pick `macos-26-intel` (the same
-  macOS 26 and Xcode, a separate pool of Intel Macs). A push's check build
-  and an upload run don't cancel each other. `scripts/ios-signing.py` sets manual signing on the app
+- **Mac** in the same box: `xcode-27` by default (Apple chip, Xcode 27,
+  the iOS 27 SDK that App Store Connect requires from April 2027; builds
+  made with Xcode 26 get warning 90725 until then). `macos-26` (Apple chip)
+  and `macos-26-intel` (a separate pool of Intel Macs) have Xcode 26: if a
+  run fails with "The job was not acquired by Runner of type hosted", GitHub
+  had no free Mac there, so run it again or pick another, until April 2027.
+  The Xcode step names the SDK and warns when it's older than 27. A push's
+  check build and an upload run don't cancel each other. `scripts/ios-signing.py` sets manual signing on the app
   target's Release build on the runner only (Swift package targets take no
   profile). The keychain made for the run is deleted at the end.
 - Free in a public repository. Secrets are encrypted by GitHub and masked in

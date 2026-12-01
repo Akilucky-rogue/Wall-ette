@@ -6,11 +6,13 @@
 #   feature/ios, "Upload to TestFlight" ticked): a signed build, uploaded to
 #   App Store Connect for TestFlight. (main still has this file's old
 #   version, which is why the button shows; don't run it from main.)
-# - "Mac": GitHub's Apple-chip Macs (macos-26) by default. When they're too
-#   busy to take the job ("The job was not acquired by Runner of type
-#   hosted"), pick macos-26-intel: the same macOS 26 and Xcode, a separate
-#   pool of Intel Macs, also free here. The app is built for iPhones either
-#   way.
+# - "Mac": xcode-27 by default, GitHub's Apple-chip Macs with Xcode 27 and
+#   the iOS 27 SDK, which App Store Connect requires from April 2027 (its
+#   warning 90725 on builds made with Xcode 26). macos-26 (Apple chip) and
+#   macos-26-intel (a separate pool of Intel Macs) have Xcode 26: for when
+#   the others are too busy to take the job ("The job was not acquired by
+#   Runner of type hosted"), until April 2027. All free here; the app is
+#   built for iPhones either way.
 #
 # Signing uses SERNET Financial Services' Apple account. The secrets it needs
 # (Settings → Secrets and variables → Actions) and how to make them are in
@@ -28,10 +30,10 @@ on:
         type: boolean
         default: true
       mac:
-        description: Mac to build on (Intel when the Apple-chip ones are busy)
+        description: Mac to build on (Xcode 27; the macos-26 ones have Xcode 26, for when it's busy)
         type: choice
-        options: [macos-26, macos-26-intel]
-        default: macos-26
+        options: [xcode-27, macos-26, macos-26-intel]
+        default: xcode-27
 
 permissions:
   contents: read
@@ -43,9 +45,9 @@ concurrency:
 
 jobs:
   ios:
-    # macOS 26 with Xcode 26: App Store Connect takes builds made with the
-    # iOS 26 SDK or later (since 28 April 2026). Pushes use macos-26.
-    runs-on: ${{ inputs.mac || 'macos-26' }}
+    # Xcode 27 (iOS 27 SDK) by default, pushes too. App Store Connect takes
+    # iOS 26 SDK builds until April 2027 and iOS 27 SDK builds after.
+    runs-on: ${{ inputs.mac || 'xcode-27' }}
     timeout-minutes: 60
     env:
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
@@ -79,6 +81,10 @@ jobs:
           echo "$v"
           [[ "${v%%$'\n'*}" =~ ^Xcode\ (2[6-9]|[3-9][0-9]) ]] \
             || { echo "::error::Xcode 26 or later is needed for App Store uploads"; exit 1; }
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          [[ "$sdk" =~ ^(2[7-9]|[3-9][0-9]) ]] \
+            || echo "::warning::Built with the iOS $sdk SDK. From April 2027 App Store Connect takes iOS 27 SDK builds only: run on the xcode-27 Mac."
 
       - name: Install
         run: npm ci

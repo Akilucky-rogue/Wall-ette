@@ -138,42 +138,49 @@ async function extractFromPDF(base64Data: string, password?: string): Promise<{ 
         if (err?.name === 'PasswordException') throw new StatementLockedError(err.code === 2);
         throw err;
     }
-    const numPages = pdf.numPages;
     let fullText = '';
     const pages: PdfItem[][] = [];
+    try {
+        // Every page asked for at once: pdf.js's worker reads them one after
+        // another without waiting for this side in between (a quarter faster
+        // on a 40-page statement, with the CPU slowed like a phone's).
+        const contents = await Promise.all(
+            Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1).then(page => page.getTextContent())),
+        );
+        for (const textContent of contents) {
+            // Positioned items — the column-aware table parser needs x/y/width.
+            const items: PdfItem[] = (textContent.items as any[])
+                .filter((it: any) => typeof it.str === 'string' && it.str.trim().length > 0)
+                .map((it: any) => ({
+                    text: it.str.trim(),
+                    x: it.transform[4],
+                    y: it.transform[5],
+                    w: it.width || 0,
+                }));
+            pages.push(items);
 
-    for (let i = 1; i <= numPages; i++) {
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
-
-        // Positioned items — the column-aware table parser needs x/y/width.
-        const items: PdfItem[] = (textContent.items as any[])
-            .filter((it: any) => typeof it.str === 'string' && it.str.trim().length > 0)
-            .map((it: any) => ({
-                text: it.str.trim(),
-                x: it.transform[4],
-                y: it.transform[5],
-                w: it.width || 0,
-            }));
-        pages.push(items);
-
-        // Legacy flat text (header regexes + generic fallback parser).
-        const sorted = [...items].sort((a, b) => {
-            if (Math.abs(a.y - b.y) > 5) return b.y - a.y; // Top to bottom
-            return a.x - b.x; // Left to right
-        });
-        let currentY = sorted[0]?.y;
-        let line = '';
-        for (const item of sorted) {
-            if (Math.abs(item.y - currentY) > 5) {
-                fullText += line + '\n';
-                line = item.text;
-                currentY = item.y;
-            } else {
-                line += (line ? ' ' : '') + item.text;
+            // Legacy flat text (header regexes + generic fallback parser).
+            const sorted = [...items].sort((a, b) => {
+                if (Math.abs(a.y - b.y) > 5) return b.y - a.y; // Top to bottom
+                return a.x - b.x; // Left to right
+            });
+            let currentY = sorted[0]?.y;
+            let line = '';
+            for (const item of sorted) {
+                if (Math.abs(item.y - currentY) > 5) {
+                    fullText += line + '\n';
+                    line = item.text;
+                    currentY = item.y;
+                } else {
+                    line += (line ? ' ' : '') + item.text;
+                }
             }
+            fullText += line + '\n';
         }
-        fullText += line + '\n';
+    } finally {
+        // Ends the document and its worker: until 1.13.0 every PDF import
+        // left a worker running, holding the file in memory.
+        void pdf.destroy();
     }
 
     return { text: fullText, pages };

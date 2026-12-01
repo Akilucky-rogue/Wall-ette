@@ -4,12 +4,14 @@ import { EmailAuthProvider, reauthenticateWithCredential, type MultiFactorResolv
 import { useAuth } from '../context/AuthContext';
 import { Sheet, fieldClass, primaryButton, secondaryButton, Label } from './hub/common';
 import { GoogleButton } from './ui/GoogleButton';
+import { AppleButton } from './ui/AppleButton';
 import {
   emailChecked, finishTotpEnrollment, isMfaRequiredError, isRecentLoginError, isTotpEnrolled,
   isUnverifiedEmailError, mfaErrorMessage, mfaResolverFromError, needsEmailCheck, resolveTotpSignIn,
   sendEmailCheck, startTotpEnrollment, unenrollTotp, type TotpEnrollmentStart,
 } from '../services/mfa';
 import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
+import { appleErrorMessage, appleSignInAvailable, isAppleCancel, reauthenticateWithApple, signsInWithApple } from '../services/appleSignIn';
 import { SUPPORT_EMAIL } from '../utils/site';
 import { log } from '../utils/log';
 
@@ -76,7 +78,13 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
   const [copied, setCopied] = useState(false);
 
   if (!user) return null;
-  const withPassword = hasPassword(user) || !signsInWithGoogle(user);
+  // How they confirm it's them: their password, or for an account made with
+  // Apple or Google, that sign-in (Apple's where the phone offers it).
+  const confirmVia: 'password' | 'apple' | 'google' =
+    hasPassword(user) ? 'password'
+    : signsInWithApple(user) && appleSignInAvailable() ? 'apple'
+    : signsInWithGoogle(user) ? 'google'
+    : 'password';
 
   const fail = (e: unknown) => {
     log.warn('Two-factor:', (e as { code?: string })?.code);
@@ -158,12 +166,14 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
     else { setBusy(false); await turnOff(); }
   };
 
-  const confirm = async (viaGoogle: boolean) => {
+  const confirm = async (via: 'password' | 'apple' | 'google') => {
     setBusy(true); setError('');
     try {
       if (resolver) {
         await resolveTotpSignIn(resolver, code);
-      } else if (viaGoogle) {
+      } else if (via === 'apple') {
+        await reauthenticateWithApple(user);
+      } else if (via === 'google') {
         await reauthenticateWithGoogle(user);
       } else {
         await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email ?? '', password));
@@ -173,8 +183,10 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
         setResolver(mfaResolverFromError(e as never)); setCode(''); setBusy(false);
         return;
       }
-      if (viaGoogle && isGoogleCancel(e)) { setBusy(false); return; }
-      setError(viaGoogle ? googleErrorMessage(e) : mfaErrorMessage(e));
+      // A code from the authenticator app is checked whichever way came first.
+      const through = resolver ? 'password' : via;
+      if ((through === 'apple' && isAppleCancel(e)) || (through === 'google' && isGoogleCancel(e))) { setBusy(false); return; }
+      setError(through === 'apple' ? appleErrorMessage(e) : through === 'google' ? googleErrorMessage(e) : mfaErrorMessage(e));
       setBusy(false);
       return;
     }
@@ -260,13 +272,13 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
         <>
           <p className="text-[15px] font-semibold text-premium-charcoal">Confirm it's you</p>
           {resolver ? (
-            <form onSubmit={e => { e.preventDefault(); void confirm(false); }}>
+            <form onSubmit={e => { e.preventDefault(); void confirm(confirmVia); }}>
               <p className={`${para} mt-2 mb-4`}>Enter the 6-digit code from your authenticator app.</p>
               {codeField(code, setCode, 'tf-confirm-code')}
               <button type="submit" className={`${primaryButton} mt-4`} disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Continue'}</button>
             </form>
-          ) : withPassword ? (
-            <form onSubmit={e => { e.preventDefault(); void confirm(false); }}>
+          ) : confirmVia === 'password' ? (
+            <form onSubmit={e => { e.preventDefault(); void confirm('password'); }}>
               <p className={`${para} mt-2 mb-4`}>
                 {after === 'enrol' ? 'Before you set up two-factor sign-in, enter your password.' : 'Before you turn it off, enter your password.'}
               </p>
@@ -286,9 +298,12 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
           ) : (
             <>
               <p className={`${para} mt-2 mb-4`}>
-                {after === 'enrol' ? 'Before you set up two-factor sign-in, confirm with Google.' : 'Before you turn it off, confirm with Google.'}
+                {after === 'enrol' ? 'Before you set up two-factor sign-in, confirm with ' : 'Before you turn it off, confirm with '}
+                {confirmVia === 'apple' ? 'Apple.' : 'Google.'}
               </p>
-              <GoogleButton label="Continue with Google" busy={busy} busyLabel="Checking…" onClick={() => void confirm(true)} />
+              {confirmVia === 'apple'
+                ? <AppleButton busy={busy} busyLabel="Checking…" onClick={() => void confirm('apple')} />
+                : <GoogleButton label="Continue with Google" busy={busy} busyLabel="Checking…" onClick={() => void confirm('google')} />}
             </>
           )}
         </>

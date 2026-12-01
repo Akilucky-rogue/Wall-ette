@@ -1,23 +1,43 @@
 /**
  * "What's new" notes, newest first.
  *
- * Add an entry for each Play release people should hear about, using the
- * versionCode and versionName from android/app/build.gradle. After an
- * update, the app shows the entries newer than the version this phone last
- * showed (up to three), once; Profile → What's new shows them any time.
- * Paste the same lines into the release notes in Play Console.
+ * Add an entry for each release people should hear about, using the
+ * versionCode and versionName from android/app/build.gradle: every release
+ * goes to Android, the iPhone and the web together (docs/RELEASE.md). A change
+ * on some of them only is written { text, only: [...] }. After an update, the
+ * app shows the entries newer than the version this phone last showed (up to
+ * three), once; Profile → What's new shows them any time. The same lines go
+ * into Play Console's release notes and App Store Connect's What's New:
+ * scripts/check-app-updates.mjs prints each.
  * Write for users: one short sentence per change, no internals.
  *
  * No imports, so scripts/check-app-updates.mjs can test it in Node.
  */
 
+/** Capacitor's names for the three apps. */
+export type NotePlatform = 'android' | 'ios' | 'web';
+
+/** A change on some of the apps only. */
+export interface PlatformItem {
+  text: string;
+  only: NotePlatform[];
+}
+
+/** A release as written below. */
+export interface ReleaseEntry {
+  versionCode: number;
+  version: string;
+  items: (string | PlatformItem)[];
+}
+
+/** A release as one app shows it: its own sentences. */
 export interface ReleaseNote {
   versionCode: number;
   version: string;
   items: string[];
 }
 
-export const RELEASE_NOTES: ReleaseNote[] = [
+export const RELEASE_NOTES: ReleaseEntry[] = [
   {
     // 1.11.0 (versionCode 24) went to testers only, for a day; its lasting change is here.
     versionCode: 25,
@@ -170,8 +190,20 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 
 const MAX_SHOWN = 3;
 
+/** The releases as `platform` shows them: its sentences, and no release left without one. */
+export function notesFor(platform: string, entries: ReleaseEntry[] = RELEASE_NOTES): ReleaseNote[] {
+  return entries
+    .map(e => ({
+      versionCode: e.versionCode,
+      version: e.version,
+      items: e.items.flatMap(item => (typeof item === 'string' ? [item]
+        : (item.only as string[]).includes(platform) ? [item.text] : [])),
+    }))
+    .filter(n => n.items.length > 0);
+}
+
 /** Notes newer than `seen` and no newer than `current`, newest first. */
-export function notesSince(seen: number, current: number, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] {
+export function notesSince(seen: number, current: number, notes: ReleaseNote[]): ReleaseNote[] {
   return notes
     .filter(n => n.versionCode > seen && n.versionCode <= current)
     .sort((a, b) => b.versionCode - a.versionCode)
@@ -179,7 +211,7 @@ export function notesSince(seen: number, current: number, notes: ReleaseNote[] =
 }
 
 /** The latest notes up to `current`, for Profile → What's new. */
-export function latestNotes(current: number, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] {
+export function latestNotes(current: number, notes: ReleaseNote[]): ReleaseNote[] {
   return notesSince(-Infinity, current, notes);
 }
 
@@ -193,7 +225,7 @@ export function notesToShow(
   seen: number | null,
   current: number,
   signedInThisRun: boolean,
-  notes: ReleaseNote[] = RELEASE_NOTES,
+  notes: ReleaseNote[],
 ): ReleaseNote[] {
   const baseline = seen ?? (signedInThisRun ? current : current - 1);
   return baseline >= current ? [] : notesSince(baseline, current, notes);

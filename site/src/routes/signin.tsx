@@ -5,11 +5,11 @@ import type { MultiFactorResolver } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { AuthLayout } from "@/components/site/AuthLayout";
 import { AuthField, PasswordField } from "@/components/site/AuthFields";
-import { GoogleButton } from "@/components/site/GoogleButton";
+import { SignInButtons } from "@/components/site/SignInButtons";
 import { useAuth } from "@/hooks/use-auth";
 import { APP_URL, firebaseAuth } from "@/lib/firebase";
 import { authMessage, errorCode } from "@/lib/auth-rules";
-import { continueWithGoogle } from "@/lib/google";
+import { continueWith, type Provider } from "@/lib/provider-sign-in";
 import { COMPANY } from "@/lib/site";
 
 const schema = z.object({ email: z.string().trim().email("Enter a valid email address"), password: z.string().min(1, "Enter your password") });
@@ -39,21 +39,21 @@ function SignIn() {
   const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
   const [code, setCode] = useState("");
   const { user, loading, signOut } = useAuth();
-  const [googlePending, setGooglePending] = useState(false);
-  const [googleError, setGoogleError] = useState("");
+  const [providerPending, setProviderPending] = useState<Provider | null>(null);
+  const [providerError, setProviderError] = useState("");
 
-  async function google() {
-    setGoogleError("");
+  async function signInWith(via: Provider) {
+    setProviderError("");
     setError("");
-    setGooglePending(true);
-    const outcome = await continueWithGoogle();
+    setProviderPending(via);
+    const outcome = await continueWith(via);
     if (outcome.status === "signed-in") {
       window.location.assign(APP_URL);
       return;
     }
     if (outcome.status === "second-factor") setResolver(outcome.resolver);
-    else if (outcome.status === "failed") setGoogleError(outcome.message);
-    setGooglePending(false);
+    else if (outcome.status === "failed") setProviderError(outcome.message);
+    setProviderPending(null);
   }
 
   async function submit(event: FormEvent) {
@@ -97,7 +97,7 @@ function SignIn() {
     }
   }
 
-  if (!loading && user && !pending && !googlePending) {
+  if (!loading && user && !pending && providerPending === null) {
     return <AuthLayout mode="signin" title="You’re already signed in" lead={`Continue as ${user.email ?? "your Wall·ette account"}.`}><div className="space-y-3"><Button asChild variant="hero" size="xl" className="w-full"><a href={APP_URL}>Open Wall·ette</a></Button><Button type="button" variant="soft" size="xl" className="w-full" onClick={() => void signOut()}>Sign out</Button></div></AuthLayout>;
   }
 
@@ -116,7 +116,7 @@ function SignIn() {
 
   return (
     <AuthLayout mode="signin" title="Welcome back" lead="Sign in to see your money clearly again." footer={<p className="text-center text-sm text-muted-foreground">New to Wall·ette? <Link to="/signup" className="font-semibold text-forest hover:underline">Create your wallet</Link></p>}>
-      <GoogleButton pending={googlePending} disabled={pending} onClick={() => void google()} error={googleError} />
+      <SignInButtons pending={providerPending} disabled={pending} onSignIn={(via) => void signInWith(via)} error={providerError} />
       <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
         <AuthField id="signin-email" label="Email" type="email" inputMode="email" autoComplete="email" value={form.email} onChange={(event) => setForm((old) => ({ ...old, email: event.target.value }))} error={errors.email} />
         <div>

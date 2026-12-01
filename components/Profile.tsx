@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, type MultiFactorResolver } from 'firebase/auth';
 import { collection, doc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { AppScreen } from '../types';
@@ -21,7 +21,7 @@ import { PRIVACY_URL, TERMS_URL } from '../utils/site';
 import { BrandIcon, TAGLINE, Wordmark } from './ui/Brand';
 import CurrencySelector from './CurrencySelector';
 import WhatsNewSheet from './WhatsNewSheet';
-import { latestNotes } from '../services/releaseNotes';
+import { latestNotes, notesFor } from '../services/releaseNotes';
 import {
   checkForUpdate, getUpdateState, installUpdate, restartToUpdate, subscribe as subscribeUpdates, updatesSupported,
 } from '../services/appUpdates';
@@ -29,6 +29,11 @@ import type { UpdateFinding } from '../services/appUpdatePolicy';
 import { forgetDeletedAccount, signOutOfDevice } from '../services/session';
 import { getUnsaved, retryUnsaved, subscribeUnsaved } from '../services/cloudSaves';
 import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
+import {
+  appleErrorMessage, appleGrantOf, appleSignInAvailable, forgetAppleSession, isAppleCancel,
+  reauthenticateWithApple, revokeAppleAccess, signsInWithApple, type AppleGrant,
+} from '../services/appleSignIn';
+import { signInMethodsText } from '../services/signInText';
 import { crashReportsOn, crashReportsSupported, setCrashReports } from '../services/crashReports';
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../utils/theme';
 import { openAt, takeSection } from '../utils/screenSection';
@@ -44,7 +49,7 @@ import { hapticsOn, setHapticsOn, tick } from '../utils/haptics';
 import { readerSupported } from '../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../services/paymentInbox';
 import Garden from './ui/Garden';
-import { IS_IOS, IS_WEB, SELF_NAME } from '../utils/platform';
+import { IS_IOS, IS_WEB, PLATFORM, SELF_NAME } from '../utils/platform';
 
 /** Self is a hub (who you are, and links) and a page for each group of settings. */
 export type SelfPage = 'hub' | 'account' | 'alerts' | 'data' | 'appearance' | 'about';
@@ -391,23 +396,42 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     try { await deleteDoc(doc(db, 'users', uid)); } catch { /* best-effort */ }
   };
 
-  // An account made with Google has no password: deleting it is confirmed
-  // with Google instead.
-  const delWithPassword = hasPassword(user) || !signsInWithGoogle(user);
+  // How deleting is confirmed. An account made with Google or Apple has no
+  // password, so with Google or Apple. Apple comes first wherever it's offered,
+  // even beside a password: that sign-in also lets Firebase end Wall·ette's
+  // access at Apple (App Review Guideline 5.1.1(v)).
+  const withApple = signsInWithApple(user);
+  const delVia: 'password' | 'apple' | 'google' =
+    withApple && appleSignInAvailable() ? 'apple'
+    : hasPassword(user) || !signsInWithGoogle(user) ? 'password'
+    : 'google';
+  // Apple's grant when the two-factor code interrupted the Apple sign-in.
+  const delGrant = useRef<AppleGrant>(null);
 
   const handleDeleteAccount = async () => {
     if (!user || !user.email || delConfirm.toUpperCase() !== 'DELETE' || profileOpen) return;
     setDelBusy(true); setDelError('');
+    let grant: AppleGrant = null;
     try {
       if (delResolver) {
         await resolveTotpSignIn(delResolver, delTotp);
+        grant = delGrant.current;
       } else {
         try {
-          if (delWithPassword) await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, delPassword));
+          if (delVia === 'password') await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, delPassword));
+          else if (delVia === 'apple') grant = await reauthenticateWithApple(user);
           else await reauthenticateWithGoogle(user);
         } catch (e: any) {
-          if (isMfaRequiredError(e)) { setDelResolver(mfaResolverFromError(e)); setDelBusy(false); return; }
-          if (!delWithPassword) {
+          if (isMfaRequiredError(e)) {
+            delGrant.current = appleGrantOf(e);
+            setDelResolver(mfaResolverFromError(e)); setDelBusy(false); return;
+          }
+          if (delVia === 'apple') {
+            if (!isAppleCancel(e)) setDelError(appleErrorMessage(e));
+            setDelBusy(false);
+            return;
+          }
+          if (delVia === 'google') {
             if (!isGoogleCancel(e)) setDelError(googleErrorMessage(e));
             setDelBusy(false);
             return;
@@ -421,8 +445,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       } catch {
         throw new Error("Couldn't erase your data from the cloud, so the account wasn't deleted. Check your connection and try again.");
       }
+      // Apple's code lasts five minutes, and revoking needs the account: now,
+      // just before it goes. Best effort; the modal says where else to stop it.
+      if (withApple) await revokeAppleAccess(user, grant);
       await user.delete();
       // Then this device's copy (audit M2); the app reloads to the Auth screen.
+      if (withApple) await forgetAppleSession(true);
       await forgetDeletedAccount(uid);
     } catch (e: any) {
       log.warn('Account deletion failed:', e?.code);
@@ -650,12 +678,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             </Row>
           </Card>
           <p className="text-[12px] text-muted-taupe px-1">
-            Signed in as {user?.email}{signsInWithGoogle(user) ? (hasPassword(user) ? ', with Google or your password' : ' with Google') : ''}. Last signed in {lastSignIn}.
+            Signed in as {user?.email}{signInMethodsText(user?.providerData.map(p => p.providerId) ?? [])}. Last signed in {lastSignIn}.
           </p>
 
           <div className="pt-4">
             <button
-              onClick={() => { setDelOpen(true); setDelConfirm(''); setDelPassword(''); setDelTotp(''); setDelResolver(null); setDelError(''); }}
+              onClick={() => { setDelOpen(true); setDelConfirm(''); setDelPassword(''); setDelTotp(''); setDelResolver(null); setDelError(''); delGrant.current = null; }}
               className="w-full rounded-3xl border border-rose/25 px-5 py-4 text-left hover:bg-rose-light/30 transition-colors"
             >
               <span className="block text-[14px] font-semibold text-rose">Delete account and all data</span>
@@ -866,7 +894,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
         </div>
       )}
 
-      {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__)} onClose={() => setNotesOpen(false)} />}
+      {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__, notesFor(PLATFORM))} onClose={() => setNotesOpen(false)} />}
 
       {twoFactorOpen && <TwoFactorSheet onClose={() => setTwoFactorOpen(false)} onChange={setMfaOn} />}
 
@@ -1033,19 +1061,24 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 <input type="text" value={delConfirm} onChange={e => setDelConfirm(e.target.value)}
                        className="w-full bg-zen-bg rounded-2xl px-5 py-3.5 text-sm outline-none focus:ring-1 focus:ring-rose mb-3"
                        placeholder='Type "DELETE" to confirm' />
-                {delWithPassword ? (
+                {delVia === 'password' ? (
                   <input type="password" value={delPassword} onChange={e => setDelPassword(e.target.value)}
                          className="w-full bg-zen-bg rounded-2xl px-5 py-3.5 text-sm outline-none focus:ring-1 focus:ring-rose mb-4"
                          placeholder="Your password" />
                 ) : (
-                  <p className="text-[12px] text-muted-taupe mb-4">Google will ask you to confirm it's you.</p>
+                  <p className="text-[12px] text-muted-taupe mb-4">{delVia === 'apple' ? 'Apple' : 'Google'} will ask you to confirm it's you.</p>
+                )}
+                {withApple && delVia !== 'apple' && (
+                  <p className="text-[12px] text-muted-taupe leading-relaxed mb-4">
+                    Your Apple Account keeps Wall·ette on its list until you remove it there: on an iPhone, Settings → your name → Sign in with Apple.
+                  </p>
                 )}
               </>
             )}
 
             <button
               onClick={handleDeleteAccount}
-              disabled={delBusy || !!profileOpen || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delWithPassword && delPassword.length === 0)))}
+              disabled={delBusy || !!profileOpen || (delResolver ? delTotp.length < 6 : (delConfirm.toUpperCase() !== 'DELETE' || (delVia === 'password' && delPassword.length === 0)))}
               className="w-full bg-rose text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50 mb-2"
             >
               {delBusy ? 'Deleting…' : 'Permanently Delete Everything'}

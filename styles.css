@@ -73,6 +73,17 @@ button, [role="button"], [role="tab"], [role="radio"], .material-symbols-outline
 [data-theme-dark="1"] .google-btn { background: #131314; color: #E3E3E3; border-color: #8E918F; }
 [data-theme-dark="1"] .google-btn:hover:not(:disabled) { background: #1C1C1E; }
 
+/* Sign in with Apple (components/ui/AppleButton.tsx), in the styles Apple's
+   guidelines give an app's own button: black on light surfaces and white on
+   dark ones, Apple's logo file for each, and the system font. */
+.apple-btn { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.apple-btn:hover:not(:disabled) { background: #1C1C1E; }
+.apple-btn .apple-logo-black { display: none; }
+[data-theme-dark="1"] .apple-btn { background: #FFFFFF; color: #000000; }
+[data-theme-dark="1"] .apple-btn:hover:not(:disabled) { background: #F2F2F7; }
+[data-theme-dark="1"] .apple-btn .apple-logo-white { display: none; }
+[data-theme-dark="1"] .apple-btn .apple-logo-black { display: block; }
+
 /* Material Symbols Outlined icon font (thin, minimalist) */
 .material-symbols-outlined {
 	font-family: 'Material Symbols Outlined';

@@ -23,8 +23,11 @@ web app alone; the stores' production steps below start then.
 
 1. `android/app/build.gradle`: `versionCode` + 1, and the new `versionName`.
 2. `services/releaseNotes.ts`: an entry at the top, one short sentence per
-   change, true on all three (or none, if there's nothing to announce).
-3. Checks: `npx tsc --noEmit`, `node scripts/check-app-updates.mjs`, the
+   change (or none, if there's nothing to announce). A change on some of the
+   apps only is `{ text, only: ['ios'] }` (`android`, `ios`, `web`): each
+   app shows its own.
+3. Checks: `npx tsc --noEmit`, `node scripts/check-app-updates.mjs` (it also
+   prints Android's and the iPhone's notes, to paste), the
    `scripts/check-*.mjs` for what changed, and `npm run build`.
 4. Commit (`1.12.0: …`) and `git push origin main`. The iPhone check build
    runs (Actions → iOS build).
@@ -34,11 +37,11 @@ web app alone; the stores' production steps below start then.
 1. `git push origin main:beta`. Because versionCode went up, GitHub builds
    the iPhone app and uploads it to TestFlight (about 10 minutes; if GitHub
    has no free Mac, Re-run, or Run workflow from beta with another Mac).
-   TestFlight gives it to the internal group by itself; paste the release
+   TestFlight gives it to the internal group by itself; paste the iPhone's
    notes into "What to Test".
 2. Android, from the same commit (`main` = `beta` now):
    `npm run android:bundle`, then Play Console → Closed testing → Create
-   release → the AAB → the same notes (500 characters at most).
+   release → the AAB → Android's notes (500 characters at most).
 3. The web beta (optional): `npm run deploy:beta` puts the build on a
    preview link for 30 days (Firebase adds it to sign-in's authorized
    domains). wall-ette.com/app stays on stable.

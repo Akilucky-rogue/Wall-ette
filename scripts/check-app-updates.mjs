@@ -51,7 +51,7 @@ await build({
 const {
   planUpdate, UpdateAvailability: A, INSTALL_DOWNLOADED,
   findingOf, failureOf,
-  RELEASE_NOTES, notesToShow, latestNotes, isStale,
+  RELEASE_NOTES, notesFor, notesToShow, latestNotes, isStale,
 } = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
@@ -134,6 +134,17 @@ eq('order of the list does not matter', codes(notesToShow(10, 13, false, [note(1
 eq('latest for Profile', codes(latestNotes(13, notes)), [13, 12, 11]);
 eq('latest for Profile, older build', codes(latestNotes(11, notes)), [11, 10]);
 
+// A change on some apps only: each app shows its own sentences, and a release
+// with none for an app isn't shown there.
+const mixed = [
+  { versionCode: 21, version: '1.21.0', items: ['Everywhere.', { text: 'iPhone only.', only: ['ios'] }] },
+  { versionCode: 20, version: '1.20.0', items: [{ text: 'Web and iPhone.', only: ['web', 'ios'] }] },
+];
+eq('iPhone: both releases, its sentences', notesFor('ios', mixed).map(n => n.items), [['Everywhere.', 'iPhone only.'], ['Web and iPhone.']]);
+eq('Android: the shared sentence only', notesFor('android', mixed).map(n => n.items), [['Everywhere.']]);
+eq('Android: a release with nothing for it is left out', codes(notesFor('android', mixed)), [21]);
+eq('web', notesFor('web', mixed).map(n => n.items), [['Everywhere.'], ['Web and iPhone.']]);
+
 // ── The real release notes ─────────────────────────────────────────────────
 console.log('Release notes');
 const gradle = readFileSync(join(root, 'android', 'app', 'build.gradle'), 'utf8');
@@ -150,13 +161,24 @@ RELEASE_NOTES.forEach((n, i) => {
   ok(`${at}: newest first`, i === 0 || n.versionCode < RELEASE_NOTES[i - 1].versionCode);
   ok(`${at}: version name`, typeof n.version === 'string' && n.version.trim() !== '');
   ok(`${at}: has items`, Array.isArray(n.items) && n.items.length > 0);
-  ok(`${at}: items are non-empty sentences`, n.items.every(t => typeof t === 'string' && t.trim() === t && t.length > 0));
-  ok(`${at}: fits Play's 500-character release notes`, n.items.join('\n').length <= 500);
+  const sentence = (t) => typeof t === 'string' && t.trim() === t && t.length > 0;
+  ok(`${at}: items are non-empty sentences`, n.items.every(t => sentence(t) || sentence(t?.text)));
+  ok(`${at}: an item for some apps names some of android, ios and web`, n.items.every(t => typeof t === 'string'
+    || (Array.isArray(t.only) && t.only.length > 0 && t.only.every(p => ['android', 'ios', 'web'].includes(p)))));
+  const android = notesFor('android', [n])[0]?.items ?? [];
+  ok(`${at}: fits Play's 500-character release notes`, android.join('\n').length <= 500);
   ok(`${at}: not above build.gradle's versionCode ${gradleCode}`, n.versionCode <= gradleCode);
   if (n.versionCode === gradleCode) eq(`${at}: version name matches build.gradle`, n.version, gradleName);
 });
 if (!RELEASE_NOTES.some(n => n.versionCode === gradleCode)) {
   console.log(`  note: no "What's new" entry for versionCode ${gradleCode}; fine if this release has nothing to announce`);
+} else {
+  // To paste: Play Console's release notes, and App Store Connect's What's New.
+  for (const [where, platform] of [['Play Console (Android)', 'android'], ['App Store Connect (iPhone)', 'ios']]) {
+    const lines = notesFor(platform).find(n => n.versionCode === gradleCode)?.items ?? [];
+    console.log(`\n  ${where}, ${gradleName}:${lines.length ? '' : ' nothing new to say'}`);
+    lines.forEach(line => console.log(`    ${line}`));
+  }
 }
 
 console.log(failures ? `\n${failures} of ${checks} checks failed` : `\nAll ${checks} checks passed`);

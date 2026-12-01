@@ -17,6 +17,7 @@ import { signOut } from 'firebase/auth';
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { forgetGoogleAccount, signsInWithGoogle } from './googleSignIn';
+import { forgetAppleSession, signsInWithApple } from './appleSignIn';
 import { clearPhoneNotes } from './phoneNotifier';
 import { log } from '../utils/log';
 import { setReaderOn } from './paymentAlertsBridge';
@@ -76,11 +77,14 @@ function reloadQuietly(): void {
 export async function signOutOfDevice(): Promise<void> {
   const uid = auth.currentUser?.uid ?? null;
   const google = signsInWithGoogle(auth.currentUser);
+  const apple = signsInWithApple(auth.currentUser);
   // Checked before signing out: the queue belongs to the signed-in user.
   const synced = uid ? await changesSynced() : true;
   await signOut(auth);
-  // The next Google sign-in on this phone asks which account again.
+  // The next Google sign-in on this phone asks which account again, and the
+  // iPhone drops Apple's last token.
   if (google) await forgetGoogleAccount();
+  if (apple) await forgetAppleSession();
   // Bill reminders and alerts are this user's; none may show after sign-out.
   await clearPhoneNotes();
   // Payments from your apps stops, and forgets notifications not read yet:

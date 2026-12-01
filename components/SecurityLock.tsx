@@ -7,9 +7,11 @@ import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMe
 import { signOutOfDevice } from '../services/session';
 import { getUnsaved, subscribeUnsaved } from '../services/cloudSaves';
 import { googleErrorMessage, googleSignInAvailable, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
+import { appleErrorMessage, appleSignInAvailable, isAppleCancel, reauthenticateWithApple, signsInWithApple } from '../services/appleSignIn';
 import { sendResetLink } from '../services/passwordReset';
 import { BrandIcon } from './ui/Brand';
 import { GoogleButton } from './ui/GoogleButton';
+import { AppleButton } from './ui/AppleButton';
 import { SplashGarden } from './ui/Decor';
 
 interface SecurityLockProps {
@@ -24,11 +26,12 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
   const [signingOut, setSigningOut] = useState(false);
   const unsaved = useSyncExternalStore(subscribeUnsaved, getUnsaved);
   const [outWarned, setOutWarned] = useState(false);
-  // How this account signs in: a password, Google, or both. An account made
-  // with Google has no password to type here.
+  // How this account signs in: a password, Google, Apple, or more than one.
+  // An account made with Google or Apple has no password to type here.
   const google = signsInWithGoogle(auth.currentUser);
-  const withPassword = hasPassword(auth.currentUser) || !google;
-  const [googleBusy, setGoogleBusy] = useState(false);
+  const apple = signsInWithApple(auth.currentUser);
+  const withPassword = hasPassword(auth.currentUser) || (!google && !apple);
+  const [busyWith, setBusyWith] = useState<'google' | 'apple' | null>(null);
 
   // Real TOTP second factor: set when reauth reports the account has 2FA
   const [totpResolver, setTotpResolver] = useState<MultiFactorResolver | null>(null);
@@ -70,7 +73,7 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
-  const logAttempt = async (success: boolean, method: 'PASSWORD' | 'MFA' | 'BIOMETRIC' | 'GOOGLE') => {
+  const logAttempt = async (success: boolean, method: 'PASSWORD' | 'MFA' | 'BIOMETRIC' | 'GOOGLE' | 'APPLE') => {
       if (!auth.currentUser) return;
       try {
           await addDoc(collection(db, `users/${auth.currentUser.uid}/security_logs`), {
@@ -124,26 +127,28 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
     }
   };
 
-  const handleGoogleUnlock = async () => {
+  const handleProviderUnlock = async (via: 'google' | 'apple') => {
     if (!auth.currentUser) return;
-    setGoogleBusy(true);
+    const method = via === 'apple' ? 'APPLE' : 'GOOGLE';
+    setBusyWith(via);
     setError('');
     setInfo('');
     try {
-        await reauthenticateWithGoogle(auth.currentUser);
+        if (via === 'apple') await reauthenticateWithApple(auth.currentUser);
+        else await reauthenticateWithGoogle(auth.currentUser);
         onUnlock();
-        void logAttempt(true, 'GOOGLE');
+        void logAttempt(true, method);
     } catch (err: any) {
         if (isMfaRequiredError(err)) {
             setTotpResolver(mfaResolverFromError(err));
-        } else if (!isGoogleCancel(err)) {
-            // Another person's Google account is a failed unlock; being
-            // offline or Google not answering is not.
-            if (err?.code === 'auth/user-mismatch') void logAttempt(false, 'GOOGLE');
-            setError(googleErrorMessage(err));
+        } else if (!(via === 'apple' ? isAppleCancel(err) : isGoogleCancel(err))) {
+            // Another person's account is a failed unlock; being offline or
+            // Google or Apple not answering is not.
+            if (err?.code === 'auth/user-mismatch') void logAttempt(false, method);
+            setError(via === 'apple' ? appleErrorMessage(err) : googleErrorMessage(err));
         }
     } finally {
-        setGoogleBusy(false);
+        setBusyWith(null);
     }
   };
 
@@ -264,7 +269,7 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
 
             <button
                 type="submit"
-                disabled={loading || googleBusy || password.length === 0}
+                disabled={loading || busyWith !== null || password.length === 0}
                 className="w-full bg-sage text-white py-4 rounded-2xl text-lg font-semibold shadow-soft hover:bg-sage/90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
                 {loading ? 'Verifying...' : 'Unlock wallet'}
@@ -272,7 +277,7 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
             </>
             )}
 
-            {google && googleSignInAvailable() && (
+            {((google && googleSignInAvailable()) || (apple && appleSignInAvailable())) && (
                 <>
                     {withPassword && (
                         <div className="relative flex items-center gap-2 py-4">
@@ -281,7 +286,18 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
                             <div className="h-px bg-black/5 flex-1"></div>
                         </div>
                     )}
-                    <GoogleButton label="Unlock with Google" busyLabel="Checking with Google…" busy={googleBusy} disabled={loading} onClick={handleGoogleUnlock} />
+                    <div className="space-y-3">
+                        {apple && appleSignInAvailable() && (
+                            <AppleButton busyLabel="Checking with Apple…" busy={busyWith === 'apple'} disabled={loading || busyWith !== null} onClick={() => void handleProviderUnlock('apple')} />
+                        )}
+                        {google && googleSignInAvailable() && (
+                            <GoogleButton
+                                // Beside Apple's button, whose title Apple fixes, the same words.
+                                label={apple && appleSignInAvailable() ? 'Continue with Google' : 'Unlock with Google'}
+                                busyLabel="Checking with Google…" busy={busyWith === 'google'} disabled={loading || busyWith !== null}
+                                onClick={() => void handleProviderUnlock('google')} />
+                        )}
+                    </div>
                 </>
             )}
 

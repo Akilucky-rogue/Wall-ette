@@ -20,12 +20,14 @@ const config: CapacitorConfig = {
       smallIcon: 'ic_stat_wallette',
       iconColor: '#7D937A',
     },
-    // Sign in with Google (services/googleSignIn.ts). Only Google is built in:
-    // no Facebook SDK (it would add the advertising-ID permission Play asks
-    // about), no Apple or X. android/gradle.properties says the same, so a
-    // build without `cap sync` leaves them out too.
+    // Sign in with Google, and with Apple on the iPhone (services/socialLogin.ts).
+    // No Facebook SDK (it would add the advertising-ID permission Play asks
+    // about), and no X. Apple needs no SDK: the iPhone uses Apple's own
+    // framework, and the plugin refuses Apple unless it's listed here. Android
+    // never offers it, so android/gradle.properties leaves Apple out with the
+    // others for a build without `cap sync`.
     SocialLogin: {
-      providers: { google: true, facebook: false, apple: false, twitter: false },
+      providers: { google: true, facebook: false, apple: true, twitter: false },
       logLevel: 1,
     },
     // Google Play billing (services/billing.ts): only Wall-ette's server

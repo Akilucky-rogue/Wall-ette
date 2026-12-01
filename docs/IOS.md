@@ -16,7 +16,8 @@ in the project doc "Plan iPhone launch".
   so every cloud build of a version is new to App Store Connect.
 - **Info.plist:** Face ID's reason, standard encryption only
   (`ITSAppUsesNonExemptEncryption` false, so TestFlight asks nothing about
-  export compliance), arm64.
+  export compliance), arm64; Google's URL scheme once its iOS client exists.
+- **Entitlements** (`ios/App/App/App.entitlements`): Sign in with Apple.
 - **Privacy manifest** (`ios/App/App/PrivacyInfo.xcprivacy`): no tracking;
   UserDefaults (CA92.1) and file timestamps (C617.1), used by the sign-in and
   Filesystem plugins.
@@ -38,9 +39,14 @@ in the project doc "Plan iPhone launch".
   and banners make it inactive too.
 - **Crash reports:** off on iPhone until the build carries Firebase's
   `GoogleService-Info.plist` (below); the switch in Account is hidden there.
-- **Google sign-in:** hidden on iPhone until its iOS client exists
-  (`GOOGLE_IOS_CLIENT_ID` in `services/googleSignIn.ts`, below). Email
-  sign-in works. Google-only accounts can't sign in on iPhone until then.
+- **Sign in with Apple and Google** (from 1.12.0, below): both or neither.
+  Google shows on iPhone only beside Apple (App Review Guideline 4.8), so
+  until Sign in with Apple is set up (`APPLE_SIGN_IN_ON`) and Google's iOS
+  client exists (`GOOGLE_IOS_CLIENT_ID`, both in `services/socialLogin.ts`),
+  iPhone signs in with email only. Apple's button comes first on iPhone,
+  Google's first elsewhere. Android never offers Apple: an account made with
+  Apple signs in there with its email, after setting a password with Forgot
+  password (Apple's relay forwards the email).
 - **Spacing at the top and bottom** (`html.platform-ios`, set by
   `markPlatform()`; rules in index.html): iPhones' insets are taller than
   Android's (59-62pt under the clock on Dynamic Island iPhones, 34pt at the
@@ -92,9 +98,9 @@ in the project doc "Plan iPhone launch".
    profile may carry capabilities the app doesn't use yet). Keep "Enable as
    a primary App ID"; leave everything else as it is (In-App Purchase comes
    on by itself). The "Finish Setting up Sign in with Apple" panel's later
-   steps (a Services ID for the web app and Android, a key so Firebase can
-   sign in and revoke Apple tokens when an account is deleted, email
-   sources) wait until Sign in with Apple is built.
+   steps (a Services ID for the web app, a key so Firebase can revoke Apple
+   tokens when an account is deleted, email sources) are in "Sign in with
+   Apple and Google", below.
 2. **Distribution certificate.** Make a signing request on the PC, in
    **PowerShell**, in a folder outside the repo such as
    `C:\Users\ADMIN\Documents\apple-signing`. Not Git Bash: it rewrites the
@@ -162,16 +168,82 @@ in the project doc "Plan iPhone launch".
    Wall-ette. External testers (anyone else, up to 10,000) need a short beta
    review, a privacy policy link, a description and "What to Test".
 
+## Sign in with Apple and Google (1.12.0)
+
+In the code: `services/appleSignIn.ts` (Apple's sheet on iPhone through
+@capgo/capacitor-social-login, Firebase's popup on the web),
+`services/socialLogin.ts` (the plugin, and where each way is offered),
+`components/ui/AppleButton.tsx`, and Apple beside Google in sign-in, the lock
+screen, two-factor sign-in and Delete account. The iPhone app asks for Sign in
+with Apple in `ios/App/App/App.entitlements` (`CODE_SIGN_ENTITLEMENTS` on the
+App target), and `capacitor.config.ts` lists Apple so the plugin allows it.
+
+How it works:
+
+- **iPhone:** each sign-in makes a random nonce; Apple gets its SHA-256 and
+  writes it into the identity token, Firebase gets the nonce and checks them
+  (`utils/sha256.ts` has a plain SHA-256 for pages without Web Crypto). Apple
+  gives the name on the first sign-in only, outside the token, so the app
+  saves it as the display name.
+- **Web:** Firebase's popup, through the Services ID; Firebase keeps the name.
+- **Deleting an account** (Guideline 5.1.1(v)): an account with Apple confirms
+  with Apple even if it has a password. That sign-in hands back a one-time
+  code (iPhone, valid five minutes) or an access token (web), and just before
+  the account goes, Firebase revokes it with Apple (`revokeAppleAccess`). The
+  JavaScript SDK revokes access tokens only, so the code goes to Firebase's
+  `accounts:revokeToken` endpoint as Firebase's iOS SDK sends it. Best effort:
+  the account is deleted either way. On Android the delete sheet says where
+  to stop it instead (iPhone Settings → your name → Sign in with Apple).
+- **The website** (`site/src/lib/provider-sign-in.ts`,
+  `SignInButtons.tsx`) has the same buttons and its own `APPLE_SIGN_IN_ON`.
+
+Set-up, once (owner):
+
+1. **Firebase, the iPhone app:** Project settings → General → Add app → iOS,
+   bundle ID `com.wallette.app`. Firebase makes the iOS OAuth client; its
+   `CLIENT_ID` (public) goes into `GOOGLE_IOS_CLIENT_ID`, and in the same
+   change its reversed form (`com.googleusercontent.apps.…`) into
+   `ios/App/App/Info.plist` as a URL scheme (`CFBundleURLTypes`): without it
+   Google's SDK stops the app at the button. `scripts/check-sign-in.mjs`
+   checks the two agree, and the cloud build runs it. The downloaded
+   `GoogleService-Info.plist` stays private (gitignored).
+2. **Apple, a Sign in with Apple key:** Keys → + → Sign in with Apple →
+   Configure → primary App ID Wallette. Download the .p8 once and note the
+   Key ID. It stays with the owner, never in the repo.
+3. **Apple, a Services ID** for the web: Identifiers → + → Services IDs,
+   `com.wallette.app.signin`, Sign in with Apple → Configure: primary App ID
+   Wallette; domains `wall-ette.com` and `wall-e-7a113.firebaseapp.com`;
+   return URLs `https://wall-ette.com/__/auth/handler` and
+   `https://wall-e-7a113.firebaseapp.com/__/auth/handler` (the app's
+   authDomain is wall-ette.com, `services/firebaseConfig.ts`).
+4. **Firebase, the Apple provider:** Authentication → Sign-in method → Apple →
+   Enable; the Services ID; under OAuth code flow the team ID, the Key ID and
+   the .p8's text. Firebase needs the key to revoke tokens.
+5. **Apple, email sources:** Services → Sign in with Apple for Email
+   Communication → add `noreply@wall-e-7a113.firebaseapp.com`, so reset
+   emails reach people who hide their address.
+6. **The button's logo:** Apple's logo-only SVGs from
+   developer.apple.com/design/resources (Sign in with Apple), white and
+   black, as `public/brand/apple-logo-white.svg` and `apple-logo-black.svg`,
+   and the same in `site/public/brand/`. Without them the button shows its
+   title alone.
+7. **Switch on:** `APPLE_SIGN_IN_ON = true` in `services/socialLogin.ts` and
+   in `site/src/lib/provider-sign-in.ts`.
+
+The App Store profile must allow Sign in with Apple. One made after the App
+ID had it does; if not, the cloud build stops at Signing and says so: in
+Apple Developer → Profiles, open it, Edit, Save, download it again and update
+`IOS_APPSTORE_PROFILE`.
+
+To test (TestFlight and the web beta): a new account with Apple, sharing the
+email and hiding it (the name should appear in Account and Family); signing
+in again; the lock screen and two-factor sign-in with Apple; Google on iPhone;
+an email that already has an account ("Sign in the way you did before");
+deleting a test account made with Apple, then iPhone Settings → your name →
+Sign in with Apple should no longer list Wall·ette.
+
 ## Before the App Store (later steps)
 
-- **Google sign-in:** Firebase console → Project settings → Add app → iOS,
-  bundle ID `com.wallette.app`. Firebase makes the iOS OAuth client; its
-  client ID (public) goes into `GOOGLE_IOS_CLIENT_ID`, and its reversed form
-  into Info.plist as a URL scheme. The downloaded `GoogleService-Info.plist`
-  stays private.
-- **Sign in with Apple** (required once Google is offered, guideline 4.8):
-  the App ID capability, Firebase Auth's Apple provider (a Services ID and a
-  Sign in with Apple key), and the button.
 - **Crash reports on iPhone:** `GoogleService-Info.plist` written into the
   build from a secret, plus a build step that copies it into the app; then
   `crashReportsSupported()` includes iOS.

@@ -105,6 +105,11 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Sign in with Apple asked for (App.entitlements), and Google's iOS client
+      # with its URL scheme in Info.plist: without it Google's SDK stops the app.
+      - name: Sign-in checks
+        run: node scripts/check-sign-in.mjs
+
       - name: Web code
         run: npm run build
 
@@ -169,6 +174,10 @@ jobs:
             || { echo "::error::IOS_APPSTORE_PROFILE isn't a provisioning profile: paste the .mobileprovision as base64 (docs/IOS.md)"; exit 1; }
           UUID=$(plutil -extract UUID raw -o - "$RUNNER_TEMP/profile.plist")
           NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist")
+          # The app asks for Sign in with Apple (App.entitlements), so the
+          # profile has to allow it: one made before the App ID had it doesn't.
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.applesignin' "$RUNNER_TEMP/profile.plist" > /dev/null 2>&1 \
+            || { echo "::error::The profile \"$NAME\" doesn't allow Sign in with Apple: in Apple Developer → Profiles, open it, Edit, Save, download it again and paste it into IOS_APPSTORE_PROFILE as base64 (docs/IOS.md)"; exit 1; }
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$d"
             cp "$RUNNER_TEMP/profile.mobileprovision" "$d/$UUID.mobileprovision"

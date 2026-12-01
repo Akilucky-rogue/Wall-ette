@@ -4,12 +4,15 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../services/mfa';
 import { googleErrorMessage, googleSignInAvailable, isGoogleCancel, signInWithGoogle } from '../services/googleSignIn';
+import { appleErrorMessage, appleSignInAvailable, isAppleCancel, signInWithApple } from '../services/appleSignIn';
+import { platform } from '../services/socialLogin';
 import { sendResetLink } from '../services/passwordReset';
 import { isEmailLike, suggestEmail } from '../utils/emailHints';
 import { log } from '../utils/log';
 import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../utils/site';
 import { Mascot, TAGLINE, Wordmark } from './ui/Brand';
 import { GoogleButton } from './ui/GoogleButton';
+import { AppleButton } from './ui/AppleButton';
 import { RangoliCorner, SplashGarden } from './ui/Decor';
 
 // Bump when the website's terms or privacy policy change materially —
@@ -75,21 +78,21 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
     }
   };
 
-  // Sign in with Google: an existing account signs in; a new one is created,
-  // with the consent the note beside the button asks for recorded the same
-  // way as an email sign-up's.
-  const [googleBusy, setGoogleBusy] = useState(false);
-  const handleGoogle = async () => {
+  // Sign in with Google or Apple: an existing account signs in; a new one is
+  // created, with the consent the note beside the buttons asks for recorded
+  // the same way as an email sign-up's.
+  const [busyWith, setBusyWith] = useState<'google' | 'apple' | null>(null);
+  const handleProvider = async (via: 'google' | 'apple') => {
     setError('');
-    setGoogleBusy(true);
+    setBusyWith(via);
     try {
-      const { credential, isNewUser } = await signInWithGoogle();
+      const { credential, isNewUser } = via === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (isNewUser) {
         setDoc(doc(db, 'users', credential.user.uid), {
             termsAccepted: true,
             termsVersion: TERMS_VERSION,
             termsAcceptedAt: serverTimestamp(),
-            termsAcceptedVia: 'google',
+            termsAcceptedVia: via,
         }, { merge: true }).catch(() => log.warn('Consent record write failed'));
         onAuthSuccess?.('register');
       } else {
@@ -99,14 +102,23 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
       if (isMfaRequiredError(err)) {
         setTotpResolver(mfaResolverFromError(err));
         setError('');
-      } else if (!isGoogleCancel(err)) {
-        log.warn('Google sign-in failed:', err?.code ?? err?.message);
-        setError(googleErrorMessage(err));
+      } else if (!(via === 'apple' ? isAppleCancel(err) : isGoogleCancel(err))) {
+        log.warn(`${via} sign-in failed:`, err?.code ?? err?.message);
+        setError(via === 'apple' ? appleErrorMessage(err) : googleErrorMessage(err));
       }
     } finally {
-      setGoogleBusy(false);
+      setBusyWith(null);
     }
   };
+  const withGoogle = googleSignInAvailable();
+  const withApple = appleSignInAvailable();
+  // Apple's button first on the iPhone, Google's first elsewhere.
+  const providerButtons = [
+    withGoogle && <GoogleButton key="google" label="Continue with Google" busy={busyWith === 'google'} disabled={loading || busyWith !== null} onClick={() => void handleProvider('google')} />,
+    withApple && <AppleButton key="apple" busy={busyWith === 'apple'} disabled={loading || busyWith !== null} onClick={() => void handleProvider('apple')} />,
+  ];
+  const providerNames = [withGoogle && 'Google', withApple && 'Apple'].filter(Boolean);
+  if (platform() === 'ios') { providerButtons.reverse(); providerNames.reverse(); }
 
   const getErrorMessage = (code: string, message: string) => {
       switch (code) {
@@ -382,11 +394,11 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
         </div>
         ) : (
         <>
-        {googleSignInAvailable() && (
+        {(withGoogle || withApple) && (
         <div className="space-y-3 mb-5">
-          <GoogleButton label="Continue with Google" busy={googleBusy} disabled={loading} onClick={handleGoogle} />
+          {providerButtons}
           <p className="text-[11px] text-muted-taupe leading-relaxed text-center px-1">
-            Continuing with Google signs you in, or creates your wallet the first time, and means you agree to the{' '}
+            Continuing with {providerNames.join(' or ')} signs you in, or creates your wallet the first time, and means you agree to the{' '}
             <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold underline">Terms &amp; Conditions</a>{' '}
             and{' '}
             <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold underline">Privacy policy</a>.
@@ -448,7 +460,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
 
           <button
             type="submit"
-            disabled={loading || googleBusy || (!isLogin && !agreed)}
+            disabled={loading || busyWith !== null || (!isLogin && !agreed)}
             className="w-full bg-sage text-white py-4 rounded-2xl text-lg font-semibold shadow-soft hover:bg-sage/90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-4"
           >
             {loading ? 'Processing...' : (isLogin ? 'Sign in' : 'Sign up')}

@@ -6,7 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../services/plan';
 import { opens } from '../services/planRules';
 import { getUpdateState, installUpdate, restartToUpdate, subscribe } from '../services/appUpdates';
-import { latestNotes, RELEASE_NOTES } from '../services/releaseNotes';
+import { latestNotes, notesFor } from '../services/releaseNotes';
+import { PLATFORM } from '../utils/platform';
 import { recentUnlocks } from '../services/securityLog';
 import { openAt } from '../utils/screenSection';
 import { useBackHandler } from '../utils/backStack';
@@ -27,7 +28,7 @@ const TONE: Record<NotificationTone, string> = {
 const RELEASE = {
   versionCode: __APP_BUILD__,
   version: __APP_VERSION__,
-  first: RELEASE_NOTES.find(n => n.versionCode === __APP_BUILD__)?.items[0] ?? null,
+  first: notesFor(PLATFORM).find(n => n.versionCode === __APP_BUILD__)?.items[0] ?? null,
 };
 
 interface NotificationCenterProps {
@@ -240,7 +241,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
         document.body,
       )}
 
-      {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__)} onClose={() => setNotesOpen(false)} />}
+      {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__, notesFor(PLATFORM))} onClose={() => setNotesOpen(false)} />}
     </>
   );
 };

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { checkForUpdate, checkIfDue, closeBanner, getUpdateState, restartToUpdate, subscribe, updateNow } from '../services/appUpdates';
-import { markSeen, notesToShow, readSeenVersion, type ReleaseNote } from '../services/releaseNotes';
+import { markSeen, notesFor, notesToShow, readSeenVersion, type ReleaseNote } from '../services/releaseNotes';
 import { deployedBuild, isStale, WEB_MIN_GAP_MS, WEB_RECHECK_MS } from '../services/webVersion';
 import WhatsNewSheet from './WhatsNewSheet';
 import NotifyAskSheet, { askedToNotify, markAskedToNotify } from './NotifyAskSheet';
@@ -37,7 +37,7 @@ const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const pending = notesToShow(readSeenVersion(), __APP_BUILD__, signedInThisRun);
+    const pending = notesToShow(readSeenVersion(), __APP_BUILD__, signedInThisRun, notesFor(Capacitor.getPlatform()));
     if (pending.length) setNotes(pending);
     else markSeen(__APP_BUILD__);
     const timer = setTimeout(() => { void checkForUpdate(); }, CHECK_DELAY_MS);

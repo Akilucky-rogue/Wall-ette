@@ -120,10 +120,18 @@ Plain React context — no Redux/Zustand.
   `signInWithCredential`; on the web, `signInWithPopup`, through `authDomain: "wall-ette.com"`
   (Firebase Hosting's custom domain for the project, so the popup's handler is
   `wall-ette.com/__/auth/handler`, an authorized redirect URI on the web client, and not the
-  project's firebaseapp.com address). A first Google sign-in creates the
-  account and records the terms consent the note beside the button asks for. The lock screen,
-  Change password and Delete account follow the account's providers (password, Google or
-  both). Setup outside the code: docs/PLAY_SUBMISSION.md §5a.
+  project's firebaseapp.com address). On iPhone (from 1.12.0), the same plugin with the app's
+  iOS client, shown only beside Sign in with Apple. **Sign in with Apple**
+  (`services/appleSignIn.ts`, from 1.12.0, iPhone and web, never Android): Apple's sheet on
+  iPhone, with a random nonce whose SHA-256 Apple puts in the identity token, then
+  `signInWithCredential`; Firebase's popup on the web. `services/socialLogin.ts` holds the
+  plugin and where each way is offered (`APPLE_SIGN_IN_ON`, `GOOGLE_IOS_CLIENT_ID`). A first
+  Google or Apple sign-in creates the account and records the terms consent the note beside
+  the buttons asks for (`termsAcceptedVia`). The lock screen, two-factor sign-in, Change
+  password and Delete account follow the account's providers (password, Google, Apple).
+  Deleting an account with Apple confirms with Apple and revokes Wall·ette's Apple token
+  through Firebase first (Guideline 5.1.1(v)). Setup outside the code:
+  docs/PLAY_SUBMISSION.md §5a (Google) and docs/IOS.md (Apple, Google on iPhone).
   Signing out and account deletion go
   through `services/session.ts`, which also removes the user's data from the device: the
   `localStorage` mirror (keys ending in `_<uid>`) and Firestore's offline cache, then

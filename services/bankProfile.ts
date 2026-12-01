@@ -18,13 +18,14 @@
 import { categorizeNarration, cleanNarration } from './categorize';
 import { accountLast4 } from './accounts';
 import type { StatementRow } from './statementImport';
+import { isoDay, NUMERIC_DATE, readDateText, type DateOrder } from './statementValues';
 
 /** A cell as the spreadsheet reader gives it (IDFCBankParser.readGrid). */
 export type Cell = string | number | boolean | Date | null | undefined;
 export type Grid = readonly (readonly Cell[])[];
 
 /** How numeric dates are written: day first (as Indian banks do) or month first. */
-export type DateOrder = 'dmy' | 'mdy';
+export type { DateOrder };
 
 /**
  * How money is written: 'split', a money-out and a money-in column; 'drcr',
@@ -168,59 +169,26 @@ export function matchProfile<P extends Pick<BankProfile, 'signature' | 'updatedA
 
 // ── Dates ───────────────────────────────────────────────────────────────────
 
-const MONTHS: Record<string, number> = {
-  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
-};
-const monthOf = (word: string): number | undefined => {
-  const w = word.toLowerCase();
-  const m = MONTHS[w.slice(0, 3)];
-  // A month's name or its start ("Sept", "October"), not any word starting so.
-  const full = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-  return m !== undefined && full[m - 1].startsWith(w) ? m : undefined;
-};
-
 /** Excel's day numbers for 2000 to 2099. */
 const SERIAL_FIRST = 36526;
 const SERIAL_LAST = 73050;
-
-function dayOf(y: number, m: number, d: number): string | null {
-  const year = y < 100 ? 2000 + y : y;
-  if (year < 1990 || year > 2099 || m < 1 || m > 12 || d < 1) return null;
-  const probe = new Date(year, m - 1, d);
-  if (probe.getFullYear() !== year || probe.getMonth() !== m - 1 || probe.getDate() !== d) return null;
-  return `${year}-${pad(m)}-${pad(d)}`;
-}
-
-const END = '(?:$|[\\sT,])';
-const YEAR_FIRST = new RegExp(`^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})${END}`);
-const DAY_NAMED = new RegExp(`^(\\d{1,2})[\\s\\-/.,]*([A-Za-z]{3,9})\\.?[\\s\\-/.,]*(\\d{4}|\\d{2})${END}`);
-const NAMED_DAY = new RegExp(`^([A-Za-z]{3,9})\\.?[\\s\\-/.]*(\\d{1,2})(?:st|nd|rd|th)?,?[\\s\\-/.]*(\\d{4}|\\d{2})${END}`);
-const NUMERIC = new RegExp(`^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4}|\\d{2})${END}`);
 
 /**
  * A day from a date cell, as YYYY-MM-DD: a spreadsheet date, Excel's day
  * number, or text. Text with a month's name reads either way round ("01 Oct
  * 2026", "Oct 1, 2026"), year-first text too; other numeric text in the
  * order given. A time after the date is ignored. Null for anything else.
+ * Text goes through statementValues.ts readDateText, as in every reader.
  */
 export function readDay(c: Cell, order: DateOrder): string | null {
   if (c instanceof Date) return isNaN(c.getTime()) ? null : localDay(c);
   if (typeof c === 'number') {
     if (!Number.isFinite(c) || c < SERIAL_FIRST || c >= SERIAL_LAST + 1) return null;
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(c) * 86_400_000);
-    return dayOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    return isoDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
   const s = cellText(c);
-  if (!s) return null;
-  let m = YEAR_FIRST.exec(s);
-  if (m) return dayOf(+m[1], +m[2], +m[3]);
-  m = DAY_NAMED.exec(s);
-  if (m) { const mon = monthOf(m[2]); return mon ? dayOf(+m[3], mon, +m[1]) : null; }
-  m = NAMED_DAY.exec(s);
-  if (m) { const mon = monthOf(m[1]); return mon ? dayOf(+m[3], mon, +m[2]) : null; }
-  m = NUMERIC.exec(s);
-  if (m) return order === 'mdy' ? dayOf(+m[3], +m[1], +m[2]) : dayOf(+m[3], +m[2], +m[1]);
-  return null;
+  return s ? readDateText(s, order) : null;
 }
 
 /**
@@ -234,7 +202,7 @@ export function guessDateOrder(cells: readonly Cell[]): { order: DateOrder; sure
   let numeric = false;
   for (const c of cells) {
     if (typeof c !== 'string') continue;
-    const m = NUMERIC.exec(cellText(c));
+    const m = NUMERIC_DATE.exec(cellText(c));
     if (!m) continue;
     numeric = true;
     if (+m[1] > 12 && +m[2] <= 12) dayFirst = true;

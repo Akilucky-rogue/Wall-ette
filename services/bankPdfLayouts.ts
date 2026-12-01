@@ -16,6 +16,8 @@
  * test them in Node.
  */
 
+import { monthNumber, rowDay } from './statementValues';
+
 export interface PdfItem { text: string; x: number; y: number; w: number }
 
 export type BankId = 'kotak' | 'saraswat' | 'union' | 'sbi';
@@ -68,17 +70,14 @@ export function readMoney(text: string): { value: number; mark: 'CR' | 'DR' | nu
 const signed = (money: { value: number; mark: 'CR' | 'DR' | null }): number =>
   money.mark === 'DR' ? -Math.abs(money.value) : money.value;
 
-const MONTHS: Record<string, string> = {
-  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
-  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
-};
-
+/**
+ * A row's day from the date's parts, through the month names and day rules
+ * every reader shares (statementValues.ts): an impossible day (31 Feb) still
+ * comes out, and Import counts its row as unreadable.
+ */
 function isoDate(day: string, month: string, year: string): string | null {
-  const mm = /^\d+$/.test(month) ? month.padStart(2, '0') : MONTHS[month.slice(0, 3).toLowerCase()];
-  const yyyy = year.length === 2 ? `20${year}` : year;
-  const dd = day.padStart(2, '0');
-  if (!mm || Number(mm) < 1 || Number(mm) > 12 || Number(dd) < 1 || Number(dd) > 31) return null;
-  return `${yyyy}-${mm}-${dd}`;
+  const mm = /^\d+$/.test(month) ? Number(month) : monthNumber(month);
+  return mm === undefined ? null : rowDay(Number(year), mm, Number(day));
 }
 
 // ── Layouts ─────────────────────────────────────────────────────────────────

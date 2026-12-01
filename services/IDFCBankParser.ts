@@ -13,7 +13,8 @@ import * as XLSX from 'xlsx';
 import { log } from '../utils/log';
 import { categorizeNarration, cleanNarration } from './categorize';
 import { accountLast4 } from './accounts';
-import { bankFromText, type Cell, type Grid } from './bankProfile';
+import { bankFromText, readDay, type Cell, type Grid } from './bankProfile';
+import { plainAmount } from './statementValues';
 
 /**
  * No transactions table this reader knows: a bank Wall-ette can't read yet.
@@ -287,12 +288,12 @@ export class IDFCBankParser {
       if (opening === -1 || debits === -1 || credits === -1) continue;
       const closing = labels.findIndex(c => /^closing bal/.test(c));
       const values = data[i + 1] || [];
-      openingBalance = this.parseAmount(values[opening]);
+      openingBalance = plainAmount(values[opening]);
       openingKnown = (values[opening] ?? '').toString().trim() !== '';
-      totalDebit = this.parseAmount(values[debits]);
-      totalCredit = this.parseAmount(values[credits]);
+      totalDebit = plainAmount(values[debits]);
+      totalCredit = plainAmount(values[credits]);
       if (closing !== -1) {
-        closingBalance = this.parseAmount(values[closing]);
+        closingBalance = plainAmount(values[closing]);
         closingKnown = (values[closing] ?? '').toString().trim() !== '';
       }
       break;
@@ -345,14 +346,17 @@ export class IDFCBankParser {
     bank: string
   ): Transaction | null {
     
-    // Parse date
-    const date = this.parseDate(txnDate);
+    // The day, as the statement's own local day (statementValues.ts, as in
+    // every reader): IDFC FIRST's 01-Oct-2026, HDFC's 01/10/26 (day first).
+    // Never through toISOString(), which shifted every row a day earlier for
+    // IST users (a 17-Jun row became 16-Jun).
+    const date = readDay(txnDate, 'dmy');
     if (!date) return null;
-    const parsedValueDate = this.parseDate(valueDate);
+    const parsedValueDate = readDay(valueDate, 'dmy');
 
     // Parse amounts - CRITICAL: Debit = EXPENSE, Credit = INCOME
-    const debitAmount = this.parseAmount(debit);
-    const creditAmount = this.parseAmount(credit);
+    const debitAmount = plainAmount(debit);
+    const creditAmount = plainAmount(credit);
 
     // Determine transaction type
     const isExpense = debitAmount > 0;
@@ -374,10 +378,7 @@ export class IDFCBankParser {
 
     return {
       id: this.generateId(),
-      // LOCAL date, not toISOString(): parseDate returns local midnight, and
-      // toISOString() converts to UTC — which shifted every transaction one
-      // day earlier for IST users (a 17-Jun txn became 16-Jun).
-      date: this.toLocalISO(date),
+      date,
       description,
       amount,
       type,
@@ -385,8 +386,8 @@ export class IDFCBankParser {
       paymentMethod: this.detectPaymentMethod(description),
       notes: metadata.notes,
       tags: metadata.tags,
-      balance: balance === undefined || balance === null || balance === '' ? undefined : this.parseAmount(balance),
-      valueDate: parsedValueDate ? this.toLocalISO(parsedValueDate) : undefined,
+      balance: balance === undefined || balance === null || balance === '' ? undefined : plainAmount(balance),
+      valueDate: parsedValueDate ?? undefined,
       chequeNumber: chequeNo?.toString() || undefined,
       source: bank,
       rawData: {
@@ -430,57 +431,6 @@ export class IDFCBankParser {
     // note (fromExcel), as PDF rows do. (Up to 1.5.8 this saved "UPI ID: DR",
     // the debit marker read as an ID; Vault's details skip those.)
     return { notes, tags };
-  }
-
-  /**
-   * Parse date from various formats
-   */
-  private static parseDate(dateStr: any): Date | null {
-    if (!dateStr) return null;
-    if (dateStr instanceof Date) return isNaN(dateStr.getTime()) ? null : dateStr;
-
-    const str = dateStr.toString().trim();
-    const months: { [key: string]: number } = {
-      'jan': 0, 'feb': 1, 'mar': 2, 'apr': 3, 'may': 4, 'jun': 5,
-      'jul': 6, 'aug': 7, 'sep': 8, 'oct': 9, 'nov': 10, 'dec': 11
-    };
-    const year = (y: string) => (y.length === 2 ? 2000 + parseInt(y) : parseInt(y));
-    const valid = (y: number, m: number, d: number) => {
-      const date = new Date(y, m, d);
-      return date.getMonth() === m && date.getDate() === d ? date : null;
-    };
-
-    // DD-MMM-YYYY (IDFC FIRST), also DD MMM YY
-    const named = /^(\d{1,2})[\s\-\/]([A-Za-z]{3})[A-Za-z]*[\s\-\/,]+(\d{2}|\d{4})$/.exec(str);
-    if (named) {
-      const month = months[named[2].toLowerCase()];
-      return month === undefined ? null : valid(year(named[3]), month, parseInt(named[1]));
-    }
-
-    // DD/MM/YY or DD/MM/YYYY (HDFC). Indian statements put the day first;
-    // new Date() would read 01/02/26 as January 2nd.
-    const numeric = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/.exec(str);
-    if (numeric) return valid(year(numeric[3]), parseInt(numeric[2]) - 1, parseInt(numeric[1]));
-
-    // YYYY-MM-DD
-    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
-    if (iso) return valid(parseInt(iso[1]), parseInt(iso[2]) - 1, parseInt(iso[3]));
-
-    return null;
-  }
-
-  /** Format a local-time Date as YYYY-MM-DD without UTC conversion. */
-  private static toLocalISO(d: Date): string {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
-
-  /**
-   * Parse amount from string/number
-   */
-  private static parseAmount(value: any): number {
-    if (!value) return 0;
-    const cleaned = value.toString().replace(/,/g, '').trim();
-    return parseFloat(cleaned) || 0;
   }
 
   /**

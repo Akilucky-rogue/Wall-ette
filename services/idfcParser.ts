@@ -9,6 +9,7 @@ import { log } from '../utils/log';
 import { categorizeNarration, cleanNarration } from './categorize';
 import { detectBank, parseBankStatement, type BankRow } from './bankPdfLayouts';
 import { headerLast4 } from './accounts';
+import { monthNumber, plainAmount, rowDay } from './statementValues';
 
 type TransactionNature = 
     | 'CONSUMPTION'
@@ -193,10 +194,6 @@ const DATE_TOKEN = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/;
 const AMT_TOKEN = /^-?[\d,]+\.\d{2}$/;
 // Characters per line in IDFC's Particulars column; longer narrations wrap.
 const NARRATION_WIDTH = 30;
-const MONTH_NUM: Record<string, string> = {
-    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
-    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
-};
 
 interface TableRow { date: string; desc: string; deb: number | null; cre: number | null; bal: number | null; lastLine: string }
 interface TableResult {
@@ -233,7 +230,7 @@ function parseIDFCTable(pages: PdfItem[][]): TableResult {
             const joined = texts.join(' ');
             if (!summary && /Opening\s*Balance/i.test(joined) && /Total\s*Debit/i.test(joined)) {
                 const next = lines[i + 1];
-                const nums = next ? next.filter(it => AMT_TOKEN.test(it.text)).map(it => parseAmount(it.text)) : [];
+                const nums = next ? next.filter(it => AMT_TOKEN.test(it.text)).map(it => plainAmount(it.text)) : [];
                 if (nums.length === 4) {
                     summary = { opening: nums[0], totDeb: nums[1], totCre: nums[2], closing: nums[3] };
                 }
@@ -270,9 +267,11 @@ function parseIDFCTable(pages: PdfItem[][]): TableResult {
             if (tableEnded) continue;
 
             const m = DATE_TOKEN.exec(texts[0]);
-            const month = m ? MONTH_NUM[m[2].toLowerCase()] : undefined;
+            const month = m ? monthNumber(m[2]) : undefined;
             if (m && month) {
-                const date = `${m[3]}-${month}-${m[1].padStart(2, '0')}`;
+                // An impossible day (31-Feb) stays as printed, so Import
+                // counts the row as unreadable (statementValues.ts rowDay).
+                const date = rowDay(+m[3], month, +m[1]) ?? texts[0];
                 let deb: number | null = null, cre: number | null = null, bal: number | null = null;
                 const desc: string[] = [];
                 for (let j = 1; j < ln.length; j++) {
@@ -280,7 +279,7 @@ function parseIDFCTable(pages: PdfItem[][]): TableResult {
                     const center = it.x + it.w / 2;
                     if (DATE_TOKEN.test(it.text) && center < bounds.partX) continue; // value-date column
                     if (AMT_TOKEN.test(it.text) && center > bounds.chqD) {
-                        const v = parseAmount(it.text);
+                        const v = plainAmount(it.text);
                         if (center < bounds.dc) deb = v;
                         else if (center < bounds.cb) cre = v;
                         else bal = v;
@@ -509,43 +508,19 @@ function classifyTransaction(description: string, isCredit: boolean): {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// AMOUNT PARSING
+// DATES IN THE TEXT (amounts: statementValues.ts plainAmount)
 // ═══════════════════════════════════════════════════════════════
 
-function parseAmount(amountStr: string): number {
-    if (!amountStr) return 0;
-    // Remove commas and parse
-    const cleaned = amountStr.replace(/,/g, '');
-    return parseFloat(cleaned) || 0;
-}
-
-// ═══════════════════════════════════════════════════════════════
-// DATE PARSING
-// ═══════════════════════════════════════════════════════════════
-
+/**
+ * A day as a PDF's text prints it ("01 Oct 26", "01-Oct-2026", found inside
+ * the text given) as YYYY-MM-DD, through the month names and day rules every
+ * reader shares (statementValues.ts). Text that isn't a day comes back as it
+ * is, so Import counts its row as unreadable rather than losing it.
+ */
 function parseDate(dateStr: string): string {
-    const monthMap: { [key: string]: string } = {
-        'jan': '01', 'feb': '02', 'mar': '03', 'apr': '04',
-        'may': '05', 'jun': '06', 'jul': '07', 'aug': '08',
-        'sep': '09', 'oct': '10', 'nov': '11', 'dec': '12'
-    };
-    
-    // DD MMM YY format
-    const match = dateStr.match(/(\d{1,2})[\s\-\/](\w{3})[\s\-\/](\d{2,4})/i);
-    if (match) {
-        const day = match[1].padStart(2, '0');
-        const month = monthMap[match[2].toLowerCase()];
-        let year = match[3];
-        
-        // Convert 2-digit year to 4-digit
-        if (year.length === 2) {
-            year = parseInt(year) > 50 ? '19' + year : '20' + year;
-        }
-        
-        return `${year}-${month}-${day}`;
-    }
-    
-    return dateStr;
+    const m = dateStr.match(/(\d{1,2})[\s\-\/](\w{3})[\s\-\/](\d{2,4})/i);
+    const month = m ? monthNumber(m[2]) : undefined;
+    return (m && month && rowDay(+m[3], month, +m[1])) || dateStr;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -618,14 +593,14 @@ function parseTransactionLines(text: string): RawTransaction[] {
             
             if (debitColIndex >= 0 && creditColIndex >= 0) {
                 // Use absolute indices
-                withdrawal = parseAmount(parts[debitColIndex] || '0');
-                deposit = parseAmount(parts[creditColIndex] || '0');
-                balance = parseAmount(parts[parts.length - 1] || '0'); // Balance is usually last
+                withdrawal = plainAmount(parts[debitColIndex] || '0');
+                deposit = plainAmount(parts[creditColIndex] || '0');
+                balance = plainAmount(parts[parts.length - 1] || '0'); // Balance is usually last
             } else {
                 // Use relative indices (from end)
-                withdrawal = parseAmount(parts[parts.length + debitColIndex] || '0');
-                deposit = parseAmount(parts[parts.length + creditColIndex] || '0');
-                balance = parseAmount(parts[parts.length - 1] || '0');
+                withdrawal = plainAmount(parts[parts.length + debitColIndex] || '0');
+                deposit = plainAmount(parts[parts.length + creditColIndex] || '0');
+                balance = plainAmount(parts[parts.length - 1] || '0');
             }
             
             const amount = withdrawal > 0 ? withdrawal : deposit;
@@ -688,25 +663,25 @@ function extractHeader(text: string): StatementHeader {
     // Extract balances
     const openingMatch = text.match(PATTERNS.openingBalance);
     if (openingMatch) {
-        header.openingBalance = parseAmount(openingMatch[1]);
+        header.openingBalance = plainAmount(openingMatch[1]);
         header.openingKnown = true;
     }
 
     const closingMatch = text.match(PATTERNS.closingBalance);
     if (closingMatch) {
-        header.closingBalance = parseAmount(closingMatch[1]);
+        header.closingBalance = plainAmount(closingMatch[1]);
         header.closingKnown = true;
     }
 
     // Extract totals
     const debitMatch = text.match(PATTERNS.totalDebit);
     if (debitMatch) {
-        header.totalDebit = parseAmount(debitMatch[1]);
+        header.totalDebit = plainAmount(debitMatch[1]);
     }
 
     const creditMatch = text.match(PATTERNS.totalCredit);
     if (creditMatch) {
-        header.totalCredit = parseAmount(creditMatch[1]);
+        header.totalCredit = plainAmount(creditMatch[1]);
     }
 
     // The single-label patterns above misread IDFC's layout in flat text:
@@ -714,10 +689,10 @@ function extractHeader(text: string): StatementHeader {
     // by other labels. When the whole summary block is present, it wins.
     const block = text.match(PATTERNS.summaryBlock);
     if (block) {
-        header.openingBalance = parseAmount(block[1]);
-        header.totalDebit = parseAmount(block[2]);
-        header.totalCredit = parseAmount(block[3]);
-        header.closingBalance = parseAmount(block[4]);
+        header.openingBalance = plainAmount(block[1]);
+        header.totalDebit = plainAmount(block[2]);
+        header.totalCredit = plainAmount(block[3]);
+        header.closingBalance = plainAmount(block[4]);
         header.openingKnown = header.closingKnown = true;
     }
 
@@ -820,16 +795,7 @@ function parseDateFlexible(str: string): string | null {
 
     // Numeric DD/MM/YYYY or DD-MM-YY (Indian banks are day-first)
     const m = str.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
-    if (m) {
-        const day = m[1].padStart(2, '0');
-        const month = m[2].padStart(2, '0');
-        let year = m[3];
-        if (year.length === 2) year = parseInt(year) > 50 ? '19' + year : '20' + year;
-        if (parseInt(month) >= 1 && parseInt(month) <= 12 && parseInt(day) >= 1 && parseInt(day) <= 31) {
-            return `${year}-${month}-${day}`;
-        }
-    }
-    return null;
+    return m ? rowDay(+m[3], +m[2], +m[1]) : null;
 }
 
 function parseGenericTransactionLines(text: string, openingBalance: number): RawTransaction[] {
@@ -848,7 +814,7 @@ function parseGenericTransactionLines(text: string, openingBalance: number): Raw
 
         const amountMatches = [...line.matchAll(GENERIC_AMOUNT)].map(m => m[0]);
         if (amountMatches.length === 0) continue;
-        const amounts = amountMatches.map(parseAmount).filter(a => a > 0);
+        const amounts = amountMatches.map(a => plainAmount(a)).filter(a => a > 0);
         if (amounts.length === 0) continue;
 
         // Explicit Cr/Dr marker (e.g., "1,234.00 Cr")

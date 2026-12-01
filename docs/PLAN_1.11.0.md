@@ -1,9 +1,10 @@
 # Plan: 1.11.0, the first public release
 
-**Status (1 Dec 2026):** planned. 1.10.0 is on the closed test; production
-access opens about 9 December, after 14 days with 12 testers. 1.11.0 is the
-version that goes public: your own bank from PDF statements, your bank's own
-app for payments, and the switches for a public release.
+**Status (1 Dec 2026):** built (versionCode 24): your own bank from PDF
+statements, your bank's own app for payments, and the switches for a public
+release. 1.10.0 is on the closed test; production access opens about
+9 December, after 14 days with 12 testers. 1.11.0 is the version that goes
+public.
 
 ## 1. Your own bank from a PDF statement
 
@@ -91,12 +92,14 @@ your apps → Add your bank's app).
 ## 3. The public release
 
 - `BLOCK_SCREEN_CAPTURE = true` (`MainActivity.java`), off since 1.7.0 for
-  testers (agreed 29 Nov 2026).
+  testers (agreed 29 Nov 2026). Debug and test builds still allow
+  screenshots.
 - `PLAY_LISTING_PUBLIC` (`utils/site.ts`) stays false until the listing is
   live, then true with a website deploy.
-- Release notes, the privacy page (your own bank's PDFs; adding a bank's
-  app), PLAY_SUBMISSION 5g (Data safety: nothing new; no new permissions),
-  versionCode 24, versionName 1.11.0.
+- Release notes (`services/releaseNotes.ts`, 324 of 500 characters), the
+  privacy page (your own bank's PDFs; adding a bank's app), PLAY_SUBMISSION
+  5g (Data safety: nothing new; no new permissions; installed apps not
+  read), versionCode 24, versionName 1.11.0.
 
 ## Order of work
 

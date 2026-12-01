@@ -19,6 +19,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    versionCode: 24,
+    version: '1.11.0',
+    items: [
+      "Your own bank: set up its PDF statement once too, like Excel and CSV.",
+      "Your bank's app isn't listed in Payments from your apps? Add it from one of its payment alerts.",
+      "An app you add asks before adding its payments, until you've added three.",
+      'For your privacy, screenshots and the recent-apps preview no longer show your money.',
+    ],
+  },
+  {
     versionCode: 23,
     version: '1.10.0',
     items: [

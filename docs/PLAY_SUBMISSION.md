@@ -184,6 +184,21 @@ versionCode 23, versionName 1.10.0. What changes for Play:
 
 Release notes: services/releaseNotes.ts 1.10.0 (496 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, after the bank list, "Another bank's Excel or CSV statement can be set up once, and its next statements read by themselves." The 1.9.0 phone screenshots show the old names (Self, Hub) in the tab bar and Home's switch; new ones can be taken from the harness when wanted.
 
+## 5g. 1.11.0: your own bank from PDFs, your bank's own app, the first public release
+
+versionCode 24, versionName 1.11.0. What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Data safety | **Nothing new to declare.** A PDF set-up is saved like an Excel or CSV one (5f): the statement's layout only, no rows, amounts or names. A bank app the person adds: its package and name, and how many of its payments they added, stay on the phone and never reach us, so they aren't "collected" (App activity → Installed apps stays undeclared). Its notification text is processed on the phone and deleted, as for the listed apps; the payments are financial info, already declared. |
+| Installed apps | Not read. No `QUERY_ALL_PACKAGES` and no new `<queries>`: the app learns an app's name only from that app's own notification, while the person is adding their bank's app, and keeps it on the phone. |
+| Permissions | None new in the merged manifest. |
+| Prominent disclosure | Updated in the app (Payments from your apps, shown before Android's access screen): it now says a bank app the person adds is read too, and that while one is being added the reader looks at new notifications for a rupee amount, keeping just the app's name. The privacy policy says the same (wall-ette.com/privacy#payments-from-apps). |
+| SMS | Still none: messaging, chat, email and phone apps, the default SMS app and any notification that is a message are never offered or read, even if added. |
+| Screen capture | Release builds block screenshots, screen recordings and the recent-apps preview again (section 8). Store screenshots come from debug builds or the harness. |
+
+Release notes: services/releaseNotes.ts 1.11.0 (324 of 500 characters). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, "Another bank's PDF, Excel or CSV statement can be set up once, and its next statements read by themselves."; in the payments paragraph, "Bank app not listed? Add it from one of its payment alerts."
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.
@@ -268,7 +283,7 @@ A new personal account can't release to Production until a closed test has had *
 - [ ] **Closed testing:** add the testers by email list or Google Group and send them the opt-in link. They must stay opted in for 14 days in a row (leaving restarts their count). Keep notes of their feedback.
 - [ ] Dashboard → **Apply for production**. It asks about the closed test (recruiting, engagement, feedback), the app (audience, value, expected installs) and readiness (what you changed after testing). Review usually takes up to 7 days.
 - [ ] Before the Production release: tidy the test accounts in Firebase console → Authentication. Keep the made-up `@example.com` ones in use (the test app on the phone and the test emulator) and whichever login Play Console → App content → App access gives the reviewers; delete the `@gmail.com` test accounts nobody uses (real mailboxes that may belong to someone else). Deleting is permanent.
-- [ ] Before the Production release: block screenshots again. Set `BLOCK_SCREEN_CAPTURE = true` in `android/app/src/main/java/com/wallette/app/MainActivity.java` (off from 1.7.0 while the app is developed, so testers can take screenshots; agreed 29 Nov 2026).
+- [x] Before the Production release: block screenshots again. `BLOCK_SCREEN_CAPTURE = true` in `android/app/src/main/java/com/wallette/app/MainActivity.java` from 1.11.0 (it was off from 1.7.0 so testers could take screenshots; agreed 29 Nov 2026). Debug and test builds still allow them, for store screenshots.
 - [ ] **Production:** create the release and submit it for review (typically 1–7 days).
 - [ ] Once Production is live: set `PLAY_LISTING_PUBLIC = true` in `utils/site.ts` and deploy the website, so wall-ette.com shows Android visitors a banner that opens Google Play.
 

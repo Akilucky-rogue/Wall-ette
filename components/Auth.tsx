@@ -3,7 +3,7 @@ import { createUserWithEmailAndPassword, signInWithEmailAndPassword, type MultiF
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../services/mfa';
-import { googleErrorMessage, isGoogleCancel, signInWithGoogle } from '../services/googleSignIn';
+import { googleErrorMessage, googleSignInAvailable, isGoogleCancel, signInWithGoogle } from '../services/googleSignIn';
 import { sendResetLink } from '../services/passwordReset';
 import { isEmailLike, suggestEmail } from '../utils/emailHints';
 import { log } from '../utils/log';
@@ -382,6 +382,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
         </div>
         ) : (
         <>
+        {googleSignInAvailable() && (
         <div className="space-y-3 mb-5">
           <GoogleButton label="Continue with Google" busy={googleBusy} disabled={loading} onClick={handleGoogle} />
           <p className="text-[11px] text-muted-taupe leading-relaxed text-center px-1">
@@ -396,6 +397,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
             <span className="h-px flex-1 bg-premium-charcoal/[0.08]" />
           </div>
         </div>
+        )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-[11px] font-bold text-muted-taupe uppercase tracking-wider mb-1.5 ml-2">Email</label>

@@ -9,6 +9,16 @@ import { Capacitor } from '@capacitor/core';
 export const IS_WEB = !Capacitor.isNativePlatform();
 
 /**
+ * Which app this is: 'android', 'ios' (from 1.11, docs/IOS.md) or 'web'.
+ * Phone features that exist on Android only (payments from your apps, Share
+ * to Wall-ette, Google Play's updates and billing) check IS_ANDROID; the rest
+ * of the phone app is the same on both.
+ */
+export const PLATFORM = Capacitor.getPlatform();
+export const IS_ANDROID = PLATFORM === 'android';
+export const IS_IOS = PLATFORM === 'ios';
+
+/**
  * Splitting costs with friends: "Split" (the code's Hub). Until 1.9.0 the
  * Android app called it Hub; from 1.10.0 both apps say Split.
  */

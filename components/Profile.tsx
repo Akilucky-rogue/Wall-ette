@@ -29,7 +29,7 @@ import type { UpdateFinding } from '../services/appUpdatePolicy';
 import { forgetDeletedAccount, signOutOfDevice } from '../services/session';
 import { getUnsaved, retryUnsaved, subscribeUnsaved } from '../services/cloudSaves';
 import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
-import { crashReportsOn, setCrashReports } from '../services/crashReports';
+import { crashReportsOn, crashReportsSupported, setCrashReports } from '../services/crashReports';
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../utils/theme';
 import { openAt, takeSection } from '../utils/screenSection';
 import { PREVIEWS, setPreview, usePlan, type Preview } from '../services/plan';
@@ -44,7 +44,7 @@ import { hapticsOn, setHapticsOn, tick } from '../utils/haptics';
 import { readerSupported } from '../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../services/paymentInbox';
 import Garden from './ui/Garden';
-import { IS_WEB, SELF_NAME } from '../utils/platform';
+import { IS_IOS, IS_WEB, SELF_NAME } from '../utils/platform';
 
 /** Self is a hub (who you are, and links) and a page for each group of settings. */
 export type SelfPage = 'hub' | 'account' | 'alerts' | 'data' | 'appearance' | 'about';
@@ -738,7 +738,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             {/* On the web too (from 1.11.0), so people there know it's in the Android app */}
             <Row icon="bolt" iconCls="bg-ocean-light text-ocean" title="Payments from your apps"
                  sub={!readerSupported()
-                   ? 'In the Android app: adds UPI and bank app payments'
+                   ? (IS_IOS ? 'Android only: iPhones keep other apps\' notifications private' : 'In the Android app: adds UPI and bank app payments')
                    : toCheckCount > 0
                      ? `${toCheckCount} ${toCheckCount === 1 ? 'payment' : 'payments'} to check`
                      : 'Adds payments from Google Pay, PhonePe, Paytm and bank apps'}
@@ -747,7 +747,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             </Row>
           </Card>
           <BankSetups />
-          {isNative() && (
+          {crashReportsSupported() && (
             <Card>
               <Row icon="bug_report" iconCls="bg-sand-light text-sand-ink" title="Crash reports"
                    sub="Errors go to Firebase Crashlytics, never your transactions">

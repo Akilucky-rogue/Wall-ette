@@ -6,7 +6,7 @@ import { isBiometricAvailable, isBiometricEnabled, authenticateBiometric, preloa
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../services/mfa';
 import { signOutOfDevice } from '../services/session';
 import { getUnsaved, subscribeUnsaved } from '../services/cloudSaves';
-import { googleErrorMessage, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
+import { googleErrorMessage, googleSignInAvailable, hasPassword, isGoogleCancel, reauthenticateWithGoogle, signsInWithGoogle } from '../services/googleSignIn';
 import { sendResetLink } from '../services/passwordReset';
 import { BrandIcon } from './ui/Brand';
 import { GoogleButton } from './ui/GoogleButton';
@@ -272,7 +272,7 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
             </>
             )}
 
-            {google && (
+            {google && googleSignInAvailable() && (
                 <>
                     {withPassword && (
                         <div className="relative flex items-center gap-2 py-4">

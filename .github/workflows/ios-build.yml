@@ -1,89 +1,191 @@
-# Builds an unsigned iOS .ipa on GitHub's free macOS runners.
-# No Mac, no Apple Developer account needed — install the artifact on an
-# iPhone with Sideloadly/AltStore using a free Apple ID (re-sign every 7 days).
+# The iPhone app, built on GitHub's Mac machines (free in a public repo).
 #
-# Trigger manually (Actions tab → "iOS build" → Run workflow) or by pushing a
-# tag like ios-v1.3.0. Manual-only keeps the 10× macOS minute multiplier on
-# private repos from burning the free 2,000 min/month.
+# - Every push to feature/ios: a check build for the simulator, unsigned, so
+#   a broken iOS build shows up without any secrets.
+# - Run by hand (Actions → "iOS build" → Run workflow, "Upload to TestFlight"
+#   ticked): a signed build, uploaded to App Store Connect for TestFlight.
 #
-# Later, with a $99 Apple Developer account: add signing certs + an
-# App Store Connect API key as repo secrets and a TestFlight upload step —
-# same workflow, still no Mac.
+# Signing uses SERNET Financial Services' Apple account. The secrets it needs
+# (Settings → Secrets and variables → Actions) and how to make them are in
+# docs/IOS.md. Nothing secret is in the repo.
 
 name: iOS build
 
 on:
-  workflow_dispatch:
   push:
-    tags:
-      - 'ios-*'
+    branches: [feature/ios]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign the build and upload it to TestFlight
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: macos-14
-    timeout-minutes: 30
+  ios:
+    # macOS 26 with Xcode 26: App Store Connect takes builds made with the
+    # iOS 26 SDK or later (since 28 April 2026).
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '22'
           cache: npm
 
-      - name: Install dependencies
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -version | head -1 | grep -Eq 'Xcode (2[6-9]|[3-9][0-9])' \
+            || { echo "::error::Xcode 26 or later is needed for App Store uploads"; exit 1; }
+
+      - name: Install
         run: npm ci
 
-      - name: Build web app
+      - name: Web code
         run: npm run build
 
-      - name: Add iOS platform (if not committed)
+      - name: iOS project (plugins and web code)
+        run: npx cap sync ios
+
+      - name: Version, from android/app/build.gradle
+        id: version
         run: |
-          if [ ! -d "ios" ]; then
-            npx cap add ios
-          fi
-          npx cap sync ios
+          CODE=$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*\([0-9][0-9]*\).*/\1/p' android/app/build.gradle | head -1)
+          NAME=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*"\([^"]*\)".*/\1/p' android/app/build.gradle | head -1)
+          test -n "$CODE" && test -n "$NAME" || { echo "::error::versionCode or versionName not found"; exit 1; }
+          # The same version as Android; the build number adds this run's
+          # number, so every upload of a version is new to App Store Connect.
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "build=$CODE.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Version $NAME, build $CODE.$GITHUB_RUN_NUMBER"
 
-      - name: Patch Info.plist (Face ID) + icon
-        run: |
-          PLIST="ios/App/App/Info.plist"
-          if ! grep -q NSFaceIDUsageDescription "$PLIST"; then
-            /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Wall-ette uses Face ID to unlock your wallet quickly and securely.'" "$PLIST"
-          fi
-          if [ -f "store-assets/icon-ios-1024.png" ]; then
-            for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do
-              cp store-assets/icon-ios-1024.png "$f"
-            done
-          fi
-
-      - name: Install CocoaPods dependencies
-        working-directory: ios/App
-        run: pod install
-
-      - name: Build archive (unsigned)
+      - name: Check build (simulator, unsigned)
+        if: env.UPLOAD != 'true'
         working-directory: ios/App
         run: |
-          xcodebuild archive \
-            -workspace App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -archivePath $PWD/build/App.xcarchive \
-            -destination 'generic/platform=iOS' \
+          set -o pipefail
+          xcodebuild build \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            MARKETING_VERSION="${{ steps.version.outputs.name }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            | tail -n 60
 
-      - name: Package unsigned IPA
-        working-directory: ios/App
+      - name: Signing (certificate and profile)
+        if: env.UPLOAD == 'true'
+        id: signing
+        env:
+          DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          mkdir -p Payload
-          cp -r build/App.xcarchive/Products/Applications/App.app Payload/
-          zip -r Wall-ette-unsigned.ipa Payload
-          ls -la Wall-ette-unsigned.ipa
+          set -euo pipefail
+          for v in DIST_P12 DIST_P12_PASSWORD APPSTORE_PROFILE APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || { echo "::error::Secret for $v is missing (docs/IOS.md)"; exit 1; }
+          done
+          # A keychain for this run only, deleted at the end.
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          printf '%s' "$DIST_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # The App Store profile, where Xcode looks for it.
+          printf '%s' "$APPSTORE_PROFILE" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(plutil -extract UUID raw -o - "$RUNNER_TEMP/profile.plist")
+          NAME=$(plutil -extract Name raw -o - "$RUNNER_TEMP/profile.plist")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"
+            cp "$RUNNER_TEMP/profile.mobileprovision" "$d/$UUID.mobileprovision"
+          done
+          echo "keychain=$KEYCHAIN" >> "$GITHUB_OUTPUT"
+          echo "profile=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Profile: $NAME"
+          # Manual signing for the app target only (Swift package targets
+          # take no profile).
+          python3 scripts/ios-signing.py ios/App/App.xcodeproj/project.pbxproj "$APPLE_TEAM_ID" "$NAME"
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wall-ette-ios
-          path: ios/App/Wall-ette-unsigned.ipa
-          retention-days: 14
+      - name: Archive and upload to TestFlight
+        if: env.UPLOAD == 'true'
+        working-directory: ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile }}
+        run: |
+          set -euo pipefail
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || { echo "::error::Secret for $v is missing (docs/IOS.md)"; exit 1; }
+          done
+          # The App Store Connect API key signs the upload. Pasted as the
+          # .p8 file's text, or base64.
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else
+            printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          fi
+          xcodebuild archive \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            MARKETING_VERSION="${{ steps.version.outputs.name }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
+            | tail -n 60
+          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::Archive failed"; exit 1; }
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.wallette.app</key><string>${PROFILE_NAME}</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$KEY" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          rm -f "$KEY"
+          echo "Uploaded ${{ steps.version.outputs.name }} (${{ steps.version.outputs.build }}). It appears in App Store Connect → TestFlight after Apple processes it."
+
+      - name: Remove the keychain
+        if: always() && steps.signing.outputs.keychain != ''
+        run: security delete-keychain "${{ steps.signing.outputs.keychain }}" || true

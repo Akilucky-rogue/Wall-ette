@@ -15,6 +15,7 @@ import {
   type FirstStop, type StepId,
 } from '../services/onboarding';
 import { authenticateBiometric, isBiometricAvailable, isBiometricEnabled, isNative, setBiometricEnabled } from '../utils/biometric';
+import { readerSupported } from '../services/paymentAlertsBridge';
 import { lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../utils/lockAfter';
 import { toBase } from '../utils/currencyUtils';
 import { ordinal } from '../utils/dates';
@@ -212,7 +213,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
       case 'bring': {
         const choices: { id: FirstStop; icon: string; title: string; text: string }[] = [
           { id: 'import', icon: 'upload_file', title: 'Import a statement', text: 'A PDF or Excel statement from your bank’s app or net banking. Months of entries at once.' },
-          ...(isNative() ? [{ id: 'payments' as const, icon: 'notifications_active', title: 'Payments from your apps', text: 'Wall·ette adds payments from Google Pay, PhonePe, Paytm and your bank’s notifications, once you allow it.' }] : []),
+          ...(readerSupported() ? [{ id: 'payments' as const, icon: 'notifications_active', title: 'Payments from your apps', text: 'Wall·ette adds payments from Google Pay, PhonePe, Paytm and your bank’s notifications, once you allow it.' }] : []),
           { id: 'entry', icon: 'edit_note', title: 'Add them myself', text: 'Type each payment as it happens. Good for cash.' },
         ];
         return {

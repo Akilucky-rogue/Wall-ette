@@ -6,6 +6,8 @@
  * project's web client, and Firebase signs in with that. No web page or popup
  * is involved, so it works inside the app's WebView, and Firebase Auth needs
  * no popup helper (services/firebase.ts).
+ * iOS (from 1.11): the same plugin with the app's iOS client, once it exists
+ * (GOOGLE_IOS_CLIENT_ID); until then the button isn't shown there.
  * Web (wall-ette.com/app): Firebase's Google popup.
  *
  * Outside the code (docs/PLAY_SUBMISSION.md, "Sign in with Google"): the Google
@@ -32,7 +34,18 @@ import { auth } from './firebase';
  */
 export const GOOGLE_WEB_CLIENT_ID = '881370415293-3n8j6fo1j38ch0mq1m2588osgpp2ddub.apps.googleusercontent.com';
 
+/**
+ * The iOS OAuth client for the iPhone app (com.wallette.app), made with the
+ * iOS app in the Firebase project (docs/IOS.md). Empty until then: Google
+ * sign-in is hidden on iOS, and email works. Public, not a secret. Its
+ * reversed form also goes into ios/App/App/Info.plist as a URL scheme.
+ */
+export const GOOGLE_IOS_CLIENT_ID = '';
+
 const native = () => Capacitor.isNativePlatform();
+
+/** Whether Google sign-in can be offered here: the web, Android, and iOS once its client exists. */
+export const googleSignInAvailable = (): boolean => Capacitor.getPlatform() !== 'ios' || GOOGLE_IOS_CLIENT_ID !== '';
 
 type SocialLoginPlugin = typeof import('@capgo/capacitor-social-login')['SocialLogin'];
 let ready: Promise<SocialLoginPlugin> | null = null;
@@ -42,7 +55,12 @@ function plugin(): Promise<SocialLoginPlugin> {
     .then(async ({ SocialLogin }) => {
       // Only the ID token is needed, so the extra authorization step that can
       // stall on Capacitor's stock activity is skipped.
-      await SocialLogin.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID, skipAuthOnlyAuthorizationAfterSignIn: true } });
+      await SocialLogin.initialize({
+        google: Capacitor.getPlatform() === 'ios'
+          // iOS: the app's own client; the token is still issued for the web client, as Firebase expects.
+          ? { iOSClientId: GOOGLE_IOS_CLIENT_ID, iOSServerClientId: GOOGLE_WEB_CLIENT_ID }
+          : { webClientId: GOOGLE_WEB_CLIENT_ID, skipAuthOnlyAuthorizationAfterSignIn: true },
+      });
       return SocialLogin;
     })
     .catch((e) => { ready = null; throw e; });

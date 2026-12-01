@@ -1,0 +1,159 @@
+# Wall-ette on iPhone
+
+The iPhone app is the same app as Android's: the web code in a Capacitor 8
+iOS project (`ios/`, Swift packages, no CocoaPods). It is built on GitHub's
+Mac machines, since there is no Mac (`.github/workflows/ios-build.yml`), and
+published on the App Store by SERNET Financial Services, whose Apple account
+it uses (decided 1 Dec 2026). The plan and the App Store rules behind it are
+in the project doc "Plan iPhone launch".
+
+## What's in the project
+
+- **Bundle ID** `com.wallette.app`, the same as the Play package. Display name
+  "Wall-ette". iPhone only for now (no iPad layouts or screenshots).
+- **Version:** the same as Android's, from `android/app/build.gradle`
+  (`versionName`); the build number is `versionCode.run`, for example 25.3,
+  so every cloud build of a version is new to App Store Connect.
+- **Info.plist:** Face ID's reason, standard encryption only
+  (`ITSAppUsesNonExemptEncryption` false, so TestFlight asks nothing about
+  export compliance), arm64.
+- **Privacy manifest** (`ios/App/App/PrivacyInfo.xcprivacy`): no tracking;
+  UserDefaults (CA92.1) and file timestamps (C617.1), used by the sign-in and
+  Filesystem plugins.
+- **Not in git:** `ios/App/App/public` and `capacitor.config.json` (made by
+  `npx cap sync ios`), and Firebase's `GoogleService-Info.plist`.
+- `npm run ios` builds the web code and syncs the project; `npx cap sync ios`
+  works on Windows and Linux too. Building the app itself needs macOS.
+
+## What differs on iPhone (utils/platform.ts IS_IOS / IS_ANDROID)
+
+- **Payments from your apps:** Android only. iPhones don't let apps read other
+  apps' notifications or messages. Account → Your data still lists it, saying
+  so; onboarding doesn't offer it.
+- **Share to Wall-ette, Google Play's updates and billing:** Android only
+  (they were already gated on Android).
+- **Phone notifications:** work; Android's notification channel is skipped.
+- **App lock:** on iPhone the app locks when it goes to the background
+  (`pause`), not when it's only inactive, because Face ID, Control Center
+  and banners make it inactive too.
+- **Crash reports:** off on iPhone until the build carries Firebase's
+  `GoogleService-Info.plist` (below); the switch in Account is hidden there.
+- **Google sign-in:** hidden on iPhone until its iOS client exists
+  (`GOOGLE_IOS_CLIENT_ID` in `services/googleSignIn.ts`, below). Email
+  sign-in works. Google-only accounts can't sign in on iPhone until then.
+
+## The cloud build
+
+- **Every push to `feature/ios`:** a check build for the simulator, unsigned.
+  Needs no secrets; shows within about 15 minutes whether iOS still builds.
+- **Actions → "iOS build" → Run workflow** (Upload to TestFlight ticked):
+  web code, `cap sync`, a signed archive with Xcode 26, uploaded to App
+  Store Connect. `scripts/ios-signing.py` sets manual signing on the app
+  target's Release build on the runner only (Swift package targets take no
+  profile). The keychain made for the run is deleted at the end.
+- Free in a public repository. Secrets are encrypted by GitHub and masked in
+  logs; nothing secret is in the repo.
+
+## One-time set-up (owner, in SERNET's Apple account)
+
+1. **App ID.** developer.apple.com → Certificates, Identifiers & Profiles →
+   Identifiers → + → App IDs → App. Explicit bundle ID `com.wallette.app`,
+   description "Wall-ette". No capabilities yet (Sign in with Apple and
+   Associated Domains come later).
+2. **Distribution certificate.** Make a signing request on the PC (Git Bash
+   has openssl), in a folder outside the repo:
+   ```
+   openssl req -new -newkey rsa:2048 -nodes -keyout wallette_dist.key -out wallette_dist.csr -subj "/emailAddress=YOUR_APPLE_ACCOUNT_EMAIL/CN=SERNET Financial Services/C=IN"
+   ```
+   Certificates → + → **Apple Distribution** → upload `wallette_dist.csr` →
+   download `distribution.cer`. Then make the .p12 (pick a password when
+   asked):
+   ```
+   openssl x509 -inform DER -in distribution.cer -out distribution.pem
+   openssl pkcs12 -export -legacy -inkey wallette_dist.key -in distribution.pem -name "Apple Distribution" -out wallette_dist.p12
+   ```
+   If `-legacy` isn't accepted, use
+   `-certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1` instead (the
+   Mac's keychain reads only the older format). Keep the `.key` and `.p12`
+   private; they never go into the repo.
+3. **Profile.** Profiles → + → Distribution → **App Store Connect** → App ID
+   `com.wallette.app` → the certificate from step 2 → name it
+   `Wall-ette App Store` → download the `.mobileprovision`.
+4. **The app in App Store Connect.** appstoreconnect.apple.com → Apps → + →
+   New App: iOS, the name (must be unique on the App Store; try "Wall·ette",
+   then "Wall-ette"), English, bundle ID `com.wallette.app`, SKU
+   `wallette-ios`. Uploads go to this record.
+5. **API key.** Users and Access → Integrations → App Store Connect API → Team
+   Keys → + → name "GitHub Actions", access **App Manager** → download the
+   `.p8` (downloadable once) and note the Key ID and the Issuer ID.
+6. **Team ID.** developer.apple.com → Account → Membership details.
+7. **GitHub secrets.** The repo → Settings → Secrets and variables → Actions
+   → New repository secret, one for each:
+
+   | Secret | What goes in |
+   |---|---|
+   | `APPLE_TEAM_ID` | The team ID (10 letters and digits) |
+   | `ASC_KEY_ID` | The API key's Key ID |
+   | `ASC_ISSUER_ID` | The Issuer ID |
+   | `ASC_KEY_P8` | The `.p8` file's text (open it in Notepad, copy all) |
+   | `IOS_DIST_P12` | The `.p12` as base64 (below) |
+   | `IOS_DIST_P12_PASSWORD` | The password chosen in step 2 |
+   | `IOS_APPSTORE_PROFILE` | The `.mobileprovision` as base64 (below) |
+
+   Base64 of a file, copied to the clipboard, in PowerShell:
+   ```
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\wallette_dist.p12")) | Set-Clipboard
+   ```
+8. **Push** `feature/ios`. The check build runs by itself. Then Actions → iOS
+   build → Run workflow → Upload to TestFlight.
+9. **TestFlight.** When Apple has processed the build (minutes to an hour):
+   App Store Connect → the app → TestFlight → Internal Testing → a group with
+   yourself (people in the App Store Connect team, up to 100). On the
+   iPhone: install TestFlight from the App Store, accept the invite, install
+   Wall-ette. External testers (anyone else, up to 10,000) need a short beta
+   review, a privacy policy link, a description and "What to Test".
+
+## Before the App Store (later steps)
+
+- **Google sign-in:** Firebase console → Project settings → Add app → iOS,
+  bundle ID `com.wallette.app`. Firebase makes the iOS OAuth client; its
+  client ID (public) goes into `GOOGLE_IOS_CLIENT_ID`, and its reversed form
+  into Info.plist as a URL scheme. The downloaded `GoogleService-Info.plist`
+  stays private.
+- **Sign in with Apple** (required once Google is offered, guideline 4.8):
+  the App ID capability, Firebase Auth's Apple provider (a Services ID and a
+  Sign in with Apple key), and the button.
+- **Crash reports on iPhone:** `GoogleService-Info.plist` written into the
+  build from a secret, plus a build step that copies it into the app; then
+  `crashReportsSupported()` includes iOS.
+- **Invite links (Universal Links):** the Associated Domains capability
+  (`applinks:wall-ette.com`) and an `apple-app-site-association` file on
+  wall-ette.com with the team ID, next to `assetlinks.json`.
+- **Open in Wall-ette:** PDF, Excel and CSV registered as document types, so
+  statements open from Files, Mail and WhatsApp.
+- **Updates:** the App Store's version for the update notice and Required
+  updates (Google Play's in-app update is Android only).
+- **The app switcher:** blur the screen there when screen protection goes on
+  for production.
+- **Policies:** the privacy policy and terms name SERNET Financial Services
+  as the iPhone app's publisher (draft below), before external testers.
+- **The listing:** iPhone screenshots (6.9-inch, made-up data), App Privacy
+  answers (as Play's Data safety), the age rating questionnaire, review
+  notes and a demo login.
+
+## Policy wording, draft (needs the owner's and a lawyer's review)
+
+For "Who we are" in the privacy policy, and the matching place in the terms:
+
+> Wall·ette is built and run by Akshat Vora, an independent developer in
+> Mumbai ("we", "us"). On the App Store, the iPhone app is published by
+> SERNET Financial Services, which holds the App Store account and
+> distributes the app for us. SERNET doesn't receive your data and has no
+> access to your account or your financial records, and using Wall·ette
+> doesn't sign you up for anything SERNET offers.
+
+Points for the review: whether publishing makes SERNET a party to the iPhone
+app's terms (Apple's standard licence names the publisher), whether SERNET's
+own registrations (as a mutual fund distributor) set conditions on apps it
+publishes, and how the Android app and the website (run by Akshat Vora)
+are described next to it.

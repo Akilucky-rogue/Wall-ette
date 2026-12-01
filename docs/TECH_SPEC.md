@@ -587,6 +587,18 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Navi, MobiKwik, super.money, Bank of Baroda, PNB, Canara, BOI, IndusInd, YES, Federal and AU.
   Still never SMS or a messaging app: Play's SMS policy forbids deriving SMS data by other
   means (PLAN_1.6.0.md).
+- **The iPhone app** (from 1.11, `feature/ios`, docs/IOS.md) — the same web code in a Capacitor 8
+  iOS project (`ios/`, Swift packages; regenerated from Capacitor 8.6's template with
+  SceneDelegate), bundle ID `com.wallette.app`, iPhone only, published by SERNET Financial
+  Services. `utils/platform.ts` has `PLATFORM`, `IS_ANDROID`, `IS_IOS`: Payments from your apps,
+  Share to Wall-ette, Play updates and billing stay Android only (Account says why on iPhone);
+  notification channels are Android's; crash reports wait for `GoogleService-Info.plist`;
+  Google sign-in waits for `GOOGLE_IOS_CLIENT_ID`; the lock follows `pause`/`resume` on iOS
+  (Face ID and Control Center only make the app inactive). Built by
+  `.github/workflows/ios-build.yml` on GitHub's macOS 26 runners: an unsigned simulator
+  build on every push to `feature/ios`, and on demand a signed archive (`scripts/ios-signing.py`
+  sets manual signing on the app target only) uploaded to App Store Connect with the API key.
+  `PrivacyInfo.xcprivacy` declares UserDefaults and file timestamps, no tracking.
 - **Importing in five steps** (1.6.0, `components/ImportStatement.tsx`) — Format (PDF or
   Excel; picking one opens the file picker for it), Statement, Balance check, Categories,
   Summary, with a step bar. The balance check's status and the categories' status are shown

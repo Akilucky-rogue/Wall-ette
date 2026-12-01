@@ -49,7 +49,8 @@ export async function askPhonePermission(): Promise<boolean> {
 
 let channelReady = false;
 async function ensureChannel(): Promise<void> {
-  if (channelReady) return;
+  // Channels are Android's; on iOS the plugin rejects the call.
+  if (channelReady || Capacitor.getPlatform() !== 'android') return;
   await LocalNotifications.createChannel({
     id: CHANNEL,
     name: 'Bills and budgets',

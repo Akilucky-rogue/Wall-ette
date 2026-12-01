@@ -8,6 +8,7 @@ import {
 } from '../services/paymentAlertsBridge';
 import { askFirst, getInbox, openToCheck, setAskFirst, subscribeInbox } from '../services/paymentInbox';
 import { PLAY_LISTING_PUBLIC, PLAY_STORE_URL } from '../utils/site';
+import { IS_IOS } from '../utils/platform';
 import { askPhonePermission, phonePermission } from '../services/phoneNotifier';
 import { markAskedToNotify } from './NotifyAskSheet';
 import { useBackHandler } from '../utils/backStack';
@@ -181,7 +182,9 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
           <div className="bg-white rounded-3xl shadow-soft border border-black/[0.02] px-5 py-5">
             <p className="text-premium-charcoal text-[15px] font-semibold mb-1">In the Android app</p>
             <p className="text-muted-taupe text-[13px] leading-relaxed">
-              A browser can't read your phone's notifications, so this works in Wall-ette for Android. Turn it on there, in Account → Your data → Payments from your apps. The payments it adds show here too.
+              {IS_IOS
+                ? "iPhones don't let apps read other apps' notifications or messages, so this works only in Wall-ette for Android. If you also use Android, turn it on there, in Account → Your data → Payments from your apps. The payments it adds show here too."
+                : "A browser can't read your phone's notifications, so this works in Wall-ette for Android. Turn it on there, in Account → Your data → Payments from your apps. The payments it adds show here too."}
             </p>
             <p className="text-muted-taupe text-[13px] leading-relaxed mt-2">
               Here, import a statement or add payments yourself.

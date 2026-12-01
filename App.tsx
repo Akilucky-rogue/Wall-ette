@@ -232,35 +232,44 @@ function AppContent() {
     if (!Capacitor.isNativePlatform()) return;
 
     let listenerHandle: any = null;
+    let leaveHandle: any = null;
     let backHandle: any = null;
     // Away with a wait before the lock: since when, and for how long.
     let away: { at: number; seconds: number } | null = null;
     let lockTimer: ReturnType<typeof setTimeout> | null = null;
     const stopLockTimer = () => { if (lockTimer) { clearTimeout(lockTimer); lockTimer = null; } };
+    const back = () => {
+      stopLockTimer();
+      // Timers can sleep while the app is in the background, so the
+      // time away decides, not the timer.
+      if (away && lockOnReturn(Date.now() - away.at, away.seconds)) setIsLocked(true);
+      away = null;
+      resumed();
+    };
+    const left = () => {
+      // Android's notification access screen, opened from Payments from
+      // your apps, backgrounds the app the same way the file picker does;
+      // so do Google Play's purchase sheet and subscriptions page
+      // (utils/externalFlow.ts).
+      if (lockHeld() || currentScreenRef.current === AppScreen.IMPORT || currentScreenRef.current === AppScreen.PAYMENT_APPS) return;
+      const seconds = lockAfterSeconds(user.uid);
+      if (seconds === LOCK_NEVER) return;
+      if (seconds === 0) { setIsLocked(true); return; }
+      away = { at: Date.now(), seconds };
+      stopLockTimer();
+      // Locked already if the wait runs out before they're back.
+      lockTimer = setTimeout(() => setIsLocked(true), seconds * 1000);
+    };
     (async () => {
-      listenerHandle = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) {
-          stopLockTimer();
-          // Timers can sleep while the app is in the background, so the
-          // time away decides, not the timer.
-          if (away && lockOnReturn(Date.now() - away.at, away.seconds)) setIsLocked(true);
-          away = null;
-          resumed();
-          return;
-        }
-        // Android's notification access screen, opened from Payments from
-        // your apps, backgrounds the app the same way the file picker does;
-        // so do Google Play's purchase sheet and subscriptions page
-        // (utils/externalFlow.ts).
-        if (lockHeld() || currentScreenRef.current === AppScreen.IMPORT || currentScreenRef.current === AppScreen.PAYMENT_APPS) return;
-        const seconds = lockAfterSeconds(user.uid);
-        if (seconds === LOCK_NEVER) return;
-        if (seconds === 0) { setIsLocked(true); return; }
-        away = { at: Date.now(), seconds };
-        stopLockTimer();
-        // Locked already if the wait runs out before they're back.
-        lockTimer = setTimeout(() => setIsLocked(true), seconds * 1000);
-      });
+      if (Capacitor.getPlatform() === 'ios') {
+        // iOS makes the app inactive for Face ID, Control Center and
+        // banners too, so it locks only when the app really goes to the
+        // background (pause) and checks on the way back (resume).
+        leaveHandle = await CapacitorApp.addListener('pause', left);
+        listenerHandle = await CapacitorApp.addListener('resume', back);
+      } else {
+        listenerHandle = await CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) back(); else left(); });
+      }
 
       // System back gesture / back button: navigate WITHIN the app instead
       // of exiting. An open sheet, dialog or panel closes first
@@ -289,6 +298,9 @@ function AppContent() {
       stopLockTimer();
       if (listenerHandle && typeof listenerHandle.remove === 'function') {
         listenerHandle.remove();
+      }
+      if (leaveHandle && typeof leaveHandle.remove === 'function') {
+        leaveHandle.remove();
       }
       if (backHandle && typeof backHandle.remove === 'function') {
         backHandle.remove();

@@ -1,5 +1,6 @@
 /**
- * The Android side of payments from your apps and Share to Wall-ette
+ * The Android side of payments from your apps, Share to Wall-ette and, from
+ * 1.13.0, statements opened in Wall-ette from other apps
  * (android/…/PaymentAlertsPlugin.java). Android only: on the web and iOS
  * every call does nothing and the reader reads as unsupported.
  */
@@ -30,7 +31,8 @@ interface PaymentAlertsPlugin {
   pending(): Promise<{ notices: Notice[] }>;
   acknowledge(options: { ids: string[] }): Promise<void>;
   takeShared(): Promise<{ text?: string }>;
-  addListener(event: 'notice' | 'shared', listener: () => void): Promise<PluginListenerHandle>;
+  takeStatement(): Promise<{ url?: string; name?: string }>;
+  addListener(event: 'notice' | 'shared' | 'statement', listener: () => void): Promise<PluginListenerHandle>;
 }
 
 const Native = registerPlugin<PaymentAlertsPlugin>('PaymentAlerts');
@@ -94,6 +96,24 @@ export async function takeSharedText(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** A statement opened in Wall-ette and copied into the app's cache, not taken yet (from 1.13.0). */
+export async function takeStatementFile(): Promise<{ url: string; name: string } | null> {
+  if (!readerSupported()) return null;
+  try {
+    const { url, name } = await Native.takeStatement();
+    return typeof url === 'string' && url && typeof name === 'string' && name ? { url, name } : null;
+  } catch {
+    return null; // an older build without it
+  }
+}
+
+/** Calls back when a statement is opened in Wall-ette while the app runs. */
+export function onStatementFile(listener: () => void): () => void {
+  if (!readerSupported()) return () => {};
+  const handle = Native.addListener('statement', listener);
+  return () => { void handle.then(h => h.remove()).catch(() => {}); };
 }
 
 /** Calls back when a payment notification is kept or text is shared while the app runs. */

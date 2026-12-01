@@ -31,6 +31,8 @@ import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeI
 import {
   familyCodeFrom, onPendingFamilyInvite, pendingFamilyInvite, setPendingFamilyInvite, takeFamilyInviteFromAddress,
 } from './services/familyInvites';
+import { incomingStatement, onIncomingStatement, setIncomingStatement, statementFromUrl } from './services/incomingStatement';
+import { onStatementFile, takeStatementFile } from './services/paymentAlertsBridge';
 import { markTiming } from './utils/timing';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -173,7 +175,9 @@ function AppContent() {
 
   // A Hub invite link opened the Android app (wallette://join/<CODE>), at
   // launch or while it runs. It waits for sign-in (and the lock), then Hub
-  // (Home's other mode) shows it.
+  // (Home's other mode) shows it. So does a statement opened in the iPhone
+  // app from another app (a file:// address; services/incomingStatement.ts),
+  // for the import screen.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => void } | null = null;
@@ -184,6 +188,8 @@ function AppContent() {
         if (code) setPendingInvite(code, { launch: true });
         const family = familyCodeFrom(r?.url);
         if (family) setPendingFamilyInvite(family, { launch: true });
+        const statement = statementFromUrl(r?.url);
+        if (statement) setIncomingStatement(statement);
       })
       .catch(() => {});
     CapacitorApp.addListener('appUrlOpen', ({ url }) => {
@@ -191,9 +197,25 @@ function AppContent() {
       if (code) setPendingInvite(code);
       const family = familyCodeFrom(url);
       if (family) setPendingFamilyInvite(family);
+      const statement = statementFromUrl(url);
+      if (statement) setIncomingStatement(statement);
     }).then(h => { if (stopped) h.remove(); else handle = h; });
     return () => { stopped = true; handle?.remove(); };
   }, []);
+  // On Android a statement opened in Wall-ette comes through the app's own
+  // plugin, at launch or while it runs.
+  useEffect(() => {
+    const take = () => { void takeStatementFile().then(s => { if (s) setIncomingStatement(s); }); };
+    take();
+    return onStatementFile(take);
+  }, []);
+  // A statement waits for sign-in and the lock too, then the import screen takes it.
+  const statement = useSyncExternalStore(onIncomingStatement, incomingStatement);
+  useEffect(() => {
+    if (!user || !statement || isLocked) return;
+    setCurrentScreen(AppScreen.IMPORT);
+    window.scrollTo(0, 0);
+  }, [user, statement, isLocked]);
   const invite = useSyncExternalStore(onPendingInvite, pendingInvite);
   useEffect(() => {
     if (!user || !invite || isLocked) return;

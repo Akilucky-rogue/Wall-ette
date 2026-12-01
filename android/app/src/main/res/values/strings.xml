@@ -5,6 +5,7 @@
     <string name="package_name">com.wallette.app</string>
     <string name="custom_url_scheme">com.wallette.app</string>
     <string name="share_label">Add to Wall-ette</string>
+    <string name="statement_label">Import to Wall-ette</string>
     <string name="payment_alerts_label">Wall-ette: payments from your apps</string>
     <!-- Updates (UpdateCheckJob) -->
     <string name="update_title">Update Wall-ette</string>

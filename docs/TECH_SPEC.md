@@ -231,6 +231,15 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Any other bank is set up once as your own bank (Excel and CSV from 1.10.0, PDF from
   1.11.0; see below); a PDF with no table to set up goes through a generic reader that
   follows the running balance.
+- **Opened from another app** (from 1.13.0, `services/incomingStatement.ts`) — on the
+  iPhone, Info.plist's document types make Files, Mail and WhatsApp offer Wall-ette for
+  PDF, Excel and CSV; iOS copies the file into Documents/Inbox and @capacitor/app passes its
+  file:// address (getLaunchUrl, appUrlOpen). On Android, Open with (VIEW, content
+  addresses) and Share (SEND) for the same types: `IncomingStatement.java` copies the file
+  into the cache, off the intent so Capacitor doesn't read it as a link, and
+  `PaymentAlertsPlugin.takeStatement` hands its address over. The statement waits for
+  sign-in and the lock (`App.tsx`), the import screen takes it as if chosen there
+  (`useImport` `startWithFile`), and the copy is deleted once read. 25 MB at most.
 - **Your own bank** (`services/bankProfile.ts`, `docs/PLAN_YOUR_BANK.md`) — a statement the
   built-in readers don't know becomes a sheet: an Excel or CSV file as it is, a PDF through
   `services/pdfGrid.ts` (1.11.0): pdf.js's pieces of text at one height make a line, each

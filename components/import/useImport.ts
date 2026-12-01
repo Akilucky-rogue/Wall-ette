@@ -4,7 +4,7 @@
  * folder show it). Reading the file with the built-in readers or your own
  * bank's set-up, the review's balance check and categories, and the import.
  */
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Transaction, TransactionType } from '../../types';
 import { parseStatementPdf, StatementLockedError, UnknownPdfError } from '../../services/idfcParser';
 import { guessPdfHeading, matchPdfProfile, pdfGrid, pdfLines } from '../../services/pdfGrid';
@@ -26,6 +26,7 @@ import { capturedRows, carryOver, isCaptured } from '../../services/captured';
 import { useLimits } from '../../services/plan';
 import { takesAccount } from '../../services/planRules';
 import { ITEMS_PER_PAGE, showDay, type EditingTransaction } from './parts';
+import { incomingStatement, onIncomingStatement, takeIncomingStatement } from '../../services/incomingStatement';
 
 export function useImport() {
   const {
@@ -686,7 +687,11 @@ export function useImport() {
             setError('No file found in input!');
             return;
         }
+        await startWithFile(file);
+  };
 
+  // A statement chosen here, or opened in Wall-ette from another app.
+  const startWithFile = async (file: File) => {
         setStage('PROCESSING');
         setError(null);
         setLocked(null);
@@ -699,6 +704,8 @@ export function useImport() {
 
         const isExcel = /\.(xlsx|xls|csv)$/i.test(file.name)
             || file.type.includes('sheet') || file.type.includes('excel') || isCsvFile(file);
+        // Shown as the format step's choice, whichever way the file came.
+        setFormat(isExcel ? 'Excel' : 'PDF');
 
         if (isExcel) {
             await processExcel(file);
@@ -731,6 +738,23 @@ export function useImport() {
             setStage('IDLE');
         }
   };
+
+  // A statement opened in Wall-ette from another app (services/incomingStatement.ts):
+  // taken when the screen is free, as if it had been chosen here.
+  const incoming = useSyncExternalStore(onIncomingStatement, incomingStatement);
+  const taking = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (!incoming || stage !== 'IDLE' || taking.current) return;
+    taking.current = true;
+    takeIncomingStatement()
+      .then(file => { if (file && mounted.current) void startWithFile(file); })
+      .catch((e: unknown) => { if (mounted.current) setError(e instanceof Error ? e.message : "Couldn't open that statement."); })
+      .finally(() => { taking.current = false; });
+    // startWithFile reads the latest state when it runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming, stage]);
 
   const handleDropAreaClick = () => {
     if (stage === 'IDLE') {

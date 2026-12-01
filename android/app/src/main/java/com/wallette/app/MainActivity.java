@@ -56,8 +56,12 @@ public class MainActivity extends BridgeActivity {
         if (BLOCK_SCREEN_CAPTURE && !debuggable) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
-        // The app's own plugin: payments from notifications and Share to
-        // Wall-ette. Registered before the bridge starts in super.onCreate.
+        // A statement opened in Wall-ette from another app: off the intent
+        // before the bridge starts, so Capacitor doesn't read it as a link.
+        IncomingStatement statement = IncomingStatement.from(getIntent());
+        // The app's own plugin: payments from notifications, Share to
+        // Wall-ette and opened statements. Registered before the bridge
+        // starts in super.onCreate.
         registerPlugin(PaymentAlertsPlugin.class);
         super.onCreate(savedInstanceState);
 
@@ -79,6 +83,7 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        if (statement != null) statement.copy(this);
         takeShare(getIntent());
         // Tells people when an update is out, even while the app is closed (from 1.10.0).
         UpdateCheckJob.schedule(this);
@@ -87,7 +92,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
+        IncomingStatement statement = IncomingStatement.from(intent);
         super.onNewIntent(intent);
+        if (statement != null) statement.copy(this);
         takeShare(intent);
         takeTestHooks(intent);
     }

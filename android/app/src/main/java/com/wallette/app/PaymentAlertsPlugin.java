@@ -32,6 +32,9 @@ public class PaymentAlertsPlugin extends Plugin {
     /** Text shared to the app and not yet taken. */
     private static String shared;
     private static final int MAX_SHARED = 5000;
+    /** A statement opened in Wall-ette (IncomingStatement), not yet taken: its file:// address and name. */
+    private static String statementUrl;
+    private static String statementName;
 
     @Override
     public void load() {
@@ -52,6 +55,15 @@ public class PaymentAlertsPlugin extends Plugin {
         }
         PaymentAlertsPlugin plugin = current.get();
         if (plugin != null) plugin.notifyListeners("shared", new JSObject());
+    }
+
+    static void statementArrived(String url, String name) {
+        synchronized (PaymentAlertsPlugin.class) {
+            statementUrl = url;
+            statementName = name;
+        }
+        PaymentAlertsPlugin plugin = current.get();
+        if (plugin != null) plugin.notifyListeners("statement", new JSObject());
     }
 
     private Context context() {
@@ -142,6 +154,24 @@ public class PaymentAlertsPlugin extends Plugin {
         JSArray ids = call.getArray("ids");
         if (ids != null) PaymentAlertStore.acknowledge(context(), ids);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void takeStatement(PluginCall call) {
+        String url;
+        String name;
+        synchronized (PaymentAlertsPlugin.class) {
+            url = statementUrl;
+            name = statementName;
+            statementUrl = null;
+            statementName = null;
+        }
+        JSObject r = new JSObject();
+        if (url != null) {
+            r.put("url", url);
+            r.put("name", name);
+        }
+        call.resolve(r);
     }
 
     @PluginMethod

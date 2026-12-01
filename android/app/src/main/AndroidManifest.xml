@@ -36,6 +36,32 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- Statements opened in Wall-ette (from 1.13.0): Open with or
+                 Share from Files, Gmail, WhatsApp and the like, for PDF, Excel
+                 and CSV files. MainActivity.takeStatement copies the file and
+                 the import screen reads it (services/incomingStatement.ts).
+                 Content addresses only: the sending app grants reading this
+                 one file, so no storage permission is asked for. -->
+            <intent-filter android:label="@string/statement_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+            </intent-filter>
+            <intent-filter android:label="@string/statement_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+            </intent-filter>
+
             <!-- Hub invites (from 1.7.0): wall-ette.com/app/join/<CODE> offers
                  "Open in the Wall·ette app", which comes here as
                  wallette://join/<CODE> (services/hubInvites.ts). -->

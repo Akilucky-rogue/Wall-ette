@@ -33,6 +33,12 @@ in the project doc "Plan iPhone launch".
   so; onboarding doesn't offer it.
 - **Share to Wall-ette, Google Play's updates and billing:** Android only
   (they were already gated on Android).
+- **Opening a statement from another app** (from 1.13.0): Files, Mail,
+  WhatsApp and the like offer Wall-ette for PDF, Excel and CSV files
+  (`CFBundleDocumentTypes` in Info.plist, as a viewer, not their main app).
+  iOS hands over a copy in the app's Documents/Inbox (not opened in place);
+  the import screen reads it and deletes it (`services/incomingStatement.ts`).
+  Android does the same through Open with and Share.
 - **Phone notifications:** work; Android's notification channel is skipped.
 - **App lock:** on iPhone the app locks when it goes to the background
   (`pause`), not when it's only inactive, because Face ID, Control Center
@@ -258,8 +264,6 @@ Sign in with Apple should no longer list Wall·ette.
 - **Invite links (Universal Links):** the Associated Domains capability
   (`applinks:wall-ette.com`) and an `apple-app-site-association` file on
   wall-ette.com with the team ID, next to `assetlinks.json`.
-- **Open in Wall-ette:** PDF, Excel and CSV registered as document types, so
-  statements open from Files, Mail and WhatsApp.
 - **Updates:** the App Store's version for the update notice and Required
   updates (Google Play's in-app update is Android only).
 - **The app switcher:** blur the screen there when screen protection goes on

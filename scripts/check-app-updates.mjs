@@ -10,6 +10,9 @@
  *     downloaded
  *   - nothing happens when Play has no update or can't say, so a phone the
  *     update hasn't reached is never blocked
+ *   - on iPhone, a newer version the App Store lists is required too, but
+ *     never on a phone whose iOS is too old for it (or can't be told, behind
+ *     WebKit's frozen user agent), and Apple's lookup answer is read safely
  *   - a web tab counts as out of date only when version.json names another
  *     build, never when it can't be read
  *   - "What's new" shows nothing on a new install or after a downgrade, the
@@ -51,6 +54,7 @@ await build({
 const {
   planUpdate, UpdateAvailability: A, INSTALL_DOWNLOADED,
   findingOf, failureOf,
+  compareVersions, iosVersionOf, storeReleaseOf, planAppStore, FROZEN_IOS_FROM,
   RELEASE_NOTES, notesFor, notesToShow, latestNotes, isStale,
 } = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
@@ -114,6 +118,52 @@ eq('failed: error -60 is not -6', failureOf(playError(-60, 'Something else.', 'E
 eq('failed: error -100 is not -10', failureOf(playError(-100, 'Internal error.', 'ERROR_INTERNAL_ERROR')), 'unavailable');
 eq('failed: Play services missing', failureOf('GooglePlayServices are not available.'), 'unavailable');
 eq('failed: offline', failureOf('Failed to bind to the service.'), 'unavailable');
+
+// ── The App Store (iPhone) ─────────────────────────────────────────────────
+console.log('App Store');
+const sign = (n) => Math.sign(n);
+eq('versions: equal', sign(compareVersions('1.13.0', '1.13.0')), 0);
+eq('versions: numbers, not text', sign(compareVersions('1.10.0', '1.9.2')), 1);
+eq('versions: lower', sign(compareVersions('1.12.0', '1.13.0')), -1);
+eq('versions: a missing part is 0', sign(compareVersions('18.6', '18.6.0')), 0);
+eq('versions: a longer one above', sign(compareVersions('18.6.2', '18.6')), 1);
+eq('versions: spaces ignored', sign(compareVersions(' 1.2 ', '1.2')), 0);
+
+const ua = (os) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148`;
+eq('iOS from the user agent', iosVersionOf(ua('17_5')), '17.5');
+eq('iOS with a third part', iosVersionOf(ua('16_7_10')), '16.7.10');
+eq('iOS frozen by WebKit', iosVersionOf(ua('18_6')), '18.6');
+eq('an iPad', iosVersionOf('Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15'), '17.2');
+eq('Android has none', iosVersionOf('Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36'), null);
+eq('a Mac has none', iosVersionOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'), null);
+
+// Apple's lookup (itunes.apple.com/lookup?bundleId=…&country=in), trimmed to what's read.
+const listed = (over = {}) => ({ resultCount: 1, results: [{ trackId: 6740000001, version: '1.13.0', minimumOsVersion: '15.0', bundleId: 'com.wallette.app', ...over }] });
+eq('lookup: the listing', storeReleaseOf(listed()), { version: '1.13.0', minimumOsVersion: '15.0', storeId: '6740000001' });
+eq('lookup: as text (native HTTP may not parse it)', storeReleaseOf(JSON.stringify(listed())), { version: '1.13.0', minimumOsVersion: '15.0', storeId: '6740000001' });
+eq('lookup: not listed yet', storeReleaseOf({ resultCount: 0, results: [] }), null);
+eq('lookup: no minimum iOS', storeReleaseOf(listed({ minimumOsVersion: undefined })).minimumOsVersion, '');
+const throws = (label, fn) => { let threw = false; try { fn(); } catch { threw = true; } ok(label, threw); };
+throws('lookup: an error page', () => storeReleaseOf('<html>Service unavailable</html>'));
+throws('lookup: no results list', () => storeReleaseOf({ errorMessage: 'Invalid value' }));
+throws('lookup: nothing at all', () => storeReleaseOf(null));
+throws('lookup: a listing without a version', () => storeReleaseOf(listed({ version: '' })));
+throws('lookup: a version that is not a number', () => storeReleaseOf(listed({ version: 'new' })));
+throws('lookup: a listing without an id', () => storeReleaseOf(listed({ trackId: undefined })));
+
+const release = (version, minimumOsVersion = '15.0') => ({ version, minimumOsVersion, storeId: '6740000001' });
+eq('App Store: newer, phone can install it: required', planAppStore('1.12.0', release('1.13.0'), '17.5'), { finding: 'available', required: true });
+eq('App Store: newer, old enough iOS exactly', planAppStore('1.12.0', release('1.13.0', '17.5'), '17.5'), { finding: 'available', required: true });
+eq('App Store: the same version', planAppStore('1.13.0', release('1.13.0'), '17.5'), { finding: 'latest', required: false });
+eq('App Store: TestFlight ahead of it', planAppStore('1.14.0', release('1.13.0'), '17.5'), { finding: 'latest', required: false });
+eq('App Store: 1.10 is above 1.9', planAppStore('1.9.0', release('1.10.0'), '17.5'), { finding: 'available', required: true });
+eq('App Store: not listed yet', planAppStore('1.13.0', null, '17.5'), { finding: 'not-on-store', required: false });
+eq('App Store: needs a later iOS: never blocks', planAppStore('1.12.0', release('1.13.0', '17.0'), '16.7.10'), { finding: 'needs-newer-ios', required: false });
+eq('App Store: frozen user agent, needs more than it shows: store decides', planAppStore('1.12.0', release('1.13.0', '26.0'), FROZEN_IOS_FROM), { finding: 'available', required: false });
+eq('App Store: frozen user agent, 18.7', planAppStore('1.12.0', release('1.13.0', '26.0'), '18.7'), { finding: 'available', required: false });
+eq('App Store: frozen user agent, low minimum: required', planAppStore('1.12.0', release('1.13.0', '15.0'), FROZEN_IOS_FROM), { finding: 'available', required: true });
+eq('App Store: iOS unknown, a minimum given: store decides', planAppStore('1.12.0', release('1.13.0'), null), { finding: 'available', required: false });
+eq('App Store: no minimum given: required', planAppStore('1.12.0', release('1.13.0', ''), null), { finding: 'available', required: true });
 
 // ── What's new ─────────────────────────────────────────────────────────────
 const note = (versionCode) => ({ versionCode, version: `1.${versionCode}.0`, items: [`Change ${versionCode}.`] });

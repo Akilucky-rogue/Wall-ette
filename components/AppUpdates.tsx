@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { checkForUpdate, checkIfDue, closeBanner, getUpdateState, restartToUpdate, subscribe, updateNow } from '../services/appUpdates';
+import { checkForUpdate, checkIfDue, closeBanner, getUpdateState, onAppStore, restartToUpdate, subscribe, updateNow } from '../services/appUpdates';
 import { markSeen, notesFor, notesToShow, readSeenVersion, type ReleaseNote } from '../services/releaseNotes';
 import { deployedBuild, isStale, WEB_MIN_GAP_MS, WEB_RECHECK_MS } from '../services/webVersion';
 import WhatsNewSheet from './WhatsNewSheet';
@@ -20,14 +20,15 @@ interface AppUpdatesProps {
 
 /**
  * Mounted with the main screen, so it runs at start-up and after every
- * unlock: shows "What's new" once after an update, checks Google Play for a
- * newer version (services/appUpdates.ts), again when the app comes back to
- * the front after a while, and shows the blocking "Time to update" screen
- * when there is one: every update is required. Then, once per phone, it
- * asks to allow notifications, so the phone can say when an update is out
- * (not on the run that signed in, which has set-up to go through). In the web app, a tab
- * opened before the last deploy gets the same screen with a Reload button
- * (services/webVersion.ts).
+ * unlock: shows "What's new" once after an update, checks Google Play (the
+ * App Store on iPhone) for a newer version (services/appUpdates.ts), again
+ * when the app comes back to the front after a while, and shows the blocking
+ * "Time to update" screen when there is one: every update is required. Then,
+ * once per Android phone, it asks to allow notifications, so the phone can
+ * say when an update is out (not on the run that signed in, which has set-up
+ * to go through; not on iPhone, where the App Store updates apps by itself).
+ * In the web app, a tab opened before the last deploy gets the same screen
+ * with a Reload button (services/webVersion.ts).
  */
 const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
   const update = useSyncExternalStore(subscribe, getUpdateState);
@@ -77,9 +78,11 @@ const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
   }, []);
 
   // After "What's new": allow notifications? Once per phone, and only while
-  // Android would still ask (13+, not answered).
+  // Android would still ask (13+, not answered). The sheet is about update
+  // and payment notifications, which iPhones don't get: there, Account →
+  // Alerts → Phone notifications asks when it's switched on.
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || signedInThisRun || notes.length > 0 || askedToNotify()) return;
+    if (Capacitor.getPlatform() !== 'android' || signedInThisRun || notes.length > 0 || askedToNotify()) return;
     let live = true;
     void phonePermission().then(p => {
       if (!live) return;
@@ -106,6 +109,7 @@ const AppUpdates: React.FC<AppUpdatesProps> = ({ signedInThisRun }) => {
   if (update.phase === 'required') {
     return (
       <UpdateRequired
+        appStore={onAppStore()}
         downloaded={update.requiredVia === 'restart'}
         busy={update.busy}
         error={update.error}
@@ -172,6 +176,8 @@ export const UpdateReadyBanner: React.FC<UpdateReadyBannerProps> = ({ installing
 interface UpdateRequiredProps {
   /** The web app: a newer version is out; the button reloads the page. */
   reload?: boolean;
+  /** The iPhone app: the button opens Wall-ette's App Store page. */
+  appStore?: boolean;
   /** The update has already downloaded; the button restarts to install it. */
   downloaded: boolean;
   busy: boolean;
@@ -180,7 +186,7 @@ interface UpdateRequiredProps {
 }
 
 /** Covers the whole app until a required update is installed. */
-export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ reload = false, downloaded, busy, error, onUpdate }) => (
+export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ reload = false, appStore = false, downloaded, busy, error, onUpdate }) => (
   <div
     role="alertdialog"
     aria-modal="true"
@@ -203,7 +209,7 @@ export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ reload = false, 
           ? 'A new version of Wall-ette is out. Reload the page to keep going. Your data stays safe in your account.'
           : downloaded
             ? 'This version of Wall-ette is out of date, and the update has downloaded. Restart to finish installing it. Your data stays safe in your account.'
-            : 'This version of Wall-ette is out of date. Update it from Google Play to keep going. Your data stays safe in your account.'}
+            : `This version of Wall-ette is out of date. Update it from ${appStore ? 'the App Store' : 'Google Play'} to keep going. Your data stays safe in your account.`}
       </p>
       {error && <p className="mb-4 text-rose text-xs font-medium">{error}</p>}
       <button
@@ -215,7 +221,9 @@ export const UpdateRequired: React.FC<UpdateRequiredProps> = ({ reload = false, 
           ? 'Reload'
           : downloaded
             ? (busy ? 'Restarting…' : 'Restart to update')
-            : (busy ? 'Opening Google Play…' : 'Update now')}
+            : appStore
+              ? 'Update in the App Store'
+              : (busy ? 'Opening Google Play…' : 'Update now')}
       </button>
     </div>
   </div>

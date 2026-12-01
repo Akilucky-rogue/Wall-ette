@@ -23,7 +23,7 @@ import CurrencySelector from './CurrencySelector';
 import WhatsNewSheet from './WhatsNewSheet';
 import { latestNotes, notesFor } from '../services/releaseNotes';
 import {
-  checkForUpdate, getUpdateState, installUpdate, restartToUpdate, subscribe as subscribeUpdates, updatesSupported,
+  checkForUpdate, getUpdateState, installUpdate, onAppStore, restartToUpdate, subscribe as subscribeUpdates, updatesSupported,
 } from '../services/appUpdates';
 import type { UpdateFinding } from '../services/appUpdatePolicy';
 import { forgetDeletedAccount, signOutOfDevice } from '../services/session';
@@ -111,18 +111,29 @@ const Toggle: React.FC<{ checked: boolean; onChange: () => void; label: string }
   </label>
 );
 
-/** What Self → About says after a check (services/appUpdates.ts). */
-const UPDATE_LINES: Record<UpdateFinding, string> = {
-  latest: 'You have the latest version.',
-  available: 'A newer version is on Google Play.',
-  downloading: "The update is downloading. You'll be asked to restart when it's ready.",
-  ready: 'The update has downloaded. Restart to install it.',
-  'not-from-play': "This copy wasn't installed from Google Play, so it can't update itself. Install Wall-ette from Google Play to get updates.",
-  'not-allowed': "Google Play can't update apps on this phone right now. Check you're signed in to Google Play and have some free space and battery, then try again.",
-  unavailable: "Couldn't reach Google Play. Check your connection and try again.",
+/** Who answers the notification question, and where to change the answer. */
+const PHONE_OS = IS_IOS ? 'iOS' : 'Android';
+const ALLOW_IN_SETTINGS = IS_IOS
+  ? 'Allow them in Settings → Notifications → Wall-ette.'
+  : "Allow them for Wall-ette in your phone's settings.";
+
+/**
+ * What Account → About says after a check (services/appUpdates.ts), naming
+ * the phone's store: Google Play, or the App Store on iPhone.
+ */
+const UPDATE_LINES: Record<UpdateFinding, (store: string, needsIos: string) => string> = {
+  latest: () => 'You have the latest version.',
+  available: store => `A newer version is on ${store}.`,
+  downloading: () => "The update is downloading. You'll be asked to restart when it's ready.",
+  ready: () => 'The update has downloaded. Restart to install it.',
+  'not-from-play': () => "This copy wasn't installed from Google Play, so it can't update itself. Install Wall-ette from Google Play to get updates.",
+  'not-allowed': () => "Google Play can't update apps on this phone right now. Check you're signed in to Google Play and have some free space and battery, then try again.",
+  'not-on-store': () => "Wall-ette isn't on the App Store yet. Test builds update through TestFlight.",
+  'needs-newer-ios': (_, needsIos) => `A newer version is on the App Store, but it needs iOS ${needsIos} or later. Update your iPhone's software, then check again.`,
+  unavailable: store => `Couldn't reach ${store}. Check your connection and try again.`,
 };
 
-/** Asks Google Play again; an update it finds is required, so the blocking screen follows. */
+/** Asks the store again; an update it finds is required, so the blocking screen follows. */
 const UpdateCheckButton: React.FC = () => {
   const { checking } = useSyncExternalStore(subscribeUpdates, getUpdateState);
   return (
@@ -136,13 +147,15 @@ const UpdateCheckButton: React.FC = () => {
   );
 };
 
-/** Play's answer to the last check, and what can be done about it. */
+/** The store's answer to the last check, and what can be done about it. */
 const UpdateCheckResult: React.FC = () => {
-  const { finding, checking, phase } = useSyncExternalStore(subscribeUpdates, getUpdateState);
+  const { finding, checking, phase, needsIos } = useSyncExternalStore(subscribeUpdates, getUpdateState);
   if (!finding || checking) return null;
   return (
     <div className="mt-3 flex flex-col items-center gap-2.5">
-      <p role="status" className="text-[12px] text-muted-taupe leading-relaxed max-w-[280px]">{UPDATE_LINES[finding]}</p>
+      <p role="status" className="text-[12px] text-muted-taupe leading-relaxed max-w-[280px]">
+        {UPDATE_LINES[finding](onAppStore() ? 'the App Store' : 'Google Play', needsIos)}
+      </p>
       {finding === 'available' && phase === 'idle' && (
         <button onClick={() => { void installUpdate(); }} className="px-5 py-2 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft">
           Update
@@ -196,16 +209,16 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     setTimeout(() => setLimitSaved(false), 1200);
   };
 
-  // ── Phone notifications (Android, this device; services/phoneNotifications.ts) ──
+  // ── Phone notifications (Android and iPhone, this device; services/phoneNotifications.ts) ──
   const uid = user?.uid ?? null;
   const phoneOn = useSyncExternalStore(subscribePhoneSwitch, () => (uid ? phoneNotificationsOn(uid) : false));
   const [phoneMsg, setPhoneMsg] = useState('');
   useEffect(() => {
-    // Switched on here, but Android's permission was taken away since.
+    // Switched on here, but the phone's permission was taken away since.
     if (!phoneOn) return;
     let live = true;
     phonePermission().then(p => {
-      if (live) setPhoneMsg(p === 'granted' || p === 'unavailable' ? '' : "Android isn't letting Wall-ette show notifications. Allow them for Wall-ette in your phone's settings.");
+      if (live) setPhoneMsg(p === 'granted' || p === 'unavailable' ? '' : `${PHONE_OS} isn't letting Wall-ette show notifications. ${ALLOW_IN_SETTINGS}`);
     });
     return () => { live = false; };
   }, [phoneOn]);
@@ -218,7 +231,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       return;
     }
     if (!(await askPhonePermission())) {
-      setPhoneMsg("Android didn't allow notifications. Allow them for Wall-ette in your phone's settings, then switch this on.");
+      setPhoneMsg(`${PHONE_OS} didn't allow notifications. ${ALLOW_IN_SETTINGS} Then switch this on.`);
       return;
     }
     // Budgets and limits already past count as shown, so switching on
@@ -231,7 +244,9 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     setPhoneNotificationsOn(uid, true);
   };
 
-  // ── App updates (Android, from 1.10.0): the phone says when one is out ──
+  // ── App updates (Android, from 1.10.0): the phone says when one is out.
+  // Not on iPhone: the App Store updates apps by itself, and the app checks
+  // the App Store each time it opens (services/appUpdates.ts). ──
   const [updatePermission, setUpdatePermission] = useState<PhonePermission | null>(null);
   const [updateMsg, setUpdateMsg] = useState('');
   useEffect(() => {
@@ -242,7 +257,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const allowUpdateNotes = async () => {
     const allowed = await askPhonePermission();
     setUpdatePermission(allowed ? 'granted' : await phonePermission());
-    setUpdateMsg(allowed ? '' : "Android didn't allow notifications. Allow them for Wall-ette in your phone's settings.");
+    setUpdateMsg(allowed ? '' : `${PHONE_OS} didn't allow notifications. ${ALLOW_IN_SETTINGS}`);
   };
 
   // ── Change password (reauthenticate, then update) ──
@@ -704,17 +719,19 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 <Toggle checked={phoneOn} onChange={() => { void togglePhone(); }} label="Phone notifications" />
               </Row>
               {phoneMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{phoneMsg}</p>}
-              <Row icon="system_update" iconCls="bg-sage-light text-sage" title="App updates"
-                   sub="Your phone says when a new version is out. You need each one to keep going.">
-                {updatePermission === 'granted'
-                  ? <span className="text-[12px] font-semibold text-sage">On</span>
-                  : (
-                    <button onClick={() => { void allowUpdateNotes(); }} className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold">
-                      Allow
-                    </button>
-                  )}
-              </Row>
-              {updateMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{updateMsg}</p>}
+              {!IS_IOS && (
+                <Row icon="system_update" iconCls="bg-sage-light text-sage" title="App updates"
+                     sub="Your phone says when a new version is out. You need each one to keep going.">
+                  {updatePermission === 'granted'
+                    ? <span className="text-[12px] font-semibold text-sage">On</span>
+                    : (
+                      <button onClick={() => { void allowUpdateNotes(); }} className="px-4 py-2 rounded-full bg-sage-light text-sage text-[13px] font-semibold">
+                        Allow
+                      </button>
+                    )}
+                </Row>
+              )}
+              {!IS_IOS && updateMsg && <p className="px-4 py-3 text-[12px] text-rose leading-snug" role="status">{updateMsg}</p>}
             </Card>
           )}
           <Card>

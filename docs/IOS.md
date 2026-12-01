@@ -31,8 +31,24 @@ in the project doc "Plan iPhone launch".
 - **Payments from your apps:** Android only. iPhones don't let apps read other
   apps' notifications or messages. Account → Your data still lists it, saying
   so; onboarding doesn't offer it.
-- **Share to Wall-ette, Google Play's updates and billing:** Android only
-  (they were already gated on Android).
+- **Share to Wall-ette and Google Play billing:** Android only (they were
+  already gated on Android).
+- **Updates** (from 1.13.0): iPhones have no in-app update, so the app asks
+  Apple's lookup (`itunes.apple.com/lookup?bundleId=com.wallette.app&country=in`,
+  through native HTTP) which version the App Store lists in India: at
+  start-up, after an unlock, and back in front after 15 minutes. A newer
+  version blocks the app with "Time to update", whose button opens
+  Wall-ette's App Store page (its id comes from the same lookup): every
+  update is required, as on Android. It never blocks when the newer version
+  needs a later iOS than the phone has (Apple's `minimumOsVersion`). The
+  phone's iOS comes from the user agent, which WebKit freezes at 18.6 or
+  18.7 from iOS 26, so a minimum above that never blocks and the App Store
+  decides. Before the App Store lists Wall-ette, Account → About says so
+  and nothing blocks; a TestFlight build ahead of the store counts as the
+  latest. Apple's lookup can trail a release by some hours, so the block
+  starts a little after it. Rules: `planAppStore` in
+  `services/appUpdatePolicy.ts`, tested by `scripts/check-app-updates.mjs`.
+  No update notifications: the App Store updates apps by itself.
 - **Opening a statement from another app** (from 1.13.0): Files, Mail,
   WhatsApp and the like offer Wall-ette for PDF, Excel and CSV files
   (`CFBundleDocumentTypes` in Info.plist, as a viewer, not their main app).
@@ -40,6 +56,10 @@ in the project doc "Plan iPhone launch".
   the import screen reads it and deletes it (`services/incomingStatement.ts`).
   Android does the same through Open with and Share.
 - **Phone notifications:** work; Android's notification channel is skipped.
+  The app doesn't ask on its own: the "Know when to update" sheet and
+  Alerts → App updates are about Android's update notifications, so they
+  don't show on iPhone (from 1.13.0), and Alerts → Phone notifications asks
+  iOS when it's switched on.
 - **App lock:** on iPhone the app locks when it goes to the background
   (`pause`), not when it's only inactive, because Face ID, Control Center
   and banners make it inactive too.
@@ -264,8 +284,6 @@ Sign in with Apple should no longer list Wall·ette.
 - **Invite links (Universal Links):** the Associated Domains capability
   (`applinks:wall-ette.com`) and an `apple-app-site-association` file on
   wall-ette.com with the team ID, next to `assetlinks.json`.
-- **Updates:** the App Store's version for the update notice and Required
-  updates (Google Play's in-app update is Android only).
 - **The app switcher:** blur the screen there when screen protection goes on
   for production.
 - **Policies:** the privacy policy and terms name SERNET Financial Services

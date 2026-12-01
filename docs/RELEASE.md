@@ -60,9 +60,11 @@ build, so the three stay on the same version.
    Managed publishing on, so it waits for Publish.
 4. When both are approved, in the same hour: Publish on Play, Release on the
    App Store, and `npm run deploy` for the web.
-5. Only for a required update: `config/app` → `androidMinVersionCode`
-   (docs/PLAY_SUBMISSION.md §9); the iPhone gets its own minimum once the
-   App Store update check exists.
+5. Every update is required by itself: Android from 1.10.0 (Play's in-app
+   update), the iPhone from 1.13.0 (once the App Store lists the new
+   version, and only on iPhones whose iOS can install it). Only builds up to
+   Android 1.9.0 need `config/app` → `androidMinVersionCode`
+   (docs/PLAY_SUBMISSION.md §9).
 
 ## Checklist (copy into the release's plan)
 

@@ -735,15 +735,16 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             <Row icon="swap_horiz" iconCls="bg-lavender-light text-lavender" title="Money moved" sub="Your own accounts, family and investments" onClick={() => onNavigate(AppScreen.MONEY_MOVED)}>
               {chevron}
             </Row>
-            {readerSupported() && (
-              <Row icon="bolt" iconCls="bg-ocean-light text-ocean" title="Payments from your apps"
-                   sub={toCheckCount > 0
+            {/* On the web too (from 1.11.0), so people there know it's in the Android app */}
+            <Row icon="bolt" iconCls="bg-ocean-light text-ocean" title="Payments from your apps"
+                 sub={!readerSupported()
+                   ? 'In the Android app: adds UPI and bank app payments'
+                   : toCheckCount > 0
                      ? `${toCheckCount} ${toCheckCount === 1 ? 'payment' : 'payments'} to check`
                      : 'Adds payments from Google Pay, PhonePe, Paytm and bank apps'}
-                   onClick={() => onNavigate(AppScreen.PAYMENT_APPS)}>
-                {chevron}
-              </Row>
-            )}
+                 onClick={() => onNavigate(AppScreen.PAYMENT_APPS)}>
+              {chevron}
+            </Row>
           </Card>
           <BankSetups />
           {isNative() && (

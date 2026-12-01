@@ -559,8 +559,10 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   same step (`removeIds`, `importTally`'s `replaces`). Share to Wall-ette: an `ACTION_SEND`
   text/plain filter on `MainActivity`; from 1.10.0 a payment it reads with certainty and like
   nothing in the wallet (by reference, else amount and direction within a day) is added with
-  Undo (`planShared`), anything else waits for a tap. Sign-out turns the reader off. Checked by
-  `check-payment-alerts` and `check-captured`.
+  Undo (`planShared`), anything else waits for a tap. Sign-out turns the reader off. On the web
+  (from 1.11.0) Your data lists it too, and its screen says why it works only in the Android
+  app (a browser can't read the phone's notifications), with Import a statement and Add an
+  entry. Checked by `check-payment-alerts` and `check-captured`.
 - **Payments from your apps while the app is closed** (1.10.0, Android) — when the listener
   keeps a notice and `MainActivity` isn't in front, `CaptureJob` (JobScheduler, two seconds
   later so an app's repeat of the same payment is read with it; expedited from Android 12, as a

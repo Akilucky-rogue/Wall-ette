@@ -81,6 +81,10 @@ your apps → Add your bank's app).
   them).
 - **Remove** in the same screen: its notifications not read yet and its count
   go with it.
+- **On the web:** Your data lists Payments from your apps too (it was hidden
+  there), and its screen says it works in the Android app, since a browser
+  can't read the phone's notifications, with Import a statement and Add an
+  entry (and Get it on Google Play once the listing is public).
 - **Checks:** `check-payment-alerts.mjs` (an added app's notice is read like a
   listed bank's only when marked added; messaging, chat and email apps never;
   the reader's never-read list matches the app's; which packages can be

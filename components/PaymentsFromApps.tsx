@@ -9,6 +9,7 @@ import {
 } from '../services/paymentAlertsBridge';
 import { forgetAppTrust, TRUST_AFTER } from '../services/addedApps';
 import { askFirst, getInbox, openToCheck, setAskFirst, subscribeInbox } from '../services/paymentInbox';
+import { PLAY_LISTING_PUBLIC, PLAY_STORE_URL } from '../utils/site';
 import { askPhonePermission, phonePermission } from '../services/phoneNotifier';
 import { markAskedToNotify } from './NotifyAskSheet';
 import { useBackHandler } from '../utils/backStack';
@@ -327,8 +328,24 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
           <div className="bg-white rounded-3xl shadow-soft border border-black/[0.02] px-5 py-5">
             <p className="text-premium-charcoal text-[15px] font-semibold mb-1">In the Android app</p>
             <p className="text-muted-taupe text-[13px] leading-relaxed">
-              Reading payment notifications works in Wall-ette for Android, from version 1.6.0. Here, add payments in New Entry or import a statement.
+              A browser can't read your phone's notifications, so this works in Wall-ette for Android. Turn it on there, in Account → Your data → Payments from your apps. The payments it adds show here too.
             </p>
+            <p className="text-muted-taupe text-[13px] leading-relaxed mt-2">
+              Here, import a statement or add payments yourself.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button onClick={() => onNavigate(AppScreen.IMPORT)} className="px-4 py-2.5 rounded-2xl bg-sage text-white text-[13px] font-semibold active:scale-[0.98] transition-transform">
+                Import a statement
+              </button>
+              <button onClick={() => onNavigate(AppScreen.NEW_ENTRY)} className="px-4 py-2.5 rounded-2xl bg-white border border-premium-charcoal/[0.12] text-premium-charcoal text-[13px] font-semibold active:scale-[0.98] transition-transform">
+                Add an entry
+              </button>
+              {PLAY_LISTING_PUBLIC && (
+                <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="px-4 py-2.5 rounded-2xl bg-white border border-premium-charcoal/[0.12] text-premium-charcoal text-[13px] font-semibold active:scale-[0.98] transition-transform">
+                  Get it on Google Play
+                </a>
+              )}
+            </div>
           </div>
         </section>
       ) : (

@@ -1,7 +1,7 @@
 # Plan: your own bank
 
 **Status (1 Dec 2026):** Excel and CSV built for 1.10.0, as below; PDFs and
-bank apps later. Designed 25 Nov 2026.
+bank apps for 1.11.0 (`docs/PLAN_1.11.0.md`). Designed 25 Nov 2026.
 
 As built:
 
@@ -82,11 +82,11 @@ bank. Only the layout is saved, never a row.
 
 ## PDF statements
 
-`bankPdfLayouts.detectBank` knows each built-in layout; anything else goes to
-the generic line reader. For an unknown PDF the set-up suggests the bank's
-Excel or CSV download (most Indian banks offer one in net banking), which
-reads exactly. Mapping a PDF's columns by position can come later, with the
-same balance proof.
+From 1.11.0 a PDF from a bank with no built-in layout is set up the same
+way: `services/pdfGrid.ts` turns its positioned text into a sheet (a row per
+line, the heading row's columns), and the set-up, the proof and the saved
+layout are the ones above (`docs/PLAN_1.11.0.md`). The generic line reader is
+left for a PDF with no table to set up.
 
 ## Bank apps (once notification capture ships)
 

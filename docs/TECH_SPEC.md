@@ -220,7 +220,22 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Saraswat Co-operative, Union Bank of India and State Bank of India, each read in its own
   layout and checked to the paisa: every row against the running balance, and the bank's
   printed totals and closing balance where it prints them (Union Bank prints none).
-  Anything else goes through a generic reader that follows the running balance.
+  Any other bank is set up once as your own bank (Excel and CSV from 1.10.0, PDF from
+  1.11.0; see below); a PDF with no table to set up goes through a generic reader that
+  follows the running balance.
+- **Your own bank** (`services/bankProfile.ts`, `docs/PLAN_YOUR_BANK.md`) — a statement the
+  built-in readers don't know becomes a sheet: an Excel or CSV file as it is, a PDF through
+  `services/pdfGrid.ts` (1.11.0): pdf.js's pieces of text at one height make a line, each
+  line a row; the heading row's words (with a second heading line, "Withdrawal" over
+  "Amount") give the columns, whose edges sit in the widest gap the table's rows don't cross
+  (`columnBounds`), and every line below is cut into them; a line with no date or amount
+  joins the row it belongs to, above or below by the widest gap; page furniture (text
+  repeated at one height across pages, the repeated heading and what's above it, notes)
+  is blanked, never removed, so row numbers hold. The person confirms the heading row and
+  the columns (guessed), every row is proved against the running balance, and only the
+  layout is saved (`users/{uid}/bankProfiles`); the next statement whose heading row
+  matches is read with no questions (`matchProfile`, `matchPdfProfile`). Checks:
+  `scripts/check-bank-profile.mjs`, `scripts/check-pdf-grid.mjs`.
 - **PDF path** (`services/idfcParser.ts`, `parseStatementPdf`) — pdf.js text items carry x/y
   coordinates. The account's own IFSC, by its label, picks the bank (a name in a narration
   can't); `services/bankPdfLayouts.ts` holds the four other banks' layouts: the date format,

@@ -32,11 +32,11 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
             <>
                 <h3 className="text-premium-charcoal text-lg font-display font-bold mb-1">Choose a supported format</h3>
                 <p className="text-muted-taupe text-[13px] leading-relaxed mb-5">
-                    The statement your bank gives you, from IDFC FIRST, HDFC, SBI, Kotak, Union Bank, Saraswat Bank or Equitas. Another bank's Excel or CSV statement can be set up once. Processed on this device, without AI; the file is never uploaded.
+                    The statement your bank gives you, from IDFC FIRST, HDFC, SBI, Kotak, Union Bank, Saraswat Bank or Equitas. Another bank's statement, PDF, Excel or CSV, can be set up once. Processed on this device, without AI; the file is never uploaded.
                 </p>
                 <div className="space-y-3 mb-2">
                     {([
-                        ['PDF', 'picture_as_pdf', 'PDF statement', "The one your bank emails or lets you download. Password-locked PDFs are fine. Other banks' PDFs often work too."],
+                        ['PDF', 'picture_as_pdf', 'PDF statement', "The one your bank emails or lets you download. Password-locked PDFs are fine. A bank Wall·ette doesn't know yet is set up once."],
                         ['Excel', 'table_view', 'Excel or CSV statement', "An .xlsx, .xls or .csv file from your net banking. A bank Wall·ette doesn't know yet is set up once."],
                     ] as const).map(([f, icon, title, sub]) => (
                         <button

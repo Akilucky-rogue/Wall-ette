@@ -17,6 +17,12 @@ import { Label, fieldClass, pageFieldClass, primaryButton } from '../hub/common'
 
 export interface SetupStart {
   grid: Grid;
+  /**
+   * A PDF's sheet with another heading row (from 1.11.0, services/pdfGrid.ts):
+   * its columns come from the heading row, so choosing one cuts the lines
+   * below again. Excel and CSV sheets don't change.
+   */
+  regrid?: (header: number) => Grid;
   /** The heading row, the layout and the bank to start from: a saved set-up's, or the one being changed. */
   header?: number;
   layout?: BankLayout;
@@ -28,6 +34,8 @@ export interface SetupStart {
 }
 
 export interface SetupDone {
+  /** The sheet the set-up was made on (a PDF's, cut for its heading row). */
+  grid: Grid;
   header: number;
   layout: BankLayout;
   bank: string;
@@ -83,10 +91,14 @@ const WHY: Record<StatementRead['unreadable'][number]['why'], string> = {
 };
 
 const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone }) => {
-  const { grid } = start;
-  const firstHeader = start.header ?? guessHeader(grid);
+  const firstHeader = start.header ?? guessHeader(start.grid);
+  const [grid, setGrid] = useState<Grid>(start.grid);
   const [header, setHeader] = useState(firstHeader);
-  const [top, setTop] = useState(Math.max(0, firstHeader - 3));
+  // The rows shown: all of a sheet's; a PDF's without the lines left blank
+  // (descriptions joined to their rows, page furniture).
+  const visibleRows = (g: Grid, head: number): number[] =>
+    g.map((_, i) => i).filter(i => !start.regrid || i === head || (g[i] ?? []).some(c => cellText(c) !== ''));
+  const [top, setTop] = useState(() => Math.max(0, visibleRows(start.grid, firstHeader).indexOf(firstHeader) - 3));
   const [draft, setDraft] = useState<LayoutDraft & { datesSure?: boolean }>(() =>
     start.layout ? { columns: { ...start.layout.columns }, dates: start.layout.dates, amounts: start.layout.amounts, datesSure: true } : guessLayout(grid, firstHeader));
   const [bank, setBank] = useState(() => start.bank ?? statementFacts(grid, firstHeader).bank ?? '');
@@ -95,10 +107,17 @@ const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone })
 
   const pickHeader = (i: number) => {
     if (i === header) return;
+    const next = start.regrid ? start.regrid(i) : grid;
+    if (next !== grid) {
+      // Keep the tapped row where it was on the screen.
+      const at = visibleRows(grid, header).indexOf(i) - top;
+      setTop(Math.max(0, visibleRows(next, i).indexOf(i) - Math.max(0, at)));
+    }
+    setGrid(next);
     setHeader(i);
-    setDraft(guessLayout(grid, i));
+    setDraft(guessLayout(next, i));
     setConfirmed(false);
-    if (!bank.trim()) setBank(statementFacts(grid, i).bank ?? '');
+    if (!bank.trim()) setBank(statementFacts(next, i).bank ?? '');
   };
 
   const columnCount = useMemo(() => {
@@ -167,7 +186,8 @@ const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone })
     if (v !== undefined && !roleOf.has(v)) roleOf.set(v, ROLE_SHORT[key]);
   }
 
-  const shown = grid.slice(top, top + PREVIEW_ROWS);
+  const visible = useMemo(() => visibleRows(grid, header), [grid, header]);
+  const shown = visible.slice(top, top + PREVIEW_ROWS);
   const firstRow = read?.rows[0];
 
   /** A column's first value in the rows read (or under the heading row, before any are). */
@@ -268,7 +288,7 @@ const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone })
 
   const done = () => {
     if (!ready || !layout || !read) return;
-    onDone({ header, layout, bank: cleanBank, read, last4: facts.last4, remember: canSave && remember });
+    onDone({ grid, header, layout, bank: cleanBank, read, last4: facts.last4, remember: canSave && remember });
   };
 
   return (
@@ -305,8 +325,8 @@ const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone })
               </tr>
             </thead>
             <tbody>
-              {shown.map((row, n) => {
-                const i = top + n;
+              {shown.map(i => {
+                const row = grid[i];
                 const isHead = i === header;
                 return (
                   <tr
@@ -350,8 +370,8 @@ const BankSetup: React.FC<Props> = ({ start, canSave, money, onCancel, onDone })
             Earlier rows
           </button>
           <button
-            onClick={() => setTop(t => Math.min(Math.max(0, grid.length - PREVIEW_ROWS), t + 6))}
-            disabled={top + PREVIEW_ROWS >= grid.length}
+            onClick={() => setTop(t => Math.min(Math.max(0, visible.length - PREVIEW_ROWS), t + 6))}
+            disabled={top + PREVIEW_ROWS >= visible.length}
             className="text-[12px] font-semibold text-sage disabled:opacity-0 py-1"
           >
             Later rows

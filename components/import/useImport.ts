@@ -6,7 +6,8 @@
  */
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Transaction, TransactionType } from '../../types';
-import { parseStatementPdf, StatementLockedError } from '../../services/idfcParser';
+import { parseStatementPdf, StatementLockedError, UnknownPdfError } from '../../services/idfcParser';
+import { guessPdfHeading, matchPdfProfile, pdfGrid, pdfLines } from '../../services/pdfGrid';
 import IDFCBankParser, { NoTableError, isCsvFile } from '../../services/IDFCBankParser';
 import { headingSignature, matchProfile, readStatement, statementFacts, toStatementRows, BANK_PROFILE_LIMITS, type BankLayout, type BankProfile, type Grid, type StatementRead } from '../../services/bankProfile';
 import { listBankProfiles, saveBankProfile } from '../../services/bankProfileStore';
@@ -60,12 +61,15 @@ export function useImport() {
   const { user } = useAuth();
   const [setup, setSetup] = useState<SetupStart | null>(null);
   const [ownBank, setOwnBank] = useState<{
-    grid: Grid; header: number; layout: BankLayout; bank: string; kind: 'Excel' | 'CSV';
+    grid: Grid; header: number; layout: BankLayout; bank: string; kind: 'Excel' | 'CSV' | 'PDF';
+    /** A PDF's sheet for another heading row (services/pdfGrid.ts). */
+    regrid?: (header: number) => Grid;
     profile?: BankProfile;
     /** How the set-up was kept: an existing one matched, saved, waiting to sync, not saved, or no room. */
     kept: 'matched' | 'saved' | 'queued' | 'failed' | 'off' | 'full';
   } | null>(null);
-  const setupKind = useRef<'Excel' | 'CSV'>('Excel');
+  const setupKind = useRef<'Excel' | 'CSV' | 'PDF'>('Excel');
+  const setupRegrid = useRef<((header: number) => Grid) | undefined>(undefined);
   const bankProfiles = useRef<BankProfile[]>([]);
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null);
   const [importedIds, setImportedIds] = useState<ReadonlySet<string>>(new Set());
@@ -411,7 +415,8 @@ export function useImport() {
   };
 
   // PDF path: the bank's own layout where Wall-ette knows it (IDFC FIRST,
-  // Kotak, Saraswat, Union Bank, SBI), else the generic reader.
+  // Kotak, Saraswat, Union Bank, SBI), else your own bank's set-up (from
+  // 1.11.0), and the generic reader for a PDF with no table to set up.
   const processPdf = async (base64: string, password?: string) => {
     try {
         updateProgress('Parsing PDF statement...');
@@ -420,7 +425,7 @@ export function useImport() {
         setPdfPassword('');
 
         if (result.transactions.length === 0) {
-            throw new Error("Couldn't find transactions in this PDF. Try your bank's Excel or CSV download instead: Wall·ette can be set up to read any bank's.");
+            throw new Error("Couldn't find transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
         }
 
         // 0 is a real balance (a new account); unknown is undefined.
@@ -447,6 +452,18 @@ export function useImport() {
             setLocked({ base64, wrong: err.wrong });
             setError(null);
             setStage('IDLE');
+            return;
+        }
+        if (err instanceof UnknownPdfError) {
+            setLocked(null);
+            setPdfPassword('');
+            try {
+                await readOwnPdf(err);
+            } catch (e: any) {
+                log.warn('PDF set-up failed:', e?.message);
+                setError(e?.message || "Could not read this PDF.");
+                setStage('IDLE');
+            }
             return;
         }
         log.warn('PDF import failed:', err?.message);
@@ -507,6 +524,7 @@ export function useImport() {
     updateProgress('Looking for your set-up...');
     const grid = await IDFCBankParser.readGrid(file);
     setupKind.current = kind;
+    setupRegrid.current = undefined;
     const saved = user ? await listBankProfiles(db, user.uid).catch(e => { log.warn('Bank set-ups not read:', e?.message); return [] as BankProfile[]; }) : [];
     bankProfiles.current = saved;
     const found = matchProfile(grid, saved);
@@ -523,6 +541,51 @@ export function useImport() {
       return;
     }
     openSetup({ grid });
+  };
+
+  // A PDF from a bank with no layout here (from 1.11.0): its lines as a
+  // sheet (services/pdfGrid.ts), read with the set-up saved for its heading
+  // row, or set up. A PDF with no table falls back to the generic reader.
+  const readOwnPdf = async (err: UnknownPdfError) => {
+    updateProgress('Looking for your set-up...');
+    const lines = pdfLines(err.pages);
+    const regrid = (header: number) => pdfGrid(lines, header);
+    setupKind.current = 'PDF';
+    setupRegrid.current = regrid;
+    const saved = user ? await listBankProfiles(db, user.uid).catch(e => { log.warn('Bank set-ups not read:', e?.message); return [] as BankProfile[]; }) : [];
+    bankProfiles.current = saved;
+    const found = matchPdfProfile(lines, saved);
+    if (found) {
+      const grid = regrid(found.header);
+      const read = readStatement(grid, found.header, found.profile);
+      if (read.proof.status === 'proved' || read.proof.status === 'confirm') {
+        await stageOwnBank({ grid, header: found.header, layout: found.profile, bank: found.profile.bank, kind: 'PDF', regrid, profile: found.profile, kept: 'matched' }, read, statementFacts(grid, found.header).last4);
+        return;
+      }
+      openSetup({
+        grid, header: found.header, layout: found.profile, bank: found.profile.bank, profile: found.profile, regrid,
+        note: `This statement doesn't add up with your ${found.profile.name} set-up. Check the columns below; the change is saved to it.`,
+      });
+      return;
+    }
+    const header = guessPdfHeading(lines);
+    if (header !== -1) {
+      openSetup({ grid: regrid(header), header, regrid });
+      return;
+    }
+    // No table to set up: the generic reader, whose rows say to check them.
+    const result = err.generic();
+    if (!result || result.transactions.length === 0) {
+      throw new Error("Couldn't find a table of transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
+    }
+    storeStatementMeta(
+      result.header.openingKnown ? result.header.openingBalance : undefined,
+      result.header.closingKnown ? result.header.closingBalance : undefined
+    );
+    setSource({ bank: null, format: 'PDF' });
+    setStatementAccount(null);
+    setNoAccountRead(true);
+    await stageForReview(result.transactions, 'Generic PDF parser (verify amounts)');
   };
 
   const [setupRun, setSetupRun] = useState(0);
@@ -551,7 +614,8 @@ export function useImport() {
   // Use this set-up: save it (when asked) and read the statement with it.
   const finishSetup = async (r: SetupDone) => {
     if (!setup) return;
-    const { grid } = setup;
+    // The sheet the set-up was made on: a PDF's is cut for its heading row.
+    const { grid } = r;
     const signature = headingSignature(grid[r.header]);
     // The set-up being changed, or one already saved for this heading row.
     const existing = setup.profile ?? bankProfiles.current.find(p => p.signature === signature);
@@ -581,7 +645,7 @@ export function useImport() {
     setStage('PROCESSING');
     updateProgress('Reading with your set-up...');
     try {
-      await stageOwnBank({ grid, header: r.header, layout: r.layout, bank: r.bank, kind: setupKind.current, profile, kept }, r.read, r.last4);
+      await stageOwnBank({ grid, header: r.header, layout: r.layout, bank: r.bank, kind: setupKind.current, regrid: setupRegrid.current, profile, kept }, r.read, r.last4);
     } catch (err: any) {
       setError(err?.message || 'Could not read the statement with this set-up.');
       setStage('IDLE');
@@ -597,7 +661,9 @@ export function useImport() {
   // Change set-up, from the review: the same statement, the set-up's choices to start from.
   const changeSetup = () => {
     if (!ownBank) return;
-    openSetup({ grid: ownBank.grid, header: ownBank.header, layout: ownBank.layout, bank: ownBank.bank, profile: ownBank.profile });
+    setupKind.current = ownBank.kind;
+    setupRegrid.current = ownBank.regrid;
+    openSetup({ grid: ownBank.grid, header: ownBank.header, layout: ownBank.layout, bank: ownBank.bank, profile: ownBank.profile, regrid: ownBank.regrid });
   };
 
   /** How the review names the set-up the statement was read with. */

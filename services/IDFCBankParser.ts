@@ -154,7 +154,7 @@ export class IDFCBankParser {
         validation
       };
     } catch (error: any) {
-      if (error instanceof NoTableError) throw error;
+      if (error instanceof NoTableError || error?.name === 'ImportProblem') throw error;
       log.warn('Excel statement parsing failed:', error?.message);
       throw new Error(`Excel parsing failed: ${error.message}`);
     }

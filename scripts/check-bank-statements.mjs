@@ -195,8 +195,8 @@ eq('SBI figures', [sbi.printed, sbi.errors], [{ opening: 1000, totalDebit: 250, 
 
 const broken = m.parseBankStatement('sbi', [sbiPage('2,000.01'), sbiSummary]);
 eq('a balance that does not add up is reported', broken.errors.length > 0 && broken.errors[0].includes('row 2'), true);
-eq('no rows means a clear error', (() => { try { m.parseBankStatement('kotak', [[]]); return 'no throw'; } catch (e) { return e.message; } })(),
-  'No Kotak Mahindra Bank transactions found in this PDF.');
+eq('no rows means a clear error, shown as it is', (() => { try { m.parseBankStatement('kotak', [[]]); return 'no throw'; } catch (e) { return [e.name, e.message]; } })(),
+  ['ImportProblem', "No Kotak Mahindra Bank transactions found in this PDF. Check it's the account statement itself, downloaded from the bank as a PDF."]);
 
 // ── Excel ───────────────────────────────────────────────────────────────────
 const workbook = (aoa) => {

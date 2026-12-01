@@ -72,6 +72,7 @@ await build({
       `export * from ${JSON.stringify(join(root, 'services', 'statementImport.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'services', 'accounts.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'components', 'import', 'reviewText.ts'))};`,
+      `export * from ${JSON.stringify(join(root, 'services', 'importErrors.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -672,7 +673,34 @@ for (const [label, order] of [['one after another', [kJan, kFeb, kMar, h1, h2]],
   eq('account: none when there is no account', note({ account: undefined }), '');
 }
 
+// What Import says when a file can't be read (services/importErrors.ts, from
+// 1.13.0): the readers' own words pass through, library errors and slips in
+// the code become a sentence that says what to try.
+{
+  const damagedPdf = "This PDF can't be opened: it may be damaged or not fully downloaded. Download the statement again and import the new copy.";
+  const notPdf = await I.parseStatementPdf(Buffer.from('Not a PDF at all, just some text.').toString('base64')).then(() => null, (e) => e);
+  eq('errors: a file that isn\'t a PDF', [notPdf?.name, I.importErrorText('PDF', notPdf)], ['InvalidPDFException', damagedPdf]);
+  const cutShort = await I.parseStatementPdf(Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog').toString('base64')).then(() => null, (e) => e);
+  eq('errors: a PDF cut short', I.importErrorText('PDF', cutShort), damagedPdf);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+  const picture = await I.IDFCBankParser.parseExcel(new File([png], 'statement.xlsx')).then(() => null, (e) => e);
+  eq('errors: a picture saved as .xlsx', I.importErrorText('Excel', picture),
+    "This Excel file can't be opened: it may be damaged, or another kind of file. Download the statement again from your bank as Excel, CSV or PDF, and import that.");
+  eq('errors: a password on the Excel file (SheetJS\'s words)', I.importErrorText('Excel', new Error('Excel parsing failed: File is password-protected')),
+    "This Excel file is locked with a password, which Wall-ette can't open. Download the statement again without a password, or save a copy without one, and import that.");
+  eq('errors: the wrong password', I.importErrorText('Excel', new Error('Excel parsing failed: Password is incorrect')).startsWith('This Excel file is locked with a password'), true);
+  const own = 'This PDF is a picture of a statement, with no text in it.';
+  eq('errors: the readers\' own words pass through', [I.importErrorText('PDF', new I.ImportProblem(own)), I.importErrorText('Excel', new I.ImportProblem(own))], [own, own]);
+  eq('errors: a slip in the code, as a plain sentence', I.importErrorText('CSV', new TypeError("Cannot read properties of undefined (reading 'date')")),
+    "Couldn't read this CSV file. Download it again from your bank and try once more; if it still won't read, import the PDF instead.");
+  eq('errors: something else in a PDF', I.importErrorText('PDF', new Error('Worker was destroyed')),
+    "Couldn't read this PDF. Download it again from your bank and try once more; if it still won't read, import your bank's Excel or CSV download instead.");
+  eq('errors: not even an Error', I.importErrorText('Excel', undefined).startsWith("Couldn't read this Excel file."), true);
+  const noRows = await I.IDFCBankParser.parseExcel(new File([Buffer.from('Statement of account\nNothing here\n')], 'statement.csv', { type: 'text/csv' })).then(() => null, (e) => e);
+  eq('errors: a sheet with no table is for Your own bank, not an error', noRows?.name, 'NoTableError');
+}
+
 for (const s of synth) console.log(`FAIL  ${s}`);
-console.log(`${synth.length ? 'FAIL' : 'ok  '}  made-up cases: gaps both sides bridged and filled, opening at 0, legacy wallet, typed entry, repeated rows, unreadable rows, paise, two accounts and cash, rows left out or twice; accounts in any order, an opening set on importing again, 1.5.8 wallets with one account or two, account numbers, running balances, the review's words`);
+console.log(`${synth.length ? 'FAIL' : 'ok  '}  made-up cases: gaps both sides bridged and filled, opening at 0, legacy wallet, typed entry, repeated rows, unreadable rows, paise, two accounts and cash, rows left out or twice; accounts in any order, an opening set on importing again, 1.5.8 wallets with one account or two, account numbers, running balances, the review's words, what Import says when a file can't be read`);
 console.log(`${checks - failures}/${checks} import checks passed (${statements.length} of ${files.length - skipped} statement files clean${skipped ? `, ${skipped} picture PDF${skipped > 1 ? 's' : ''} skipped` : ''})`);
 if (failures) process.exit(1);

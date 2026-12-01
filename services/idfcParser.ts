@@ -10,6 +10,7 @@ import { categorizeNarration, cleanNarration } from './categorize';
 import { detectBank, parseBankStatement, type BankRow } from './bankPdfLayouts';
 import { headerLast4 } from './accounts';
 import { monthNumber, plainAmount, rowDay } from './statementValues';
+import { ImportProblem } from './importErrors';
 
 type TransactionNature = 
     | 'CONSUMPTION'
@@ -902,7 +903,7 @@ export async function parseStatementPdf(base64Data: string, password?: string): 
         // "Microsoft Print to PDF", scanners and screenshots save a picture
         // of the statement: no text for any app to read.
         if (pages.every(items => items.length === 0)) {
-            throw new Error(
+            throw new ImportProblem(
                 "This PDF is a picture of a statement, with no text in it (Print to PDF, a scan or a screenshot makes these). " +
                 "Download the statement from your bank's app or net banking as a PDF or Excel file, and import that."
             );

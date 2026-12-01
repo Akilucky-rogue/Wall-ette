@@ -14,6 +14,7 @@ import { Transaction, TransactionType } from '../types';
 import { addDays, byNewest } from '../utils/dates';
 import { narrationFields } from './narration';
 import { type AccountAnchor, type AccountAnchors, accountKey, totalOpening } from './accounts';
+import { ImportProblem } from './importErrors';
 
 /** A row as the statement parsers return it. */
 export interface StatementRow {
@@ -94,7 +95,7 @@ export function transactionKey(t: KeyFields): string {
 
 async function sha256Hex(text: string): Promise<string> {
   const subtle = globalThis.crypto?.subtle;
-  if (!subtle) throw new Error('Importing needs a secure (https) connection.');
+  if (!subtle) throw new ImportProblem('Importing needs a secure (https) connection.');
   const digest = await subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }

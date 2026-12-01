@@ -17,6 +17,7 @@
  */
 
 import { monthNumber, rowDay } from './statementValues';
+import { ImportProblem } from './importErrors';
 
 export interface PdfItem { text: string; x: number; y: number; w: number }
 
@@ -388,7 +389,7 @@ export function parseBankStatement(bank: BankId, pages: PdfItem[][]): BankStatem
   const layout = LAYOUTS.find(l => l.bank === bank)!;
   const lines = toLines(pages);
   let drafts = draftRows(layout, lines);
-  if (drafts.length === 0) throw new Error(`No ${layout.name} transactions found in this PDF.`);
+  if (drafts.length === 0) throw new ImportProblem(`No ${layout.name} transactions found in this PDF. Check it's the account statement itself, downloaded from the bank as a PDF.`);
   const printed = layout.summary(lines);
 
   // Newest-first statements: the balance only adds up read the other way.

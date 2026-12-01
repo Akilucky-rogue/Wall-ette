@@ -28,6 +28,7 @@ import { takesAccount } from '../../services/planRules';
 import { ITEMS_PER_PAGE, showDay, type EditingTransaction } from './parts';
 import { accountNote as accountNoteText, balanceStatus as balanceStatusOf, categoryStatus as categoryStatusOf, tallyMessage as tallyMessageText } from './reviewText';
 import { incomingStatement, onIncomingStatement, takeIncomingStatement } from '../../services/incomingStatement';
+import { ImportProblem, importErrorText } from '../../services/importErrors';
 
 export function useImport() {
   const {
@@ -304,7 +305,7 @@ export function useImport() {
       const mappedTransactions = await toTransactions(raw);
       setUnreadable(unreadableRows(raw));
       if (mappedTransactions.length === 0) {
-          throw new Error('No transactions found in this statement. Check it lists transactions with dates and amounts.');
+          throw new ImportProblem('No transactions found in this statement. Check it lists transactions with dates and amounts.');
       }
 
       // Payments read from your apps aren't duplicates: the statement's row
@@ -352,7 +353,7 @@ export function useImport() {
         setPdfPassword('');
 
         if (result.transactions.length === 0) {
-            throw new Error("Couldn't find transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
+            throw new ImportProblem("Couldn't find transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
         }
 
         // 0 is a real balance (a new account); unknown is undefined.
@@ -388,13 +389,13 @@ export function useImport() {
                 await readOwnPdf(err);
             } catch (e: any) {
                 log.warn('PDF set-up failed:', e?.message);
-                setError(e?.message || "Could not read this PDF.");
+                setError(importErrorText('PDF', e));
                 setStage('IDLE');
             }
             return;
         }
         log.warn('PDF import failed:', err?.message);
-        setError(err.message || "Could not parse the statement. Please ensure it's a valid bank statement.");
+        setError(importErrorText('PDF', err));
         setStage('IDLE');
     }
   };
@@ -413,7 +414,6 @@ export function useImport() {
     const kind = isCsvFile(file) ? 'CSV' : 'Excel';
     try {
         updateProgress(`Parsing ${kind} statement...`);
-        if (!file.arrayBuffer) throw new Error('File API arrayBuffer not supported in this environment.');
 
         let result: Awaited<ReturnType<typeof IDFCBankParser.parseExcel>>;
         try {
@@ -424,7 +424,7 @@ export function useImport() {
             return;
         }
         if (result.transactions.length === 0) {
-            throw new Error(`No transactions found in this ${kind} file.`);
+            throw new ImportProblem(`No transactions found in this ${kind} file. Check it's the statement itself, with a row for each payment.`);
         }
 
         setOwnBank(null);
@@ -439,7 +439,7 @@ export function useImport() {
             `${result.bank} ${kind}${!result.validation.isValid ? ' (verify amounts)' : result.balancesFrom === 'rows' ? ' · every row matches its balance' : ' · totals match the bank'}`);
     } catch (err: any) {
         log.warn(`${kind} import failed:`, err?.message);
-        setError(`Failed to read the ${kind} file: ` + (err.message || 'Unknown error'));
+        setError(importErrorText(kind, err));
         setStage('IDLE');
     }
   };
@@ -503,7 +503,7 @@ export function useImport() {
     // No table to set up: the generic reader, whose rows say to check them.
     const result = err.generic();
     if (!result || result.transactions.length === 0) {
-      throw new Error("Couldn't find a table of transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
+      throw new ImportProblem("Couldn't find a table of transactions in this PDF. If your bank's net banking offers the statement as Excel or CSV, import that instead.");
     }
     storeStatementMeta(
       result.header.openingKnown ? result.header.openingBalance : undefined,
@@ -574,7 +574,8 @@ export function useImport() {
     try {
       await stageOwnBank({ grid, header: r.header, layout: r.layout, bank: r.bank, kind: setupKind.current, regrid: setupRegrid.current, profile, kept }, r.read, r.last4);
     } catch (err: any) {
-      setError(err?.message || 'Could not read the statement with this set-up.');
+      log.warn('Reading with the set-up failed:', err?.message);
+      setError(importErrorText(setupKind.current, err));
       setStage('IDLE');
     }
   };
@@ -608,11 +609,9 @@ export function useImport() {
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        // No file: the picker was closed without one. Nothing to say.
         const file = e.target.files?.[0];
-        if (!file) {
-            setError('No file found in input!');
-            return;
-        }
+        if (!file) return;
         await startWithFile(file);
   };
 
@@ -650,17 +649,15 @@ export function useImport() {
                         reject(readerErr);
                     }
                 };
-                reader.onerror = () => reject(new Error('Could not read the selected file.'));
+                // The phone couldn't hand the file over (gone, or in a cloud
+                // that's offline).
+                reader.onerror = () => reject(new ImportProblem("Couldn't open this file. Check it's still on your phone, then choose it again."));
                 reader.readAsDataURL(file);
             });
             await processPdf(base64);
         } catch (err) {
-            let errorMsg = 'Failed to read file: Unknown error';
-            if (typeof err === 'string') errorMsg = err;
-            else if (err && typeof err === 'object' && 'message' in err) {
-                errorMsg = (err as { message?: string }).message || errorMsg;
-            }
-            setError(errorMsg);
+            log.warn('PDF not read:', err instanceof Error ? err.message : err);
+            setError(importErrorText('PDF', err));
             setStage('IDLE');
         }
   };

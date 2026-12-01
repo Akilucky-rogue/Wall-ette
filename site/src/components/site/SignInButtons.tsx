@@ -13,10 +13,13 @@ const hide = (event: SyntheticEvent<HTMLImageElement>) => { event.currentTarget.
 
 /**
  * "Continue with Google" in Google's colours, and "Continue with Apple" in
- * Apple's (black on light pages, white on dark ones, Apple's own logo files in
- * public/brand and the system font) once Sign in with Apple is set up; the
- * consent they carry, and the divider before the email form. Each signs in,
- * or creates the account the first time (lib/provider-sign-in.ts).
+ * Apple's once Sign in with Apple is set up: black on light pages and white on
+ * dark ones, Apple's own logo files (public/brand, "Left-aligned, Medium",
+ * unaltered) as tall as the button, and a system-font title 43% of the
+ * button's height (44px, so 19px), as Apple's guidelines ask. Both buttons
+ * are 44px tall, the height of Apple's own. Then the consent they carry, and
+ * the divider before the email form. Each signs in, or creates the account
+ * the first time (lib/provider-sign-in.ts).
  */
 export function SignInButtons({ pending, disabled, onSignIn, error }: { pending: Provider | null; disabled?: boolean; onSignIn: (via: Provider) => void; error?: string }) {
   const busy = pending !== null || disabled;
@@ -25,7 +28,7 @@ export function SignInButtons({ pending, disabled, onSignIn, error }: { pending:
       <Button
         type="button"
         size="xl"
-        className="w-full rounded-full border border-[#747775] bg-white text-sm font-medium text-[#1F1F1F] shadow-none hover:bg-[#F8F8F8] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1C1C1E]"
+        className="h-11 w-full rounded-full border border-[#747775] bg-white text-sm font-medium text-[#1F1F1F] shadow-none hover:bg-[#F8F8F8] sm:h-11 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1C1C1E]"
         disabled={busy}
         onClick={() => onSignIn("google")}
       >
@@ -35,13 +38,13 @@ export function SignInButtons({ pending, disabled, onSignIn, error }: { pending:
         <Button
           type="button"
           size="xl"
-          className="w-full rounded-full bg-black text-sm font-medium text-white shadow-none hover:bg-[#1C1C1E] dark:bg-white dark:text-black dark:hover:bg-[#F2F2F7]"
+          className="h-11 w-full gap-0 rounded-full bg-black px-0 text-[19px] leading-none font-medium text-white shadow-none hover:bg-black sm:h-11 sm:px-0 dark:bg-white dark:text-black dark:hover:bg-white"
           style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" }}
           disabled={busy}
           onClick={() => onSignIn("apple")}
         >
-          <img src="/brand/apple-logo-white.svg" alt="" aria-hidden="true" className="h-5 w-auto dark:hidden" onError={hide} />
-          <img src="/brand/apple-logo-black.svg" alt="" aria-hidden="true" className="hidden h-5 w-auto dark:block" onError={hide} />
+          <img src="/brand/apple-logo-white.svg" alt="" aria-hidden="true" className="h-full w-auto dark:hidden" onError={hide} />
+          <img src="/brand/apple-logo-black.svg" alt="" aria-hidden="true" className="hidden h-full w-auto dark:block" onError={hide} />
           {pending === "apple" ? "Connecting…" : "Continue with Apple"}
         </Button>
       )}

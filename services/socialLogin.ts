@@ -14,20 +14,21 @@ export const GOOGLE_WEB_CLIENT_ID = '881370415293-3n8j6fo1j38ch0mq1m2588osgpp2dd
 
 /**
  * The iOS OAuth client for the iPhone app (com.wallette.app), made with the
- * iOS app in the Firebase project (docs/IOS.md). Empty until then: Google
- * sign-in is hidden on iOS, and email works. Public, not a secret. Its
- * reversed form goes into ios/App/App/Info.plist as a URL scheme in the same
- * change, or Google's SDK stops the app when the button is tapped; the iOS
- * build checks that (.github/workflows/ios-build.yml).
+ * iOS app in the Firebase project (docs/IOS.md, 1 Dec 2026). Empty, Google
+ * sign-in would be hidden on iOS. Public, not a secret. Its reversed form is
+ * a URL scheme in ios/App/App/Info.plist: they change together, or Google's
+ * SDK stops the app when the button is tapped; scripts/check-sign-in.mjs
+ * checks them, in the iOS build too.
  */
-export const GOOGLE_IOS_CLIENT_ID = '';
+export const GOOGLE_IOS_CLIENT_ID: string = '881370415293-pvp80cigbdt1ddr0jc679p04lmi5qmgb.apps.googleusercontent.com';
 
 /**
  * Sign in with Apple is set up: the key, the Services ID and the Apple
- * provider in Firebase Authentication (docs/IOS.md, "Sign in with Apple").
- * False until then, and no Apple button shows anywhere.
+ * provider in Firebase Authentication (docs/IOS.md, "Sign in with Apple and
+ * Google"; done 1 Dec 2026). False hides every Apple button, and Google's on
+ * the iPhone with it. The website's switch is site/src/lib/provider-sign-in.ts.
  */
-export const APPLE_SIGN_IN_ON = false;
+export const APPLE_SIGN_IN_ON: boolean = true;
 
 export const native = (): boolean => Capacitor.isNativePlatform();
 export const platform = (): string => Capacitor.getPlatform();

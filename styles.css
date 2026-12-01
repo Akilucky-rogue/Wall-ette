@@ -75,12 +75,15 @@ button, [role="button"], [role="tab"], [role="radio"], .material-symbols-outline
 
 /* Sign in with Apple (components/ui/AppleButton.tsx), in the styles Apple's
    guidelines give an app's own button: black on light surfaces and white on
-   dark ones, Apple's logo file for each, and the system font. */
-.apple-btn { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
-.apple-btn:hover:not(:disabled) { background: #1C1C1E; }
+   dark ones, Apple's logo file for each, and the system font. The colour
+   stays put on hover: Apple's logo files carry the button's black or white. */
+.apple-btn { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif; container-type: inline-size; }
 .apple-btn .apple-logo-black { display: none; }
+/* 43% of the 44px button; narrower than about 270px, a little smaller, so the
+   logo and title leave 8% of the width on each side (iOS 15, which has no
+   container units, keeps 19px). */
+.apple-btn-title { font-size: 19px; font-size: min(19px, calc(8.2cqw - 3px)); }
 [data-theme-dark="1"] .apple-btn { background: #FFFFFF; color: #000000; }
-[data-theme-dark="1"] .apple-btn:hover:not(:disabled) { background: #F2F2F7; }
 [data-theme-dark="1"] .apple-btn .apple-logo-white { display: none; }
 [data-theme-dark="1"] .apple-btn .apple-logo-black { display: block; }
 

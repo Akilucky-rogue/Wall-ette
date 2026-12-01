@@ -196,8 +196,16 @@ How it works:
   to stop it instead (iPhone Settings → your name → Sign in with Apple).
 - **The website** (`site/src/lib/provider-sign-in.ts`,
   `SignInButtons.tsx`) has the same buttons and its own `APPLE_SIGN_IN_ON`.
+- **The button** follows Apple's rules for an app's own Sign in with Apple
+  button: black on light themes and white on dark ones, Apple's logo files
+  unaltered ("Left-aligned, Medium", with the button's black or white built
+  in, so the colour doesn't change on hover), the logo file as tall as the
+  button, a title from Apple's three ("Continue with Apple" here) at 43% of
+  the height in the system font, and at least 8% of the width free at its
+  end. Both sign-in buttons are 44px tall, Apple's usual height; on a narrow
+  phone the title shrinks a little to keep the margin (`.apple-btn-title`).
 
-Set-up, once (owner):
+Set-up, once (owner; done 1 Dec 2026):
 
 1. **Firebase, the iPhone app:** Project settings → General → Add app → iOS,
    bundle ID `com.wallette.app`. Firebase makes the iOS OAuth client; its
@@ -222,13 +230,13 @@ Set-up, once (owner):
 5. **Apple, email sources:** Services → Sign in with Apple for Email
    Communication → add `noreply@wall-e-7a113.firebaseapp.com`, so reset
    emails reach people who hide their address.
-6. **The button's logo:** Apple's logo-only SVGs from
-   developer.apple.com/design/resources (Sign in with Apple), white and
-   black, as `public/brand/apple-logo-white.svg` and `apple-logo-black.svg`,
-   and the same in `site/public/brand/`. Without them the button shows its
-   title alone.
+6. **The button's logo:** from developer.apple.com/design/resources (Sign in
+   with Apple, "Logo-Sign-in-with-Apple.dmg"), the "Left-aligned - Medium"
+   SVGs, white and black, as `public/brand/apple-logo-white.svg` and
+   `apple-logo-black.svg`, and the same in `site/public/brand/`. Without them
+   the button shows its title alone.
 7. **Switch on:** `APPLE_SIGN_IN_ON = true` in `services/socialLogin.ts` and
-   in `site/src/lib/provider-sign-in.ts`.
+   in `site/src/lib/provider-sign-in.ts` (on from 1.12.0).
 
 The App Store profile must allow Sign in with Apple. One made after the App
 ID had it does; if not, the cloud build stops at Signing and says so: in

@@ -601,9 +601,11 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Services. `utils/platform.ts` has `PLATFORM`, `IS_ANDROID`, `IS_IOS`: Payments from your apps,
   Share to Wall-ette, Play updates and billing stay Android only (Account says why on iPhone);
   notification channels are Android's; crash reports wait for `GoogleService-Info.plist`;
-  Google sign-in waits for `GOOGLE_IOS_CLIENT_ID`; the lock follows `pause`/`resume` on iOS
+  sign-in offers Apple and Google from 1.12.0 (`services/socialLogin.ts`; Google only beside
+  Apple), with Sign in with Apple in `ios/App/App/App.entitlements` and Google's URL scheme in
+  Info.plist; the lock follows `pause`/`resume` on iOS
   (Face ID and Control Center only make the app inactive). Built by
-  `.github/workflows/ios-build.yml` on GitHub's macOS 26 runners: an unsigned simulator
+  `.github/workflows/ios-build.yml` on GitHub's `xcode-27` Mac (Xcode 27, iOS 27 SDK): an unsigned simulator
   build on every push to `main`, an upload to TestFlight when a push to `beta` raises versionCode, and on demand a signed archive (`scripts/ios-signing.py`
   sets manual signing on the app target only) uploaded to App Store Connect with the API key.
   `PrivacyInfo.xcprivacy` declares UserDefaults and file timestamps, no tracking.

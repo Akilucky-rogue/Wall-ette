@@ -39,6 +39,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 26,
+    version: '1.12.0',
+    items: [
+      { text: 'Sign in with Apple or Google.', only: ['ios'] },
+      { text: 'You can now sign in with Apple.', only: ['web'] },
+    ],
+  },
+  {
     // 1.11.0 (versionCode 24) went to testers only, for a day; its lasting change is here.
     versionCode: 25,
     version: '1.11.1',

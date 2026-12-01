@@ -31,7 +31,7 @@ export function GoogleButton({ label, busy = false, busyLabel = 'Connecting…',
       type="button"
       onClick={onClick}
       disabled={disabled || busy}
-      className={`google-btn w-full flex items-center justify-center gap-3 py-3.5 rounded-2xl text-[15px] font-semibold active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+      className={`google-btn w-full h-11 flex items-center justify-center gap-3 rounded-2xl text-[15px] font-semibold active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
     >
       <GoogleMark />
       <span>{busy ? busyLabel : label}</span>

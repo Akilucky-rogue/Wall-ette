@@ -70,5 +70,16 @@
 	<string>Wall-ette uses Face ID to unlock your wallet.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>google-sign-in</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.881370415293-pvp80cigbdt1ddr0jc679p04lmi5qmgb</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

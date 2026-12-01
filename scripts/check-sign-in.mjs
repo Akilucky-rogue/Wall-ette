@@ -137,7 +137,7 @@ ok('App.entitlements asks for Sign in with Apple',
 const pbxproj = read('ios/App/App.xcodeproj/project.pbxproj');
 eq('the App target uses it, Debug and Release', (pbxproj.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g) ?? []).length, 2);
 ok('capacitor.config.ts lets the plugin use Apple', /providers:\s*\{[^}]*\bapple:\s*true\b/.test(read('capacitor.config.ts')));
-const iosClient = read('services/socialLogin.ts').match(/export const GOOGLE_IOS_CLIENT_ID = '([^']*)';/)?.[1];
+const iosClient = read('services/socialLogin.ts').match(/export const GOOGLE_IOS_CLIENT_ID(?::\s*string)?\s*=\s*'([^']*)';/)?.[1];
 ok("Google's iOS client is readable in services/socialLogin.ts", iosClient !== undefined);
 if (iosClient) {
   ok('the iOS client is an OAuth client ID', /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(iosClient));

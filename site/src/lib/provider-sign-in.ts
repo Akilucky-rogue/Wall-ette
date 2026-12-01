@@ -12,7 +12,7 @@ import { TERMS_VERSION, errorCode } from "@/lib/auth-rules";
  * provider (the app's docs/IOS.md, "Sign in with Apple"). The app's
  * services/socialLogin.ts has the same switch; they change together.
  */
-export const APPLE_SIGN_IN_ON = false;
+export const APPLE_SIGN_IN_ON: boolean = true;
 
 export type Provider = "google" | "apple";
 

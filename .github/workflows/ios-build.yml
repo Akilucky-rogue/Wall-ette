@@ -2,8 +2,10 @@
 #
 # - Every push to feature/ios: a check build for the simulator, unsigned, so
 #   a broken iOS build shows up without any secrets.
-# - Run by hand (Actions → "iOS build" → Run workflow, "Upload to TestFlight"
-#   ticked): a signed build, uploaded to App Store Connect for TestFlight.
+# - Run by hand (Actions → "iOS build" → Run workflow, "Use workflow from"
+#   feature/ios, "Upload to TestFlight" ticked): a signed build, uploaded to
+#   App Store Connect for TestFlight. (main still has this file's old
+#   version, which is why the button shows; don't run it from main.)
 #
 # Signing uses SERNET Financial Services' Apple account. The secrets it needs
 # (Settings → Secrets and variables → Actions) and how to make them are in

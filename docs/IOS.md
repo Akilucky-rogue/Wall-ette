@@ -46,9 +46,11 @@ in the project doc "Plan iPhone launch".
 
 - **Every push to `feature/ios`:** a check build for the simulator, unsigned.
   Needs no secrets; shows within about 15 minutes whether iOS still builds.
-- **Actions → "iOS build" → Run workflow** (Upload to TestFlight ticked):
-  web code, `cap sync`, a signed archive with Xcode 26, uploaded to App
-  Store Connect. `scripts/ios-signing.py` sets manual signing on the app
+- **Actions → "iOS build" → Run workflow**, with **Use workflow from:
+  `feature/ios`** and Upload to TestFlight ticked: web code, `cap sync`, a
+  signed archive with Xcode 26, uploaded to App Store Connect. (The button
+  shows because `main` still has the old version of this workflow; run from
+  `main`, it would start that old one, which no longer builds.) `scripts/ios-signing.py` sets manual signing on the app
   target's Release build on the runner only (Swift package targets take no
   profile). The keychain made for the run is deleted at the end.
 - Free in a public repository. Secrets are encrypted by GitHub and masked in
@@ -61,9 +63,10 @@ in the project doc "Plan iPhone launch".
    description "Wall-ette". No capabilities yet (Sign in with Apple and
    Associated Domains come later).
 2. **Distribution certificate.** Make a signing request on the PC (Git Bash
-   has openssl), in a folder outside the repo:
+   has openssl), in a folder outside the repo. `MSYS_NO_PATHCONV=1` stops Git
+   Bash from turning the `/emailAddress=...` subject into a Windows path:
    ```
-   openssl req -new -newkey rsa:2048 -nodes -keyout wallette_dist.key -out wallette_dist.csr -subj "/emailAddress=YOUR_APPLE_ACCOUNT_EMAIL/CN=SERNET Financial Services/C=IN"
+   MSYS_NO_PATHCONV=1 openssl req -new -newkey rsa:2048 -nodes -keyout wallette_dist.key -out wallette_dist.csr -subj "/emailAddress=YOUR_APPLE_ACCOUNT_EMAIL/CN=SERNET Financial Services/C=IN"
    ```
    Certificates → + → **Apple Distribution** → upload `wallette_dist.csr` →
    download `distribution.cer`. Then make the .p12 (pick a password when
@@ -83,9 +86,12 @@ in the project doc "Plan iPhone launch".
    New App: iOS, the name (must be unique on the App Store; try "Wall·ette",
    then "Wall-ette"), English, bundle ID `com.wallette.app`, SKU
    `wallette-ios`. Uploads go to this record.
-5. **API key.** Users and Access → Integrations → App Store Connect API → Team
-   Keys → + → name "GitHub Actions", access **App Manager** → download the
-   `.p8` (downloadable once) and note the Key ID and the Issuer ID.
+5. **API key.** Once per account, SERNET's **Account Holder** turns the API
+   on: Users and Access → Integrations → Request Access → agree → Submit
+   (Apple reviews these case by case). Then, as Account Holder or Admin:
+   Users and Access → Integrations → App Store Connect API → Team Keys → + →
+   name "GitHub Actions", access **App Manager** → download the `.p8`
+   (downloadable once) and note the Key ID and the Issuer ID.
 6. **Team ID.** developer.apple.com → Account → Membership details.
 7. **GitHub secrets.** The repo → Settings → Secrets and variables → Actions
    → New repository secret, one for each:
@@ -105,7 +111,8 @@ in the project doc "Plan iPhone launch".
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\wallette_dist.p12")) | Set-Clipboard
    ```
 8. **Push** `feature/ios`. The check build runs by itself. Then Actions → iOS
-   build → Run workflow → Upload to TestFlight.
+   build → Run workflow → Use workflow from: `feature/ios` → Upload to
+   TestFlight ticked → Run workflow.
 9. **TestFlight.** When Apple has processed the build (minutes to an hour):
    App Store Connect → the app → TestFlight → Internal Testing → a group with
    yourself (people in the App Store Connect team, up to 100). On the

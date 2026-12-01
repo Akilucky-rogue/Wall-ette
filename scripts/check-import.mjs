@@ -71,6 +71,7 @@ await build({
       `export { default as IDFCBankParser } from ${JSON.stringify(join(root, 'services', 'IDFCBankParser.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'services', 'statementImport.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'services', 'accounts.ts'))};`,
+      `export * from ${JSON.stringify(join(root, 'components', 'import', 'reviewText.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -626,7 +627,52 @@ for (const [label, order] of [['one after another', [kJan, kFeb, kMar, h1, h2]],
   eq('running balance, a row without one: none', I.IDFCBankParser.balancesFromRows([{ amount: 5, type: 'expense' }]), null);
 }
 
+// The review's words (components/import/reviewText.ts; in useImport.ts until 1.13.0).
+{
+  const format = { money: (n) => `₹${n.toFixed(2)}`, day: (d) => d };
+  const acct = { bank: 'HDFC Bank', last4: '1234' };
+  const label = (a) => `${a.bank} ••${a.last4}`;
+  const none = { count: 0, net: 0 };
+  const tally = (over = {}) => ({
+    projected: 1500, projectedFinal: 1500, hasNewer: false, endDate: '2026-11-30', closing: 1500, diff: 0,
+    matched: true, isNewest: true, gap: null, stale: [], statement: null, accountOpening: null, ...over,
+  });
+  const say = (over = {}) => I.tallyMessage({ tally: tally(), tone: 'ok', bridged: false, account: acct, label, statementChecks: true, opening: 1000, legacy: null, format, ...over });
+  eq('words: the account tallies', say(), "✓ HDFC Bank ••1234 tallies with the bank. Your wallet's balance after import: ₹1500.00.");
+  eq('words: as of the statement, with later entries', say({ tally: tally({ hasNewer: true, projectedFinal: 1800 }) }),
+    "✓ HDFC Bank ••1234 tallies with the bank as of 2026-11-30. Your wallet's balance after import: ₹1800.00.");
+  eq('words: bridged', say({ bridged: true }), '✓ Bridged: with the adjustment entry, your balance will match the bank.');
+  eq('words: no account', say({ account: undefined }), '✓ Tallies with the statement. Your balance will be accurate after import.');
+  eq('words: rows that don\'t add up', say({ tone: 'off', tally: tally({ matched: false, statement: { addsUp: false, unexplained: -20, leftOut: none, twice: none, complete: false } }) }),
+    "The rows read don't add up to the bank's closing balance: ₹20.00 is unaccounted for. If money in and out look swapped, try Flip types; if rows are missing, try your bank's Excel download.");
+  eq('words: a row ticked twice', say({ tone: 'off', tally: tally({ matched: false, statement: { addsUp: true, unexplained: 0, leftOut: none, twice: { count: 1, net: 250 }, complete: false } }) }),
+    "1 row your wallet already has is ticked again and would count twice (₹250.00). Untick it unless it's a separate payment.");
+  eq('words: rows left out', say({ tone: 'off', tally: tally({ matched: false, statement: { addsUp: true, unexplained: 0, leftOut: { count: 2, net: -90 }, twice: none, complete: false } }) }),
+    "2 unticked rows (₹90.00) won't be imported, so your wallet will miss them.");
+  eq('words: a stretch missing before this statement', say({ tone: 'off', tally: tally({ matched: false, gap: { amount: 200, from: '2026-10-31', to: '2026-11-01', direction: 'after' } }) }),
+    "✓ Every row adds up to the bank's closing balance, to the paisa. HDFC Bank ••1234 stands at ₹800.00 in your wallet on 2026-10-31, but the bank opened this statement at ₹1000.00. ₹200.00 of this account's activity between 2026-10-31 and 2026-11-01 hasn't been imported: import that period's statement (any order works).");
+  eq('words: the wallet holds more than this statement', say({ tone: 'note', account: undefined, tally: tally({ matched: false, diff: 300 }) }),
+    '✓ Every row adds up to the bank\'s closing balance, to the paisa. On 2026-11-30 your wallet will be ₹300.00 higher than this account, because it also holds money from outside this statement: other accounts, cash, or entries you added yourself.');
+  eq('words: nothing read', I.tallyMessage({ tally: null, tone: null, bridged: false, account: acct, label, statementChecks: false, opening: undefined, legacy: null, format }), '');
+  eq('status lines', [I.balanceStatus('ok').tone, I.balanceStatus('note').tone, I.balanceStatus('off').tone, I.balanceStatus(null).tone], ['ok', 'info', 'warn', 'muted']);
+  eq('categories: one to name', I.categoryStatus(1), { tone: 'info', text: "1 payment is a transfer Wall-ette can't name yet. You can say what they were after importing." });
+  eq('categories: all named', I.categoryStatus(0), { tone: 'ok', text: 'every row has a category.' });
+  const anchor = (opening, asOf) => ({ bank: 'HDFC Bank', last4: '1234', opening, asOf });
+  const note = (over) => I.accountNote({ account: acct, plan: { known: null, next: null }, asked: false, legacy: null, unassignedOpening: 0, format, ...over });
+  eq('account: new, with an opening', note({ plan: { known: null, next: anchor(1000, '2026-11-01') } }),
+    'New in your wallet. Its opening balance, ₹1000.00 on 2026-11-01, is added to your balance.');
+  eq('account: an earlier statement moves the opening', note({ plan: { known: anchor(1000, '2026-11-01'), next: anchor(700, '2026-10-01') } }),
+    "This statement starts before any other from this account in your wallet, so the account's opening balance becomes ₹700.00 on 2026-10-01.");
+  eq('account: already known', note({ plan: { known: anchor(1000, null), next: null } }), 'Already in your wallet, with an opening balance of ₹1000.00.');
+  eq('account: new, no opening printed', note({}), "New in your wallet. This statement doesn't show the balance it started with, so your balance counts only its entries.");
+  eq('account: the old opening is this account\'s', note({ asked: true, legacy: 'same', unassignedOpening: 1000, plan: { known: null, next: anchor(1000, '2026-11-01') } }),
+    "Then that balance, and the entries you imported before, are this account's. The balance check below shows whether that adds up.");
+  eq('account: the old opening stays with other entries', note({ asked: true, legacy: 'separate', plan: { known: null, next: anchor(500, '2026-11-01') } }),
+    'Then this account gets its own opening balance, ₹500.00 on 2026-11-01, and that one stays with your other entries.');
+  eq('account: none when there is no account', note({ account: undefined }), '');
+}
+
 for (const s of synth) console.log(`FAIL  ${s}`);
-console.log(`${synth.length ? 'FAIL' : 'ok  '}  made-up cases: gaps both sides bridged and filled, opening at 0, legacy wallet, typed entry, repeated rows, unreadable rows, paise, two accounts and cash, rows left out or twice; accounts in any order, an opening set on importing again, 1.5.8 wallets with one account or two, account numbers, running balances`);
+console.log(`${synth.length ? 'FAIL' : 'ok  '}  made-up cases: gaps both sides bridged and filled, opening at 0, legacy wallet, typed entry, repeated rows, unreadable rows, paise, two accounts and cash, rows left out or twice; accounts in any order, an opening set on importing again, 1.5.8 wallets with one account or two, account numbers, running balances, the review's words`);
 console.log(`${checks - failures}/${checks} import checks passed (${statements.length} of ${files.length - skipped} statement files clean${skipped ? `, ${skipped} picture PDF${skipped > 1 ? 's' : ''} skipped` : ''})`);
 if (failures) process.exit(1);

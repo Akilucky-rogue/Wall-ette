@@ -26,6 +26,7 @@ import { capturedRows, carryOver, isCaptured } from '../../services/captured';
 import { useLimits } from '../../services/plan';
 import { takesAccount } from '../../services/planRules';
 import { ITEMS_PER_PAGE, showDay, type EditingTransaction } from './parts';
+import { accountNote as accountNoteText, balanceStatus as balanceStatusOf, categoryStatus as categoryStatusOf, tallyMessage as tallyMessageText } from './reviewText';
 import { incomingStatement, onIncomingStatement, takeIncomingStatement } from '../../services/incomingStatement';
 
 export function useImport() {
@@ -226,28 +227,10 @@ export function useImport() {
     ? extractedData.filter(t => selectedIds.has(t.id) && t.date.slice(0, 10) < limits.from).length
     : 0;
   const canUpdate = !!accountPlan && (!!accountPlan.next || accountPlan.marks > 0);
-  const accountNote = (): string => {
-    if (!account || !accountPlan) return '';
-    const { known, next } = accountPlan;
-    const when = (asOf: string | null) => (asOf ? ` on ${showDay(asOf)}` : '');
-    const noOpening = "This statement doesn't show the balance it started with, so your balance counts only its entries.";
-    // The answer to whose the opening balance from before 1.5.9 is.
-    if (legacySuggestion && legacy === 'same') {
-      const earlier = next && next.opening !== unassignedOpening
-        ? ` This statement starts earlier, so the account opens at ${formatAmount(next.opening)}${when(next.asOf)} instead.`
-        : '';
-      return `Then that balance, and the entries you imported before, are this account's.${earlier} The balance check below shows whether that adds up.`;
-    }
-    if (legacySuggestion) {
-      return next
-        ? `Then this account gets its own opening balance, ${formatAmount(next.opening)}${when(next.asOf)}, and that one stays with your other entries.`
-        : `Then that one stays with your other entries. ${noOpening}`;
-    }
-    if (next && !known) return `New in your wallet. Its opening balance, ${formatAmount(next.opening)}${when(next.asOf)}, is added to your balance.`;
-    if (next) return `This statement starts before any other from this account in your wallet, so the account's opening balance becomes ${formatAmount(next.opening)}${when(next.asOf)}.`;
-    if (known) return `Already in your wallet, with an opening balance of ${formatAmount(known.opening)}${when(known.asOf)}.`;
-    return `New in your wallet. ${noOpening}`;
-  };
+  const reviewFormat = { money: formatAmount, day: showDay };
+  const accountNote = (): string => accountNoteText({
+    account, plan: accountPlan, asked: !!legacySuggestion, legacy, unassignedOpening, format: reviewFormat,
+  });
 
   // Card tone (services/statementImport.ts tallyTone): 'ok' when the wallet
   // will match the bank; 'note' when the statement checks out row for row but
@@ -257,79 +240,22 @@ export function useImport() {
   const statementChecks = tally?.statement?.complete === true;
   const tallyTone = tally ? tallyToneOf(tally, bridgeGap) : null;
 
-  // The card's words: what's wrong with the import itself first, then how
-  // the wallet's total relates to this one account.
   // The two statuses of a review, kept apart: does the statement add up
-  // (the balance check), and what's still to name (the categories).
-  const balanceStatus: { tone: 'ok' | 'info' | 'warn' | 'muted'; text: string } =
-    tallyTone === 'ok' ? { tone: 'ok', text: "matches the bank's closing balance." }
-    : tallyTone === 'note' ? { tone: 'info', text: 'the statement adds up row for row. Your wallet also holds other accounts, so its balance differs.' }
-    : tallyTone === 'off' ? { tone: 'warn', text: "doesn't match the bank's closing balance yet." }
-    : { tone: 'muted', text: "this statement shows no closing balance to check against." };
+  // (the balance check), and what's still to name (the categories). The
+  // words are in reviewText.ts.
+  const balanceStatus = balanceStatusOf(tallyTone);
   const toNameCount = useMemo(
     () => extractedData.filter(t => selectedIds.has(t.id) && t.type === TransactionType.EXPENSE && shownCategory(t, flowOf(t)) === TO_REVIEW).length,
     [extractedData, selectedIds, flowOf],
   );
-  const categoryStatus: { tone: 'ok' | 'info'; text: string } = toNameCount > 0
-    ? { tone: 'info', text: `${toNameCount} ${toNameCount === 1 ? 'payment is a transfer' : 'payments are transfers'} Wall-ette can't name yet. You can say what they were after importing.` }
-    : { tone: 'ok', text: 'every row has a category.' };
+  const categoryStatus = categoryStatusOf(toNameCount);
 
-  const tallyMessage = (): string => {
-    if (!tally) return '';
-    const amount = (n: number) => formatAmount(Math.abs(n));
-    const st = tally.statement;
-    if (tallyTone === 'ok') {
-      if (tallyBridged) return '✓ Bridged: with the adjustment entry, your balance will match the bank.';
-      if (account) {
-        return `✓ ${labelOf(account)} tallies with the bank${tally.hasNewer ? ` as of ${showDay(tally.endDate)}` : ''}. Your wallet's balance after import: ${formatAmount(tally.projectedFinal)}.`;
-      }
-      if (tally.hasNewer) return `✓ Tallies with the bank as of ${showDay(tally.endDate)}. Final balance after import: ${formatAmount(tally.projectedFinal)}.`;
-      return '✓ Tallies with the statement. Your balance will be accurate after import.';
-    }
-    if (st && !st.addsUp) {
-      return `The rows read don't add up to the bank's closing balance: ${amount(st.unexplained)} is unaccounted for. If money in and out look swapped, try Flip types; if rows are missing, try your bank's Excel download.`;
-    }
-    if (st && st.twice.count > 0) {
-      const n = st.twice.count;
-      return `${n === 1 ? '1 row your wallet already has is' : `${n} rows your wallet already has are`} ticked again and would count twice (${amount(st.twice.net)}). Untick ${n === 1 ? "it unless it's a separate payment" : "them unless they're separate payments"}.`;
-    }
-    if (st && st.leftOut.count > 0) {
-      const n = st.leftOut.count;
-      return `${n === 1 ? '1 unticked row' : `${n} unticked rows`} (${amount(st.leftOut.net)}) won't be imported, so your wallet will miss ${n === 1 ? 'it' : 'them'}.`;
-    }
-    const checked = statementChecks ? "✓ Every row adds up to the bank's closing balance, to the paisa. " : '';
-    if (account && tally.gap) {
-      // Checked on this account's own entries: other accounts and entries
-      // typed in don't count, so a gap is this account's.
-      const g = tally.gap;
-      const label = labelOf(account);
-      if (g.direction === 'after') {
-        return `${checked}${label} stands at ${formatAmount(parsedOpeningBalance! - g.amount)} in your wallet on ${showDay(g.from)}, but the bank opened this statement at ${formatAmount(parsedOpeningBalance!)}. ${amount(g.amount)} of this account's activity between ${showDay(g.from)} and ${showDay(g.to)} hasn't been imported: import that period's statement (any order works).`;
-      }
-      return `${checked}This statement ends ${showDay(g.from)} at ${formatAmount(tally.closing)}, and ${label}'s entries in your wallet resume ${showDay(g.to)} from ${formatAmount(tally.closing + g.amount)}. ${amount(g.amount)} in between hasn't been imported: import that statement (any order works).`;
-    }
-    const others = "That's expected if your wallet also tracks other accounts or cash.";
-    if (tally.gap && tally.gap.direction === 'after') {
-      return `${checked}Your wallet stands at ${formatAmount(parsedOpeningBalance! - tally.gap.amount)}, but this account opened the period at ${formatAmount(parsedOpeningBalance!)}. ${others} If it tracks only this account, ${amount(tally.gap.amount)} of activity between ${showDay(tally.gap.from)} and ${showDay(tally.gap.to)} hasn't been imported: import that period's statement (any order works).`;
-    }
-    if (tally.gap) {
-      return `${checked}This statement ends ${showDay(tally.gap.from)} at ${formatAmount(tally.closing)}, and your records resume ${showDay(tally.gap.to)} from ${formatAmount(tally.closing + tally.gap.amount)}. ${others} If it tracks only this account, ${amount(tally.gap.amount)} in between hasn't been imported: import that statement (any order works).`;
-    }
-    const side = tally.diff > 0 ? 'higher' : 'lower';
-    if (account) {
-      const label = labelOf(account);
-      const why = legacy === 'same'
-        ? " It counts the entries imported before 1.5.9 as this account's: if some are another account's, choose \"Another account\" above."
-        : ' Check the rows left unticked, or import the statements on either side of this one.';
-      return `${checked}On ${showDay(tally.endDate)}, ${label} will read ${amount(tally.diff)} ${side} in your wallet than the bank's closing balance.${why}`;
-    }
-    if (statementChecks) {
-      // No gap, so the difference can't be a missing stretch of this account:
-      // it's money in the wallet from outside this statement.
-      return `${checked}On ${showDay(tally.endDate)} your wallet will be ${amount(tally.diff)} ${side} than this account, because it also holds money from outside this statement: other accounts, cash, or entries you added yourself.`;
-    }
-    return `Your wallet will be ${amount(tally.diff)} ${side} than the statement's closing on ${showDay(tally.endDate)}. ${others} If it tracks only this account, check unticked rows or try Flip types.`;
-  };
+  // The card's words: what's wrong with the import itself first, then how
+  // the wallet's total relates to this one account.
+  const tallyMessage = (): string => tallyMessageText({
+    tally, tone: tallyTone, bridged: tallyBridged, account, label: labelOf, statementChecks,
+    opening: parsedOpeningBalance, legacy, format: reviewFormat,
+  });
 
   // A wallet from before 1.5.9 with statements from more than one bank:
   // importing each again gives every account its own opening balance.

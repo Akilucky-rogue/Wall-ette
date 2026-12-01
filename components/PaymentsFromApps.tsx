@@ -4,8 +4,10 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { AppScreen } from '../types';
 import { PAYMENT_APPS, type PaymentApp } from '../services/paymentAlerts';
 import {
-  openAccessSettings, readerConnected, readerStatus, readerSupported, reconnectReader, setReaderOn, type ReaderStatus,
+  addBankApp, bankApps, onBankAppsEvent, openAccessSettings, readerConnected, readerStatus, readerSupported, reconnectReader,
+  removeBankApp, setReaderOn, watchBankApps, type BankApp, type BankApps, type ReaderStatus,
 } from '../services/paymentAlertsBridge';
+import { forgetAppTrust, TRUST_AFTER } from '../services/addedApps';
 import { askFirst, getInbox, openToCheck, setAskFirst, subscribeInbox } from '../services/paymentInbox';
 import { askPhonePermission, phonePermission } from '../services/phoneNotifier';
 import { markAskedToNotify } from './NotifyAskSheet';
@@ -38,9 +40,9 @@ const PAYMENT_APP_NAMES = 'Google Pay, PhonePe, Paytm, BHIM, CRED, Navi, MobiKwi
 const WhatItReads: React.FC = () => (
   <ul className="space-y-2.5">
     {[
-      ['visibility', `It reads the payment notifications of ${PAYMENT_APP_NAMES} and the bank apps listed here: the amount, who it was with, the time and the last digits of an account.`],
+      ['visibility', `It reads the payment notifications of ${PAYMENT_APP_NAMES}, the bank apps listed here and any bank app you add: the amount, who it was with, the time and the last digits of an account.`],
       ['notifications_active', "It works when Wall-ette is closed too: each payment is added straight away and your phone says so, with Undo. One it isn't sure about asks \"Add this?\" there."],
-      ['block', "It doesn't read any other app's notifications: not your messages, chats or emails, and never one-time passwords."],
+      ['block', "It doesn't read any other app's notifications: not your messages, chats or emails, and never one-time passwords. Only while you're adding your bank's app does it look at new ones for a rupee amount, keeping just that app's name."],
       ['smartphone', 'The notification text is processed on this device and deleted once read. Payments it adds are saved to your wallet, like entries you type.'],
       ['toggle_off', "Turn it off here at any time, or remove Wall-ette's notification access in Android's settings."],
     ].map(([icon, text]) => (
@@ -89,9 +91,154 @@ const Disclosure: React.FC<{ onContinue: () => void; onClose: () => void }> = ({
 };
 
 /**
+ * Your bank's own app, when it isn't listed (from 1.11.0, docs/PLAN_1.11.0.md):
+ * the apps added, with Remove, and Add your bank's app.
+ */
+const YourBankApp: React.FC<{ ready: boolean }> = ({ ready }) => {
+  const [apps, setApps] = useState<BankApps>({ added: [], found: [], watching: false });
+  const [finding, setFinding] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const refresh = useCallback(async () => { setApps(await bankApps()); }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const remove = async (a: BankApp) => {
+    try {
+      await removeBankApp(a.pkg);
+      forgetAppTrust(a.pkg);
+      setNote(`${a.name} removed. Its notifications aren't read any more.`);
+    } catch {
+      setNote(`${a.name} couldn't be removed. Try again.`);
+    }
+    await refresh();
+  };
+
+  return (
+    <div>
+      <h3 className="px-1 mb-2 text-[13px] font-semibold text-premium-charcoal">Your bank's own app</h3>
+      <Card>
+        {apps.added.length > 0 && (
+          <ul className="divide-y divide-premium-charcoal/[0.06]">
+            {apps.added.map(a => (
+              <li key={a.pkg} className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[14px] text-premium-charcoal truncate">{a.name}</span>
+                  <span className="block text-[12px] text-muted-taupe">Added by you</span>
+                </span>
+                <button onClick={() => { void remove(a); }} className="shrink-0 text-[13px] font-semibold text-rose" aria-label={`Remove ${a.name}`}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="px-4 py-3.5">
+          <button
+            onClick={() => { setNote(null); setFinding(true); }}
+            disabled={!ready}
+            className="text-[14px] font-semibold text-sage disabled:text-muted-taupe disabled:opacity-60"
+          >
+            Add your bank's app
+          </button>
+          <p className="text-[12px] text-muted-taupe leading-snug mt-1">
+            {ready
+              ? `Not on the list? Add it from one of its payment alerts. Its payments ask "Add this?" until you've added ${TRUST_AFTER}.`
+              : 'Turn on Read payment notifications first.'}
+          </p>
+          {note && <p className="text-[12px] text-sage leading-snug mt-2" role="status">{note}</p>}
+        </div>
+      </Card>
+      {finding && (
+        <FindBankApp
+          onClose={() => { setFinding(false); void refresh(); }}
+          onAdded={a => { setFinding(false); setNote(`${a.name} added. Its payments ask "Add this?" until you've added ${TRUST_AFTER}.`); void refresh(); }}
+        />
+      )}
+    </div>
+  );
+};
+
+/**
+ * Finding the bank's app: while this is open the reader looks at the
+ * notifications showing and those that arrive, for a rupee amount, and
+ * lists the apps they're from (never a messaging app). Only names are kept.
+ */
+const FindBankApp: React.FC<{ onClose: () => void; onAdded: (a: BankApp) => void }> = ({ onClose, onAdded }) => {
+  const [found, setFound] = useState<BankApp[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useBackHandler(true, onClose);
+  useEffect(() => {
+    let live = true;
+    const read = async () => { const r = await bankApps(); if (live) setFound(r.found); };
+    void watchBankApps(true).then(read);
+    const off = onBankAppsEvent(() => { void read(); });
+    // Looking stops after ten minutes; ask again while the sheet is open.
+    const again = setInterval(() => { void watchBankApps(true); }, 5 * 60 * 1000);
+    return () => { live = false; off(); clearInterval(again); void watchBankApps(false); };
+  }, []);
+
+  const add = async (a: BankApp) => {
+    setError(null);
+    try {
+      await addBankApp(a.pkg, a.name);
+      onAdded(a);
+    } catch (e: any) {
+      setError(e?.message || "It couldn't be added.");
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[100]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="find-bank-app-title"
+        className="bg-white w-full max-w-[430px] rounded-t-[32px] md:rounded-[32px] px-6 pt-6 pb-[calc(1.5rem_+_var(--sab))] animate-slide-up max-h-[90vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex justify-between items-center mb-3">
+          <h3 id="find-bank-app-title" className="text-lg font-display font-bold text-premium-charcoal">Add your bank's app</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center" aria-label="Close">
+            <span className="material-symbols-outlined text-muted-taupe" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <p className="text-[13px] text-premium-charcoal leading-relaxed">
+          Your bank's latest payment alert, still in your notifications, finds its app straight away. Or keep this open and pay something small, or wait for the next alert.
+        </p>
+        <p className="mt-2 text-[12px] text-muted-taupe leading-relaxed">
+          While this is open, Wall-ette looks at new notifications for a rupee amount and lists the apps they're from, keeping only their names. It never offers messages, chats or email.
+        </p>
+        <div className="mt-4 rounded-2xl border border-black/[0.06]" aria-live="polite">
+          {found.length === 0 ? (
+            <p className="flex items-center gap-2.5 px-4 py-4 text-[13px] text-muted-taupe">
+              <span className="material-symbols-outlined text-[18px] text-sage animate-spin" aria-hidden="true">progress_activity</span>
+              Looking for a payment alert…
+            </p>
+          ) : (
+            <ul className="divide-y divide-premium-charcoal/[0.06]">
+              {found.map(a => (
+                <li key={a.pkg} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{a.name}</span>
+                    <span className="block text-[12px] text-muted-taupe">Showed an amount just now</span>
+                  </span>
+                  <button onClick={() => { void add(a); }} className="shrink-0 px-4 py-2 rounded-xl bg-sage text-white text-[13px] font-semibold active:scale-[0.98] transition-transform" aria-label={`Add ${a.name}`}>
+                    Add
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {error && <p className="mt-3 text-[12px] text-rose" role="alert">{error}</p>}
+        <p className="mt-3 text-[11px] text-muted-taupe leading-snug">Only add your bank's own app. Remove it here at any time.</p>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+/**
  * Self → Your data → Payments from your apps (Android): turning the reader
  * on (after the disclosure) and off, whether it's connected, Ask me first,
- * the payments waiting for a tap, and the apps it reads.
+ * the payments waiting for a tap, the apps it reads and your bank's own app.
  */
 const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
   const supported = readerSupported();
@@ -244,6 +391,8 @@ const PaymentsFromApps: React.FC<PaymentsFromAppsProps> = ({ onNavigate }) => {
               </Card>
             </div>
           ))}
+
+          <YourBankApp ready={on && connected} />
 
           <div className="bg-white rounded-3xl shadow-soft border border-black/[0.02] px-5 py-5">
             <h3 className="text-[14px] font-semibold text-premium-charcoal mb-3">What it reads</h3>

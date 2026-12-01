@@ -46,32 +46,47 @@ PDFs, so PDFs get the same set-up and the same proof.
 ## 2. Your bank's own app, for payments
 
 1.10.0 reads 26 apps by name. A bank app that isn't on the list can be added
-by the person, from its own notifications.
+by the person, from its own notifications (Self → Your data → Payments from
+your apps → Add your bank's app).
 
 - **Finding it, without listing installed apps:** Google Play treats the list
-  of installed apps as personal and sensitive, so Wall-ette doesn't read it.
-  "Add your bank's app" looks at the notifications already showing and those
-  that arrive while the sheet is open, and lists the apps whose notification
-  shows a rupee amount. It keeps only the app's package and name, never the
-  text, and stops looking when the sheet closes.
-- **Never a messaging app:** the phone's default SMS app, a list of
-  messaging, chat and email apps, apps Android files as social, and any
-  notification written as a conversation are never offered and never read,
-  even once added (checked again by the reader on every notification). Play
-  doesn't allow SMS data to be derived by other means.
-- **Kept on the phone:** the apps added (package, name, bank) stay in the
-  reader's storage on the phone, not in the account, so the list of a
-  person's apps never leaves the device. Each entry says which app it came
-  from by the name given, as the listed apps' entries do.
-- **Learning:** an added app's payments ask "Add this?" (with what was read)
-  until three of its payments have been added unchanged; after that its
-  clear ones are added with Undo, like a listed bank's. Changing the amount
-  or direction of one, or tapping Not a payment, sends the app back to
-  asking for three more. Counts are kept on the phone with the app.
-- **Remove** in the same screen; its waiting notifications go with it.
-- **Checks:** `check-payment-alerts.mjs` (an added app's notice is read, a
-  messaging app's never; packages and names cleaned), `check-captured.mjs`
-  (asks until trusted, trust lost on a change).
+  of installed apps as personal and sensitive, so Wall-ette doesn't read it
+  (no `QUERY_ALL_PACKAGES`, no new `<queries>`). While the sheet is open the
+  reader (`PaymentAlertListener.java`) looks at the notifications already
+  showing and those that arrive, and lists the apps whose notification shows
+  a rupee amount and no OTP. It keeps only the app's package and the name the
+  notification carries (`android.appInfo`), never the text; looking stops
+  when the sheet closes (or after ten minutes unless the open sheet asks
+  again), and what was found is forgotten.
+- **Never a messaging app:** a list of messaging, chat, email and dialer apps
+  (`NEVER_READ` in `services/paymentAlerts.ts`, `NEVER` in the reader), the
+  phone's default SMS app, apps Android files as social, and any notification
+  that is a message, email, call or conversation are never offered and never
+  read, even once added: the reader checks again on every notification, and
+  the app reads an added app's notice only when the reader marks it added
+  and its package is allowed. Play doesn't allow SMS data to be derived by
+  other means.
+- **Kept on the phone:** the apps added (package and name, ten at most) stay
+  in the reader's storage on the phone, not in the account, so the list of a
+  person's apps never leaves the device. Entries say they came from "your
+  bank's app" (`via: 'bankapp'`), not which one.
+- **Learning** (`services/addedApps.ts`): an added app's payments ask "Add
+  this?" (with what was read and why) until three of them have been added as
+  read; after that its clear ones are added with Undo, like a listed bank's.
+  Not a payment, or Undo on one it added, sends the app back to asking for
+  three more. Doubtful ones, "Ask me first", a payment another app already
+  added and one like an entry in the wallet are asked about as for any app.
+  The counts are kept on the phone (the app and the closed-app page share
+  them).
+- **Remove** in the same screen: its notifications not read yet and its count
+  go with it.
+- **Checks:** `check-payment-alerts.mjs` (an added app's notice is read like a
+  listed bank's only when marked added; messaging, chat and email apps never;
+  the reader's never-read list matches the app's; which packages can be
+  added), `check-captured.mjs` (asks until trusted, trust lost on Not a
+  payment or Undo, the count stored safely), and the screens
+  (`ui-harness/bank-app-shots.cjs`: finding, adding, removing, the reader
+  off, learning, trusted, Undo).
 
 ## 3. The public release
 

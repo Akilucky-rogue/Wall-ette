@@ -15,6 +15,7 @@ export const REASON: Record<ToCheck['reason'], string> = {
   'maybe-twice': 'The same app sent the same amount moments before. Maybe you paid twice?',
   'in-wallet': 'Something like it is already in your wallet. Check it isn\'t the same payment.',
   shared: 'You shared this. Add it if it\'s a payment you want in your wallet.',
+  learning: "From your bank's app, which Wall-ette is still learning. Once you've added three, its clear ones are added by themselves.",
 };
 
 /** "−₹486", "+₹5,000.50": money out and in, as Vault shows them. */

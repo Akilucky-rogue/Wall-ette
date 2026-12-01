@@ -24,6 +24,16 @@ final class PaymentAlertStore {
     private static final String SEEN = "seen";
     private static final String CONNECTED = "connected";
     private static final String DISCONNECTED = "disconnected";
+    /** Bank apps the person added (from 1.11.0): [{pkg, name, at}]. */
+    private static final String ADDED = "added";
+    /** While "Add your bank's app" is open: until when (ms), and the apps found [{pkg, name, at}]. */
+    private static final String WATCH_UNTIL = "watchUntil";
+    private static final String FOUND = "found";
+
+    /** Bank apps a person can add. */
+    static final int MAX_ADDED = 10;
+    /** How long "Add your bank's app" looks at new notifications without being asked again. */
+    static final long WATCH_MS = 10L * 60 * 1000;
 
     /** At most this many unread notices; the oldest go first. */
     static final int MAX_PENDING = 300;
@@ -105,6 +115,115 @@ final class PaymentAlertStore {
             while (next.length() > MAX_PENDING) next.remove(0);
             p.edit().putString(PENDING, next.toString()).apply();
             return true;
+        }
+    }
+
+    // ── Bank apps the person added (from 1.11.0) ──────────────────────────────
+
+    /** A name as kept: single spaces, at most 40 characters. */
+    private static String cleanName(String name, String pkg) {
+        String n = name == null ? "" : name.replaceAll("\\s+", " ").trim();
+        if (n.isEmpty()) n = pkg;
+        return n.length() > 40 ? n.substring(0, 40).trim() : n;
+    }
+
+    private static boolean contains(JSONArray apps, String pkg) {
+        for (int i = 0; i < apps.length(); i++) {
+            JSONObject a = apps.optJSONObject(i);
+            if (a != null && pkg.equals(a.optString("pkg"))) return true;
+        }
+        return false;
+    }
+
+    private static JSONArray without(JSONArray apps, String pkg) {
+        JSONArray next = new JSONArray();
+        for (int i = 0; i < apps.length(); i++) {
+            JSONObject a = apps.optJSONObject(i);
+            if (a != null && !pkg.equals(a.optString("pkg"))) next.put(a);
+        }
+        return next;
+    }
+
+    static boolean isAdded(Context context, String pkg) {
+        synchronized (LOCK) {
+            return contains(array(prefs(context), ADDED), pkg);
+        }
+    }
+
+    static JSONArray addedApps(Context context) {
+        synchronized (LOCK) {
+            return array(prefs(context), ADDED);
+        }
+    }
+
+    /**
+     * Adds a bank app found while "Add your bank's app" was open (found), so
+     * only an app that showed a rupee amount, and was never a messaging
+     * app's, can be added. Returns whether it's added.
+     */
+    static boolean addApp(Context context, String pkg, String name) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            JSONArray added = array(p, ADDED);
+            if (contains(added, pkg)) return true;
+            if (!contains(array(p, FOUND), pkg) || added.length() >= MAX_ADDED) return false;
+            try {
+                added.put(new JSONObject().put("pkg", pkg).put("name", cleanName(name, pkg)).put("at", System.currentTimeMillis()));
+            } catch (JSONException e) {
+                return false;
+            }
+            p.edit().putString(ADDED, added.toString()).putString(FOUND, without(array(p, FOUND), pkg).toString()).apply();
+            return true;
+        }
+    }
+
+    /** Removes an added app, with its notices not read yet. */
+    static void removeApp(Context context, String pkg) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            JSONArray pending = array(p, PENDING);
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < pending.length(); i++) {
+                JSONObject n = pending.optJSONObject(i);
+                if (n != null && !pkg.equals(n.optString("pkg"))) next.put(n);
+            }
+            p.edit().putString(ADDED, without(array(p, ADDED), pkg).toString()).putString(PENDING, next.toString()).apply();
+        }
+    }
+
+    /** Starts or stops looking at new notifications for a bank app; stopping forgets what was found. */
+    static void watch(Context context, boolean on) {
+        synchronized (LOCK) {
+            SharedPreferences.Editor e = prefs(context).edit();
+            if (on) e.putLong(WATCH_UNTIL, System.currentTimeMillis() + WATCH_MS);
+            else e.remove(WATCH_UNTIL).remove(FOUND);
+            e.apply();
+        }
+    }
+
+    static boolean watching(Context context) {
+        return prefs(context).getLong(WATCH_UNTIL, 0) > System.currentTimeMillis();
+    }
+
+    /** An app whose notification showed a rupee amount while looking: its package and name only. Returns whether it's new. */
+    static boolean found(Context context, String pkg, String name) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            JSONArray found = array(p, FOUND);
+            if (contains(found, pkg) || contains(array(p, ADDED), pkg) || found.length() >= 20) return false;
+            try {
+                found.put(new JSONObject().put("pkg", pkg).put("name", cleanName(name, pkg)).put("at", System.currentTimeMillis()));
+            } catch (JSONException e) {
+                return false;
+            }
+            p.edit().putString(FOUND, found.toString()).apply();
+            return true;
+        }
+    }
+
+    static JSONArray foundApps(Context context) {
+        synchronized (LOCK) {
+            return array(prefs(context), FOUND);
         }
     }
 

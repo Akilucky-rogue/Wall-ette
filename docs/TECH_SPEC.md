@@ -585,6 +585,27 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Navi, MobiKwik, super.money, Bank of Baroda, PNB, Canara, BOI, IndusInd, YES, Federal and AU.
   Still never SMS or a messaging app: Play's SMS policy forbids deriving SMS data by other
   means (PLAN_1.6.0.md).
+- **Your bank's own app** (1.11.0, Android, PLAN_1.11.0.md §2) — a bank app not in `PACKAGES`
+  can be added from its own notifications, without listing installed apps. "Add your bank's
+  app" (`components/PaymentsFromApps.tsx` `FindBankApp`) calls `watchApps`: for ten minutes
+  (renewed while the sheet is open) the listener looks at the notifications showing
+  (`lookAgain`) and arriving from apps not listed, and for one that shows a rupee amount and
+  no OTP keeps only its package and the label of the `android.appInfo` it carries
+  (`PaymentAlertStore` `found`, at most 20, forgotten when looking stops). `addApp` accepts
+  only a found app (ten at most, never a listed or `NEVER` one). An added app's notifications
+  are then kept like a listed app's, marked `added`; `neverRead` drops, even for an added app,
+  `NEVER` (messaging, chat, email and dialer apps; the same list as `NEVER_READ` in
+  `services/paymentAlerts.ts`), the default SMS app, `CATEGORY_MESSAGE`/`EMAIL`/`CALL`/
+  `SOCIAL` notifications, MessagingStyle and conversation extras, shortcut ids and apps whose
+  category is social. `readNotice` reads a notice from an unlisted app only when it is marked
+  `added` and `addedPackage` allows the package, with the bank-alert reader, as `via:
+  'bankapp'` ("your bank's app"; the package stays on the phone). `planIntake` asks about its
+  payments (`learning`) until `trusted` (`services/addedApps.ts`, localStorage
+  `wallette.bankAppTrust`, shared with the closed-app page): three added as read from "Add
+  this?"; Not a payment or Undo on one it added starts the count over. `ToCheck` and `Seen`
+  carry the package for this, on the phone only. Remove drops its pending notices and its
+  count. Debug builds take `wallette-test:<package>|<name>` tags from the shell to try it.
+  Checked by `check-payment-alerts`, `check-captured` and the harness's `bank-app-shots`.
 - **Importing in five steps** (1.6.0, `components/ImportStatement.tsx`) — Format (PDF or
   Excel; picking one opens the file picker for it), Statement, Balance check, Categories,
   Summary, with a step bar. The balance check's status and the categories' status are shown

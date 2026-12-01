@@ -23,7 +23,8 @@ import org.json.JSONException;
  * and the listener connected, turning the feature on and off, Android's
  * access screen, the notices waiting to be read, and text shared to the app.
  * Events: "notice" when a payment notification is kept while the app is
- * running, "shared" when text is shared to it.
+ * running, "shared" when text is shared to it, "apps" when "Add your bank's
+ * app" finds one (from 1.11.0).
  */
 @CapacitorPlugin(name = "PaymentAlerts")
 public class PaymentAlertsPlugin extends Plugin {
@@ -41,6 +42,11 @@ public class PaymentAlertsPlugin extends Plugin {
     static void noticeArrived() {
         PaymentAlertsPlugin plugin = current.get();
         if (plugin != null) plugin.notifyListeners("notice", new JSObject());
+    }
+
+    static void appsChanged() {
+        PaymentAlertsPlugin plugin = current.get();
+        if (plugin != null) plugin.notifyListeners("apps", new JSObject());
     }
 
     static void shareArrived(CharSequence text) {
@@ -141,6 +147,56 @@ public class PaymentAlertsPlugin extends Plugin {
     public void acknowledge(PluginCall call) {
         JSArray ids = call.getArray("ids");
         if (ids != null) PaymentAlertStore.acknowledge(context(), ids);
+        call.resolve();
+    }
+
+    // ── Your bank's own app (from 1.11.0) ────────────────────────────────────
+
+    /** The bank apps added, the ones found while looking, and whether it's looking. */
+    @PluginMethod
+    public void apps(PluginCall call) {
+        Context c = context();
+        JSObject r = new JSObject();
+        try {
+            r.put("added", new JSArray(PaymentAlertStore.addedApps(c).toString()));
+            r.put("found", new JSArray(PaymentAlertStore.foundApps(c).toString()));
+        } catch (JSONException e) {
+            r.put("added", new JSArray());
+            r.put("found", new JSArray());
+        }
+        r.put("watching", PaymentAlertStore.watching(c));
+        call.resolve(r);
+    }
+
+    /** Starts looking for a bank app in what's showing and what arrives, or stops and forgets what was found. */
+    @PluginMethod
+    public void watchApps(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        PaymentAlertStore.watch(context(), on);
+        if (on) PaymentAlertListener.lookAgain();
+        call.resolve();
+    }
+
+    /** Adds an app that was found; reads its payment notification if one is showing. */
+    @PluginMethod
+    public void addApp(PluginCall call) {
+        String pkg = call.getString("pkg", "");
+        if (pkg == null || pkg.isEmpty() || PaymentAlertListener.PACKAGES.contains(pkg) || PaymentAlertListener.NEVER.contains(pkg)) {
+            call.reject("Not an app that can be added.");
+            return;
+        }
+        if (!PaymentAlertStore.addApp(context(), pkg, call.getString("name", pkg))) {
+            call.reject("Only an app found here can be added, ten at most.");
+            return;
+        }
+        PaymentAlertListener.lookAgain();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void removeApp(PluginCall call) {
+        String pkg = call.getString("pkg", "");
+        if (pkg != null && !pkg.isEmpty()) PaymentAlertStore.removeApp(context(), pkg);
         call.resolve();
     }
 

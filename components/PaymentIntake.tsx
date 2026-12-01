@@ -19,6 +19,7 @@ import { parseDay } from '../utils/dates';
 import { log } from '../utils/log';
 import { usePlan } from '../services/plan';
 import { canAdd } from '../services/planRules';
+import { checkedVerdicts, trustedApp, undoneVerdicts } from '../services/addedApps';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 const listText = (parts: string[]) =>
@@ -76,7 +77,7 @@ const PaymentIntake: React.FC = () => {
         const now = Date.now();
         const waiting = getInbox().toCheck;
         const seen = loadSeen(uid);
-        const options = { askFirst: askFirst(), accountFor };
+        const options = { askFirst: askFirst(), accountFor, trusted: trustedApp };
         const plan = planIntake(notices, listRef.current, waiting, seen, options);
         let note: string | null = null;
         const fromShare = shared ? planShared(shared, new Date(now), listRef.current, waiting, options) : null;
@@ -122,6 +123,7 @@ const PaymentIntake: React.FC = () => {
 /** "Added 2 payments from Google Pay" with Undo, for a few seconds. */
 const AddedToast: React.FC = () => {
   const { deleteTransactions } = useWallet();
+  const { user } = useAuth();
   const { added } = useSyncExternalStore(subscribeInbox, getInbox);
   useEffect(() => {
     if (!added) return;
@@ -131,6 +133,8 @@ const AddedToast: React.FC = () => {
   if (!added) return null;
   const undo = () => {
     deleteTransactions(added.ids);
+    // An added bank app whose payment was undone goes back to asking.
+    if (user) undoneVerdicts(loadSeen(user.uid), added.ids);
     showAdded(null);
   };
   return (
@@ -167,7 +171,12 @@ const ToCheckSheet: React.FC = () => {
   };
   const add = (list: Transaction[]) => {
     addTransactions(list);
+    checkedVerdicts(getInbox().toCheck, list.map(t => t.id), true);
     handled(list.map(t => t.id));
+  };
+  const notPayment = (id: string) => {
+    checkedVerdicts(getInbox().toCheck, [id], false);
+    handled([id]);
   };
 
   return createPortal(
@@ -219,7 +228,7 @@ const ToCheckSheet: React.FC = () => {
                     <button onClick={() => add([w.entry])} className="flex-1 py-2.5 rounded-xl bg-sage text-white text-[13px] font-semibold active:scale-[0.98] transition-transform">
                       Add
                     </button>
-                    <button onClick={() => handled([w.entry.id])} className="flex-1 py-2.5 rounded-xl bg-gray-100 text-premium-charcoal text-[13px] font-semibold active:scale-[0.98] transition-transform">
+                    <button onClick={() => notPayment(w.entry.id)} className="flex-1 py-2.5 rounded-xl bg-gray-100 text-premium-charcoal text-[13px] font-semibold active:scale-[0.98] transition-transform">
                       Not a payment
                     </button>
                   </div>

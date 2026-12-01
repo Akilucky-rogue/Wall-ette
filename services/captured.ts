@@ -125,9 +125,11 @@ export interface ToCheck {
    * app notified the same amount moments before; something like it is in
    * the wallet already (typed in, or from a statement); or it was shared.
    */
-  reason: 'unsure' | 'ask-first' | 'maybe-twice' | 'in-wallet' | 'shared';
+  reason: 'unsure' | 'ask-first' | 'maybe-twice' | 'in-wallet' | 'shared' | 'learning';
   /** When it arrived (ms). */
   at: number;
+  /** From a bank app the person added (from 1.11.0): its package, for what Add and Not a payment teach. */
+  pkg?: string;
 }
 
 /** A notification read, remembered for a week so an app posting it again isn't read twice. */
@@ -138,6 +140,8 @@ export interface Seen {
   amount: number;
   at: number;
   entryId: string;
+  /** From a bank app the person added: its package, so Undo teaches it too. */
+  pkg?: string;
 }
 
 export interface IntakePlan {
@@ -168,6 +172,8 @@ const noticeText = (n: Notice): string =>
  *     within an hour: maybe typed already; ask;
  *   - a statement row with the same reference: done; with the same amount
  *     on the same day, not naming another payee: ask;
+ *   - a bank app the person added (from 1.11.0) is asked about until it's
+ *     trusted (services/addedApps.ts): "learning";
  *   - otherwise sure ones are added (unless "Ask me first") and the rest
  *     asked about.
  */
@@ -180,6 +186,8 @@ export function planIntake(
     askFirst: boolean;
     /** The wallet's account an alert's last digits name (accountByDigits), from 1.8.0. */
     accountFor?: (digits: string) => string | undefined;
+    /** Whether an added bank app is trusted to add without asking (services/addedApps.ts), from 1.11.0. */
+    trusted?: (pkg: string) => boolean;
   },
 ): IntakePlan {
   const plan: IntakePlan = { add: [], check: [], read: [], seen: [] };
@@ -200,8 +208,9 @@ export function planIntake(
     const account = p.account ? options.accountFor?.(p.account) : undefined;
     if (account) entry.account = account;
     const amount = paise(entry.amount);
+    const added = n.added === true ? n.pkg : undefined;
     const remember = (): void => {
-      const s: Seen = { app: p.app, key: n.key ?? n.id, type: entry.type, amount: entry.amount, at: p.at, entryId: id };
+      const s: Seen = { app: p.app, key: n.key ?? n.id, type: entry.type, amount: entry.amount, at: p.at, entryId: id, ...(added ? { pkg: added } : {}) };
       plan.seen.push(s);
       recent.push(s);
     };
@@ -219,13 +228,14 @@ export function planIntake(
 
     const reason: ToCheck['reason'] | null = sameApp ? 'maybe-twice'
       : typedNear || inStatement.some(t => dayGap(t.date.slice(0, 10), entry.date) === 0 && namesAgree(entry, t) !== 'no') ? 'in-wallet'
+      : added && !options.trusted?.(added) ? 'learning'
       : !p.sure ? 'unsure'
       : options.askFirst ? 'ask-first'
       : null;
     ids.add(id);
     remember();
     captured.push({ t: entry, at: p.at });
-    if (reason) plan.check.push({ entry, text: noticeText(n), reason, at: p.at });
+    if (reason) plan.check.push({ entry, text: noticeText(n), reason, at: p.at, ...(added ? { pkg: added } : {}) });
     else plan.add.push(entry);
   }
   return plan;

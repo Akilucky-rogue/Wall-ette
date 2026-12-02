@@ -120,7 +120,7 @@ function Steps() {
     { tint: "tint-peach", tone: "--shape-clay", t: "See where it went", b: "Mark your own accounts once, and every total counts only real spending.", ex: <div><p className="text-xs text-muted-foreground">Left before payday</p><p className="font-display text-xl font-bold text-forest">{inr(21384)}</p></div> },
   ] as const;
   return (
-    <section className="edge edge-arc z-[7] section-fit bg-card py-16 sm:py-24">
+    <section className="edge edge-arc z-[7] bg-card py-16 sm:py-24">
       <div className="container-site">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-eyebrow">How it works</p>
@@ -153,7 +153,7 @@ function Showcase() {
   const [active, setActive] = useState(0);
   const s = SCREENS[active] ?? SCREENS[0];
   return (
-    <section className="edge edge-wave relative z-[6] bg-background"><div className="section-fit container-site overflow-x-clip py-16 sm:py-24">
+    <section className="edge edge-wave relative z-[6] bg-background"><div className="container-site overflow-x-clip">
       <div className="grid items-center gap-12 lg:grid-cols-2">
         <Reveal>
           <p className="text-eyebrow">The app</p>
@@ -258,7 +258,7 @@ function Bento() {
 
 function Banks() {
   return (
-    <section className="edge edge-arc relative z-[4] bg-background"><div className="container-site py-16 sm:py-20">
+    <section className="edge edge-arc relative z-[4] bg-background"><div className="container-site">
       <Reveal className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
         <div>
           <p className="text-eyebrow">Supported banks</p>
@@ -292,7 +292,7 @@ function Privacy() {
     "Export everything, or delete your account and data, whenever you want.",
   ];
   return (
-    <section className="edge edge-tilt z-[3] section-fit bg-forest-gradient py-16 text-on-forest sm:py-24">
+    <section className="edge edge-tilt z-[3] bg-forest-gradient py-16 text-on-forest sm:py-24">
       <div className="container-site grid items-center gap-12 lg:grid-cols-[1fr_1.1fr]">
         <Reveal>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sage-soft dark:text-sage">Private by design</p>
@@ -374,7 +374,7 @@ function PricingTeaser() {
 
 function Faq() {
   return (
-    <section className="section-fit container-site grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_1.6fr]">
+    <section className="container-site grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_1.6fr]">
       <Reveal>
         <p className="text-eyebrow">Questions</p>
         <h2 className="text-section mt-3">Good questions to ask a money app</h2>

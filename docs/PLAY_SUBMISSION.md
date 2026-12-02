@@ -197,6 +197,32 @@ Release notes: services/releaseNotes.ts 1.10.0 (496 of 500 characters). Listing,
 
 Release notes: services/releaseNotes.ts 1.11.1 (one line). Listing, if the owner wants it (Store presence → Main store listing): in the import paragraph, "Another bank's PDF, Excel or CSV statement can be set up once, and its next statements read by themselves."
 
+## 5h. 1.13.0: Shared, profile types and books, money terms
+
+versionCode 27, versionName 1.13.0. Shared keeps each share and the copy the
+owner's device writes in Firestore (`shares/{id}`, `data/`, `questions/`;
+`users/{uid}/shareLog`, `shareKeys`), made and ended by Cloud Functions
+(`shareCreate`, `shareChange`, `shareRelink`, `shareInvitePeek`,
+`shareAccept`, `shareStop`, `tidyShares`, `forgetShares`). Profiles have a
+type and details; a business can keep invoices
+(`users/{uid}/profiles/{pid}/invoices`); a family member's profile can be
+handed over to their own account (`handovers/{code}`; `handoverCreate`,
+`handoverCancel`, `handoverPeek`, `handoverAccept`). What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Messages → "Other in-app messages" | **New: Collected**, optional · App functionality · Not shared. A person a share is opened by can ask about an entry, and the owner answers; the question and answer are kept with the share (deleted when it ends) and only the two of them see them. |
+| Personal info → "Name" | Already declared. Also the name a person goes by in what they share, who a share is for ("My CA"), a profile's relation, an HUF's karta and a business's clients on its invoices. |
+| Financial info → "Other financial info" | Already declared. Also what a person chooses to share (balances, each month's summary, entries), a business's details (what it does, how it's set up, its GSTIN), its invoices (client, number, dates, amounts, GST and TDS, paid or not) and a family member's allowance. Books, presumptive income and the tax pack are worked out on the device. |
+| Shared? | Still **no**. A share is started by the owner and opened by the one person they sent the link to; a hand-over moves a wallet to the account the manager gave the link to. Both are transfers the user starts and expects, which Play doesn't count as sharing. |
+| Deletion | Unchanged URL. Deleting the account also ends its shares (the copies and questions go), deletes its sharing record and hand-over links, and takes it out of shares it was shown (privacy policy, Shared). |
+| Permissions | None new. The App Links filter gains `/app/shared/` and `/app/handover/` (the domain is already verified), and Open with and Share take PDF, Excel and CSV files (intent filters, no permission). |
+| Financial features | Record-keeping only: books, presumptive income figures and a tax pack worked out from the person's own entries, said to be not tax advice. No payments, lending or filing. |
+
+Release notes: services/releaseNotes.ts 1.13.0 (Android's 479 of 500
+characters). The iPhone's longer notes go in TestFlight's What to Test, and
+later in the App Store's What's New.
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

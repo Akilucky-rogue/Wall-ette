@@ -5,25 +5,26 @@ import { IS_WEB } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
 import NotificationCenter from './NotificationCenter';
 
-export type HomeMode = 'personal' | 'family';
+export type HomeMode = 'personal' | 'family' | 'shared';
 
 const MODES: readonly { mode: HomeMode; label: string; screen: AppScreen }[] = [
   { mode: 'personal', label: 'Personal', screen: AppScreen.DASHBOARD },
   { mode: 'family', label: 'Family', screen: AppScreen.FAMILY },
+  { mode: 'shared', label: 'Shared', screen: AppScreen.SHARED },
 ];
 
 /**
- * Whose money: your own (Personal) or your household's (Family, from 1.9.0).
- * Family is Home's other mode, so picking it opens it there. The web app
- * shows the switch on Vault and Pulse too, where they stay your own. Split
- * was the third mode until 1.13.0, when it became a tab of its own; Shared
- * (what people share with you, docs: Plan Shared, profiles and money terms)
- * is to take its place here.
+ * Whose money: your own (Personal), your household's (Family, from 1.9.0),
+ * or shared (what people share with you, and what you share; docs: Plan
+ * Shared, profiles and money terms). Family and Shared are Home's other
+ * modes, so picking one opens it there. The web app shows the switch on
+ * Vault and Pulse too, where they stay your own. Split was the third mode
+ * until 1.13.0, when it became a tab of its own.
  */
 export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; className?: string }> = ({ mode, onNavigate, className = '' }) => (
   <div
     role="radiogroup"
-    aria-label="Whose money: your own or your family's"
+    aria-label="Whose money: your own, your family's, or shared"
     className={`flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 shrink-0 ${className}`}
   >
     {MODES.map(m => {
@@ -71,7 +72,7 @@ export const TopBarRow: React.FC<{
 );
 
 /**
- * Home's top bar: the brand, the switch between Personal and Family, and
+ * Home's top bar: the brand, the switch between Personal, Family and Shared, and
  * the notification bell. The same bar sits on both, so switching keeps you
  * on Home. Currency is chosen in Account → Appearance.
  *

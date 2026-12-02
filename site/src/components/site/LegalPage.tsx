@@ -91,6 +91,16 @@ const documents = {
         ],
       },
       {
+        id: "shared",
+        title: "Shared: letting someone see part of your money",
+        paragraphs: [
+          "From version 1.14.0, you can let someone you choose, such as your chartered accountant, a financial adviser or someone in your family, see part of your money. They need a Wall·ette account of their own. For each person you choose how much they see: the balances of your accounts; or also a summary of each month (money in and out by kind, your income, and your spending by category); or also every entry (its day, payee, category, kind, amount and the name of its account, and its note only if you include notes). You also choose which accounts, which months (the last 12, from a month, or one financial year) and until when (a day you pick, or until you stop it). You can share with up to 3 people.",
+          "Before you share, the app says exactly what they will see. Your device works out the copy they see from your wallet and keeps it up to date while you use Wall·ette. It is kept in our database with the share, where only you and that person can read it, and they only until the day you chose. They see account names, never account numbers, and payees with any run of four or more digits (such as an account or reference number) taken out. They can’t change anything. They can download what they see as a file, and a file they download stays with them.",
+          "To share, you send them a link yourself. It works for 14 days, for the first person who opens it with their account; anyone else who opens it is told it’s taken. Before opening it, they see whose money it is and what it shows, and when they open it, you see the name they give. They can ask you about an entry they see; the question and your answer are kept with the share, and only you two can read them.",
+          "You can change what a share shows, or stop it, at any time, and the person you shared with can stop seeing it. What a share no longer covers is deleted at once; stopping a share deletes its copy, its questions and its links, and so does its last day. Wall·ette keeps a record for you of what you shared, with whom, and each change, opening and ending (Account → Account and security → Sharing history), which no one can edit; it is deleted with your account. Share a profile you manage only with the agreement of the person whose money it is.",
+        ],
+      },
+      {
         id: "information-we-use",
         title: "Everything else we keep",
         paragraphs: [
@@ -132,7 +142,7 @@ const documents = {
         id: "how-we-protect",
         title: "How we keep your data private",
         paragraphs: [
-          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Split groups and the family you’re in, which their members share, and only what each member chose to share with the family), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
+          "Your data is encrypted in transit and at rest by Google’s systems. It is not end-to-end encrypted: our database can read it, so that the app can show it to you on every device you sign in on. Database rules let only your signed-in account read or write your data through the app or website: other users can’t (except in the Split groups and the family you’re in, which their members share, and only what each member chose to share with the family; and, from version 1.14.0, what you chose to share with the people you share with), and SERNET can’t. Two-step sign-in and, on Android, a biometric or password lock add protection, and the Android app keeps your wallet out of device backups and hides its screen from screenshots and the app switcher.",
           "No system can be guaranteed completely secure. Use a device you trust, keep your password to yourself, and tell us at once if you suspect someone else has used your account. If a breach affects your personal data, we will tell you and the authorities as the law requires.",
         ],
       },
@@ -156,6 +166,7 @@ const documents = {
           "Records are never deleted because a plan ends, lapses or moves down. Only you delete them, or we do when you ask us to.",
           "Split groups are shared with their members, so they follow their own rule, described under Split above: leaving a group or deleting your account takes you out of it, and a group is deleted when the last person who joined it deletes it or their account.",
           "So is your family, described under Family above: what you share stays only while you share it, leaving or deleting your account takes it out, and a family is deleted when its last member leaves. Profiles you manage are part of your account: deleting one deletes its wallet, and deleting your account deletes them all.",
+          "What you share with someone, described under Shared above, stays only while you share it: stopping a share, or its last day, deletes their copy, and deleting your account ends every share you made and every share you could see. Files the person downloaded stay with them.",
           "Your plan details, invite code and student-check records are kept while your account exists and are deleted with it. A gift or student code you used stays marked as used, without saying by whom. Google Play keeps its own record of your purchases under its terms; cancel a subscription in Google Play, because deleting your Wall·ette account doesn’t stop it renewing.",
         ],
       },
@@ -247,6 +258,14 @@ const documents = {
         paragraphs: [
           "A family shows what its members choose to share, worked out from their own entries; it can be incomplete or wrong, and Wall·ette doesn’t check it. Invite only the people you share a household with, send links only to them, and don’t use a family to pressure anyone into sharing more than they want to.",
           "Profiles you manage are part of your account, and you are responsible for what you keep in them. Keep one only for someone whose money you look after or who agrees to it, and for a child only as their parent or guardian.",
+        ],
+      },
+      {
+        id: "shared",
+        title: "Shared",
+        paragraphs: [
+          "Shared shows the people you choose what you chose, worked out from your own entries when your device is online; it can be incomplete, out of date or wrong, and Wall·ette doesn’t check it. Share only what you are entitled to share, only with people you trust, and send links only to them. What they do with what they see or download is between you and them.",
+          "If someone shares their money with you, use it only for what they shared it for, keep it confidential, and stop when they ask. It is view-only: Wall·ette is not an accounting, audit or advisory service, and what you see doesn’t replace the bank’s records, Form 16, the AIS or other documents.",
         ],
       },
       {
@@ -459,7 +478,7 @@ const documents = {
         id: "what-is-removed",
         title: "What deletion covers",
         paragraphs: [
-          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records, bank set-ups and security log; the profiles you manage and their wallets; and your place in a family, with what you shared there.",
+          "Your account and sign-in, every transaction, opening balances and account labels, settings, budgets, payee rules, import records, bank set-ups and security log; the profiles you manage and their wallets; your place in a family, with what you shared there; and what you share with others, with its record, and your access to what others share with you.",
           "Statement files were never uploaded, so there is nothing of them to delete on our side; delete your own copies if you no longer need them. Website contact messages and newsletter sign-ups are kept apart from your account: ask us in the same email and we will remove those too, or unsubscribe from any newsletter.",
         ],
       },
@@ -647,7 +666,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-12-01">1 December 2026</time>
+              <time dateTime="2026-12-02">2 December 2026</time>
             </p>
 
             <div

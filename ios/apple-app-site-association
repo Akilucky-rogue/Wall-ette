@@ -5,7 +5,8 @@
         "appIDs": ["2FX9LY64Z7.com.wallette.app"],
         "components": [
           { "/": "/app/join/*", "comment": "Split invites" },
-          { "/": "/app/family/*", "comment": "Family invites" }
+          { "/": "/app/family/*", "comment": "Family invites" },
+          { "/": "/app/shared/*", "comment": "Sharing links" }
         ]
       }
     ]

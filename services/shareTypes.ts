@@ -1,0 +1,144 @@
+/**
+ * Shared (docs: "Plan Shared, profiles and money terms" §3): what a share is
+ * and what its copy holds, as the server (functions/src/shared.ts) and
+ * firestore.rules (SHARED) have them. No React or Firebase imports, so the
+ * copy's builder (services/sharedCopy.ts) runs in Node for its checks;
+ * services/shareStore.ts reads and writes these in Firestore.
+ */
+
+/** As the server and the rules have them (functions/src/shared.ts, firestore.rules). */
+export const LIMITS = {
+  free: 3, accounts: 20, monthsBack: 36, entriesPerPart: 2000, parts: 20, categories: 60,
+  question: 500, answer: 1000, payee: 80, note: 200,
+} as const;
+
+export type Level = 'balances' | 'summary' | 'entries';
+export const LEVELS: readonly Level[] = ['balances', 'summary', 'entries'];
+export const LEVEL_NAMES: Record<Level, string> = { balances: 'Balances', summary: 'Summary', entries: 'Every entry' };
+
+export type Period = 'last12' | 'from' | 'fy';
+
+export interface Share {
+  id: string;
+  ownerUid: string;
+  /** How the viewer sees the owner. */
+  ownerName: string;
+  /** Who it's for, as the owner calls them ("My CA"). */
+  label: string;
+  /** A wallet the owner manages (a profile); none for their own. */
+  profile?: string;
+  viewerUid?: string;
+  viewerName?: string;
+  level: Level;
+  allAccounts: boolean;
+  /** The accounts' names, with no account numbers (empty for all). */
+  accountNames: string[];
+  period: Period;
+  from: string;
+  to?: string;
+  notes: boolean;
+  /** When sharing ends: the end of untilDay in India. */
+  until?: Date;
+  untilDay?: string;
+  createdAt: string;
+  acceptedAt?: string;
+  updatedAt: string;
+}
+
+/** What an entry was, as a cash-flow statement would put it (docs: Plan, §1). */
+export type Nature =
+  | 'income' | 'spending' | 'refund' | 'investment' | 'loan' | 'family' | 'friends' | 'own' | 'cash' | 'reversal' | 'other';
+
+export const NATURE_NAMES: Record<Nature, string> = {
+  income: 'Income',
+  spending: 'Spending',
+  refund: 'Refunds',
+  investment: 'Investments',
+  loan: 'Loans and cards',
+  family: 'Family',
+  friends: 'Friends',
+  own: 'Own accounts',
+  cash: 'Cash',
+  reversal: 'Reversed',
+  other: 'Other',
+};
+
+/** Amounts in paise throughout. */
+export interface ShareBalances {
+  kind: 'balances';
+  /** The newest entry's day, or today: how far the balances reach. */
+  asOf: string;
+  /** n: name (no account number), k: kind, b: balance. */
+  accounts: { n: string; k: 'bank' | 'cash' | 'other'; b: number }[];
+  total: number;
+  /** Over the share's months. */
+  investing: { in: number; out: number };
+  borrowing: { in: number; out: number };
+  updatedAt: string;
+}
+
+export interface ShareMonth {
+  kind: 'month';
+  month: string;
+  inflow: number;
+  outflow: number;
+  income: number;
+  spending: number;
+  inBy: Partial<Record<Nature, number>>;
+  outBy: Partial<Record<Nature, number>>;
+  /** Spending by category. */
+  byCategory: Record<string, number>;
+  /** How many parts of entries the month has (Every entry). */
+  parts?: number;
+  updatedAt: string;
+}
+
+/** One entry: id, day, payee, category, nature, amount, in or out, account name, note. */
+export interface ShareEntry {
+  id: string;
+  d: string;
+  p: string;
+  c: string;
+  n: Nature;
+  a: number;
+  t: 'i' | 'o';
+  ac?: string;
+  no?: string;
+}
+
+export interface ShareEntriesPart {
+  kind: 'entries';
+  month: string;
+  part: number;
+  entries: ShareEntry[];
+  updatedAt: string;
+}
+
+export type CopyDoc = ShareBalances | ShareMonth | ShareEntriesPart;
+
+export interface ShareQuestion {
+  id: string;
+  entryId: string;
+  month: string;
+  /** The entry as the viewer saw it: day, payee, amount. */
+  entry: { d: string; p: string; a: number };
+  text: string;
+  askedAt: string;
+  answer?: string;
+  answeredAt?: string;
+}
+
+export interface ShareLogEntry {
+  id: string;
+  at: string;
+  event: 'created' | 'changed' | 'opened' | 'stopped' | 'left' | 'ended';
+  shareId: string;
+  label: string;
+  viewerName?: string;
+  level: Level;
+  period: string;
+  accounts: string;
+  until: string;
+  notes: boolean;
+  changes?: string[];
+}

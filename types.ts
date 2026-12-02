@@ -133,6 +133,8 @@ export enum AppScreen {
   HISTORY = 'HISTORY', // Vault
   HUB = 'HUB', // Hub: splitting costs with friends (1.7.0)
   FAMILY = 'FAMILY', // Family: the household's money together (1.9.0)
+  SHARED = 'SHARED', // Home's Shared mode: what people share with you, and what you share
+  SHARED_VIEW = 'SHARED_VIEW', // One share opened for you, read-only
   NEW_ENTRY = 'NEW_ENTRY',
   ANALYSIS = 'ANALYSIS', // Pulse
   PULSE_TRENDS = 'PULSE_TRENDS',

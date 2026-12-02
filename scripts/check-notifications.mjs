@@ -308,6 +308,26 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   ok('cash: a new reminder each month it isn\'t counted', byPrefix(later, 'cash-count:')[0]?.id !== n?.id);
 }
 
+// ── Shared: questions and answers ──────────────────────────────────────────
+{
+  const q = (id, payee, askedAt) => ({ id, payee, askedAt });
+  const asked = [{ shareId: 's1', who: 'Ravi', questions: [q('q1', 'Rent', '2026-11-18T10:00:00Z'), q('q2', 'Swiggy', '2026-11-19T10:00:00Z')] },
+    { shareId: 's2', who: 'Dad', questions: [] }];
+  const notes = byPrefix(build_({ shared: { asked, answered: [] } }), 'share-asked:');
+  eq('shared: one note a share, with its count and newest question', notes.map(n => [n.id, n.title, n.body]),
+    [['share-asked:s1:q2', 'Ravi asked about 2 entries', 'The newest is Swiggy. Answer them in Shared.']]);
+  eq('shared: it opens Shared', notes[0]?.action, { kind: 'screen', screen: 'SHARED' });
+  const one = byPrefix(build_({ shared: { asked: [{ shareId: 's1', who: 'Ravi', questions: [q('q1', 'Rent', '2026-11-18T10:00:00Z')] }], answered: [] } }), 'share-asked:');
+  eq('shared: one question', one.map(n => [n.title, n.body]), [['Ravi asked about an entry', 'Rent: answer in Shared.']]);
+  const answered = [{ shareId: 's9', owner: 'Asha', questions: [
+    { id: 'a1', payee: 'Rent', answeredAt: '2026-11-19T08:00:00Z' },
+    { id: 'a2', payee: 'Old one', answeredAt: '2026-10-01T08:00:00Z' },
+  ] }];
+  eq('shared: answers to you, for two weeks', byPrefix(build_({ shared: { asked: [], answered } }), 'share-answered:').map(n => [n.title, n.body]),
+    [['Asha answered you', 'About Rent. Open Asha\'s money in Shared to read it.']]);
+  eq('shared: nothing without shares', byPrefix(build_({}), 'share-').length, 0);
+}
+
 // ── Everything together ────────────────────────────────────────────────────
 {
   ok('whenSaid: another day', N.whenSaid(new Date(2026, 10, 12, 18, 40), NOW) === 'on 12 Nov at 18:40');

@@ -87,6 +87,14 @@ export interface NotificationInput {
   accounts?: AccountAnchors;
   /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
   cashMoves?: Transaction[];
+  /**
+   * Shared (context/SharedContext.tsx): questions about your entries waiting
+   * for an answer, by share; and answers to your questions on others' shares.
+   */
+  shared?: {
+    asked: { shareId: string; who: string; questions: { id: string; payee: string; askedAt: string }[] }[];
+    answered: { shareId: string; owner: string; questions: { id: string; payee: string; answeredAt: string }[] }[];
+  };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,9 +121,11 @@ const NEAR_BUDGET = 0.8;
 const MAX_SHOWN = 20;
 
 const RANK = {
-  security: 0, plan: 5, overBudget: 10, overLimit: 11, copies: 20, creep: 23,
-  due: 30, nearBudget: 31, stale: 40, cash: 41, goal: 50, update: 60, release: 61,
+  security: 0, plan: 5, overBudget: 10, overLimit: 11, asked: 15, copies: 20, creep: 23,
+  due: 30, nearBudget: 31, stale: 40, cash: 41, answered: 45, goal: 50, update: 60, release: 61,
 } as const;
+/** An answer to your question is news for this long. */
+const ANSWER_DAYS = 14;
 const CASH_COUNT_DAYS = 30;
 
 /** Who a narration pays, as the screens show it. */
@@ -460,12 +470,55 @@ function cashNotes(input: NotificationInput): AppNotification[] {
 export const budgetAlerts = (input: Pick<NotificationInput, 'counted' | 'budgets' | 'dailyLimit' | 'now' | 'money'>): AppNotification[] =>
   budgetNotes(input as NotificationInput);
 
+/**
+ * Shared: someone you share with asked about your entries (one note per
+ * share, news again with each new question), or the owner of a share you
+ * see answered you (for two weeks).
+ */
+function shareNotes(input: NotificationInput): AppNotification[] {
+  const out: AppNotification[] = [];
+  for (const s of input.shared?.asked ?? []) {
+    if (!s.questions.length) continue;
+    const newest = [...s.questions].sort((a, b) => b.askedAt.localeCompare(a.askedAt))[0];
+    const n = s.questions.length;
+    out.push({
+      id: `share-asked:${s.shareId}:${newest.id}`,
+      tone: 'info',
+      icon: 'forum',
+      title: n === 1 ? `${s.who} asked about an entry` : `${s.who} asked about ${n} entries`,
+      body: n === 1 ? `${newest.payee}: answer in Shared.` : `The newest is ${newest.payee}. Answer them in Shared.`,
+      at: new Date(newest.askedAt),
+      action: { kind: 'screen', screen: AppScreen.SHARED },
+      rank: RANK.asked,
+    });
+  }
+  const since = input.now.getTime() - ANSWER_DAYS * DAY_MS;
+  for (const s of input.shared?.answered ?? []) {
+    for (const q of s.questions) {
+      const at = new Date(q.answeredAt);
+      if (!(at.getTime() >= since)) continue;
+      out.push({
+        id: `share-answered:${q.id}:${q.answeredAt}`,
+        tone: 'good',
+        icon: 'mark_chat_read',
+        title: `${s.owner} answered you`,
+        body: `About ${q.payee}. Open ${s.owner}'s money in Shared to read it.`,
+        at,
+        action: { kind: 'screen', screen: AppScreen.SHARED },
+        rank: RANK.answered,
+      });
+    }
+  }
+  return out;
+}
+
 /** Every notification that applies now, most important first. */
 export function buildNotifications(input: NotificationInput): AppNotification[] {
   return [
     ...securityNotes(input),
     ...planNotes(input),
     ...budgetNotes(input),
+    ...shareNotes(input),
     ...walletNotes(input),
     ...dueNotes(input),
     ...dataNotes(input),

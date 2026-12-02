@@ -9,15 +9,17 @@
  *     key) and com.wallette.app.test (the test build's debug key), with
  *     well-formed SHA-256 fingerprints, none twice, and the test build's key
  *     not among the real app's
- *   - the manifest asks Android to verify https://wall-ette.com/app/join/...
- *     and, from 1.9.0, /app/family/..., and keeps wallette://join for older
- *     links
- *   - the app tells a Hub link from a family link (services/hubInvites.ts,
- *     services/familyInvites.ts), however the code is written
+ *   - the manifest asks Android to verify https://wall-ette.com/app/join/...,
+ *     from 1.9.0 /app/family/..., and sharing links /app/shared/..., and
+ *     keeps wallette://join for older links
+ *   - the app tells a Hub link, a family link and a sharing link apart
+ *     (services/hubInvites.ts, familyInvites.ts, shareInvites.ts), however
+ *     the code is written
  *   - wall-ette.com serves the file: the hosting build copies it to
  *     .well-known/ and firebase.json doesn't leave dot folders out
  *   - iPhone: ios/apple-app-site-association names the team's app
- *     (2FX9LY64Z7.com.wallette.app) for /app/join/* and /app/family/* only,
+ *     (2FX9LY64Z7.com.wallette.app) for /app/join/*, /app/family/* and
+ *     /app/shared/* only,
  *     the app asks for applinks:wall-ette.com (App.entitlements), and the
  *     file is served from .well-known/ as JSON; the cloud build checks the
  *     profile allows it and the team matches APPLE_TEAM_ID
@@ -66,13 +68,14 @@ ok('manifest: VIEW, DEFAULT and BROWSABLE', /android\.intent\.action\.VIEW/.test
 ok('manifest: https://wall-ette.com/app/join/', /android:scheme="https"/.test(filter) && /android:host="wall-ette\.com"/.test(filter) && /android:pathPrefix="\/app\/join\/"/.test(filter));
 ok('manifest: wallette://join kept for older links', /android:scheme="wallette" android:host="join"/.test(manifest));
 ok('manifest: https://wall-ette.com/app/family/ (1.9.0)', /android:host="wall-ette\.com" android:pathPrefix="\/app\/family\/"/.test(filter));
+ok('manifest: https://wall-ette.com/app/shared/ (sharing links)', /android:host="wall-ette\.com" android:pathPrefix="\/app\/shared\/"/.test(filter));
 
 // Which link is which, in the app.
 const outDir = join(root, 'node_modules', '.cache', 'check-app-links');
 mkdirSync(outDir, { recursive: true });
 const linksBundle = join(outDir, 'links.mjs');
 await esbuild({
-  stdin: { contents: "export { inviteCodeFrom } from './services/hubInvites.ts'; export { familyCodeFrom } from './services/familyInvites.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { inviteCodeFrom } from './services/hubInvites.ts'; export { familyCodeFrom } from './services/familyInvites.ts'; export { sharedCodeFrom } from './services/shareInvites.ts';", resolveDir: root, loader: 'ts' },
   outfile: linksBundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
   external: ['firebase', 'firebase/*', '@capacitor/*'],
   define: { 'import.meta.env.BASE_URL': '"/app/"' },
@@ -85,6 +88,11 @@ ok('a Hub link isn\'t a family link', L.familyCodeFrom('https://wall-ette.com/ap
 ok('a family link isn\'t a Hub link', L.inviteCodeFrom('https://wall-ette.com/app/family/K7QM2XPAHD') === null);
 ok('a Hub link still is one', L.inviteCodeFrom('https://wall-ette.com/app/join/K7QM2XPAHD') === 'K7QM2XPAHD');
 ok('a short code is neither', L.familyCodeFrom('https://wall-ette.com/app/family/K7QM') === null);
+ok('a sharing link', L.sharedCodeFrom('https://wall-ette.com/app/shared/K7QM2XPAHD') === 'K7QM2XPAHD');
+ok('a sharing link, written loosely', L.sharedCodeFrom('https://wall-ette.com/app/shared/k7qm-2xpa-hd/?utm=x') === 'K7QM2XPAHD');
+ok('a sharing link in the app\'s own scheme', L.sharedCodeFrom('wallette://shared/K7QM2XPAHD') === 'K7QM2XPAHD');
+ok('a sharing link is neither a Hub nor a family link', L.inviteCodeFrom('https://wall-ette.com/app/shared/K7QM2XPAHD') === null && L.familyCodeFrom('https://wall-ette.com/app/shared/K7QM2XPAHD') === null);
+ok('a Hub or family link isn\'t a sharing link', L.sharedCodeFrom('https://wall-ette.com/app/join/K7QM2XPAHD') === null && L.sharedCodeFrom('https://wall-ette.com/app/family/K7QM2XPAHD') === null);
 
 const hosting = JSON.parse(read('firebase.json')).hosting;
 const ignored = (path) => hosting.ignore.some(p => minimatch(path, p, { dot: true }));
@@ -101,12 +109,13 @@ const details = aasa?.applinks?.details ?? [];
 ok('iPhone: one app in the file', details.length === 1 && JSON.stringify(details[0].appIDs) === JSON.stringify([TEAM_APP]), JSON.stringify(details.map(d => d.appIDs)));
 ok('iPhone: the team ID is ten letters and digits', /^[A-Z0-9]{10}\.com\.wallette\.app$/.test(details[0]?.appIDs?.[0] ?? ''));
 const paths = (details[0]?.components ?? []).map(c => c['/']);
-ok('iPhone: Split and family invites, nothing else', JSON.stringify(paths) === JSON.stringify(['/app/join/*', '/app/family/*']), JSON.stringify(paths));
+ok('iPhone: Split and family invites and sharing links, nothing else', JSON.stringify(paths) === JSON.stringify(['/app/join/*', '/app/family/*', '/app/shared/*']), JSON.stringify(paths));
 ok('iPhone: no exclusions or query rules', (details[0]?.components ?? []).every(c => Object.keys(c).every(k => k === '/' || k === 'comment')));
 // Apple's patterns: * is any run of characters, as minimatch's ** with dots.
 const opens = (url) => paths.some(p => minimatch(new URL(url).pathname, p.replace('*', '**'), { dot: true }));
 ok('iPhone: a Split invite opens the app', opens('https://wall-ette.com/app/join/K7QM2XPAHD'));
 ok('iPhone: a family invite opens the app', opens('https://wall-ette.com/app/family/K7QM2XPAHD'));
+ok('iPhone: a sharing link opens the app', opens('https://wall-ette.com/app/shared/K7QM2XPAHD'));
 ok('iPhone: the web app itself stays in the browser', !opens('https://wall-ette.com/app/') && !opens('https://wall-ette.com/app/signin'));
 ok('iPhone: the website stays in the browser', !opens('https://wall-ette.com/privacy') && !opens('https://wall-ette.com/'));
 const entitlements = read('ios/App/App/App.entitlements');

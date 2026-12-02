@@ -78,14 +78,16 @@
                  https://wall-ette.com/app/join/<CODE> here, not in the
                  browser. wallette:// above stays for older links. From
                  1.9.0 family links (/app/family/<CODE>,
-                 services/familyInvites.ts) open here too; the domain is
-                 verified once, for both paths. -->
+                 services/familyInvites.ts) open here too, and sharing
+                 links (/app/shared/<CODE>, services/shareInvites.ts); the
+                 domain is verified once, for every path. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/join/" />
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/family/" />
+                <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/shared/" />
             </intent-filter>
 
         </activity>

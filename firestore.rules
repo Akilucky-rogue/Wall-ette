@@ -446,6 +446,125 @@ service cloud.firestore {
       }
     }
 
+    // ========== SHARED: LETTING SOMEONE SEE PART OF YOUR MONEY ==========
+    // Checked by scripts/check-shared-rules.mjs on the emulator. docs: "Plan
+    // Shared, profiles and money terms" §3. shares/{shareId} is made,
+    // changed, opened and ended by the server only (functions/src/shared.ts:
+    // shareCreate, shareChange, shareAccept, shareStop, tidyShares), so the
+    // three-person limit and the owner's record (users/{uid}/shareLog) can't
+    // be skipped; its owner and the one person who opened its link read it.
+    // data/ is the copy the owner's device writes (services/sharedCopy.ts):
+    // balances, m_YYYY-MM (a month's summary) and e_YYYY-MM_N (its entries,
+    // in parts), only at the share's level and within its months. The viewer
+    // reads it until the share's end (until), and asks about an entry in
+    // questions/, which the owner answers. Nobody else reads any of it.
+    // shareInvites falls to the deny-by-default rule: server only.
+    function sharePath(shareId) {
+      return /databases/$(database)/documents/shares/$(shareId);
+    }
+    function isShareOwner(share) {
+      return request.auth != null && share.ownerUid == request.auth.uid;
+    }
+    // The person who opened the link, while the share lasts.
+    function isShareViewer(share) {
+      return request.auth != null && share.get('viewerUid', '') == request.auth.uid
+          && (!('until' in share) || request.time < share.until);
+    }
+    function shareMonthIn(share, month) {
+      return month >= share.from && (!('to' in share) || month <= share.to);
+    }
+    // Whether a document of the copy fits the share: the balances always;
+    // a month's summary from Summary up; its entries at Every entry; months
+    // within the share's.
+    function shareDocFits(share, docId) {
+      return docId == 'balances'
+          || (share.level != 'balances' && docId.matches('^m_[0-9]{4}-(0[1-9]|1[0-2])$')
+              && shareMonthIn(share, docId.split('_')[1]))
+          || (share.level == 'entries' && docId.matches('^e_[0-9]{4}-(0[1-9]|1[0-2])_[0-9]{1,2}$')
+              && shareMonthIn(share, docId.split('_')[1]));
+    }
+    // Whole paise, up to ₹1,000 crore either way.
+    function sharePaise(v) {
+      return v is int && v >= -100000000000 && v <= 100000000000;
+    }
+    function shareInOut(m) {
+      return m is map && m.keys().hasOnly(['in', 'out']) && sharePaise(m.get('in', 0)) && sharePaise(m.get('out', 0));
+    }
+    function shareDocShape(docId, d) {
+      return d.updatedAt is string && (
+        (docId == 'balances'
+          && d.keys().hasOnly(['kind', 'asOf', 'accounts', 'total', 'investing', 'borrowing', 'updatedAt'])
+          && d.kind == 'balances'
+          && d.asOf is string && d.asOf.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.accounts is list && d.accounts.size() <= 21
+          && sharePaise(d.total) && shareInOut(d.investing) && shareInOut(d.borrowing))
+        || (docId.matches('^m_.*')
+          && d.keys().hasOnly(['kind', 'month', 'inflow', 'outflow', 'income', 'spending', 'inBy', 'outBy', 'byCategory', 'parts', 'updatedAt'])
+          && d.kind == 'month' && d.month == docId.split('_')[1]
+          && sharePaise(d.inflow) && sharePaise(d.outflow) && sharePaise(d.income) && sharePaise(d.spending)
+          && d.inBy is map && d.inBy.size() <= 12 && d.outBy is map && d.outBy.size() <= 12
+          && d.byCategory is map && d.byCategory.size() <= 60
+          && (!('parts' in d) || (d.parts is int && d.parts >= 0 && d.parts <= 20)))
+        || (docId.matches('^e_.*')
+          && d.keys().hasOnly(['kind', 'month', 'part', 'entries', 'updatedAt'])
+          && d.kind == 'entries' && d.month == docId.split('_')[1] && d.part == int(docId.split('_')[2])
+          && d.entries is list && d.entries.size() <= 2000)
+      );
+    }
+    function shareQuestionShape(d) {
+      return d.keys().hasOnly(['entryId', 'month', 'entry', 'text', 'askedAt', 'answer', 'answeredAt'])
+          && d.entryId is string && d.entryId.size() >= 1 && d.entryId.size() <= 120
+          && d.month is string && d.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && d.entry is map && d.entry.keys().hasOnly(['d', 'p', 'a'])
+          && d.entry.d is string && d.entry.d.size() <= 10
+          && d.entry.p is string && d.entry.p.size() <= 80
+          && sharePaise(d.entry.a)
+          && d.text is string && d.text.size() >= 1 && d.text.size() <= 500
+          && d.askedAt is string
+          && (!('answer' in d) || (d.answer is string && d.answer.size() >= 1 && d.answer.size() <= 1000))
+          && d.get('answeredAt', '') is string;
+    }
+    match /shares/{shareId} {
+      // Queries must ask for the shares the caller owns, or sees.
+      allow get, list: if request.auth != null
+                        && (resource.data.ownerUid == request.auth.uid || resource.data.get('viewerUid', '') == request.auth.uid);
+
+      match /data/{docId} {
+        allow read: if isShareOwner(get(sharePath(shareId)).data)
+                    || isShareViewer(get(sharePath(shareId)).data);
+        allow create, update: if isShareOwner(get(sharePath(shareId)).data)
+                    && shareDocFits(get(sharePath(shareId)).data, docId)
+                    && shareDocShape(docId, request.resource.data);
+        allow delete: if isShareOwner(get(sharePath(shareId)).data);
+      }
+
+      match /questions/{questionId} {
+        allow read: if isShareOwner(get(sharePath(shareId)).data)
+                    || isShareViewer(get(sharePath(shareId)).data);
+        // The viewer asks, with no answer.
+        allow create: if isShareViewer(get(sharePath(shareId)).data)
+                    && shareQuestionShape(request.resource.data)
+                    && !('answer' in request.resource.data) && !('answeredAt' in request.resource.data);
+        // The owner answers; nothing else changes.
+        allow update: if isShareOwner(get(sharePath(shareId)).data)
+                    && shareQuestionShape(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answeredAt']);
+        allow delete: if isShareOwner(get(sharePath(shareId)).data)
+                    || isShareViewer(get(sharePath(shareId)).data);
+      }
+    }
+    // The owner's record of what they shared, with whom, and every change:
+    // written by the server only, never edited.
+    match /users/{userId}/shareLog/{entryId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+    }
+    // Which accounts each share covers, by key (with their last four
+    // digits): the owner's device reads it to write the copy; the server
+    // writes it with the share, so it always matches the owner's record.
+    match /users/{userId}/shareKeys/{docId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+    }
+
     // ========== WEBSITE FORMS (wall-ette.com) ==========
     // Anyone may send a contact message or join the Monthly Check-in; no one
     // can read, change or delete them from outside (read them in the Firebase

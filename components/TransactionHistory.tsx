@@ -30,6 +30,9 @@ import { canSplit } from '../services/planRules';
 import { IS_WEB } from '../utils/platform';
 import { TopBarRow } from './HomeBar';
 import { VaultTabs } from './VaultTabs';
+import { useShared } from '../context/SharedContext';
+import { QuestionsSheet } from './shared/SharedSheets';
+import type { Share, ShareQuestion } from '../services/shareStore';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -78,6 +81,19 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   // still to sort.
   const [activeType, setActiveType] = useState<'ALL' | TransactionType | 'TRANSFER'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Shared: questions someone you share with asked about an entry (its
+  // part lent in Split, or Cash's side of it, is the same entry here).
+  const { owned, questions } = useShared();
+  const askedAbout = useMemo(() => {
+    const m = new Map<string, { share: Share; q: ShareQuestion }[]>();
+    for (const share of owned) for (const q of questions[share.id] ?? []) {
+      const id = q.entryId.replace(/~lent$/, '').replace(/^cash-/, '');
+      const list = m.get(id);
+      if (list) list.push({ share, q }); else m.set(id, [{ share, q }]);
+    }
+    return m;
+  }, [owned, questions]);
+  const [answering, setAnswering] = useState<Share | null>(null);
   
   // Filter States
   const [showFilters, setShowFilters] = useState(false);
@@ -890,7 +906,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                     const expanded = expandedId === t.id;
                     const isExpense = t.type === TransactionType.EXPENSE;
                     const name = t.merchant && t.merchant.trim() ? prettyMerchant(t.merchant) : unnamedPayer(t);
+                    const waiting = (askedAbout.get(t.id) ?? []).filter(x => !x.q.answer);
                     const sub = [
+                      waiting.length ? `${waiting[0].share.viewerName ?? waiting[0].share.label} asked` : null,
                       placeOf(t),
                       paymentRail(t.merchant),
                       t.category && t.category.trim() ? t.category : 'Uncategorized',
@@ -948,6 +966,15 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                                     <p className="text-[13px] text-premium-charcoal">{note}</p>
                                                 </div>
                                             )}
+                                            {(askedAbout.get(t.id) ?? []).map(({ share, q }) => (
+                                                <div key={q.id} className="rounded-2xl bg-white border border-sage-border px-3 py-2.5">
+                                                    <p className="text-[11px] text-muted-taupe mb-0.5">{share.viewerName ?? share.label} asked</p>
+                                                    <p className="text-[13px] text-premium-charcoal">"{q.text}"</p>
+                                                    {q.answer
+                                                        ? <p className="text-[12px] text-muted-taupe mt-1">You answered: {q.answer}</p>
+                                                        : <button onClick={() => setAnswering(share)} className="mt-1.5 text-[12px] font-semibold text-sage">Answer</button>}
+                                                </div>
+                                            ))}
                                         </>
                                     );
                                 })()}
@@ -1340,6 +1367,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
             </div>
         </div>
       )}
+
+      {answering && <QuestionsSheet share={answering} questions={questions[answering.id] ?? []} onClose={() => setAnswering(null)} />}
 
       {/* Success Toast */}
       {showToast && (

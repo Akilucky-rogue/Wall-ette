@@ -28,6 +28,11 @@
  *   forgetFamily when the account is deleted; forgetProfiles deletes the
  *   profiles it manages, and forgetProfileInFamily takes a deleted profile
  *   out of its family. Open to everyone while plans are off.
+ * - Shared (letting someone see part of your money; functions/src/shared.ts):
+ *   shareCreate, shareChange, shareRelink, shareInvitePeek, shareAccept,
+ *   shareStop; tidyShares (daily) ends shares past their day and lets a
+ *   rolling share's oldest month go; forgetShares when the account is
+ *   deleted. Up to three people free.
  *
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
@@ -58,7 +63,7 @@ import {
   addMonths, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, STUDENT_RECHECK_MONTHS,
 } from './plans.js';
 import {
-  cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
+  cleanName, cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
   normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
   type GroupDoc, type InviteDoc, type MemberDoc,
 } from './hub.js';
@@ -66,6 +71,10 @@ import {
   canRemove, familyPeek, FAMILY_REFUSALS, planFamilyJoin, planLeave, profilesOf, reusableFamilyInvite,
   type FamilyDoc, type FamilyInviteDoc, type FamilyMemberDoc, type LeavePlan,
 } from './family.js';
+import {
+  applyChange, canMakeShare, cleanShareChoice, docAllowedNow, logEntry, newShareDoc, planAccept, reusableShareInvite,
+  shareInviteState, SHARE_REFUSALS, sharePeek, stopper, type LogEvent, type ShareChoice, type ShareDoc, type ShareInviteDoc,
+} from './shared.js';
 
 const PACKAGE = 'com.wallette.app';
 
@@ -943,4 +952,265 @@ export const forgetFamily = onDocumentDeleted('users/{uid}', async event => {
   const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();
   for (const f of families.docs) await leaveFamily(f.id, uid);
   await deleteAll(db.collection('familyInvites').where('createdBy', '==', uid));
+});
+
+// ── Shared: letting someone see part of your money ───────────────────────────
+// Every change to a share goes through here, so the three-person limit, the
+// owner's record and the deletions can't be skipped; the owner's device
+// writes only the copy (services/sharedCopy.ts), and firestore.rules (SHARED)
+// let only the owner and the person they chose read it.
+
+const shareRef = (id: string): DocumentReference => db.doc(`shares/${id}`);
+const shareLink = (code: string): string => `https://wall-ette.com/app/shared/${code}`;
+/** Which accounts each share covers, by key: the owner's device reads it; viewers never do. */
+const shareAccountsRef = (uid: string): DocumentReference => db.doc(`users/${uid}/shareKeys/accounts`);
+const shareLogCol = (uid: string) => db.collection(`users/${uid}/shareLog`);
+
+/** A share as functions/src/shared.ts has it: its end as a Date. */
+function readShare(data: FirebaseFirestore.DocumentData | undefined): ShareDoc | null {
+  if (!data) return null;
+  const until = data.until && typeof data.until.toDate === 'function' ? (data.until.toDate() as Date) : undefined;
+  const share = { ...data } as ShareDoc;
+  if (until) share.until = until; else delete share.until;
+  return share;
+}
+
+/** The share, if this account owns it (or, with `either`, is its viewer). */
+async function shareOf(uid: string, shareId: unknown, as: 'owner' | 'either'): Promise<{ id: string; share: ShareDoc }> {
+  if (!isDocId(shareId)) throw new HttpsError('invalid-argument', 'Which share?');
+  const share = readShare((await shareRef(shareId).get()).data());
+  if (!share) throw new HttpsError('not-found', SHARE_REFUSALS.gone);
+  const who = stopper(share, uid);
+  if (!who || (as === 'owner' && who !== 'owner')) throw new HttpsError('permission-denied', "That share isn't yours.");
+  return { id: shareId, share };
+}
+
+/** A link for the share: the same one while it has a week or more left, as Hub's and families' are. */
+async function shareInviteFor(id: string, uid: string): Promise<{ code: string; link: string; expiresAt: string }> {
+  const at = now();
+  const existing = await db.collection('shareInvites').where('shareId', '==', id).get();
+  const invites = existing.docs.map(d => ({ ...(d.data() as ShareInviteDoc), code: d.id }));
+  const again = reusableShareInvite(invites, at);
+  if (again) return { code: again, link: shareLink(again), expiresAt: invites.find(i => i.code === again)!.expiresAt };
+  const spent = spentInvites(invites, at);
+  if (spent.length) {
+    const batch = db.batch();
+    spent.forEach(i => batch.delete(db.doc(`shareInvites/${i.code}`)));
+    await batch.commit();
+  }
+  const invite: ShareInviteDoc = { shareId: id, createdBy: uid, createdAt: at.toISOString(), expiresAt: inviteExpiry(at) };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = newInviteCode(n => randomInt(n));
+    const made = await db.runTransaction(async tx => {
+      const ref = db.doc(`shareInvites/${code}`);
+      if ((await tx.get(ref)).exists) return false;
+      tx.set(ref, invite);
+      return true;
+    });
+    if (made) return { code, link: shareLink(code), expiresAt: invite.expiresAt };
+  }
+  throw new HttpsError('unavailable', "Couldn't make the link just now. Try again.");
+}
+
+/**
+ * Starts sharing: who it's for, how much they see (Balances, Summary or
+ * Every entry), which accounts and months, until when; and a link to send
+ * them. Up to three shares an account, waiting or opened.
+ */
+export const shareCreate = onCall(async request => {
+  const uid = signedIn(request);
+  const at = now();
+  const checked = cleanShareChoice((request.data ?? {}) as ShareChoice, at);
+  if (!checked.ok) return { ok: false, message: SHARE_REFUSALS[checked.reason] };
+  const s = checked.share;
+  if (s.profile && !(await db.doc(`users/${uid}/profiles/${s.profile}`).get()).exists) {
+    return { ok: false, message: SHARE_REFUSALS['bad-profile'] };
+  }
+  const ref = db.collection('shares').doc();
+  const made = await db.runTransaction(async tx => {
+    const owned = await tx.get(db.collection('shares').where('ownerUid', '==', uid));
+    if (!canMakeShare(owned.size)) return false;
+    const doc = newShareDoc(uid, s, at);
+    tx.set(ref, doc);
+    if (!s.allAccounts) tx.set(shareAccountsRef(uid), { [ref.id]: s.accountKeys }, { merge: true });
+    tx.set(shareLogCol(uid).doc(), logEntry('created', ref.id, doc, at));
+    return true;
+  });
+  if (!made) return { ok: false, message: SHARE_REFUSALS.limit };
+  const invite = await shareInviteFor(ref.id, uid);
+  logger.info('share create', { level: s.level, period: s.period });
+  return { ok: true, shareId: ref.id, ...invite };
+});
+
+/**
+ * Changes what a share shows (its owner): only what's given changes. What it
+ * no longer covers is deleted at once, before their next look.
+ */
+export const shareChange = onCall(async request => {
+  const uid = signedIn(request);
+  const { shareId, ...choice } = (request.data ?? {}) as ShareChoice & { shareId?: unknown };
+  if (!isDocId(shareId)) throw new HttpsError('invalid-argument', 'Which share?');
+  const at = now();
+  const ref = shareRef(shareId);
+  const result = await db.runTransaction(async tx => {
+    const before = readShare((await tx.get(ref)).data());
+    if (!before) return { ok: false as const, message: SHARE_REFUSALS.gone };
+    if (before.ownerUid !== uid) throw new HttpsError('permission-denied', "That share isn't yours.");
+    const changed = applyChange(before, choice, at);
+    if (!changed.ok) return { ok: false as const, message: SHARE_REFUSALS[changed.reason] };
+    tx.set(ref, changed.after);
+    if (changed.accountKeys) {
+      tx.set(shareAccountsRef(uid), { [shareId]: changed.accountKeys.length ? changed.accountKeys : FieldValue.delete() }, { merge: true });
+    }
+    if (changed.changes.length) tx.set(shareLogCol(uid).doc(), logEntry('changed', shareId, changed.after, at, changed.changes));
+    return { ok: true as const, after: changed.after, changes: changed.changes };
+  });
+  if (!result.ok) return result;
+  const copy = await ref.collection('data').get();
+  const gone = copy.docs.filter(d => !docAllowedNow(result.after, d.id, at));
+  for (let i = 0; i < gone.length; i += 400) {
+    const batch = db.batch();
+    gone.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+  logger.info('share change', { changes: result.changes.length, removed: gone.length });
+  return { ok: true, removed: gone.length };
+});
+
+/** A new link for a share nobody has opened yet (its owner). */
+export const shareRelink = onCall(async request => {
+  const uid = signedIn(request);
+  const { id, share } = await shareOf(uid, (request.data as { shareId?: unknown } | undefined)?.shareId, 'owner');
+  if (share.viewerUid) return { ok: false, message: `${share.viewerName ?? 'They'} opened it already.` };
+  return { ok: true, ...(await shareInviteFor(id, uid)) };
+});
+
+/**
+ * What a sharing link is for, before opening it: whose money, how much,
+ * which months and accounts, until when. Only for someone signed in.
+ */
+export const shareInvitePeek = onCall(async request => {
+  const uid = signedIn(request);
+  const code = normalizeInviteCode((request.data as { code?: unknown } | undefined)?.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: SHARE_REFUSALS.malformed };
+  const snap = await db.doc(`shareInvites/${code}`).get();
+  const invite = snap.exists ? (snap.data() as ShareInviteDoc) : null;
+  const state = shareInviteState(invite, uid, now());
+  if (!state.ok || !invite) return { ok: false, message: SHARE_REFUSALS[state.ok ? 'not-found' : state.reason] };
+  const share = readShare((await shareRef(invite.shareId).get()).data());
+  if (!share) return { ok: false, message: SHARE_REFUSALS.gone };
+  return { ok: true, shareId: invite.shareId, ...sharePeek(share, uid) };
+});
+
+/**
+ * Opens a share from its link: this account becomes the one person who sees
+ * it, under the name they give. The link stops working for anyone else.
+ */
+export const shareAccept = onCall(async request => {
+  const uid = signedIn(request);
+  const data = (request.data ?? {}) as { code?: unknown; name?: unknown };
+  const code = normalizeInviteCode(data.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: SHARE_REFUSALS.malformed };
+  const name = cleanName(data.name);
+  const inviteRef = db.doc(`shareInvites/${code}`);
+  const result = await db.runTransaction(async tx => {
+    const inviteSnap = await tx.get(inviteRef);
+    const invite = inviteSnap.exists ? (inviteSnap.data() as ShareInviteDoc) : null;
+    const at = now();
+    const state = shareInviteState(invite, uid, at);
+    if (!state.ok || !invite) return { ok: false as const, message: SHARE_REFUSALS[state.ok ? 'not-found' : state.reason] };
+    const ref = shareRef(invite.shareId);
+    const share = readShare((await tx.get(ref)).data());
+    if (!share) return { ok: false as const, message: SHARE_REFUSALS.gone };
+    const plan = planAccept(share, uid);
+    if (plan.kind === 'refuse') return { ok: false as const, message: SHARE_REFUSALS[plan.reason] };
+    if (plan.kind === 'already') return { ok: true as const, shareId: invite.shareId, already: true };
+    if (!name) return { ok: false as const, message: SHARE_REFUSALS['no-name'] };
+    const stamp = at.toISOString();
+    tx.update(ref, { viewerUid: uid, viewerName: name, acceptedAt: stamp, updatedAt: stamp });
+    // The link now only takes them back to it; it lasts its 14 days, then goes.
+    tx.update(inviteRef, { usedBy: uid });
+    tx.set(shareLogCol(share.ownerUid).doc(), logEntry('opened', invite.shareId, { ...share, viewerName: name }, at));
+    return { ok: true as const, shareId: invite.shareId, already: false };
+  });
+  if (result.ok && !result.already) {
+    // Any other link to it stops working.
+    const others = await db.collection('shareInvites').where('shareId', '==', result.shareId).get();
+    const batch = db.batch();
+    others.docs.filter(d => d.id !== code).forEach(d => batch.delete(d.ref));
+    await batch.commit();
+    logger.info('share open');
+  }
+  return result;
+});
+
+/**
+ * Ends a share: its copy and questions are deleted at once, its links stop
+ * working, and the owner's record says who ended it and when.
+ */
+async function endShare(id: string, share: ShareDoc, event: LogEvent, at: Date): Promise<void> {
+  await shareLogCol(share.ownerUid).add(logEntry(event, id, share, at));
+  await db.recursiveDelete(shareRef(id));
+  await deleteAll(db.collection('shareInvites').where('shareId', '==', id));
+  await shareAccountsRef(share.ownerUid).set({ [id]: FieldValue.delete() }, { merge: true });
+}
+
+/** Stops a share: its owner stops sharing, or its viewer stops seeing it. */
+export const shareStop = onCall(async request => {
+  const uid = signedIn(request);
+  const { id, share } = await shareOf(uid, (request.data as { shareId?: unknown } | undefined)?.shareId, 'either');
+  const by = stopper(share, uid);
+  await endShare(id, share, by === 'owner' ? 'stopped' : 'left', now());
+  logger.info('share stop', { by });
+  return { ok: true };
+});
+
+/**
+ * Every day: shares whose last day has passed end (their copy goes; the
+ * rules had already stopped the viewer reading it), a last-12-months share
+ * lets go of the month that rolled out, and spent links go.
+ */
+export const tidyShares = onSchedule({ schedule: 'every day 05:30', timeZone: 'Asia/Kolkata' }, async () => {
+  const at = now();
+  const over = await db.collection('shares').where('until', '<=', at).get();
+  for (const d of over.docs) {
+    const share = readShare(d.data());
+    if (share) await endShare(d.id, share, 'ended', at);
+  }
+  const rolling = await db.collection('shares').where('period', '==', 'last12').get();
+  let rolled = 0;
+  for (const d of rolling.docs) {
+    const share = readShare(d.data());
+    if (!share) continue;
+    const copy = await d.ref.collection('data').get();
+    const gone = copy.docs.filter(c => !docAllowedNow(share, c.id, at));
+    for (const c of gone) await c.ref.delete();
+    rolled += gone.length;
+  }
+  const spent = await deleteAll(db.collection('shareInvites').where('expiresAt', '<=', at.toISOString()));
+  logger.info('tidy shares', { ended: over.size, rolled, spent });
+});
+
+/**
+ * Deleting an account ends every share it made (their copies go) and every
+ * share it could see (the owner's record says so), and its record goes.
+ */
+export const forgetShares = onDocumentDeleted('users/{uid}', async event => {
+  const uid = event.params.uid;
+  const at = now();
+  const [owned, seen] = await Promise.all([
+    db.collection('shares').where('ownerUid', '==', uid).get(),
+    db.collection('shares').where('viewerUid', '==', uid).get(),
+  ]);
+  for (const d of owned.docs) {
+    await db.recursiveDelete(d.ref);
+    await deleteAll(db.collection('shareInvites').where('shareId', '==', d.id));
+  }
+  for (const d of seen.docs) {
+    const share = readShare(d.data());
+    if (share && share.ownerUid !== uid) await endShare(d.id, share, 'left', at);
+  }
+  await deleteAll(db.collection('shareInvites').where('createdBy', '==', uid));
+  await db.recursiveDelete(shareLogCol(uid));
+  await shareAccountsRef(uid).delete();
 });

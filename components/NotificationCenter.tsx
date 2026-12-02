@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom';
 import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
+import { useShared } from '../context/SharedContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../services/plan';
 import { opens } from '../services/planRules';
@@ -43,6 +44,20 @@ interface NotificationCenterProps {
 const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) => {
   const { transactions, counted, budgets, dailyLimit, savingsGoal, formatAmount, formatWhole, accounts, cashMoves } = useWallet();
   const uid = useAuth().user?.uid ?? null;
+  // Shared: questions waiting for you, and answers to yours.
+  const { owned, seen, questions } = useShared();
+  const shared = useMemo(() => ({
+    asked: owned.map(s => ({
+      shareId: s.id,
+      who: s.viewerName ?? s.label,
+      questions: (questions[s.id] ?? []).filter(q => !q.answer).map(q => ({ id: q.id, payee: q.entry.p, askedAt: q.askedAt })),
+    })),
+    answered: seen.map(s => ({
+      shareId: s.id,
+      owner: s.ownerName,
+      questions: (questions[s.id] ?? []).filter(q => q.answer && q.answeredAt).map(q => ({ id: q.id, payee: q.entry.p, answeredAt: q.answeredAt! })),
+    })),
+  }), [owned, seen, questions]);
   const update = useSyncExternalStore(subscribe, getUpdateState);
 
   const [open, setOpen] = useState(false);
@@ -81,7 +96,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
     recurring,
     accounts,
     cashMoves,
-  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring, accounts, cashMoves]);
+    shared,
+  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring, accounts, cashMoves, shared]);
   const { fresh, earlier } = useMemo(() => arrange(all, state, now.getTime()), [all, state, now]);
 
   const commit = useCallback((next: NotificationState) => {

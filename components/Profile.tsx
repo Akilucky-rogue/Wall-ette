@@ -14,6 +14,7 @@ import {
   isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
 } from '../services/mfa';
 import TwoFactorSheet from './TwoFactorSheet';
+import { SharingHistorySheet } from './shared/SharingHistory';
 import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled, authenticateBiometric, isNative } from '../utils/biometric';
 import { LOCK_NEVER, lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../utils/lockAfter';
 import { log } from '../utils/log';
@@ -372,6 +373,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const [mfaOn, setMfaOn] = useState(false);
   useEffect(() => { if (user) setMfaOn(isTotpEnrolled(user)); }, [user]);
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
+  // Sharing history: what was shared, with whom, and each change (Home → Shared).
+  const [historyOpen, setHistoryOpen] = useState(false);
   // Home's Getting started opens two-factor sign-in's sheet.
   useLayoutEffect(() => { if (page === 'account' && takeSection('twoFactor')) setTwoFactorOpen(true); }, [page]);
 
@@ -696,6 +699,11 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               <span className={`text-[11px] font-semibold px-3 py-1.5 rounded-full ${mfaOn ? 'bg-sage-light text-sage' : 'bg-zen-bg text-muted-taupe shadow-pressed'}`}>{mfaOn ? 'On' : 'Off'}</span>
               {chevron}
             </Row>
+            <Row icon="history" iconCls="bg-sand-light text-sand-ink" title="Sharing history"
+                 sub="What you shared, with whom, and every change"
+                 onClick={() => setHistoryOpen(true)}>
+              {chevron}
+            </Row>
           </Card>
           <p className="text-[12px] text-muted-taupe px-1">
             Signed in as {user?.email}{signInMethodsText(user?.providerData.map(p => p.providerId) ?? [])}. Last signed in {lastSignIn}.
@@ -916,6 +924,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__, notesFor(PLATFORM))} onClose={() => setNotesOpen(false)} />}
 
       {twoFactorOpen && <TwoFactorSheet onClose={() => setTwoFactorOpen(false)} onChange={setMfaOn} />}
+      {historyOpen && <SharingHistorySheet onClose={() => setHistoryOpen(false)} />}
 
       {/* ── Change password modal ── */}
       {pwModal && (

@@ -10,7 +10,9 @@ import PlanGate from './components/PlanGate';
 import PlansHost from './components/PlansHost';
 import SetupHost from './components/SetupHost';
 import FamilyShareHost from './components/FamilyShareHost';
+import SharedHost from './components/SharedHost';
 import { FamilyProvider } from './context/FamilyContext';
+import { SharedProvider } from './context/SharedContext';
 import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
 import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
@@ -31,6 +33,7 @@ import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeI
 import {
   familyCodeFrom, onPendingFamilyInvite, pendingFamilyInvite, setPendingFamilyInvite, takeFamilyInviteFromAddress,
 } from './services/familyInvites';
+import { onPendingShare, pendingShare, setPendingShare, sharedCodeFrom, takeShareFromAddress } from './services/shareInvites';
 import { incomingStatement, onIncomingStatement, setIncomingStatement, statementFromUrl } from './services/incomingStatement';
 import { onStatementFile, takeStatementFile } from './services/paymentAlertsBridge';
 import { markTiming } from './utils/timing';
@@ -53,6 +56,8 @@ const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
 const Profile = React.lazy(() => import('./components/Profile'));
 const Hub = React.lazy(() => import('./components/hub/Hub'));
 const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
+const SharedPage = React.lazy(() => import('./components/shared/SharedPage'));
+const SharedView = React.lazy(() => import('./components/shared/SharedView'));
 const Calculators = React.lazy(() => import('./components/Calculators'));
 const Resources = React.lazy(() => import('./components/Resources'));
 // On the web the app lives at wall-ette.com/app; the website around it
@@ -92,15 +97,18 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
   [AppScreen.CALCULATORS]: AppScreen.DASHBOARD,
-  // Family is Home's other mode (the switch at the top of Home): back is Personal.
+  // Family and Shared are Home's other modes (the switch at the top of Home): back is Personal.
   // Split (Hub) is a tab from 1.13.0, so back from it is Home, as from any tab.
   [AppScreen.FAMILY]: AppScreen.DASHBOARD,
+  [AppScreen.SHARED]: AppScreen.DASHBOARD,
+  // One share opened for you: back to the list.
+  [AppScreen.SHARED_VIEW]: AppScreen.SHARED,
 };
 
 // How a screen enters (tailwind animations, motion-safe only): deeper pages
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
-const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY]);
+const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.SHARED]);
 // Vault's views (from 1.13.0): Entries, Flow and Money moved.
 const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED]);
 
@@ -129,6 +137,9 @@ takeInviteFromAddress();
 // A family link (wall-ette.com/app/family/<CODE>, from 1.9.0): the family
 // page shows it once the person is signed in (services/familyInvites.ts).
 takeFamilyInviteFromAddress();
+// A sharing link (wall-ette.com/app/shared/<CODE>): Home's Shared mode shows
+// it once the person is signed in (services/shareInvites.ts).
+takeShareFromAddress();
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -188,6 +199,8 @@ function AppContent() {
         if (code) setPendingInvite(code, { launch: true });
         const family = familyCodeFrom(r?.url);
         if (family) setPendingFamilyInvite(family, { launch: true });
+        const shared = sharedCodeFrom(r?.url);
+        if (shared) setPendingShare(shared, { launch: true });
         const statement = statementFromUrl(r?.url);
         if (statement) setIncomingStatement(statement);
       })
@@ -197,6 +210,8 @@ function AppContent() {
       if (code) setPendingInvite(code);
       const family = familyCodeFrom(url);
       if (family) setPendingFamilyInvite(family);
+      const shared = sharedCodeFrom(url);
+      if (shared) setPendingShare(shared);
       const statement = statementFromUrl(url);
       if (statement) setIncomingStatement(statement);
     }).then(h => { if (stopped) h.remove(); else handle = h; });
@@ -229,6 +244,13 @@ function AppContent() {
     setCurrentScreen(AppScreen.FAMILY);
     window.scrollTo(0, 0);
   }, [user, familyInvite, isLocked]);
+  // So does a sharing link, then Home's Shared mode shows it.
+  const shareLink = useSyncExternalStore(onPendingShare, pendingShare);
+  useEffect(() => {
+    if (!user || !shareLink || isLocked) return;
+    setCurrentScreen(AppScreen.SHARED);
+    window.scrollTo(0, 0);
+  }, [user, shareLink, isLocked]);
 
   // Ref mirror so long-lived native listeners read the current screen without
   // re-registering on every navigation (audit Phase 6.2).
@@ -504,6 +526,10 @@ function AppContent() {
         return <TransactionHistory onNavigate={handleNavigate} />;
       case AppScreen.FAMILY:
         return <FamilyPage onNavigate={handleNavigate} />;
+      case AppScreen.SHARED:
+        return <SharedPage onNavigate={handleNavigate} />;
+      case AppScreen.SHARED_VIEW:
+        return <SharedView onNavigate={handleNavigate} />;
       case AppScreen.HUB:
         return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
@@ -578,6 +604,7 @@ function AppContent() {
   return (
     <WalletProvider key={walletKey} profileId={activeProfile}>
      <FamilyProvider>
+      <SharedProvider>
       <div
         className="font-sans antialiased text-premium-charcoal bg-zen-bg min-h-page"
         onTouchStart={onTouchStart}
@@ -608,6 +635,9 @@ function AppContent() {
       <SetupHost onNavigate={handleNavigate} />
       {/* What this member shares with their family (from 1.9.0) */}
       <FamilyShareHost />
+      {/* What this account shares with others: their copies, from this device */}
+      <SharedHost />
+      </SharedProvider>
      </FamilyProvider>
     </WalletProvider>
   );

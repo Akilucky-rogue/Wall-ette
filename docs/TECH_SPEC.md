@@ -201,10 +201,10 @@ Plain React context — no Redux/Zustand.
 | Service | Use |
 |---|---|
 | **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. Two-factor sign-in with an authenticator app (TOTP) is on from 1.8.0: TOTP switched on in Identity Platform's MFA settings (29 Nov 2026, 5 adjacent intervals; SMS stays off in the app), set up from Self → Account (`components/TwoFactorSheet.tsx`, `services/mfa.ts`: a verified email and a recent sign-in first, then a QR code or the key, then a code). No backup codes: someone who loses their authenticator app writes from the account's email and the owner removes the factor (`scripts/mfa-admin.mjs`). The Auth emulator doesn't do TOTP. |
-| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record; from 1.9.0 the wallets of profiles you manage, `users/{uid}/profiles/{pid}`, laid out the same way; from 1.10.0 bank set-ups, `users/{uid}/bankProfiles/{id}`: how to read a bank's statements that Wall-ette can't read yet, layout only). Shared: Hub's `groups/` (1.7.0) and from 1.9.0 `families/{id}` with `members/` and `months/` (what each member shares; see Family below; from 1.10.0 the family document's `budgets`, category → paise, set by its owner). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
-| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. Families (1.9.0): members read the family; each account changes only its own member and its profiles' (name, share, first month) and writes only their months, at the level and from the month chosen; joining, removing, leaving and invites are the server's (`scripts/check-family-rules.mjs`, `check-profile-rules.mjs`). One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
+| **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record; from 1.9.0 the wallets of profiles you manage, `users/{uid}/profiles/{pid}`, laid out the same way; from 1.10.0 bank set-ups, `users/{uid}/bankProfiles/{id}`: how to read a bank's statements that Wall-ette can't read yet, layout only). Shared: Hub's `groups/` (1.7.0) and from 1.9.0 `families/{id}` with `members/` and `months/` (what each member shares; see Family below; from 1.10.0 the family document's `budgets`, category → paise, set by its owner); from 1.14.0 `shares/{id}` with `data/` (the copy its owner's device writes) and `questions/`, and the owner's `users/{uid}/shareLog` and `shareKeys` (see Shared below). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
+| **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. Families (1.9.0): members read the family; each account changes only its own member and its profiles' (name, share, first month) and writes only their months, at the level and from the month chosen; joining, removing, leaving and invites are the server's (`scripts/check-family-rules.mjs`, `check-profile-rules.mjs`). Shares (1.14.0): made, changed, opened and ended by the server only; the copy written by its owner only, at the share's level and within its months, in shape; read by its owner and, until its end, the one person who opened its link, who asks questions the owner answers; the owner's record and account keys read by the owner only (`scripts/check-shared-rules.mjs`). One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`. |
 | **Hosting** | Serves `dist/` as an SPA (`** → /index.html` rewrite). The self-hosted APK at `/downloads/wall-ette.apk` was removed on 19 Nov 2026. |
-| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. From 1.7.0 Hub's and from 1.9.0 the family's (deployed 30 Nov 2026): `familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`, and on deletion `forgetFamily`, `forgetProfiles`, `forgetProfileInFamily` (`functions/src/family.ts`; `scripts/check-family.mjs`, `check-family-server.mjs`). |
+| **Cloud Functions** (from 1.6.0; deployed 28 Nov 2026, dormant while plans are off) | `functions/` (Node 22, us-central1, next to the Firestore database in nam5), the paid plans' server; see "Paid plans" below. The project is on the Blaze plan. From 1.7.0 Hub's and from 1.9.0 the family's (deployed 30 Nov 2026): `familyInvite`, `familyInvitePeek`, `familyJoin`, `familyRevokeInvite`, `familyLeave`, `familyRemove`, and on deletion `forgetFamily`, `forgetProfiles`, `forgetProfileInFamily` (`functions/src/family.ts`; `scripts/check-family.mjs`, `check-family-server.mjs`). From 1.14.0 Shared's: `shareCreate`, `shareChange`, `shareRelink`, `shareInvitePeek`, `shareAccept`, `shareStop`, `tidyShares` (daily 05:30 IST) and `forgetShares` (`functions/src/shared.ts`; `scripts/check-shared.mjs`, `check-shared-server.mjs`). |
 
 External network calls are limited to: Firebase, Google Fonts, `exchangerate-api.com`
 (public FX rates for the currency selector), on iPhone Apple's App Store lookup (`itunes.apple.com`, the update check, from 1.13.0) and, on Android, Google Play's update check,
@@ -228,7 +228,7 @@ app's and the server's copies equal to them.
 
 Statement files never leave the device.
 
-**Consent gate** — new registrations must accept Terms & Privacy (version `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
+**Consent gate** — new registrations must accept Terms & Privacy (version `2026-12-02` from 1.14.0: Shared; `2026-12-01` from 1.10.0; `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
 acceptance is recorded with a server timestamp for auditability. Existing logins are unaffected.
 
 ---
@@ -599,6 +599,40 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   offers to mark members' names as Family payees. Listeners wait until the server has the
   family (`listenFamily`'s `saved`). Checked by `check-family`, `check-family-server`,
   `check-family-rules`, `check-family-share` and the emulator runs.
+- **Shared** (from 1.14.0, Home's third mode: Personal · Family · Shared; `components/shared/`,
+  `context/SharedContext.tsx`, `services/shareTypes.ts`, `services/shareStore.ts`,
+  `services/sharedCopy.ts`, `services/shareInvites.ts`, `components/SharedHost.tsx`,
+  `functions/src/shared.ts`; docs: Plan Shared, profiles and money terms §3) — letting someone
+  (a CA, an adviser, family) see part of your money, read-only. Up to 3 shares an account
+  (waiting or opened). The owner chooses who it's for, how much they see (Balances, Summary,
+  Every entry, with notes or not), which accounts (all, or up to 20), which months (the last
+  12, rolling; from a month, at most 36 back; or a financial year, April to March) and until
+  when (a day in India, within two years, or until stopped). The server makes, changes, opens
+  and ends each share (`shareCreate`, `shareChange`, `shareRelink`, `shareInvitePeek`,
+  `shareAccept`, `shareStop`, daily `tidyShares` at 05:30 IST: shares past their end end, a
+  rolling share lets its oldest month go, spent links go; `forgetShares` on account deletion).
+  `shares/{id}` holds account names, never keys (no digit runs); the keys go to
+  `users/{uid}/shareKeys/accounts`, which only the owner reads and only the server writes;
+  `users/{uid}/shareLog` is the owner's record of each share, change, opening and ending
+  (Account and security → Sharing history), server-written, never edited. A link is
+  `/app/shared/<CODE>` (Hub's codes, 14 days, reused while a week is left), for one person
+  with a Wall·ette account; once opened it only takes that person back to the share, and
+  anyone else is told it's taken. `SharedHost` writes the copy from the owner's device, for
+  the shares of the wallet that's open, after the wallet has arrived and, for a share of some
+  accounts, once it knows which (it writes nothing until then): `balances` (each account's
+  balance by name, the total, investing and borrowing over the months), `m_YYYY-MM` (Home's
+  inflow and outflow for the accounts shared, moves between two of them left out; the same by
+  kind, adding up to them; Pulse's income and spending; spending by category, 60 at most) and
+  `e_YYYY-MM_N` (the month's entries from the ledger: a payment split in Split as your share
+  and the part lent; payees as Vault shows them less any run of four or more digits; parts of
+  at most 2,000 entries and 800 kB), in paise, only what changed (`copyPlan`: entries, then
+  their month, then the balances), deleting what the share no longer covers. The rules
+  (`SHARED`) let the owner write only at the share's level and within its months, in shape,
+  and let the person it's for read until its end; they ask about an entry in `questions/`,
+  which the owner answers (Shared, Vault's entry, the bell). The viewer (`SharedView`):
+  Balances, Summary, Entries, with CSV downloads (`summaryCsv`, `entriesCsv`; formulas
+  written as text). Checked by `check-shared`, `check-shared-copy`, `check-shared-rules`,
+  `check-shared-server` and `check-app-links`.
 - **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
   `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
   sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a

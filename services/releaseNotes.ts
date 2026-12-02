@@ -39,6 +39,32 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 27,
+    version: '1.13.0',
+    items: [
+      // Android: Play's notes fit 500 characters, so its lines are shorter.
+      { text: "New: Shared. Let your CA, an adviser or family see part of your money, view-only, with a tax pack and a business's books.", only: ['android'] },
+      { text: "A profile can be a business, with books, presumptive income and invoices, or an HUF. Hand a family member's wallet to their own account.", only: ['android'] },
+      { text: "Home's cards say Inflow and Outflow. Vault has Flow and Money moved. Split has its own tab.", only: ['android'] },
+      { text: 'New payee type: Loan or card. Account has Resources.', only: ['android'] },
+      { text: 'Open statements from Files, email or WhatsApp. Clearer errors, faster PDFs.', only: ['android'] },
+      { text: 'New: Shared. Let your CA, an adviser or family see part of your money: balances, a monthly summary or every entry, for the accounts and months you choose. Up to 3 people, view-only; they need a free Wall·ette account.', only: ['ios', 'web'] },
+      { text: "With every entry, your CA also gets a tax pack for the year, and a business's books.", only: ['ios', 'web'] },
+      { text: 'A profile can now be someone in your family, a business or an HUF. A business gets its own categories, books by financial year, presumptive income and invoices, and Pulse in its words; an HUF gets books and its tax pack.', only: ['ios', 'web'] },
+      { text: "Hand a family member's wallet over to their own account when they're ready.", only: ['ios', 'web'] },
+      { text: "Home's cards say Inflow and Outflow: all money in and out, moves between your accounts left out.", only: ['ios', 'web'] },
+      { text: 'Vault has Flow and Money moved, which checks payments oldest first. Split has its own tab.', only: ['ios'] },
+      { text: 'Vault has Flow and Money moved, which checks payments oldest first. Split has its own page.', only: ['web'] },
+      { text: "New payee type, Loan or card: borrowing and repayments aren't income or spending.", only: ['ios', 'web'] },
+      { text: 'New in Account: Resources, with bank statement guides, payment codes, money terms and a budget sheet.', only: ['ios', 'web'] },
+      { text: 'Open a statement in Wall·ette from Files, Mail or WhatsApp.', only: ['ios'] },
+      { text: 'Split, family, Shared and hand-over links open the app.', only: ['ios'] },
+      { text: 'Wall·ette tells you when an update is on the App Store.', only: ['ios'] },
+      { text: "The app switcher shows Wall·ette's splash screen instead of your wallet.", only: ['ios'] },
+      { text: 'Clearer messages for unreadable statements, and faster PDFs.', only: ['ios', 'web'] },
+    ],
+  },
+  {
     versionCode: 26,
     version: '1.12.0',
     items: [

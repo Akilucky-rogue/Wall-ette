@@ -2,19 +2,22 @@ import React from 'react';
 import { useWallet } from '../../context/WalletContext';
 import type { Split, UsualRow } from '../../services/pulseAnalysis';
 import { barPath, ChartCard, columnPath, Legend, ON_FILL, Tooltip, usePointer, useWidth, VIZ } from './kit';
+import { usePulseWords } from './pulseWords';
 
 /**
  * Where the month's spending went: one tall bar split into bills, everyday
  * spending and one-offs (three steps of the clay, darkest first), each
- * block printing its share, the legend naming them with their amounts.
+ * block printing its share, the legend naming them with their amounts. A
+ * business's says fixed costs, day to day and expenses (from 1.13.0).
  */
 export const SplitBar: React.FC<{ split: Split; spent: number; className?: string; children?: React.ReactNode; title?: string }> = ({ split, spent, className, children, title = 'Where it went' }) => {
   const { formatWhole } = useWallet();
+  const words = usePulseWords();
   const [ref, width] = useWidth<HTMLDivElement>();
   const { active, handlers, setActive } = usePointer<number>();
   const parts = [
-    { label: 'Bills', note: 'rent, utilities, subscriptions', value: split.bills, share: split.shares[0], fill: VIZ.out1, ink: ON_FILL.dark },
-    { label: 'Everyday', note: 'food, travel, shopping', value: split.everyday, share: split.shares[1], fill: VIZ.out, ink: ON_FILL.light },
+    { label: words.Bills, note: words.business ? 'rent, salaries, subscriptions' : 'rent, utilities, subscriptions', value: split.bills, share: split.shares[0], fill: VIZ.out1, ink: ON_FILL.dark },
+    { label: words.Everyday, note: words.business ? 'supplies, travel, small payments' : 'food, travel, shopping', value: split.everyday, share: split.shares[1], fill: VIZ.out, ink: ON_FILL.light },
     { label: 'One-offs', note: 'large, unusual payments', value: split.oneOffs, share: split.shares[2], fill: VIZ.out3, ink: ON_FILL.light },
   ];
   const H = 28, GAP = 2;
@@ -39,7 +42,7 @@ export const SplitBar: React.FC<{ split: Split; spent: number; className?: strin
         <div ref={ref} className="relative select-none" onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null); }}>
           <svg
             width={width} height={H} className="block" role="group"
-            aria-label={`Spending: ${parts.map(p => `${p.label.toLowerCase()} ${p.share}%, ${formatWhole(p.value)}`).join('; ')}`}
+            aria-label={`${words.Spending}: ${parts.map(p => `${p.label.toLowerCase()} ${p.share}%, ${formatWhole(p.value)}`).join('; ')}`}
           >
             {blocks.map((b, i) => (
               <g key={b.label} {...handlers(i)} tabIndex={0} role="img" aria-label={`${b.label}: ${formatWhole(b.value)}, ${b.share}%`} className="outline-none">
@@ -51,7 +54,7 @@ export const SplitBar: React.FC<{ split: Split; spent: number; className?: strin
             ))}
           </svg>
           {tip && (
-            <Tooltip x={tip.x + tip.w / 2} y={0} width={width} title={tip.label} rows={[{ value: formatWhole(tip.value), label: `${tip.share}% of spending` }]} />
+            <Tooltip x={tip.x + tip.w / 2} y={0} width={width} title={tip.label} rows={[{ value: formatWhole(tip.value), label: `${tip.share}% of ${words.spending}` }]} />
           )}
           <ul className="mt-3 space-y-1.5">
             {parts.map(p => (
@@ -198,6 +201,7 @@ const WEEKDAYS_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursday
 /** Everyday spending a day on each weekday; the busiest labelled on its cap. */
 export const WeekdayBars: React.FC<{ weekdays: { avg: number; days: number }[]; className?: string }> = ({ weekdays, className }) => {
   const { formatWhole, formatAmountCompact } = useWallet();
+  const words = usePulseWords();
   const [ref, width] = useWidth<HTMLDivElement>();
   const { active, handlers, setActive } = usePointer<number>();
   const PLOT = 96, TOP = 18, AXIS = 20;
@@ -211,12 +215,12 @@ export const WeekdayBars: React.FC<{ weekdays: { avg: number; days: number }[]; 
     <ChartCard
       className={className}
       title="Weekdays"
-      subtitle="Everyday spending a day; bills and one-offs left out"
+      subtitle={`${words.everyday.charAt(0).toUpperCase()}${words.everyday.slice(1)} a day; ${words.Bills.toLowerCase()} and one-offs left out`}
       table={{ head: ['Day', 'A day', 'Days'], rows: weekdays.map((w, i) => [WEEKDAY[i], formatWhole(w.avg), w.days]) }}
       footer={weekdays[busiest].avg > 0 ? <>{WEEKDAYS_LONG[busiest]} cost the most, about {formatWhole(weekdays[busiest].avg)} a day.</> : undefined}
     >
       <div ref={ref} className="relative select-none" onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null); }}>
-        <svg width={width} height={TOP + PLOT + AXIS} className="block overflow-visible" role="group" aria-label="Everyday spending a day by weekday">
+        <svg width={width} height={TOP + PLOT + AXIS} className="block overflow-visible" role="group" aria-label={`${words.everyday.charAt(0).toUpperCase()}${words.everyday.slice(1)} a day by weekday`}>
           <line x1={0} x2={width} y1={y(0)} y2={y(0)} stroke={VIZ.axis} strokeWidth="1" shapeRendering="crispEdges" />
           {weekdays.map((w, i) => {
             const x = i * band + (band - bar) / 2;
@@ -257,6 +261,7 @@ export const CalendarHeat: React.FC<{
   children?: React.ReactNode;
 }> = ({ daily, year, month, through, selected, onSelect, className, children }) => {
   const { formatWhole } = useWallet();
+  const words = usePulseWords();
   const firstWeekday = new Date(year, month, 1).getDay();
   const spentDays = daily.filter(v => v > 0).sort((a, b) => a - b);
   // Five steps by quintile of the days with spending, so one big day doesn't wash the rest out.
@@ -274,8 +279,8 @@ export const CalendarHeat: React.FC<{
       className={className}
       title="Day by day"
       subtitle="Darker days cost more; tap a day to see it"
-      table={{ head: ['Day', 'Spent'], rows: daily.map((v, i) => [i + 1, i + 1 > through ? '–' : formatWhole(v)]) }}
-      footer={<>{quiet} {quiet === 1 ? 'day' : 'days'} without spending, out of {through}.</>}
+      table={{ head: ['Day', words.Spent], rows: daily.map((v, i) => [i + 1, i + 1 > through ? '–' : formatWhole(v)]) }}
+      footer={<>{quiet} {quiet === 1 ? 'day' : 'days'} without {words.spending}, out of {through}.</>}
     >
       <div className="grid grid-cols-7 gap-1 mb-1" aria-hidden="true">
         {WEEKDAY.map(d => <span key={d} className="text-center text-[10px] font-semibold text-muted-taupe">{d.slice(0, 2)}</span>)}
@@ -293,7 +298,7 @@ export const CalendarHeat: React.FC<{
               onClick={() => onSelect(on ? null : d)}
               disabled={future}
               aria-pressed={on}
-              aria-label={`${d}: ${future ? 'not yet' : v > 0 ? formatWhole(v) : 'nothing spent'}`}
+              aria-label={`${d}: ${future ? 'not yet' : v > 0 ? formatWhole(v) : `nothing ${words.spent}`}`}
               className={`relative overflow-hidden aspect-square rounded-lg flex items-center justify-center text-[11px] font-semibold tabular-nums transition-shadow disabled:opacity-40 ${on ? 'ring-2 ring-premium-charcoal' : ''}`}
               style={{ background: s < 0 ? 'var(--line)' : 'var(--card)' }}
             >

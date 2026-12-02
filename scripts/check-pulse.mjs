@@ -160,6 +160,21 @@ eq('past month: every day added up', oct.pace.now.every(v => v !== null) && oct.
 
 // Nothing yet
 const empty = P.analyzePulse({ counted: [], month: NOW, now: NOW, money });
+
+// A business's words (from 1.13.0) on the worked example: receipts, expenses and profit.
+{
+  const b = P.analyzePulse({ counted: list, month: new Date(2026, 9, 1), now: NOW, money, budgets: { Dining: 3000 }, words: P.PULSE_WORDS.business });
+  const t = Object.fromEntries(b.insights.map(i => [i.id.split(':')[0], i]));
+  eq('business: what was kept is a profit on receipts', t.kept?.title, `A profit of ${P.keptShare(b.kept, b.cameIn)} on receipts`);
+  eq('business: fixed costs, not bills', t.bills?.title, `Fixed costs take ${b.split.shares[0]}% of expenses`);
+  ok('business: day-to-day expenses', /day-to-day expenses/.test(t.bills?.detail ?? '') && /rent, salaries and subscriptions/.test(t.bills?.detail ?? ''));
+  ok('business: a budget paid out against', /paid out against a/.test(t.budget?.detail ?? ''));
+  eq('business: the words', [P.pulseWords(true).Income, P.pulseWords(true).Spending, P.pulseWords(true).Kept, P.pulseWords(false).Income], ['Receipts', 'Expenses', 'Profit', 'Income']);
+  const loss = P.analyzePulse({ counted: [inc('2026-10-01', 1000), out('2026-10-02', 3000, 'Rent', 'IMPS/P2A/SUNRISE HOMES')], month: new Date(2026, 9, 1), now: NOW, money, words: P.PULSE_WORDS.business });
+  eq('business: a loss', loss.insights.find(i => i.id === 'kept')?.title, `A loss of ${money(2000)}`);
+  const lossDetail = loss.insights.find(i => i.id === 'kept')?.detail;
+  eq('business: expenses against receipts', lossDetail, `${money(3000)} of expenses against ${money(1000)} of receipts.`);
+}
 eq('empty: zeros and no insights', [empty.spent, empty.cameIn, empty.keptPct, empty.insights.length, empty.usual.length, empty.compare], [0, 0, null, 0, 0, null]);
 
 // ── 2. A first month that starts late ──────────────────────────────────────
@@ -229,6 +244,11 @@ for (let run = 0; run < 300; run++) {
     if (!res.isCurrent) eq(`${tag} past month line covers the month`, through, res.pace.daysInMonth);
     if (res.pace.projected !== null) eq(`${tag} projection at least what's spent`, res.pace.projected >= Math.round(res.pace.now[through - 1]) - 1, true);
     eq(`${tag} unique insights`, new Set(res.insights.map(i => i.id)).size, res.insights.length);
+    // A business's words (from 1.13.0): the same figures and findings, none of a person's words.
+    const biz = P.analyzePulse({ counted: txs, month: monthDate, now: today, money, budgets, words: P.PULSE_WORDS.business });
+    eq(`${tag} business: the same findings`, biz.insights.map(i => `${i.id}:${i.tone}`), res.insights.map(i => `${i.id}:${i.tone}`));
+    const personal = biz.insights.map(i => `${i.title} ${i.detail}`).filter(t => /\bspending\b|\bincome\b|\bYou\b|\bYour\b|\byour\b|came in|everyday|\bBills\b/i.test(t));
+    eq(`${tag} business: no person's words`, personal, []);
     eq(`${tag} insights ordered`, res.insights.map(i => i.tone).join(','), [...res.insights.filter(i => i.tone === 'watch'), ...res.insights.filter(i => i.tone === 'good'), ...res.insights.filter(i => i.tone === 'info')].map(i => i.tone).join(','));
     // Usual, recounted: baseline months fully covered, same days in the live month.
     const first = txs.map(t => t.date).sort()[0];

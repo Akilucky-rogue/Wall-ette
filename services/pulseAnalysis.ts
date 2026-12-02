@@ -117,7 +117,52 @@ export interface PulseInput {
   /** An amount in INR as the app shows it, whole units. */
   money: (n: number) => string;
   budgets?: Record<string, number>;
+  /** Its words: a business's wallet says receipts, expenses and profit (from 1.13.0). */
+  words?: PulseWords;
 }
+
+/**
+ * Pulse's words (from 1.13.0): a person's wallet speaks of income, spending
+ * and what was kept; a business's of receipts, expenses and profit, as its
+ * Books do. The figures are the same either way.
+ */
+export interface PulseWords {
+  business: boolean;
+  /** "Spending" | "Expenses" */
+  Spending: string;
+  /** "spending" | "expenses" */
+  spending: string;
+  /** "Income" | "Receipts" */
+  Income: string;
+  /** "income" | "receipts" */
+  income: string;
+  /** A month's total: "Spent in November" | "Expenses in November" */
+  Spent: string;
+  /** "nothing spent" | "nothing paid out" */
+  spent: string;
+  /** "Kept" | "Profit" */
+  Kept: string;
+  /** Fixed costs: "Bills" | "Fixed costs" */
+  Bills: string;
+  /** "Everyday" | "Day to day" */
+  Everyday: string;
+  /** "everyday spending" | "day-to-day expenses" */
+  everyday: string;
+}
+
+export const PULSE_WORDS: { personal: PulseWords; business: PulseWords } = {
+  personal: {
+    business: false, Spending: 'Spending', spending: 'spending', Income: 'Income', income: 'income', Spent: 'Spent', spent: 'spent',
+    Kept: 'Kept', Bills: 'Bills', Everyday: 'Everyday', everyday: 'everyday spending',
+  },
+  business: {
+    business: true, Spending: 'Expenses', spending: 'expenses', Income: 'Receipts', income: 'receipts', Spent: 'Expenses', spent: 'paid out',
+    Kept: 'Profit', Bills: 'Fixed costs', Everyday: 'Day to day', everyday: 'day-to-day expenses',
+  },
+};
+
+/** A wallet's words: a business's, or a person's. */
+export const pulseWords = (business: boolean): PulseWords => (business ? PULSE_WORDS.business : PULSE_WORDS.personal);
 
 export interface PulseResult {
   /** 'YYYY-MM' */
@@ -296,7 +341,7 @@ const BEHIND_DAYS = 3;
 const LATE_BILL_DAYS = 7;
 const STEP_DAYS: Record<string, number> = { WEEKLY: 7, BIWEEKLY: 14 };
 
-export function analyzePulse({ counted, month, now = new Date(), money, budgets = {} }: PulseInput): PulseResult {
+export function analyzePulse({ counted, month, now = new Date(), money, budgets = {}, words: w = PULSE_WORDS.personal }: PulseInput): PulseResult {
   const key = keyOf(month.getFullYear(), month.getMonth());
   const idx = monthIndex(key);
   const prevKey = keyFromIndex(idx - 1);
@@ -531,9 +576,9 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
     const here = review.amount >= REVIEW_MIN;
     watch.push({
       id: 'review', icon: 'help', tone: 'watch', weight: Number.MAX_SAFE_INTEGER,
-      title: here ? `${money(review.amount)} of ${name}'s spending is still to review` : `${prevName} has ${money(review.prevAmount)} still to review`,
-      detail: `Transfers nobody has said were spending count as spending until they're sorted, so ${name} isn't compared with ${prevName} yet. `
-        + 'Say which were investments, rent, family or your own accounts.',
+      title: here ? `${money(review.amount)} of ${name}'s ${w.spending} is still to review` : `${prevName} has ${money(review.prevAmount)} still to review`,
+      detail: `Transfers nobody has said were ${w.spending} count as ${w.spending} until they're sorted, so ${name} isn't compared with ${prevName} yet. `
+        + (w.business ? "Say which were investments, rent, drawings or moves between the business's own accounts." : 'Say which were investments, rent, family or your own accounts.'),
       action: { screen: AppScreen.MONEY_MOVED, label: 'Review payments' },
     });
   }
@@ -547,15 +592,15 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
       id: 'pace', icon: 'speed', tone, weight: Math.abs(diff),
       title: `On course for ${money(projected)} this month`,
       detail: `${money(Math.abs(diff))} ${diff >= 0 ? 'more' : 'less'} than ${prevName}'s ${money(prevSpent)}. `
-        + `That's ${money(p.soFar)} so far${asOfText}, everyday spending of about ${money(p.everydayPerDay)} a day for the rest of the month`
-        + `${p.billsToCome > 0 ? `, and ${money(p.billsToCome)} of bills still due` : ''}.`,
+        + `That's ${money(p.soFar)} so far${asOfText}, ${w.everyday} of about ${money(p.everydayPerDay)} a day for the rest of the month`
+        + `${p.billsToCome > 0 ? `, and ${money(p.billsToCome)} of ${w.Bills.toLowerCase()} still due` : ''}.`,
       action: { screen: AppScreen.PULSE_TRENDS, label: 'See the pace' },
     });
   } else if (!isCurrent && compare && Math.abs(compare.change) >= 10) {
     const up = compare.change > 0;
     (up ? watch : good).push({
       id: 'change', icon: up ? 'trending_up' : 'trending_down', tone: up ? 'watch' : 'good', weight: Math.abs(spent - prevSpent),
-      title: `Spending ${up ? 'up' : 'down'} ${Math.abs(compare.change)}% on ${prevName}`,
+      title: `${w.Spending} ${up ? 'up' : 'down'} ${Math.abs(compare.change)}% on ${prevName}`,
       detail: `${money(spent)} in ${name} against ${money(prevSpent)}.`,
       action: { screen: AppScreen.PULSE_TRENDS, label: 'See trends' },
     });
@@ -599,7 +644,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
     watch.push({
       id: `budget:${r.cat}`, icon: 'error', tone: 'watch', weight: r.used - r.b,
       title: `${r.cat} is ${money(r.used - r.b)} over budget`,
-      detail: `${money(r.used)} spent against a ${money(r.b)} budget${over.length > 1 ? `; ${over.length - 1} more ${over.length === 2 ? 'category is' : 'categories are'} over too` : ''}.`,
+      detail: `${money(r.used)} ${w.spent} against a ${money(r.b)} budget${over.length > 1 ? `; ${over.length - 1} more ${over.length === 2 ? 'category is' : 'categories are'} over too` : ''}.`,
       action: { screen: AppScreen.INCOME_INSIGHTS, section: 'goals', label: 'See budgets' },
     });
   }
@@ -612,8 +657,10 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
     if (kept < 0) {
       watch.push({
         id: 'kept', icon: 'savings', tone: 'watch', weight: -kept,
-        title: `${money(-kept)} more went out than came in`,
-        detail: `${money(spent)} spent against ${money(cameIn)} in${isCurrent ? ' so far this month' : ''}.`,
+        title: w.business ? `A loss of ${money(-kept)}${isCurrent ? ' so far' : ''}` : `${money(-kept)} more went out than came in`,
+        detail: w.business
+          ? `${money(spent)} of expenses against ${money(cameIn)} of receipts${isCurrent ? ' so far this month' : ''}.`
+          : `${money(spent)} spent against ${money(cameIn)} in${isCurrent ? ' so far this month' : ''}.`,
         action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Flow' },
       });
     } else {
@@ -622,9 +669,11 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
       const tone: InsightTone = isCurrent ? 'info' : avg !== null ? (keptPct >= avg ? 'good' : 'info') : keptPct >= 20 ? 'good' : 'info';
       (tone === 'good' ? good : info).push({
         id: 'kept', icon: 'savings', tone, weight: kept,
-        title: isCurrent ? `You've kept ${keptShare(kept, cameIn)} of what came in so far` : `You kept ${keptShare(kept, cameIn)} of what came in`,
+        title: w.business
+          ? `A profit of ${keptShare(kept, cameIn)} on receipts${isCurrent ? ' so far' : ''}`
+          : isCurrent ? `You've kept ${keptShare(kept, cameIn)} of what came in so far` : `You kept ${keptShare(kept, cameIn)} of what came in`,
         detail: `${money(kept)} of ${money(cameIn)}.`
-          + (!isCurrent && avg !== null ? ` Your average over the ${history.length === 1 ? 'month' : `${history.length} months`} before is ${avg}%.` : ''),
+          + (!isCurrent && avg !== null ? ` ${w.business ? 'The' : 'Your'} average over the ${history.length === 1 ? 'month' : `${history.length} months`} before is ${avg}%.` : ''),
         action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Flow' },
       });
     }
@@ -634,8 +683,8 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
   if (bills > 0 && spent > 0) {
     info.push({
       id: 'bills', icon: 'event_repeat', tone: 'info', weight: bills,
-      title: `Bills take ${shares[0]}% of your spending`,
-      detail: `${money(bills)} on ${billPayees.size} fixed ${billPayees.size === 1 ? 'cost' : 'costs'}, such as rent, utilities and subscriptions. The rest is everyday spending${oneOffs > 0 ? ' and one-offs' : ''}.`,
+      title: w.business ? `Fixed costs take ${shares[0]}% of expenses` : `Bills take ${shares[0]}% of your spending`,
+      detail: `${money(bills)} on ${billPayees.size} fixed ${billPayees.size === 1 ? 'cost' : 'costs'}, such as rent, ${w.business ? 'salaries' : 'utilities'} and subscriptions. The rest is ${w.everyday}${oneOffs > 0 ? ' and one-offs' : ''}.`,
       action: { screen: AppScreen.PULSE_RECURRING, label: 'See recurring' },
     });
   }
@@ -652,7 +701,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
       info.push({
         id: 'weekends', icon: 'weekend', tone: 'info', weight: (weAvg - wkAvg) * weDays,
         title: `Weekends cost about ${money(weAvg)} a day`,
-        detail: `Against ${money(wkAvg)} on weekdays, counting everyday spending only.`,
+        detail: `Against ${money(wkAvg)} on weekdays, counting ${w.everyday} only.`,
         action: { screen: AppScreen.PULSE_TRENDS, label: 'See weekdays' },
       });
     }
@@ -674,7 +723,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
     if (quiet >= 5) {
       good.push({
         id: 'quiet', icon: 'self_improvement', tone: 'good', weight: quiet * 100,
-        title: `${quiet} days without spending`,
+        title: `${quiet} days without ${w.spending}`,
         detail: `${isCurrent ? 'So far this month' : `In ${name}`}, out of ${through}.`,
       });
     }

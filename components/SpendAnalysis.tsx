@@ -6,7 +6,9 @@ import { Mascot } from './ui/Brand';
 import { pulseView, usePulseView } from './pulseView';
 import { tick } from '../utils/haptics';
 import { openAt, type ScreenSection } from '../utils/screenSection';
-import { analyzePulse, familyMoney, keptShare, type FamilyMoney, type Insight, type PulseResult } from '../services/pulseAnalysis';
+import { analyzePulse, familyMoney, keptShare, pulseWords, type FamilyMoney, type Insight, type PulseResult, type PulseWords } from '../services/pulseAnalysis';
+import { PulseWordsContext, usePulseWords } from './charts/pulseWords';
+import { useProfiles } from '../context/ProfilesContext';
 import { detectRecurringCharges, priceRises, prettyMerchant } from '../services/analyticsService';
 import UnsortedTransfers from './UnsortedTransfers';
 import PageHeader from './ui/PageHeader';
@@ -75,6 +77,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   );
   const olderHidden = counted.length < all.length;
   const view = usePulseView();
+  // A business's wallet speaks of receipts, expenses and profit (from 1.13.0).
+  const { activeProfile } = useProfiles();
+  const w = pulseWords(activeProfile?.type === 'business');
   const [heatDay, setHeatDay] = useState<number | null>(null);
   const now = new Date();
 
@@ -97,9 +102,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   const selKey = monthKey(selected);
 
   const r = useMemo(
-    () => analyzePulse({ counted, month: selected, money: formatWhole, budgets }),
+    () => analyzePulse({ counted, month: selected, money: formatWhole, budgets, words: w }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [counted, selKey, formatWhole, budgets],
+    [counted, selKey, formatWhole, budgets, w],
   );
 
   // Money moved to Family payees: out of spending, shown on its own (from 1.8.0).
@@ -119,10 +124,10 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     if (!stacked) return [];
     return places.map(pl => ({
       place: pl,
-      r: analyzePulse({ counted: counted.filter(t => entryAccount(t, legacy) === pl.key), month: selected, money: formatWhole, budgets }),
+      r: analyzePulse({ counted: counted.filter(t => entryAccount(t, legacy) === pl.key), month: selected, money: formatWhole, budgets, words: w }),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stacked, places, counted, legacy, selKey, formatWhole, budgets]);
+  }, [stacked, places, counted, legacy, selKey, formatWhole, budgets, w]);
 
   // Back from the first month Essential shows, with older ones saved: say why it stops.
   const atFloor = !!floorKey && olderHidden && selKey <= (firstKey || floorKey);
@@ -152,6 +157,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   );
 
   const shell = (body: React.ReactNode) => (
+    <PulseWordsContext.Provider value={w}>
     <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] lg:max-w-6xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
       <Garden />
       {IS_WEB && page === 'hub' ? (
@@ -175,12 +181,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       )}
       {body}
     </div>
+    </PulseWordsContext.Provider>
   );
 
   if (page === 'trends') return shell(<Trends r={r} onNavigate={onNavigate} heatDay={heatDay} setHeatDay={setHeatDay} />);
   if (page === 'categories') return shell(<Categories r={r} onNavigate={onNavigate} />);
   if (page === 'recurring') return shell(<Recurring />);
-  if (page === 'health') return shell(<Insights r={r} open={open} />);
+  if (page === 'health') return shell(<Insights r={r} open={open} words={w} />);
 
   // ── The hub ─────────────────────────────────────────────────────────────
   const empty = r.spent === 0 && r.cameIn === 0;
@@ -221,7 +228,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   const heroBody = (
     <>
         <div className="flex items-center justify-between gap-3">
-          <DenimLabel className="tracking-wide">{r.isCurrent ? `Spent in ${r.name} so far` : `Spent in ${r.name}`}</DenimLabel>
+          <DenimLabel className="tracking-wide">{r.isCurrent ? `${w.Spent} in ${r.name} so far` : `${w.Spent} in ${r.name}`}</DenimLabel>
           {p.behind && p.through > 0 && <DenimLabel className="text-[11px]">Entries up to {p.through} {shortDay(selected).split(' ')[1]}</DenimLabel>}
         </div>
         <DenimFigure className="mt-4">{formatWhole(r.spent)}</DenimFigure>
@@ -231,9 +238,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         </div>
         <div className="grid grid-cols-2 gap-2.5 mt-3">
           <Pocket
-            label="Income" icon="south_west"
+            label={w.Income} icon="south_west"
             value={`+${formatAmountCompact(r.cameIn)}`}
-            note={r.cameIn > 0 ? (r.kept >= 0 ? `Kept ${formatAmountCompact(r.kept)}, ${keptShare(r.kept, r.cameIn)}` : `${formatAmountCompact(-r.kept)} over income`) : 'Nothing yet'}
+            note={keptNote(r, w, formatAmountCompact)}
           />
           {r.isCurrent ? (
             p.projected !== null ? (
@@ -261,7 +268,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           cash={pl.key === CASH_KEY}
           tint={tints[pl.key]}
           balance={formatWhole(ar.spent)}
-          note={ar.isCurrent ? `Spent in ${ar.name} so far` : `Spent in ${ar.name}`}
+          note={ar.isCurrent ? `${w.Spent} in ${ar.name} so far` : `${w.Spent} in ${ar.name}`}
           onEntries={() => { showAccountInVault(pl.key); onNavigate(AppScreen.HISTORY); }}
         >
           <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[28px]">
@@ -272,9 +279,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           </div>
           <div className="relative grid grid-cols-2 gap-2.5 mt-3">
             <Pocket
-              label="Income" icon="south_west"
+              label={w.Income} icon="south_west"
               value={`+${formatAmountCompact(ar.cameIn)}`}
-              note={ar.cameIn > 0 ? (ar.kept >= 0 ? `Kept ${formatAmountCompact(ar.kept)}, ${keptShare(ar.kept, ar.cameIn)}` : `${formatAmountCompact(-ar.kept)} over income`) : 'Nothing yet'}
+              note={keptNote(ar, w, formatAmountCompact)}
             />
             {ar.isCurrent ? (
               ap.projected !== null ? (
@@ -296,15 +303,15 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       {stacked ? (
         <AccountStack
           arrows
-          label="Spending by account"
+          label={`${w.Spending} by account`}
           className="-mx-5 lg:mx-0 lg:col-span-7 lg:order-1"
           slides={[
-            { key: 'all', label: 'All accounts', node: <Denim className="w-full" aria-label={`Spending in ${r.name}`}>{heroBody}</Denim> },
+            { key: 'all', label: 'All accounts', node: <Denim className="w-full" aria-label={`${w.Spending} in ${r.name}`}>{heroBody}</Denim> },
             ...accountSlides,
           ]}
         />
       ) : (
-      <Denim className="lg:col-span-7 lg:order-1" aria-label={`Spending in ${r.name}`}>
+      <Denim className="lg:col-span-7 lg:order-1" aria-label={`${w.Spending} in ${r.name}`}>
         {heroBody}
       </Denim>
       )}
@@ -379,6 +386,13 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     </div>,
   );
 };
+
+/** Under a card's receipts or income: what was kept (a business's profit), or how far over it went. */
+function keptNote(x: PulseResult, w: PulseWords, compact: (n: number) => string): string {
+  if (!(x.cameIn > 0)) return 'Nothing yet';
+  if (x.kept >= 0) return `${w.Kept} ${compact(x.kept)}, ${keptShare(x.kept, x.cameIn)}`;
+  return w.business ? `Loss ${compact(-x.kept)}` : `${compact(-x.kept)} over income`;
+}
 
 /**
  * Sent to family (from 1.8.0): money moved to Family payees in the month,
@@ -490,6 +504,7 @@ const Trends: React.FC<{
   setHeatDay: (d: number | null) => void;
 }> = ({ r, onNavigate, heatDay, setHeatDay }) => {
   const { counted, formatWhole } = useWallet();
+  const w = usePulseWords();
   const [y, m] = [+r.key.slice(0, 4), +r.key.slice(5) - 1];
   const through = r.pace.through;
   const entries = useMemo(
@@ -526,7 +541,7 @@ const Trends: React.FC<{
               {heatDay} {monthShort} · {formatWhole(r.daily[heatDay - 1] ?? 0)}
             </p>
             {dayList.length === 0 ? (
-              <p className="text-[12px] text-muted-taupe">Nothing spent on this day.</p>
+              <p className="text-[12px] text-muted-taupe">Nothing {w.spent} on this day.</p>
             ) : (
               <ul className="space-y-2">
                 {dayList.slice(0, 6).map(t => (
@@ -566,6 +581,7 @@ const sharePct = (share: number, amount: number) => (share === 0 && amount > 0 ?
  */
 const CategoryBreakdown: React.FC<{ r: PulseResult; className?: string }> = ({ r, className = '' }) => {
   const { formatWhole, formatAmountCompact } = useWallet();
+  const w = usePulseWords();
   const [open, setOpen] = useState<string | null>(null);
   const cats = r.categories;
   const chosen = cats.find(c => c.name === open) ?? null;
@@ -582,10 +598,10 @@ const CategoryBreakdown: React.FC<{ r: PulseResult; className?: string }> = ({ r
     <Card className={className}>
       <SectionTitle aside={cats.length > 0 ? `${cats.length} ${cats.length === 1 ? 'category' : 'categories'}` : undefined}>By category</SectionTitle>
       {cats.length === 0 ? (
-        <p className="text-[13px] text-muted-taupe leading-relaxed">No spending in {r.name} yet.</p>
+        <p className="text-[13px] text-muted-taupe leading-relaxed">No {w.spending} in {r.name} yet.</p>
       ) : (
         <div className="grid gap-5 sm:grid-cols-[176px_1fr] sm:items-start">
-          <div className="relative w-[176px] h-[176px] mx-auto" role="img" aria-label={`Spending in ${r.name} by category`}>
+          <div className="relative w-[176px] h-[176px] mx-auto" role="img" aria-label={`${w.Spending} in ${r.name} by category`}>
             <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90" aria-hidden="true">
               {arcs.map(a => (
                 <circle
@@ -602,7 +618,7 @@ const CategoryBreakdown: React.FC<{ r: PulseResult; className?: string }> = ({ r
               ))}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-7 text-center">
-              <span className="text-[9px] font-medium uppercase tracking-[0.15em] text-muted-taupe truncate max-w-full">{chosen ? chosen.name : 'Spent'}</span>
+              <span className="text-[9px] font-medium uppercase tracking-[0.15em] text-muted-taupe truncate max-w-full">{chosen ? chosen.name : w.Spent}</span>
               <span className="text-[20px] font-semibold tabular-nums text-premium-charcoal">{formatWhole(chosen ? chosen.amount : r.spent)}</span>
               <span className="text-[10px] font-semibold text-muted-taupe">{chosen ? sharePct(chosen.share, chosen.amount) : r.name}</span>
             </div>
@@ -648,6 +664,7 @@ const CategoryBreakdown: React.FC<{ r: PulseResult; className?: string }> = ({ r
 };
 
 const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => void }> = ({ r, onNavigate }) => {
+  const w = usePulseWords();
   const names = [...r.baseline].reverse().map(k => parseDay(`${k}-01`).toLocaleDateString('en-GB', { month: 'short' }));
   const span = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}–${names[names.length - 1]}`;
   const baselineNote = r.usual.length
@@ -672,7 +689,7 @@ const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => 
       <RankedBars
         className="lg:col-span-5"
         title="Top payees"
-        head={['Payee', 'Spent']}
+        head={['Payee', w.Spent]}
         rows={r.payees.map(p => ({ name: p.name, amount: p.amount, note: `${p.count} ${p.count === 1 ? 'payment' : 'payments'}` }))}
       />
     </div>
@@ -769,7 +786,7 @@ const Recurring: React.FC = () => {
 
 // ── Overview: everything that stands out (Insights until 1.13.0) ─────────────
 
-const Insights: React.FC<{ r: PulseResult; open: (screen: AppScreen, section?: ScreenSection) => void }> = ({ r, open }) => {
+const Insights: React.FC<{ r: PulseResult; open: (screen: AppScreen, section?: ScreenSection) => void; words: PulseWords }> = ({ r, open, words }) => {
   const groups = (['watch', 'good', 'info'] as const)
     .map(tone => ({ tone, items: r.insights.filter(i => i.tone === tone) }))
     .filter(g => g.items.length > 0);
@@ -790,7 +807,9 @@ const Insights: React.FC<{ r: PulseResult; open: (screen: AppScreen, section?: S
           </Card>
         ))}
         <p className="text-[11px] text-muted-taupe leading-relaxed px-1">
-          Processed on this device from your entries; money moved between your own accounts, to family or to investments isn't counted as spending.
+          {words.business
+            ? "Processed on this device from the business's entries; moves between its own accounts, the owner's capital and drawings, and investments aren't counted as expenses."
+            : "Processed on this device from your entries; money moved between your own accounts, to family or to investments isn't counted as spending."}
         </p>
       </div>
       <AskSoon className="lg:col-span-5" full />

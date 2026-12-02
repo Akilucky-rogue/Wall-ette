@@ -2,14 +2,17 @@ import React from 'react';
 import { useWallet } from '../../context/WalletContext';
 import type { MonthPoint } from '../../services/pulseAnalysis';
 import { ChartCard, columnPath, niceTicks, Tooltip, usePointer, useWidth, VIZ } from './kit';
+import { usePulseWords } from './pulseWords';
 
 /**
  * Income and spending (called Money in and out until 1.13.0, though it's
  * only these two): six months of income (blue) beside spending (orange),
- * the month on show labelled in ink.
+ * the month on show labelled in ink. A business's says receipts and
+ * expenses (from 1.13.0).
  */
 const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey: string; className?: string }> = ({ months, selectedKey, liveKey, className }) => {
   const { formatWhole, formatAmountCompact, shownRate } = useWallet();
+  const w = usePulseWords();
   const [ref, width] = useWidth<HTMLDivElement>();
   const { active, handlers, setActive } = usePointer<number>();
 
@@ -31,18 +34,18 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
   return (
     <ChartCard
       className={className}
-      title="Income and spending"
+      title={`${w.Income} and ${w.spending}`}
       subtitle="The last six months"
-      legend={[{ label: 'Income', color: VIZ.in }, { label: 'Spending', color: VIZ.out }]}
+      legend={[{ label: w.Income, color: VIZ.in }, { label: w.Spending, color: VIZ.out }]}
       table={{
-        head: ['Month', 'Income', 'Spending', 'Kept'],
+        head: ['Month', w.Income, w.Spending, w.Kept],
         rows: months.map(m => m.hasData
           ? [note(m) ? `${m.label} (${note(m)})` : m.label, formatWhole(m.cameIn), formatWhole(m.spent), m.cameIn > 0 ? formatWhole(kept(m)) : '–']
           : [m.label, '–', '–', '–']),
       }}
     >
       <div ref={ref} className="relative select-none" onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null); }}>
-        <svg width={width} height={TOP + PLOT + AXIS} role="group" aria-label="Income and spending, the last six months" className="block overflow-visible">
+        <svg width={width} height={TOP + PLOT + AXIS} role="group" aria-label={`${w.Income} and ${w.spending}, the last six months`} className="block overflow-visible">
           {ticks.map(t => (
             <g key={t}>
               <line x1={LEFT} x2={width - RIGHT} y1={y(t)} y2={y(t)} stroke={t === 0 ? VIZ.axis : VIZ.grid} strokeWidth="1" shapeRendering="crispEdges" />
@@ -66,7 +69,7 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
                 <rect
                   x={LEFT + i * band} y={0} width={band} height={TOP + PLOT + AXIS} fill="transparent"
                   tabIndex={0} role="img" className="outline-none focus-visible:stroke-sage focus-visible:stroke-2"
-                  aria-label={m.hasData ? `${m.label}${note(m) ? `, ${note(m)}` : ''}: income ${formatWhole(m.cameIn)}, spending ${formatWhole(m.spent)}` : `${m.label}: no entries`}
+                  aria-label={m.hasData ? `${m.label}${note(m) ? `, ${note(m)}` : ''}: ${w.income} ${formatWhole(m.cameIn)}, ${w.spending} ${formatWhole(m.spent)}` : `${m.label}: no entries`}
                   {...handlers(i)}
                 />
               </g>
@@ -80,9 +83,9 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
             width={width}
             title={note(tip) ? `${tip.label}, ${note(tip)}` : tip.label}
             rows={tip.hasData ? [
-              { color: VIZ.in, value: formatWhole(tip.cameIn), label: 'income' },
-              { color: VIZ.out, value: formatWhole(tip.spent), label: 'spending' },
-              ...(tip.cameIn > 0 ? [{ value: formatWhole(Math.abs(kept(tip))), label: kept(tip) >= 0 ? 'kept' : 'spent over income' }] : []),
+              { color: VIZ.in, value: formatWhole(tip.cameIn), label: w.income },
+              { color: VIZ.out, value: formatWhole(tip.spent), label: w.spending },
+              ...(tip.cameIn > 0 ? [{ value: formatWhole(Math.abs(kept(tip))), label: kept(tip) >= 0 ? w.Kept.toLowerCase() : w.business ? 'loss' : 'spent over income' }] : []),
             ] : [{ value: 'No entries', label: '' }]}
           />
         )}

@@ -2,6 +2,7 @@ import React from 'react';
 import { useWallet } from '../../context/WalletContext';
 import type { Compare, Pace } from '../../services/pulseAnalysis';
 import { ChartCard, niceTicks, Tooltip, useWidth, VIZ } from './kit';
+import { usePulseWords } from './pulseWords';
 
 /**
  * Spending pace: the month's spending added up day by day (clay) against the
@@ -21,6 +22,7 @@ const PaceChart: React.FC<{
   className?: string;
 }> = ({ pace, compare, monthName, prevName, monthShort, className }) => {
   const { formatWhole, formatAmountCompact, shownRate } = useWallet();
+  const words = usePulseWords();
   const [ref, width] = useWidth<HTMLDivElement>();
   const [day, setDay] = React.useState<number | null>(null);
 
@@ -79,7 +81,7 @@ const PaceChart: React.FC<{
           ? <>{formatWhole(compare.now)} in {monthName}, against {formatWhole(compare.before)} in {prevName}.</>
           : pace.today !== null ? <>{formatWhole(endValue)} by day {end}.</> : <>{formatWhole(endValue)} in {monthName}.</>}
       {projecting && p && (
-        <> On course for <span className="font-semibold text-premium-charcoal">{formatWhole(pace.projected!)}</span>: everyday spending at about {formatWhole(p.everydayPerDay)} a day for the rest of the month{p.billsToCome > 0 ? <>, plus {formatWhole(p.billsToCome)} of bills still due</> : null}. Bills and one-offs already paid aren't run forward.</>
+        <> On course for <span className="font-semibold text-premium-charcoal">{formatWhole(pace.projected!)}</span>: {words.everyday} at about {formatWhole(p.everydayPerDay)} a day for the rest of the month{p.billsToCome > 0 ? <>, plus {formatWhole(p.billsToCome)} of {words.Bills.toLowerCase()} still due</> : null}. {words.Bills} and one-offs already paid aren't run forward.</>
       )}
     </>
   );
@@ -99,8 +101,8 @@ const PaceChart: React.FC<{
   return (
     <ChartCard
       className={className}
-      title="Spending pace"
-      subtitle="Spending added up day by day"
+      title={`${words.Spending} pace`}
+      subtitle={`${words.Spending} added up day by day`}
       legend={[
         { label: monthName, color: VIZ.out, kind: 'line' },
         ...(before.length ? [{ label: prevName, color: VIZ.ctx, kind: 'line' as const }] : []),
@@ -121,7 +123,7 @@ const PaceChart: React.FC<{
           width={width} height={TOP + PLOT + AXIS}
           className="block overflow-visible outline-none focus-visible:ring-2 focus-visible:ring-sage rounded-xl"
           role="img" tabIndex={0}
-          aria-label={`Spending pace. ${monthName}: ${formatWhole(endValue)} by day ${end}.${before.length ? ` ${prevName}: ${formatWhole(before[before.length - 1])}.` : ''}${projecting ? ` On course for ${formatWhole(pace.projected!)}.` : ''} Use the arrow keys to read each day.`}
+          aria-label={`${words.Spending} pace. ${monthName}: ${formatWhole(endValue)} by day ${end}.${before.length ? ` ${prevName}: ${formatWhole(before[before.length - 1])}.` : ''}${projecting ? ` On course for ${formatWhole(pace.projected!)}.` : ''} Use the arrow keys to read each day.`}
           onPointerMove={e => pick(e.clientX, e.currentTarget)}
           onPointerDown={e => pick(e.clientX, e.currentTarget)}
           onPointerLeave={e => { if (e.pointerType === 'mouse') setDay(null); }}

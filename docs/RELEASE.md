@@ -12,6 +12,7 @@ everywhere (TestFlight adds a run number to N: 1.11.1 (25.8)).
 | `main` | Work in progress. Every push gets an iPhone check build on GitHub. | Nowhere yet |
 | `beta` | What testers have. | Play closed testing (later open), TestFlight, and the web beta link |
 | `stable` | What everyone has. | Play production, the App Store, and wall-ette.com/app |
+| `next` | The next version's work while `beta` is being tested, so a fix to the version in beta can still go main → beta alone. It joins main once that version is stable. | Nowhere yet |
 
 Each stable release is tagged `vX.Y.Z`. Old branches are kept as
 `archive/<name>` tags (December 2026).
@@ -52,8 +53,14 @@ build, so the three stay on the same version.
 
 ## 3. Stable: release together
 
-1. When testing is done: `git push origin beta:stable`, then tag it:
-   `git tag -a v1.12.0 -m "1.12.0" stable` and `git push origin v1.12.0`.
+1. When testing is done, from what's on GitHub (local `beta` and `stable`
+   branches may be old, since beta is pushed as `main:beta`):
+   ```
+   git fetch origin
+   git push origin origin/beta:stable
+   git tag -a v1.12.0 -m "1.12.0" origin/beta
+   git push origin v1.12.0
+   ```
 2. App Store Connect: the version's page → the TestFlight build → "Manually
    release this version" → Submit for Review.
 3. Play Console: promote the closed-testing release to Production, with

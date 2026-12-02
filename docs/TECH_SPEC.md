@@ -640,10 +640,15 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   the entry's category, kind and payee (`taxLinesOf`, one deduction line at most an entry),
   with its section: the Income-tax Act, 1961's up to FY 2025–26 and the Income-tax Act,
   2025's from tax year 2026–27, with the old number in brackets (`sectionText`); what part
-  of the year is shared (`coverText`); and a CSV of every line's entries and total
-  (`taxPackCsv`). It suggests, it doesn't decide: the app says so, and the terms. Checked by
-  `check-shared`, `check-shared-copy`, `check-shared-rules`, `check-shared-server`,
-  `check-tax-pack` and `check-app-links`.
+  of the year is shared (`coverText`; a year still running reads "so far"); and a CSV of
+  every line's entries and total (`taxPackCsv`). It suggests, it doesn't decide: the app says
+  so, and the terms. A business's or an HUF's wallet (from 1.13.0) says so on its balances
+  (`wallet`: its type and, for a business, `does`, `form` and `gst`, never the GSTIN; the
+  rules' `shareWallet`), entries in Cash carry `k: 'cash'`, and each half of a move inside
+  the wallet whose other half is shared names it (`o`), so at Every entry the viewer has
+  Books too, worked out like the owner's (`sharedBookEntries`, `BooksBody`; to the paisa on
+  300 random wallets in `check-shared-copy`). Checked by `check-shared`, `check-shared-copy`,
+  `check-shared-rules`, `check-shared-server`, `check-tax-pack` and `check-app-links`.
 - **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
   `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
   sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a
@@ -666,8 +671,14 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   (receipts by category, other income, expenses less refunds; GST, TDS and income tax paid
   kept out as taxes), cash flow (from the work, investments, capital introduced, drawings,
   loans, other money moved, adding up to the change in its accounts; a move inside the wallet
-  left out only with both halves in the year) and a CSV; an HUF's income and outgoings, cash
-  flow and its tax pack (`TaxPackView`). A business's categories are on the one list, first
+  left out only with both halves in the year), presumptive income (`services/presumptive.ts`)
+  and a CSV; an HUF's income and outgoings, cash flow and its tax pack (`TaxPackView`).
+  Presumptive income takes the year's receipts and those into Cash: for each scheme that may
+  fit (a practice: section 44ADA; freelance work: 44ADA or 44AD; any other business: 44AD;
+  an LLP: none; section 58, Sl. No. 3 and 1, from tax year 2026–27), the least income
+  declared (50% of receipts; 6% of those by bank and 8% of the rest) and its limit (₹50 lakh
+  or ₹2 crore, or ₹75 lakh and ₹3 crore with no more than 5% in cash, from FY 2023–24).
+  Pulse speaks a business's words (`PULSE_WORDS`: receipts, expenses, profit). A business's categories are on the one list, first
   in its wallet (`categoryList`, `categoryOptions`; New entry's chips, the review's and Money
   moved's answers say "The owner"); Capital introduced and Drawings are money moved
   (`moved: 'owner'`), and "my account" money in a business is the owner's unless it's a move
@@ -683,7 +694,8 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   name, set-up and two-step sign-in kept), gives it the profile's place in the family with its
   months, ends shares of it, and deletes the profile; a second try carries on from its step.
   Set-up waits while a hand-over link is open. Checked by `check-profile-types`, `check-books`,
-  `check-invoices`, `check-handover`, `check-profile-rules` and `check-handover-server`.
+  `check-presumptive`, `check-invoices`, `check-handover`, `check-profile-rules`,
+  `check-handover-server` and `check-pulse`.
 - **Payments from your apps** (1.6.0, Android, off until turned on in Self → Your data →
   Payments from your apps, after a disclosure) — `PaymentAlertListener` (a
   `NotificationListenerService`) keeps notifications from the apps in `PACKAGES` (Google Pay,
@@ -757,7 +769,9 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   `components/import/` (`ChooseStatement`, `ReviewBalance`, `ReviewCategories`, `EditRow`,
   `ReviewFooter`, `ImportSummary`; shared pieces in `parts.tsx`; your own bank's set-up in
   `BankSetup.tsx`). From 1.13.0 the review's words (the balance check's message, the account
-  line, both statuses) are pure functions in `reviewText.ts`, checked by `check-import.mjs`.
+  line, both statuses) are pure functions in `reviewText.ts`, checked by `check-import.mjs`,
+  and your own bank's set-up has a hook of its own (`useBankSetup.ts`: reading with a saved
+  set-up, setting one up, saving it, Change set-up), lent the import's stages by `useImport`.
 - **Vault's list** (1.5.9) — draws 100 entries, then 100 more per "Show 100 more"; a new
   search, filter or order starts again from 100. The count, the totals and the CSV export cover
   every match. A wallet of thousands drawn at once was slow to open and to scroll.

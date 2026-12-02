@@ -113,6 +113,13 @@ Money in and out is said the way a cash-flow statement says it:
 - **Money moved** is neither: between your accounts, to family, to
   investments, or borrowing and repaying (Loan or card). Each kind keeps its
   name (`MOVED_LABELS`).
+- **A business's wallet** (also from 1.13.0) says **Receipts**, **Expenses**
+  and **Profit** (or a loss) where a person's says Income, Spending and
+  Kept, as its Books do: Pulse and its pages and charts (`PULSE_WORDS` in
+  `services/pulseAnalysis.ts`, `charts/pulseWords.ts` for the charts),
+  Fixed costs and Day to day for Bills and Everyday. The figures are the
+  same. Money between the owner and the business is **Capital introduced**
+  and **Drawings**, never income or spending.
 
 ## Layout
 

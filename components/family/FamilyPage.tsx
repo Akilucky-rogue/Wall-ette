@@ -43,6 +43,8 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
   // The month's spending by category, for the budgets sheet's hints.
   const [spentBy, setSpentBy] = useState<ReadonlyMap<string, number>>(new Map());
   const { profiles } = useProfiles();
+  // The household's are family members' wallets (a business or an HUF keeps its own books).
+  const familyProfiles = profiles.filter(p => p.type === 'family');
 
   return (
     // Home's width, so the bar (and its switch) stays put between modes.
@@ -102,12 +104,12 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-semibold text-premium-charcoal">Profiles you manage</p>
               <p className="text-[13px] text-muted-taupe mt-0.5">
-                {profiles.length
-                  ? `${profiles.map(p => p.name).join(', ')}. Switch to one at the top of Home.${family ? ' To share one with the family, add it in settings.' : ''}`
+                {familyProfiles.length
+                  ? `${familyProfiles.map(p => p.name).join(', ')}. Switch to one at the top of Home.${family ? ' To share one with the family, add it in settings.' : ''}`
                   : "For family who don't use Wall·ette, a child or a parent: a wallet you keep for them."}
               </p>
               <button onClick={() => { tick(); setSheet('profiles'); }} className="mt-3 px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">
-                {profiles.length ? 'Manage profiles' : 'Add a profile'}
+                {familyProfiles.length ? 'Manage profiles' : 'Add a profile'}
               </button>
             </div>
           </Card>
@@ -116,7 +118,7 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
 
       {pending && <JoinFamilySheet code={pending} onDone={() => setSheet(null)} />}
       {!pending && sheet === 'start' && <StartFamilySheet onClose={() => setSheet(null)} />}
-      {!pending && sheet === 'profiles' && <ProfilesSheet onClose={() => setSheet(null)} startAdding={profiles.length === 0} />}
+      {!pending && sheet === 'profiles' && <ProfilesSheet onClose={() => setSheet(null)} startAdding={familyProfiles.length === 0 ? 'family' : false} />}
       {!pending && sheet === 'invite' && family && <InviteFamilySheet family={family} onClose={() => setSheet(null)} />}
       {!pending && sheet === 'settings' && family && me && (
         <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} onBudgets={() => setSheet('budgets')} />

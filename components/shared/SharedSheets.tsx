@@ -12,6 +12,7 @@ import {
 } from '../../services/shareInvites';
 import { answerQuestion, deleteQuestion, LEVEL_NAMES, LEVELS, LIMITS, type Level, type Period, type Share, type ShareQuestion } from '../../services/shareStore';
 import { tick } from '../../utils/haptics';
+import { CheckRow, RadioCard } from '../ui/Choice';
 import { dayLabel, fieldClass, Label, money, onDay, primaryButton, secondaryButton, Sheet } from '../hub/common';
 import { localDay } from '../../utils/dates';
 
@@ -105,37 +106,6 @@ function fyChoices(today: string): string[] {
   return out;
 }
 
-const RadioCard: React.FC<{ on: boolean; title: string; detail?: string; onPick: () => void }> = ({ on, title, detail, onPick }) => (
-  <button
-    type="button"
-    role="radio"
-    aria-checked={on}
-    onClick={() => { tick(); onPick(); }}
-    className={`w-full text-left rounded-2xl border px-4 py-3 transition-colors ${on ? 'border-sage bg-sage-light/40' : 'border-black/[0.06] bg-zen-bg hover:bg-sage-light/20'}`}
-  >
-    <span className="flex items-center gap-2 font-semibold text-[15px] text-premium-charcoal">
-      <span className={`material-symbols-outlined text-[20px] ${on ? 'text-sage' : 'text-muted-taupe'}`} aria-hidden="true">{on ? 'radio_button_checked' : 'radio_button_unchecked'}</span>
-      {title}
-    </span>
-    {detail && <span className="block text-[13px] text-muted-taupe mt-0.5 pl-7">{detail}</span>}
-  </button>
-);
-
-const CheckRow: React.FC<{ on: boolean; title: string; detail?: string; onToggle: () => void }> = ({ on, title, detail, onToggle }) => (
-  <button
-    type="button"
-    role="checkbox"
-    aria-checked={on}
-    onClick={() => { tick(); onToggle(); }}
-    className={`w-full text-left flex items-center gap-3 rounded-2xl px-4 py-3 border transition-colors ${on ? 'bg-sage-light/40 border-sage' : 'bg-zen-bg border-black/[0.06]'}`}
-  >
-    <span className="flex-1 min-w-0">
-      <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{title}</span>
-      {detail && <span className="block text-[12px] text-muted-taupe truncate">{detail}</span>}
-    </span>
-    <span className={`material-symbols-outlined text-[22px] ${on ? 'text-sage icon-fill' : 'text-muted-taupe/40'}`} aria-hidden="true">{on ? 'check_box' : 'check_box_outline_blank'}</span>
-  </button>
-);
 
 /**
  * The choices, for a new share or a change to one. `accountsFixed`: the

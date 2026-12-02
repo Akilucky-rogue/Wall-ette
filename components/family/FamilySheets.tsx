@@ -409,6 +409,9 @@ export const FamilySettingsSheet: React.FC<{
   // Who the server hands the family to (functions/src/family.ts nextOwner): the longest in.
   const heir = isOwner ? accounts[0] ?? null : null;
   const mine = members.filter(m => m.role === 'profile' && m.managedBy === me.uid);
+  // Family members' wallets can join the household; a business's or an HUF's
+  // can't (from 1.13.0), though one already in it can still be taken out.
+  const householdProfiles = profiles.filter(p => p.type === 'family' || byKey.has(profileKey(me.uid, p.id)));
 
   if (editing) {
     return (
@@ -477,11 +480,11 @@ export const FamilySettingsSheet: React.FC<{
           </button>
         )}
 
-        {profiles.length > 0 && (
+        {householdProfiles.length > 0 && (
           <div>
             <p className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1.5">Profiles you manage</p>
             <ul className="divide-y divide-black/[0.04] rounded-2xl border border-black/[0.06] bg-zen-bg">
-              {profiles.map(p => {
+              {householdProfiles.map(p => {
                 const inIt = byKey.get(profileKey(me.uid, p.id));
                 return (
                   <li key={p.id}>

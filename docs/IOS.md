@@ -313,7 +313,7 @@ ID had it does; if not, the cloud build stops at Signing and says so: in
 Apple Developer → Profiles, open it, Edit, Save, download it again and update
 `IOS_APPSTORE_PROFILE`.
 
-To test (TestFlight and the web beta): a new account with Apple, sharing the
+To test (TestFlight and the web app): a new account with Apple, sharing the
 email and hiding it (the name should appear in Account and Family); signing
 in again; the lock screen and two-factor sign-in with Apple; Google on iPhone;
 an email that already has an account ("Sign in the way you did before");

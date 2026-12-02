@@ -79,8 +79,10 @@
                  browser. wallette:// above stays for older links. From
                  1.9.0 family links (/app/family/<CODE>,
                  services/familyInvites.ts) open here too, and sharing
-                 links (/app/shared/<CODE>, services/shareInvites.ts); the
-                 domain is verified once, for every path. -->
+                 links (/app/shared/<CODE>, services/shareInvites.ts), and
+                 from 1.13.0 hand-over links (/app/handover/<CODE>,
+                 services/handover.ts); the domain is verified once, for
+                 every path. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -88,6 +90,7 @@
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/join/" />
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/family/" />
                 <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/shared/" />
+                <data android:scheme="https" android:host="wall-ette.com" android:pathPrefix="/app/handover/" />
             </intent-filter>
 
         </activity>

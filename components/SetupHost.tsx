@@ -1,7 +1,8 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { decide, ONBOARDING_VERSION, type FirstStop } from '../services/onboarding';
+import { onPendingHandover, pendingHandover } from '../services/handover';
 
 const Onboarding = React.lazy(() => import('./Onboarding'));
 
@@ -26,6 +27,8 @@ const SetupHost: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNa
   } = useWallet();
   const [open, setOpen] = useState(false);
   const decided = useRef(false);
+  // A wallet handed over by link (from 1.13.0) comes set up: wait for the person to take it or not.
+  const handover = useSyncExternalStore(onPendingHandover, pendingHandover);
   const decision = decide(onboarding, onboardingKnown, walletLoaded, {
     entries: storedTransactions.length,
     accounts: Object.keys(accounts).length,
@@ -35,13 +38,13 @@ const SetupHost: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNa
   });
 
   useEffect(() => {
-    if (decided.current || decision === 'wait') return;
+    if (decided.current || decision === 'wait' || handover) return;
     decided.current = true;
     if (decision === 'steps') setOpen(true);
     else if (decision === 'existing') {
       saveOnboarding({ version: ONBOARDING_VERSION, done: true, at: new Date().toISOString(), existing: true });
     }
-  }, [decision, saveOnboarding]);
+  }, [decision, saveOnboarding, handover]);
 
   if (!open) return null;
   return (

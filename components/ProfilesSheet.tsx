@@ -13,6 +13,7 @@ import { localDay, toDay } from '../utils/dates';
 import { tick } from '../utils/haptics';
 import { Avatar, secondaryButton, Sheet } from './hub/common';
 import { ProfileEditor, ProfileTypePicker } from './ProfileEditor';
+import { HandoverPanel } from './HandoverSheets';
 
 /** A profile's mark: a family member's initial, a business's or an HUF's sign. */
 export const ProfileMark: React.FC<{ profile: Pick<Profile, 'name' | 'type'>; size?: number }> = ({ profile, size = 32 }) =>
@@ -98,6 +99,7 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
           onSave={(d: ProfileDetails) => uid && run(() => updateProfile(db, uid, p.id, d), () => setEditing(null))}
         />
         {note && <p role="alert" className="text-[13px] text-rose mt-3">{note}</p>}
+        {p.type === 'family' && <HandoverPanel profile={p} />}
         <button onClick={() => setDeleting(p)} disabled={busy} className="mt-3 w-full py-3 rounded-2xl text-[15px] font-semibold text-rose hover:bg-rose-light/30 flex items-center justify-center gap-2">
           <span className="material-symbols-outlined text-[20px]" aria-hidden="true">delete</span>
           Delete {p.name}'s wallet

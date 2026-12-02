@@ -6,7 +6,8 @@
         "components": [
           { "/": "/app/join/*", "comment": "Split invites" },
           { "/": "/app/family/*", "comment": "Family invites" },
-          { "/": "/app/shared/*", "comment": "Sharing links" }
+          { "/": "/app/shared/*", "comment": "Sharing links" },
+          { "/": "/app/handover/*", "comment": "Hand-over links" }
         ]
       }
     ]

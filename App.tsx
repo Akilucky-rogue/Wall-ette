@@ -34,6 +34,8 @@ import {
   familyCodeFrom, onPendingFamilyInvite, pendingFamilyInvite, setPendingFamilyInvite, takeFamilyInviteFromAddress,
 } from './services/familyInvites';
 import { onPendingShare, pendingShare, setPendingShare, sharedCodeFrom, takeShareFromAddress } from './services/shareInvites';
+import { handoverCodeFrom, setPendingHandover, takeHandoverFromAddress } from './services/handover';
+import { HandoverHost } from './components/HandoverSheets';
 import { incomingStatement, onIncomingStatement, setIncomingStatement, statementFromUrl } from './services/incomingStatement';
 import { onStatementFile, takeStatementFile } from './services/paymentAlertsBridge';
 import { markTiming } from './utils/timing';
@@ -142,6 +144,9 @@ takeFamilyInviteFromAddress();
 // A sharing link (wall-ette.com/app/shared/<CODE>): Home's Shared mode shows
 // it once the person is signed in (services/shareInvites.ts).
 takeShareFromAddress();
+// A hand-over link (wall-ette.com/app/handover/<CODE>, from 1.13.0): a wallet
+// someone kept for this person, offered once they've signed in.
+takeHandoverFromAddress();
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -203,6 +208,8 @@ function AppContent() {
         if (family) setPendingFamilyInvite(family, { launch: true });
         const shared = sharedCodeFrom(r?.url);
         if (shared) setPendingShare(shared, { launch: true });
+        const handover = handoverCodeFrom(r?.url);
+        if (handover) setPendingHandover(handover, { launch: true });
         const statement = statementFromUrl(r?.url);
         if (statement) setIncomingStatement(statement);
       })
@@ -214,6 +221,8 @@ function AppContent() {
       if (family) setPendingFamilyInvite(family);
       const shared = sharedCodeFrom(url);
       if (shared) setPendingShare(shared);
+      const handover = handoverCodeFrom(url);
+      if (handover) setPendingHandover(handover);
       const statement = statementFromUrl(url);
       if (statement) setIncomingStatement(statement);
     }).then(h => { if (stopped) h.remove(); else handle = h; });
@@ -641,6 +650,8 @@ function AppContent() {
       <FamilyShareHost />
       {/* What this account shares with others: their copies, from this device */}
       <SharedHost />
+      {/* A wallet someone kept for this person, handed over by link (from 1.13.0) */}
+      <HandoverHost onNavigate={handleNavigate} />
       </SharedProvider>
      </FamilyProvider>
     </WalletProvider>

@@ -317,6 +317,15 @@ service cloud.firestore {
           && (!('karta' in d) || hubText(d.karta, 40));
     }
 
+    // ========== HANDING A PROFILE OVER (from 1.13.0) ==========
+    // Checked by scripts/check-handover-server.mjs on the emulator.
+    // handovers/{code}: a link to give a family member's profile to its own
+    // account (functions/src/handover.ts). Made, taken and tidied by the
+    // server only; the account that made one can read it, to show it waits.
+    match /handovers/{code} {
+      allow read: if request.auth != null && resource.data.from == request.auth.uid;
+    }
+
     // ========== YOUR OWN BANK (from 1.10.0) ==========
     // Checked by scripts/check-bank-profile-rules.mjs on the emulator.
     // users/{uid}/bankProfiles/{id}: how to read a bank's statements that

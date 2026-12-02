@@ -33,6 +33,10 @@
  *   shareStop; tidyShares (daily) ends shares past their day and lets a
  *   rolling share's oldest month go; forgetShares when the account is
  *   deleted. Up to three people free.
+ * - Handing a family member's profile over to their own account (from
+ *   1.13.0; functions/src/handover.ts): handoverCreate, handoverCancel,
+ *   handoverPeek, handoverAccept; tidyShares also lets spent hand-over
+ *   links go, and forgetShares takes the links an account made.
  *
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
@@ -75,6 +79,10 @@ import {
   applyChange, canMakeShare, cleanShareChoice, docAllowedNow, logEntry, newShareDoc, planAccept, reusableShareInvite,
   shareInviteState, SHARE_REFUSALS, sharePeek, stopper, type LogEvent, type ShareChoice, type ShareDoc, type ShareInviteDoc,
 } from './shared.js';
+import {
+  handoverState, handsOver, HANDOVER_REFUSALS, peekOf, rekeyedMonths, takenPreferences, walletEmpty,
+  type HandoverDoc,
+} from './handover.js';
 
 const PACKAGE = 'com.wallette.app';
 
@@ -1188,7 +1196,11 @@ export const tidyShares = onSchedule({ schedule: 'every day 05:30', timeZone: 'A
     rolled += gone.length;
   }
   const spent = await deleteAll(db.collection('shareInvites').where('expiresAt', '<=', at.toISOString()));
-  logger.info('tidy shares', { ended: over.size, rolled, spent });
+  // Hand-over links nobody took (one being taken, or taken, is the record of it until its account goes).
+  const handovers = await db.collection('handovers').where('expiresAt', '<=', at.toISOString()).get();
+  const untaken = handovers.docs.filter(d => !d.get('usedBy'));
+  for (const d of untaken) await d.ref.delete();
+  logger.info('tidy shares', { ended: over.size, rolled, spent, handovers: untaken.length });
 });
 
 /**
@@ -1213,4 +1225,212 @@ export const forgetShares = onDocumentDeleted('users/{uid}', async event => {
   await deleteAll(db.collection('shareInvites').where('createdBy', '==', uid));
   await db.recursiveDelete(shareLogCol(uid));
   await shareAccountsRef(uid).delete();
+  // Hand-over links it made, and the record of one it took.
+  await deleteAll(db.collection('handovers').where('from', '==', uid));
+  await deleteAll(db.collection('handovers').where('usedBy', '==', uid));
+});
+
+// ── Handing a profile over to its own account ───────────────────────────────
+// docs: "Plan Shared, profiles and money terms" §4, decision 3. A family
+// member's wallet moves, whole, to the account of the person it's for. The
+// person who managed it then sees only what they choose to share.
+
+const handoverLink = (code: string): string => `https://wall-ette.com/app/handover/${code}`;
+const handoverRef = (code: string): DocumentReference => db.doc(`handovers/${code}`);
+
+/**
+ * A link to give a family member's profile to its own account: the same one
+ * while it has a week or more left. `fromName`: how the person sees you.
+ */
+export const handoverCreate = onCall(async request => {
+  const uid = signedIn(request);
+  const data = (request.data ?? {}) as { profile?: unknown; fromName?: unknown };
+  const fromName = cleanName(data.fromName);
+  if (!fromName) return { ok: false, message: HANDOVER_REFUSALS['no-name'] };
+  if (!isDocId(data.profile)) return { ok: false, message: HANDOVER_REFUSALS['no-profile'] };
+  const pid = data.profile;
+  const profile = await db.doc(`users/${uid}/profiles/${pid}`).get();
+  if (!profile.exists) return { ok: false, message: HANDOVER_REFUSALS['no-profile'] };
+  if (!handsOver(profile.data())) return { ok: false, message: HANDOVER_REFUSALS['not-family'] };
+  const at = now();
+  const existing = await db.collection('handovers').where('from', '==', uid).where('profile', '==', pid).get();
+  const invites = existing.docs.map(d => ({ ...(d.data() as HandoverDoc), code: d.id }));
+  const reuse = invites.find(i => !i.usedBy && !i.revoked && Date.parse(i.expiresAt) > at.getTime() + 7 * DAY_MS);
+  if (reuse) {
+    if (reuse.fromName !== fromName) await handoverRef(reuse.code).update({ fromName });
+    return { ok: true, code: reuse.code, link: handoverLink(reuse.code), expiresAt: reuse.expiresAt };
+  }
+  const spent = invites.filter(i => !i.usedBy && (i.revoked || Date.parse(i.expiresAt) <= at.getTime()));
+  for (const i of spent) await handoverRef(i.code).delete();
+  const invite: HandoverDoc = {
+    from: uid, fromName, profile: pid, name: String(profile.get('name') ?? 'Their wallet').slice(0, 40),
+    createdAt: at.toISOString(), expiresAt: inviteExpiry(at),
+  };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = newInviteCode(n => randomInt(n));
+    const made = await db.runTransaction(async tx => {
+      const ref = handoverRef(code);
+      if ((await tx.get(ref)).exists || (await tx.get(db.doc(`shareInvites/${code}`))).exists) return false;
+      tx.set(ref, invite);
+      return true;
+    });
+    if (made) {
+      logger.info('handover link');
+      return { ok: true, code, link: handoverLink(code), expiresAt: invite.expiresAt };
+    }
+  }
+  throw new HttpsError('unavailable', 'Try again in a moment.');
+});
+
+/** Stops a profile's hand-over links that nobody has begun taking. */
+export const handoverCancel = onCall(async request => {
+  const uid = signedIn(request);
+  const pid = (request.data as { profile?: unknown } | undefined)?.profile;
+  if (!isDocId(pid)) return { ok: false, message: HANDOVER_REFUSALS['no-profile'] };
+  const links = await db.collection('handovers').where('from', '==', uid).where('profile', '==', pid).get();
+  const open = links.docs.filter(d => !d.get('usedBy'));
+  for (const d of open) await d.ref.delete();
+  return { ok: true, stopped: open.length };
+});
+
+/** Facts about the wallet a link gives: how many entries, since when, how many accounts. */
+async function walletFacts(uid: string, pid: string): Promise<{ entries: number; first: string | null; accounts: number }> {
+  const base = db.doc(`users/${uid}/profiles/${pid}`);
+  const [months, prefs] = await Promise.all([base.collection('months').get(), base.collection('settings').doc('preferences').get()]);
+  let entries = 0;
+  let first: string | null = null;
+  for (const m of months.docs) {
+    const n = Object.keys((m.get('entries') as Record<string, unknown> | undefined) ?? {}).length;
+    if (n === 0) continue;
+    entries += n;
+    const month = m.id.slice(0, 7);
+    if (!first || month < first) first = month;
+  }
+  const accounts = Object.keys((prefs.get('accounts') as Record<string, unknown> | undefined) ?? {}).length;
+  return { entries, first, accounts };
+}
+
+/** Whether this account's own wallet has no entries yet. */
+async function ownWalletEmpty(uid: string): Promise<boolean> {
+  const [months, old] = await Promise.all([
+    db.collection(`users/${uid}/months`).get(),
+    db.collection(`users/${uid}/transactions`).limit(1).get(),
+  ]);
+  return walletEmpty(months.docs.map(m => Object.keys((m.get('entries') as Record<string, unknown> | undefined) ?? {}).length), old.size);
+}
+
+/** What a hand-over link gives, before it's taken, and whether this account can take it. */
+export const handoverPeek = onCall(async request => {
+  const uid = signedIn(request);
+  const code = normalizeInviteCode((request.data as { code?: unknown } | undefined)?.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: HANDOVER_REFUSALS.malformed };
+  const snap = await handoverRef(code).get();
+  const invite = snap.exists ? (snap.data() as HandoverDoc) : null;
+  const state = handoverState(invite, uid, now());
+  if (!state.ok || !invite) return { ok: false, message: HANDOVER_REFUSALS[state.ok ? 'not-found' : state.reason] };
+  if (!(await db.doc(`users/${invite.from}/profiles/${invite.profile}`).get()).exists) return { ok: false, message: HANDOVER_REFUSALS['not-found'] };
+  const empty = await ownWalletEmpty(uid);
+  return { ok: true, ...peekOf(invite, await walletFacts(invite.from, invite.profile)), ready: empty || state.again, why: empty || state.again ? null : HANDOVER_REFUSALS['not-empty'] };
+});
+
+/** Copies every document of a collection to another, in batches, leaving any the other already has. */
+async function copyCollection(from: FirebaseFirestore.CollectionReference, to: FirebaseFirestore.CollectionReference): Promise<number> {
+  const [docs, there] = await Promise.all([from.get(), to.listDocuments()]);
+  const have = new Set(there.map(d => d.id));
+  let batch = db.batch();
+  let inBatch = 0, bytes = 0, copied = 0;
+  for (const d of docs.docs) {
+    if (have.has(d.id)) continue;
+    const size = JSON.stringify(d.data()).length;
+    // A batch stays well inside Firestore's 500 writes and 10 MiB.
+    if (inBatch > 0 && (inBatch >= 200 || bytes + size > 6_000_000)) { await batch.commit(); batch = db.batch(); inBatch = 0; bytes = 0; }
+    batch.set(to.doc(d.id), d.data());
+    inBatch++;
+    bytes += size;
+    copied++;
+  }
+  if (inBatch > 0) await batch.commit();
+  return copied;
+}
+
+/**
+ * Takes the wallet a link gives: its months and settings become this
+ * account's own (whose own wallet must be empty), its place in the family
+ * becomes this account's (if it isn't in another), shares of it end, and
+ * the profile leaves the account that managed it. Safe to call again if a
+ * step fails: it carries on from the step it was at.
+ */
+export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async request => {
+  const uid = signedIn(request);
+  const code = normalizeInviteCode((request.data as { code?: unknown } | undefined)?.code);
+  if (!looksLikeInviteCode(code)) return { ok: false, message: HANDOVER_REFUSALS.malformed };
+  const ref = handoverRef(code);
+  const empty = await ownWalletEmpty(uid);
+  const begun = await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const invite = snap.exists ? (snap.data() as HandoverDoc) : null;
+    const state = handoverState(invite, uid, now());
+    if (!state.ok || !invite) return { ok: false as const, message: HANDOVER_REFUSALS[state.ok ? 'not-found' : state.reason] };
+    const profile = await tx.get(db.doc(`users/${invite.from}/profiles/${invite.profile}`));
+    // Taken before, and the profile already gone: only the last step was left.
+    if (!profile.exists) return state.again ? { ok: true as const, invite, finished: true } : { ok: false as const, message: HANDOVER_REFUSALS['not-found'] };
+    if (!state.again && !empty) return { ok: false as const, message: HANDOVER_REFUSALS['not-empty'] };
+    if (!handsOver(profile.data())) return { ok: false as const, message: HANDOVER_REFUSALS['not-family'] };
+    if (!state.again) tx.update(ref, { usedBy: uid, state: 'moving' });
+    return { ok: true as const, invite, finished: false };
+  });
+  if (!begun.ok) return begun;
+  const { invite } = begun;
+  const at = now();
+  if (begun.finished) {
+    await ref.update({ state: 'done', doneAt: at.toISOString() });
+    return { ok: true, name: invite.name, months: 0 };
+  }
+  const from = db.doc(`users/${invite.from}/profiles/${invite.profile}`);
+  const mine = db.doc(`users/${uid}`);
+
+  // 1. The entries, then the settings (once: a second try leaves what this account has since changed).
+  let moved = 0;
+  if (!invite.copied) {
+    moved = await copyCollection(from.collection('months'), mine.collection('months'));
+    const walletPrefs = (await from.collection('settings').doc('preferences').get()).data() ?? {};
+    const myPrefs = (await mine.collection('settings').doc('preferences').get()).data() ?? {};
+    await mine.collection('settings').doc('preferences').set(takenPreferences(walletPrefs, myPrefs, invite.name, at));
+    await ref.update({ copied: true });
+  }
+
+  // 2. Its place in the family: this account's, unless it's in a family already.
+  const key = `${invite.from}~${invite.profile}`;
+  const families = await db.collection('families').where('memberUids', 'array-contains', invite.from).get();
+  const mineAlready = await db.collection('families').where('memberUids', 'array-contains', uid).get();
+  for (const f of families.docs) {
+    const member = await f.ref.collection('members').doc(key).get();
+    if (!member.exists) continue;
+    const months = await f.ref.collection('months').where('member', '==', key).get();
+    const batch = db.batch();
+    if (mineAlready.empty) {
+      const m = member.data() as FamilyMemberDoc;
+      batch.set(f.ref.collection('members').doc(uid), { name: m.name, role: 'member', share: m.share, shareFrom: m.shareFrom, joinedAt: at.toISOString(), updatedAt: at.toISOString() });
+      batch.update(f.ref, { memberUids: FieldValue.arrayUnion(uid), updatedAt: at.toISOString() });
+      for (const r of rekeyedMonths(months.docs.map(d => ({ id: d.id, data: d.data() })), uid)) batch.set(f.ref.collection('months').doc(r.id), r.data);
+    }
+    batch.delete(member.ref);
+    months.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+
+  // 3. Shares of it end: the person who managed it no longer has it.
+  const shares = await db.collection('shares').where('ownerUid', '==', invite.from).where('profile', '==', invite.profile).get();
+  for (const d of shares.docs) {
+    const share = readShare(d.data());
+    if (share) await endShare(d.id, share, 'ended', at);
+  }
+
+  // 4. The profile leaves the account that managed it, wallet and all, with its other links.
+  await db.recursiveDelete(from);
+  const others = await db.collection('handovers').where('from', '==', invite.from).where('profile', '==', invite.profile).get();
+  for (const d of others.docs) if (d.id !== code && !d.get('usedBy')) await d.ref.delete();
+  await ref.update({ state: 'done', doneAt: at.toISOString() });
+  logger.info('handover done', { months: moved });
+  return { ok: true, name: invite.name, months: moved };
 });

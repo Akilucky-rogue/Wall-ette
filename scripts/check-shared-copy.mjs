@@ -26,6 +26,12 @@
  *   - 300 random wallets and choices of accounts: Home's figures, to the paisa
  *   - the CSV the person shared with downloads: months and entries in
  *     rupees, formulas written as text
+ *   - for Books (from 1.13.0): a business's or an HUF's wallet says what it
+ *     is on the balances (never its GSTIN); an entry in Cash says so, and
+ *     each half of a move inside the wallet names the other when that half
+ *     is shared too; on 300 random wallets the person's Books, from the copy
+ *     alone, are the owner's for the same accounts, and a year's change in
+ *     the accounts is its months' inflow less outflow
  *
  * Usage (after `npm ci`):
  *   node scripts/check-shared-copy.mjs
@@ -45,7 +51,8 @@ writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services', 'sharedCopy.ts'))};`,
   `export { LIMITS } from ${JSON.stringify(join(root, 'services', 'shareTypes.ts'))};`,
   `export { cashFlow, insidePairs, monthsPeriod } from ${JSON.stringify(join(root, 'services', 'cashflow.ts'))};`,
-  `export { accountKey, accountSummaries, cashMoves, CASH_KEY, OTHER_ENTRIES } from ${JSON.stringify(join(root, 'services', 'accounts.ts'))};`,
+  `export { accountKey, accountSummaries, cashMoves, CASH_KEY, OTHER_ENTRIES, entryAccount, legacyAccount } from ${JSON.stringify(join(root, 'services', 'accounts.ts'))};`,
+  `export { bookEntries, sharedBookEntries, yearBooks } from ${JSON.stringify(join(root, 'services', 'books.ts'))};`,
 ].join('\n'));
 const clientBundle = join(tmp, 'client.mjs');
 const serverBundle = join(tmp, 'server.mjs');
@@ -162,10 +169,10 @@ const shareOf = (level, periodChoice, extra = {}) => ({
   level, notes: false, allAccounts: true, ...S.cleanPeriod(periodChoice, NOW), ...extra,
 });
 
-function copy(w, share, keys = null, today = TODAY) {
+function copy(w, share, keys = null, today = TODAY, wallet = undefined) {
   return C.buildCopy({
     share, keys, entries: w.ledger, counted: w.counted, flowOf: w.flowOf, anchors: w.anchors,
-    unassignedOpening: w.unassignedOpening, pairs: w.pairs, today, updatedAt: UPDATED,
+    unassignedOpening: w.unassignedOpening, pairs: w.pairs, today, updatedAt: UPDATED, wallet,
   });
 }
 
@@ -176,9 +183,14 @@ const hasOnly = (o, keys) => Object.keys(o).every(k => keys.includes(k));
 function shapeOk(id, d) {
   if (typeof d.updatedAt !== 'string') return false;
   if (id === 'balances') {
-    return hasOnly(d, ['kind', 'asOf', 'accounts', 'total', 'investing', 'borrowing', 'updatedAt']) && d.kind === 'balances'
+    const w = d.wallet;
+    const walletOk = w === undefined || (w.type === 'huf' ? hasOnly(w, ['type'])
+      : w.type === 'business' && hasOnly(w, ['type', 'does', 'form', 'gst'])
+        && ['freelance', 'professional', 'agency', 'shop', 'other'].includes(w.does ?? 'other')
+        && ['proprietorship', 'partnership', 'llp'].includes(w.form ?? 'proprietorship') && typeof (w.gst ?? false) === 'boolean');
+    return hasOnly(d, ['kind', 'asOf', 'accounts', 'total', 'investing', 'borrowing', 'wallet', 'updatedAt']) && d.kind === 'balances'
       && /^\d{4}-\d{2}-\d{2}$/.test(d.asOf) && Array.isArray(d.accounts) && d.accounts.length <= 21 && isPaise(d.total)
-      && [d.investing, d.borrowing].every(m => hasOnly(m, ['in', 'out']) && isPaise(m.in ?? 0) && isPaise(m.out ?? 0));
+      && [d.investing, d.borrowing].every(m => hasOnly(m, ['in', 'out']) && isPaise(m.in ?? 0) && isPaise(m.out ?? 0)) && walletOk;
   }
   if (id.startsWith('m_')) {
     return hasOnly(d, ['kind', 'month', 'inflow', 'outflow', 'income', 'spending', 'inBy', 'outBy', 'byCategory', 'parts', 'updatedAt'])
@@ -300,6 +312,27 @@ function allShapes(label, docs, share, now = NOW) {
   const empty = all.get('m_2026-03');
   eq('entries: a month with none has no parts', [empty.parts, all.has('e_2026-03_1')], [0, false]);
   allShapes('entries', all, eShare);
+  // For Books (from 1.13.0): moves inside the wallet name their other half, and Cash's entries say so.
+  const byId = Object.fromEntries([...part.entries, ...all.get('e_2026-12_1').entries].map(x => [x.id, x]));
+  eq('books: each half of a move between two accounts names the other', [byId['to-sbi'].o, byId['from-hdfc'].o], ['from-hdfc', 'to-sbi']);
+  eq('books: across a month\'s end too', [byId['late-out'].o, byId['late-in'].o], ['late-in', 'late-out']);
+  eq('books: a withdrawal and Cash\'s side of it', [byId['atm'].o, byId['cash-atm'].o], ['cash-atm', 'atm']);
+  eq('books: Cash\'s entries say so, and only they', part.entries.filter(x => x.k).map(x => [x.id, x.k]).sort(), [['cash-atm', 'cash'], ['chai', 'cash']]);
+  ok('books: no other entry is linked', part.entries.filter(x => x.o).every(x => ['to-sbi', 'from-hdfc', 'late-out', 'atm', 'cash-atm'].includes(x.id)));
+  const hdfcOnly = copy(w, { ...eShare, allAccounts: false }, [hdfc]).get('e_2026-11_1').entries;
+  ok('books: a move to an account not shared names nothing', hdfcOnly.every(x => !('o' in x)));
+  const decOnly = copy(w, shareOf('entries', { period: 'from', from: '2026-12' })).get('e_2026-12_1').entries;
+  ok('books: nor one whose other half is in a month not shared', !('o' in decOnly.find(x => x.id === 'late-in')));
+  eq('books: a business says what it is on the balances, nothing more',
+    copy(w, eShare, null, TODAY, { type: 'business', does: 'shop', form: 'partnership', gst: false, gstin: '27AAPFU0939F1ZV', name: 'Northwind' }).get('balances').wallet,
+    { type: 'business', does: 'shop', form: 'partnership', gst: false });
+  eq('books: a business with nothing said is a proprietorship doing something else', copy(w, eShare, null, TODAY, { type: 'business' }).get('balances').wallet,
+    { type: 'business', does: 'other', form: 'proprietorship', gst: false });
+  eq('books: an HUF, and only that', copy(w, eShare, null, TODAY, { type: 'huf', does: 'shop', karta: 'Ravi' }).get('balances').wallet, { type: 'huf' });
+  ok('books: a personal wallet says nothing', !('wallet' in all.get('balances')));
+  const business = copy(w, eShare, null, TODAY, { type: 'business', does: 'freelance', form: 'proprietorship', gst: true });
+  allShapes('a business\'s copy', business, eShare);
+  eq('books: a business\'s "my own account" moves stay own moves when both halves are its own', business.get('m_2026-11').outBy.own, 700000);
   const text = JSON.stringify([...all.values()]);
   ok('entries: no account key or number anywhere in the copy', !text.includes(hdfc) && !text.includes(sbi) && !text.includes('5010012345') && !text.includes('1234') && !text.includes('5678'));
 
@@ -402,7 +435,7 @@ function allShapes(label, docs, share, now = NOW) {
   const next = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + Math.floor(rnd() * 4)); return x.toISOString().slice(0, 10); };
   const kotak = C.accountKey('Kotak Mahindra Bank', '4321');
   const keys = [hdfc, sbi, kotak, 'cash', 'other'];
-  let homeOk = 0, natureOk = 0, pulseOk = 0, entryOk = 0, balanceOk = 0, months = 0, shapes = true;
+  let homeOk = 0, natureOk = 0, pulseOk = 0, entryOk = 0, balanceOk = 0, months = 0, shapes = true, booksOk = 0, netOk = 0;
   for (let n = 0; n < 300; n++) {
     const anchors = {
       [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: money(), asOf: '2026-01-01' },
@@ -463,6 +496,20 @@ function allShapes(label, docs, share, now = NOW) {
       if (rows.length === mine.filter(t => t.date.startsWith(m)).length && new Set(rows.map(x => x.id)).size === rows.length) entryOk++;
     }
     for (const [id, d] of docs) if (!shapeOk(id, d) || !S.docAllowedNow(share, id, NOW)) shapes = false;
+
+    // Books: the person's, from the copy alone, are the owner's for the same accounts (this financial year).
+    const shareRows = C.shareMonths(share, TODAY).flatMap(m => Array.from({ length: docs.get(`m_${m}`).parts }, (_, p) => docs.get(`e_${m}_${p + 1}`).entries).flat());
+    const legacy = C.legacyAccount(anchors);
+    const ownerBooks = C.yearBooks(C.bookEntries({
+      entries: mine, flowOf: w.flowOf, pairs: w.pairs, business: false, payee: t => t.merchant,
+      isCash: t => C.entryAccount(t, legacy) === C.CASH_KEY,
+    }), '2026-04', TODAY);
+    const theirs = C.yearBooks(C.sharedBookEntries(shareRows), '2026-04', TODAY);
+    const figures = b => JSON.stringify([b.totals, b.profit, b.refunds, b.cashReceipts, b.cash]);
+    if (figures(theirs) === figures(ownerBooks)) booksOk++;
+    else if (booksOk + 5 > n) console.log('    books differ:', figures(theirs), figures(ownerBooks));
+    const yearMonths = C.shareMonths(share, TODAY).filter(m => m >= '2026-04');
+    if (theirs.cash.net === sum(yearMonths.map(m => docs.get(`m_${m}`).inflow - docs.get(`m_${m}`).outflow))) netOk++;
   }
   eq('random: balances add up for the accounts chosen, 300 wallets', balanceOk, 300);
   eq('random: each month\'s inflow and outflow are Home\'s for the accounts chosen', homeOk, months);
@@ -470,6 +517,8 @@ function allShapes(label, docs, share, now = NOW) {
   eq('random: income, spending and categories are Pulse\'s', pulseOk, months);
   eq('random: every entry once', entryOk, months);
   ok('random: every document has the rules\' shape and a place the server allows', shapes);
+  eq('random: the person\'s Books from the copy are the owner\'s for the accounts chosen', booksOk, 300);
+  eq('random: a year\'s change in the accounts is its months\' inflow less outflow', netOk, 300);
 }
 
 console.log(`${checks - failures}/${checks} checks passed`);

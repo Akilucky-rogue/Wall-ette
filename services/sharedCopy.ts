@@ -11,7 +11,12 @@
  *                and spending, spending by category
  *   Every entry  also each entry: day, payee as Vault shows it, category,
  *                nature, amount, account name; its note only if the owner
- *                chose to include notes
+ *                chose to include notes; from 1.13.0, for Books, the other
+ *                half of a move inside the wallet when that half is shared
+ *                too, and whether it's in Cash
+ *
+ * A business's or an HUF's wallet says so on the balances (what a business
+ * does and how it's set up, never its GSTIN), so the person sees its Books.
  *
  * Inflow and outflow are Home's (services/cashflow.ts): every rupee in and
  * out of the accounts shared, with money that only moved between two of
@@ -28,7 +33,7 @@ import type { InsidePairs } from './cashflow';
 import type { FlowInfo } from './spend';
 import {
   LIMITS, type CopyDoc, type Level, type Nature, type Period, type ShareBalances, type ShareEntriesPart, type ShareEntry,
-  type ShareMonth,
+  type ShareMonth, type ShareWallet,
 } from './shareTypes';
 
 // As Home reads an entry's day (services/cashflow.ts).
@@ -161,6 +166,15 @@ export interface CopyInput {
   updatedAt: string;
   /** A business's wallet (from 1.13.0): its owner's money shows as capital and drawings. */
   business?: boolean;
+  /** A business's or an HUF's wallet (from 1.13.0), written on the balances so the person sees its Books. */
+  wallet?: ShareWallet;
+}
+
+/** A wallet's kind as the copy carries it: only what Books need. */
+export function shareWallet(w: ShareWallet | undefined): ShareWallet | undefined {
+  if (!w) return undefined;
+  if (w.type === 'huf') return { type: 'huf' };
+  return { type: 'business', does: w.does ?? 'other', form: w.form ?? 'proprietorship', gst: !!w.gst };
 }
 
 /** A category as a map key Firestore takes: never empty, never __reserved__. */
@@ -231,6 +245,8 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
   const months = shareMonths(i.share, i.today);
   const inMonths = new Set(months);
   const out = new Map<string, CopyDoc>();
+  const business = !!i.business || i.wallet?.type === 'business';
+  const wallet = shareWallet(i.wallet);
 
   // ── Balances ──
   const summaries = accountSummaries(i.entries, i.anchors, i.unassignedOpening);
@@ -262,6 +278,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
     borrowing: { in: borrowIn, out: borrowOut },
     updatedAt: i.updatedAt,
   };
+  if (wallet) balances.wallet = wallet;
   out.set('balances', balances);
   if (i.share.level === 'balances') return out;
 
@@ -276,6 +293,8 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
   const monthOfId = new Map(entries.map(t => [t.id, dayOf(t).slice(0, 7)]));
   const accountName = shareAccountNames([...new Set(entries.map(accountOf))], i.anchors);
   const many = accountName.size > 1;
+  // A move's other half is linked when it's shared too (its account and month), for Books.
+  const sharedHalf = (id: string | undefined): boolean => id !== undefined && inMonths.has(monthOfId.get(id) ?? '');
 
   for (const month of months) {
     const list = byMonth.get(month) ?? [];
@@ -286,7 +305,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
       // Left out when both sides of a move inside the wallet are shared, in this month.
       const other = i.pairs.other.get(t.id);
       if (other !== undefined && monthOfId.get(other) === month) continue;
-      const n = natureIn(t, i.flowOf(t), i.pairs, !!i.business);
+      const n = natureIn(t, i.flowOf(t), i.pairs, business);
       const a = paise(t.amount);
       if (t.type === TransactionType.INCOME) { inBy[n] = (inBy[n] ?? 0) + a; inflow += a; }
       else { outBy[n] = (outBy[n] ?? 0) + a; outflow += a; }
@@ -318,13 +337,16 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
             d: dayOf(t),
             p: sharePayee(t),
             c: categoryKey(t.category),
-            n: natureIn(t, i.flowOf(t), i.pairs, !!i.business),
+            n: natureIn(t, i.flowOf(t), i.pairs, business),
             a: paise(t.amount),
             t: t.type === TransactionType.INCOME ? 'i' : 'o',
           };
           if (many) e.ac = accountName.get(accountOf(t)) ?? 'Account';
           const note = i.share.notes ? (t.note ?? '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.note) : '';
           if (note) e.no = note;
+          const other = i.pairs.other.get(t.id);
+          if (sharedHalf(other)) e.o = other!.slice(0, 120);
+          if (accountOf(t) === CASH_KEY) e.k = 'cash';
           return e;
         })
         .sort((x, y) => y.d.localeCompare(x.d) || y.a - x.a || x.id.localeCompare(y.id));

@@ -168,6 +168,12 @@ const keys = e => T.taxLinesOf(e).map(x => x.why ? `${x.key}:${x.why}` : x.key);
   eq('cover: all of a year', T.coverText(p), 'The whole year is shared.');
   eq('cover: some months', T.coverText({ fy: '2026-04', covered: { from: '2026-10', to: '2026-12' }, full: false }), 'Only Oct 2026 to Dec 2026 of this year is shared.');
   eq('cover: none', T.coverText(T.taxPack(entries, '2023-04', months)), 'No months of this year are shared.');
+  const running = { fy: '2026-04', covered: { from: '2026-04', to: '2026-12' }, full: false };
+  eq('cover: a year still running, shared up to now', T.coverText(running, '2026-12-02'), 'The year so far is shared.');
+  eq('cover: a year still running, shared from a later month', T.coverText({ ...running, covered: { from: '2026-06', to: '2026-12' } }, '2026-12-02'), 'Shared from Jun 2026 so far; the year\'s months before it aren\'t.');
+  eq('cover: a year still running, its last months not shared', T.coverText({ ...running, covered: { from: '2026-04', to: '2026-09' } }, '2026-12-02'), 'Only Apr 2026 to Sep 2026 of this year is shared.');
+  eq('cover: a year over, some months', T.coverText(running, '2027-05-01'), 'Only Apr 2026 to Dec 2026 of this year is shared.');
+  eq('cover: yearCover finds the months of the year', T.yearCover('2026-04', ['2026-02', '2026-05', '2026-04', '2027-04']), { fy: '2026-04', covered: { from: '2026-04', to: '2026-05' }, full: false });
   eq('the Act by year', ['2024-04', '2025-04', '2026-04', '2027-04'].map(T.actOf), ['1961', '1961', '2025', '2025']);
 
   const csv = T.taxPackCsv(p);

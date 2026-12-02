@@ -5,9 +5,13 @@ import { dayLabel, fieldClass, Label, money, primaryButton, Sheet } from '../hub
 import { isLive, useQuestions, useShared } from '../../context/SharedContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebase';
-import { copyMonths, entriesCsv, monthEntries, summaryCsv } from '../../services/sharedCopy';
-import { coverText, taxPack, taxPackCsv, taxYears, yearText } from '../../services/taxPack';
+import { copyMonths, entriesCsv, indiaDay, monthEntries, summaryCsv } from '../../services/sharedCopy';
+import { booksCsv, fyName, sharedBookEntries, yearBooks } from '../../services/books';
+import { presumptive, presumptiveRows } from '../../services/presumptive';
+import { coverText, taxPack, taxPackCsv, taxYears, yearCover, yearText } from '../../services/taxPack';
+import type { ShareWallet } from '../../services/shareTypes';
 import { TaxPackLines } from '../TaxPackView';
+import { BooksBody } from '../Books';
 import {
   askQuestion, LIMITS, listenCopy, NATURE_NAMES, type CopyDoc, type Nature, type Share, type ShareBalances,
   type ShareEntry, type ShareMonth,
@@ -17,8 +21,8 @@ import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
 import { monthText, shareLine, StopShareSheet, untilText } from './SharedSheets';
 
-type Tab = 'balances' | 'summary' | 'entries' | 'tax';
-const TAB_NAMES: Record<Tab, string> = { balances: 'Balances', summary: 'Summary', entries: 'Entries', tax: 'Tax pack' };
+type Tab = 'balances' | 'summary' | 'entries' | 'books' | 'tax';
+const TAB_NAMES: Record<Tab, string> = { balances: 'Balances', summary: 'Summary', entries: 'Entries', books: 'Books', tax: 'Tax pack' };
 
 const signed = (paise: number): string => `${paise < 0 ? '−' : ''}${money(paise)}`;
 
@@ -81,7 +85,7 @@ const SharedView: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
     );
   }
 
-  // Every entry adds the tax pack for a CA (services/taxPack.ts).
+  // Every entry adds the tax pack for a CA (services/taxPack.ts), and a business's or an HUF's Books (ShareBody).
   const levels: Tab[] = share.level === 'balances' ? ['balances'] : share.level === 'summary' ? ['balances', 'summary'] : ['balances', 'summary', 'entries', 'tax'];
   return (
     <div className="relative w-full min-h-page max-w-[430px] md:max-w-3xl lg:max-w-5xl mx-auto pb-36 lg:pb-12">
@@ -135,8 +139,15 @@ const SharedView: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
   );
 };
 
-const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; tabs: Tab[]; mine: boolean }> = ({ share, docs, tabs, mine }) => {
-  const [tab, setTab] = useState<Tab>(tabs.includes('entries') ? 'entries' : tabs[tabs.length - 1]);
+const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; tabs: Tab[]; mine: boolean }> = ({ share, docs, tabs: levelTabs, mine }) => {
+  // A business's or an HUF's wallet says so on its balances: at Every entry, its Books too.
+  const wallet = (docs.get('balances') as ShareBalances | undefined)?.wallet;
+  const tabs = useMemo<Tab[]>(
+    () => (wallet && levelTabs.includes('tax') ? [...levelTabs.filter(t => t !== 'tax'), 'books', 'tax'] : levelTabs),
+    [wallet, levelTabs],
+  );
+  const [picked, setTab] = useState<Tab>(levelTabs.includes('entries') ? 'entries' : levelTabs[levelTabs.length - 1]);
+  const tab = tabs.includes(picked) ? picked : tabs.includes('entries') ? 'entries' : tabs[tabs.length - 1];
   const months = useMemo(() => copyMonths(docs).reverse(), [docs]);
   // The newest month with anything in it, to start.
   const [month, setMonth] = useState<string | null>(null);
@@ -175,7 +186,8 @@ const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; ta
       )}
       {tab === 'summary' && shown && <SummaryTab m={docs.get(`m_${shown}`) as ShareMonth} months={months.map(x => docs.get(`m_${x}`) as ShareMonth)} onPick={setMonth} />}
       {tab === 'entries' && shown && <EntriesTab share={share} month={shown} entries={monthEntries(docs, shown)} mine={mine} />}
-      {tab === 'tax' && <TaxTab share={share} docs={docs} />}
+      {tab === 'books' && wallet && <BooksTab share={share} docs={docs} wallet={wallet} />}
+      {tab === 'tax' && <TaxTab share={share} docs={docs} business={wallet?.type === 'business'} />}
       {(tab === 'summary' || tab === 'entries') && (
         <Card className="space-y-2">
           <SectionTitle>Download</SectionTitle>
@@ -375,7 +387,7 @@ const AskSheet: React.FC<{ share: Share; month: string; entry: ShareEntry; onClo
 
 // ── The tax pack (Every entry) ───────────────────────────────────────────────
 
-const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = ({ share, docs }) => {
+const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; business: boolean }> = ({ share, docs, business }) => {
   const id = useId();
   const months = useMemo(() => copyMonths(docs), [docs]);
   const years = useMemo(() => taxYears(months), [months]);
@@ -412,17 +424,78 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = (
       <Card className="space-y-2">
         <h2 className="font-display font-bold text-[17px] text-premium-charcoal">{pack.year}</h2>
         <p className="text-[13px] text-premium-charcoal">
-          Possible items for a CA to check. {coverText(pack)}{share.allAccounts ? '' : ` From ${share.accountNames.join(', ')} only.`}
+          Possible items for a CA to check. {coverText(pack, indiaDay())}{share.allAccounts ? '' : ` From ${share.accountNames.join(', ')} only.`}
         </p>
         <p className="text-[12px] text-muted-taupe">
           Found from {share.ownerName}'s categories and payees, so check each one. Not tax advice: {pack.act === '1961' ? 'Form 16' : 'Form 130'}, the AIS and your judgement decide.
           {pack.act === '2025' ? ' Section numbers are the Income-tax Act, 2025\'s, with the 1961 Act\'s in brackets.' : ''}
         </p>
+        {business && <p className="text-[12px] text-muted-taupe">The business's presumptive income is in Books.</p>}
       </Card>
       <TaxPackLines key={pack.fy} pack={pack} />
       <Card className="space-y-2">
         <SectionTitle>Download</SectionTitle>
         <button onClick={download} className="px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">Tax pack (CSV)</button>
+        {note && <p role="status" className="text-[12px] text-muted-taupe">{note}</p>}
+      </Card>
+    </div>
+  );
+};
+
+// ── A business's or an HUF's Books (Every entry) ─────────────────────────────
+
+const BooksTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; wallet: ShareWallet }> = ({ share, docs, wallet }) => {
+  const id = useId();
+  const business = wallet.type === 'business';
+  const months = useMemo(() => copyMonths(docs), [docs]);
+  const entries = useMemo(() => sharedBookEntries(months.flatMap(m => monthEntries(docs, m))), [docs, months]);
+  const years = useMemo(() => taxYears(months), [months]);
+  const [fy, setFy] = useState<string | null>(null);
+  const shownFy = fy && years.includes(fy) ? fy : years[0] ?? null;
+  const today = indiaDay();
+  const b = useMemo(() => (shownFy ? yearBooks(entries, shownFy, today) : null), [entries, shownFy, today]);
+  const does = wallet.does ?? 'other';
+  const form = wallet.form ?? 'proprietorship';
+  const gst = !!wallet.gst;
+  const pre = useMemo(() => (b && business ? presumptive(b, { does, form, gst }) : null), [b, business, does, form, gst]);
+  const [note, setNote] = useState<string | null>(null);
+  if (!b || !shownFy) return <Card><p className="text-[14px] text-muted-taupe">No months here yet, so no books.</p></Card>;
+  const name = (y: string) => (business ? fyName(y) : yearText(y));
+
+  const download = async () => {
+    const { csv, rows } = booksCsv(b, entries, business ? 'business' : 'huf', pre ? presumptiveRows(pre) : []);
+    const who = share.ownerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'shared';
+    try {
+      const how = await exportFile(`wall-ette-${who}-books-${shownFy.slice(0, 4)}.csv`, 'text/csv;charset=utf-8;', csv);
+      setNote(`${rows} rows ${how === 'downloaded' ? 'downloaded' : 'ready to save or send'}.`);
+    } catch {
+      setNote("Couldn't save the file. Try again.");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {years.length > 1 && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="text-[12px] font-semibold text-muted-taupe">Year</label>
+          <select id={id} value={shownFy} onChange={e => { tick(); setFy(e.target.value); setNote(null); }} className="bg-white border border-black/[0.08] rounded-full px-3 py-1.5 text-[14px] font-semibold text-premium-charcoal shadow-soft">
+            {years.map(y => <option key={y} value={y}>{name(y)}</option>)}
+          </select>
+        </div>
+      )}
+      <Card className="space-y-2">
+        <h2 className="font-display font-bold text-[17px] text-premium-charcoal">{name(shownFy)}</h2>
+        <p className="text-[13px] text-premium-charcoal">
+          {share.ownerName}'s {business ? 'books' : 'income and outgoings'} from the entries shared. {coverText(yearCover(shownFy, months), today)}{share.allAccounts ? '' : ` From ${share.accountNames.join(', ')} only.`}
+        </p>
+        <p className="text-[12px] text-muted-taupe">
+          On a cash basis, from {share.ownerName}'s categories: money in and out in the year. Not accounting or tax advice.
+        </p>
+      </Card>
+      <BooksBody b={b} business={business} pre={pre} />
+      <Card className="space-y-2">
+        <SectionTitle>Download</SectionTitle>
+        <button onClick={download} className="px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">Books (CSV)</button>
         {note && <p role="status" className="text-[12px] text-muted-taupe">{note}</p>}
       </Card>
     </div>

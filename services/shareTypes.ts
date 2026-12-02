@@ -6,6 +6,8 @@
  * services/shareStore.ts reads and writes these in Firestore.
  */
 
+import type { BusinessDoes, BusinessForm } from './profileTypes';
+
 /** As the server and the rules have them (functions/src/shared.ts, firestore.rules). */
 export const LIMITS = {
   free: 3, accounts: 20, monthsBack: 36, entriesPerPart: 2000, parts: 20, categories: 60,
@@ -64,6 +66,19 @@ export const NATURE_NAMES: Record<Nature, string> = {
   other: 'Other',
 };
 
+/**
+ * A business's or an HUF's wallet (from 1.13.0), so the person it's shared
+ * with sees its Books: what a business does and how it's set up decide which
+ * presumptive scheme may fit (services/presumptive.ts). Never its GSTIN.
+ */
+export interface ShareWallet {
+  type: 'business' | 'huf';
+  does?: BusinessDoes;
+  form?: BusinessForm;
+  /** Registered for GST. */
+  gst?: boolean;
+}
+
 /** Amounts in paise throughout. */
 export interface ShareBalances {
   kind: 'balances';
@@ -75,6 +90,8 @@ export interface ShareBalances {
   /** Over the share's months. */
   investing: { in: number; out: number };
   borrowing: { in: number; out: number };
+  /** A business's or an HUF's wallet (from 1.13.0). */
+  wallet?: ShareWallet;
   updatedAt: string;
 }
 
@@ -94,7 +111,12 @@ export interface ShareMonth {
   updatedAt: string;
 }
 
-/** One entry: id, day, payee, category, nature, amount, in or out, account name, note. */
+/**
+ * One entry: id, day, payee, category, nature, amount, in or out, account
+ * name, note; from 1.13.0 also o, the other half of a move between two of
+ * the accounts shared (or to and from Cash, or sent back) when that half is
+ * shared too, and k 'cash' for an entry in Cash, for Books.
+ */
 export interface ShareEntry {
   id: string;
   d: string;
@@ -105,6 +127,8 @@ export interface ShareEntry {
   t: 'i' | 'o';
   ac?: string;
   no?: string;
+  o?: string;
+  k?: 'cash';
 }
 
 export interface ShareEntriesPart {

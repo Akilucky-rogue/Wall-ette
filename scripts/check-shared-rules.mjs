@@ -13,7 +13,8 @@
  *   - the copy: written by anyone but the owner; a document above the
  *     share's level or outside its months; one out of shape (other fields,
  *     amounts that aren't whole paise, a month that isn't its own, too many
- *     entries, categories, parts or accounts); read by anyone but the owner
+ *     entries, categories, parts or accounts; a wallet that isn't a
+ *     business's or an HUF's, or with a GSTIN); read by anyone but the owner
  *     and, until the share ends, the person it's for
  *   - questions: asked by anyone but that person while it lasts, or with an
  *     answer, or too long; answered by anyone but the owner, or with the
@@ -194,6 +195,22 @@ await refused('balances in rupees, not whole paise', S.writeCopyDoc(A, 's1', 'ba
 await refused('balances with 22 accounts', S.writeCopyDoc(A, 's1', 'balances', { ...balances, accounts: Array.from({ length: 22 }, (_, i) => ({ n: `A${i}`, k: 'bank', b: 0 })) }));
 await refused('balances on a day that isn\'t one', S.writeCopyDoc(A, 's1', 'balances', { ...balances, asOf: 'yesterday' }));
 await refused('investing with another field', S.writeCopyDoc(A, 's1', 'balances', { ...balances, investing: { in: 0, out: 0, gain: 5 } }));
+// A business's or an HUF's wallet (from 1.13.0): its kind for Books, never its GSTIN.
+const businessCopy = S.buildCopy({
+  share: s1, keys: null, entries: ledger, counted: ledger.filter(t => flowOf(t).flow !== 'moved'), flowOf, anchors,
+  unassignedOpening: 0, pairs: S.insidePairs([], new Map(), new Map()), today, updatedAt: new Date().toISOString(),
+  wallet: { type: 'business', does: 'freelance', form: 'proprietorship', gst: true },
+});
+eq('a business\'s copy says what it is', businessCopy.get('balances').wallet, { type: 'business', does: 'freelance', form: 'proprietorship', gst: true });
+await allowed('balances of a business', S.writeCopyDoc(A, 's1', 'balances', businessCopy.get('balances')));
+await allowed('balances of an HUF', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'huf' } }));
+await refused('a business\'s GSTIN', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'shop', form: 'llp', gstin: '27AAPFU0939F1ZV' } }));
+await refused('a wallet that isn\'t a business\'s or an HUF\'s', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'family' } }));
+await refused('a business that does something unknown', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'mining', form: 'llp' } }));
+await refused('a business set up some other way', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'shop', form: 'company' } }));
+await refused('an HUF with a business\'s details', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'huf', does: 'shop' } }));
+await refused('GST as a word', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'shop', form: 'llp', gst: 'yes' } }));
+await allowed('and back to the personal copy', S.writeCopyDoc(A, 's1', 'balances', balances));
 await refused('a month under another month\'s name', S.writeCopyDoc(A, 's1', 'm_2026-10', monthDoc('2026-11')));
 await refused('a month with an amount in rupees', S.writeCopyDoc(A, 's1', 'm_2026-11', { ...nov, inflow: 900.5 }));
 await refused('a month with an amount past ₹1,000 crore', S.writeCopyDoc(A, 's1', 'm_2026-11', { ...nov, outflow: 100_000_000_001 }));

@@ -20,6 +20,8 @@
  *     entry, formulas written as text)
  *   - a Shared copy of a business shows its owner's money as capital and
  *     drawings
+ *   - an entry in Cash says so, and receipts into Cash are the year's cash
+ *     receipts (for presumptive income, scripts/check-presumptive.mjs)
  *
  * Usage (after `npm ci`): node scripts/check-books.mjs
  * Exits with code 1 if any check fails.
@@ -174,6 +176,8 @@ function ok(label, cond) { checks++; if (!cond) { failures++; console.log(`  FAI
   const pairs = B.insidePairs([], new Map(), new Map());
   const entries = B.bookEntries({ entries: list, flowOf, pairs, business: true, payee: t => t.merchant });
   eq('the owner\'s money from a rule and from a category', entries.map(x => `${x.id}:${x.n}`), ['a:income', 'b:spending', 'c:owner', 'd:owner']);
+  const marked = B.bookEntries({ entries: list, flowOf, pairs, business: true, payee: t => t.merchant, isCash: t => t.id === 'a' });
+  eq('an entry in Cash says so, for presumptive income', [marked.filter(x => x.cash).map(x => x.id), B.yearBooks(marked, '2026-04', '2026-12-02').cashReceipts], [['a'], 50_000_00]);
   const b = B.yearBooks(entries, '2026-04', '2026-12-02');
   eq('its books', [b.profit, b.cash.financing.capital, b.cash.financing.drawings, b.cash.net], [42_000_00, 30_000_00, 20_000_00, 52_000_00]);
 

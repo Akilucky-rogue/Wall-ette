@@ -68,7 +68,8 @@ const LINES: LineDef[] = [
     note: () => 'Taxed as income. Savings account interest up to ₹10,000 may be deducted, or for those 60 and over interest on any deposit up to ₹50,000.' },
   { key: 'dividends', group: 'income', title: 'Dividends', note: () => 'Taxed as income; the company may have deducted tax.' },
   { key: 'rentIn', group: 'income', title: 'Rent received', note: () => 'Taxed as income from house property.' },
-  { key: 'fees', group: 'income', title: 'Fees and sales', note: () => 'Receipts from work outside a job or from a business: the gross receipts business or profession income starts from.' },
+  { key: 'fees', group: 'income', title: 'Fees and sales',
+    note: act => `Receipts from work outside a job or from a business: the gross receipts business or profession income starts from. A small business or a listed profession may declare a set share of them as income instead (${act === '1961' ? 'section 44AD or 44ADA' : 'section 58, was 44AD and 44ADA'}).` },
   { key: 'invested', group: 'investments', title: 'Investments bought', note: () => 'For capital gains later: each purchase\'s date and cost.' },
   { key: 'redeemed', group: 'investments', title: 'Investments sold or redeemed',
     note: () => 'The gain is taxed, not the amount: the broker\'s or fund\'s capital gains statement has it.' },
@@ -194,6 +195,13 @@ export interface TaxPack {
   lines: TaxLine[];
 }
 
+/** Which months of a financial year some months hold: first and last, and whether all twelve. */
+export function yearCover(fyStart: string, months: readonly string[]): Pick<TaxPack, 'fy' | 'covered' | 'full'> {
+  const first = monthIndex(fyStart);
+  const held = months.filter(m => { const i = monthIndex(m); return i >= first && i < first + 12; }).sort();
+  return { fy: fyStart, covered: held.length ? { from: held[0], to: held[held.length - 1] } : null, full: held.length === 12 };
+}
+
 /**
  * The year's lines from a share's entries (any months; those outside the
  * year are left out). `months`: the months the share holds, for what the
@@ -203,7 +211,7 @@ export function taxPack(entries: readonly ShareEntry[], fyStart: string, months:
   const act = actOf(fyStart);
   const first = monthIndex(fyStart);
   const inYear = (m: string) => { const i = monthIndex(m); return i >= first && i < first + 12; };
-  const held = months.filter(inYear).sort();
+  const cover = yearCover(fyStart, months);
   const lines = new Map<TaxKey, TaxLine>(LINES.map(l => [l.key, {
     key: l.key, group: l.group, title: l.title, section: sectionText(l.key, act), note: l.note(act), total: 0, entries: [],
   }]));
@@ -215,21 +223,22 @@ export function taxPack(entries: readonly ShareEntry[], fyStart: string, months:
       line.entries.push(why ? { e, why } : { e });
     }
   }
-  return {
-    fy: fyStart,
-    act,
-    year: yearText(fyStart),
-    covered: held.length ? { from: held[0], to: held[held.length - 1] } : null,
-    full: held.length === 12,
-    lines: [...lines.values()],
-  };
+  return { fy: fyStart, act, year: yearText(fyStart), covered: cover.covered, full: cover.full, lines: [...lines.values()] };
 }
 
-/** "Apr 2026 to Dec 2026", and whether the year has months still to come. */
-export function coverText(p: Pick<TaxPack, 'fy' | 'covered' | 'full'>): string {
+/**
+ * Which months of the year are shared, in words. With `today`, a year still
+ * running whose months are shared up to now reads "so far", not "only".
+ */
+export function coverText(p: Pick<TaxPack, 'fy' | 'covered' | 'full'>, today?: string): string {
   if (!p.covered) return 'No months of this year are shared.';
   if (p.full) return 'The whole year is shared.';
   const { from, to } = p.covered;
+  const now = today?.slice(0, 7);
+  const running = !!now && now >= p.fy && now <= monthOf(monthIndex(p.fy) + 11);
+  if (running && to === now) {
+    return from === p.fy ? 'The year so far is shared.' : `Shared from ${monthText(from)} so far; the year's months before it aren't.`;
+  }
   return from === to ? `Only ${monthText(from)} of this year is shared.` : `Only ${monthText(from)} to ${monthText(to)} of this year is shared.`;
 }
 

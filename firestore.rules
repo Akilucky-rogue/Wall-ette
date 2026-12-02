@@ -550,14 +550,25 @@ service cloud.firestore {
     function shareInOut(m) {
       return m is map && m.keys().hasOnly(['in', 'out']) && sharePaise(m.get('in', 0)) && sharePaise(m.get('out', 0));
     }
+    // A business's or an HUF's wallet (from 1.13.0), for its Books: what a
+    // business does and how it's set up, and whether it has GST; no GSTIN.
+    function shareWallet(w) {
+      return w is map && w.keys().hasOnly(['type', 'does', 'form', 'gst'])
+          && (w.type == 'huf' ? w.keys().hasOnly(['type'])
+              : (w.type == 'business'
+                 && w.get('does', 'other') in ['freelance', 'professional', 'agency', 'shop', 'other']
+                 && w.get('form', 'proprietorship') in ['proprietorship', 'partnership', 'llp']
+                 && w.get('gst', false) is bool));
+    }
     function shareDocShape(docId, d) {
       return d.updatedAt is string && (
         (docId == 'balances'
-          && d.keys().hasOnly(['kind', 'asOf', 'accounts', 'total', 'investing', 'borrowing', 'updatedAt'])
+          && d.keys().hasOnly(['kind', 'asOf', 'accounts', 'total', 'investing', 'borrowing', 'wallet', 'updatedAt'])
           && d.kind == 'balances'
           && d.asOf is string && d.asOf.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && d.accounts is list && d.accounts.size() <= 21
-          && sharePaise(d.total) && shareInOut(d.investing) && shareInOut(d.borrowing))
+          && sharePaise(d.total) && shareInOut(d.investing) && shareInOut(d.borrowing)
+          && (!('wallet' in d) || shareWallet(d.wallet)))
         || (docId.matches('^m_.*')
           && d.keys().hasOnly(['kind', 'month', 'inflow', 'outflow', 'income', 'spending', 'inBy', 'outBy', 'byCategory', 'parts', 'updatedAt'])
           && d.kind == 'month' && d.month == docId.split('_')[1]

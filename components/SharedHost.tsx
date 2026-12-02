@@ -8,6 +8,7 @@ import { insidePairs, type InsidePairs } from '../services/cashflow';
 import { db } from '../services/firebase';
 import { buildCopy, copyPlan, copySignature, indiaDay } from '../services/sharedCopy';
 import { copyDocs, deleteCopyDoc, writeCopyDoc, type Share } from '../services/shareStore';
+import type { ShareWallet } from '../services/shareTypes';
 import type { FlowInfo } from '../services/spend';
 import type { Transaction } from '../types';
 import { log } from '../utils/log';
@@ -24,8 +25,8 @@ interface Inputs {
   anchors: AccountAnchors;
   unassignedOpening: number;
   pairs: InsidePairs;
-  /** A business's wallet (from 1.13.0): its owner's money is capital and drawings. */
-  business: boolean;
+  /** A business's or an HUF's wallet (from 1.13.0): its owner's money is capital and drawings, and the person sees its Books. */
+  wallet: ShareWallet | undefined;
 }
 
 /**
@@ -43,7 +44,14 @@ const SharedHost: React.FC = () => {
   const { owned, keys, keysLoaded } = useShared();
   const { ledger, counted, flowOf, accounts, unassignedOpening, cashMoves, ownPairs, reversedPairs, walletLoaded } = useWallet();
   const { active: profileOpen, activeProfile } = useProfiles();
-  const business = activeProfile?.type === 'business';
+  const type = activeProfile?.type;
+  const does = activeProfile?.does;
+  const form = activeProfile?.form;
+  const gst = !!activeProfile?.gstin;
+  const wallet = useMemo<ShareWallet | undefined>(
+    () => (type === 'business' ? { type, does, form, gst } : type === 'huf' ? { type } : undefined),
+    [type, does, form, gst],
+  );
   const uid = user?.uid ?? null;
 
   // The shares of the wallet that's open, still running (one past its end waits for the server to end it).
@@ -58,7 +66,7 @@ const SharedHost: React.FC = () => {
 
   useEffect(() => {
     if (!uid || !walletLoaded || !keysLoaded || shares.length === 0) { latest.current = null; return; }
-    latest.current = { shares, keys, ledger, counted, flowOf, anchors: accounts, unassignedOpening, pairs, business };
+    latest.current = { shares, keys, ledger, counted, flowOf, anchors: accounts, unassignedOpening, pairs, wallet };
     const timer = window.setTimeout(() => { void sync(); }, SETTLE_MS);
     return () => window.clearTimeout(timer);
 
@@ -75,7 +83,7 @@ const SharedHost: React.FC = () => {
         running.current = false;
       }
     }
-  }, [uid, walletLoaded, keysLoaded, shares, keys, ledger, counted, flowOf, accounts, unassignedOpening, pairs, business]);
+  }, [uid, walletLoaded, keysLoaded, shares, keys, ledger, counted, flowOf, accounts, unassignedOpening, pairs, wallet]);
 
   async function syncShare(share: Share, i: Inputs): Promise<void> {
     // A share of some accounts: none written until this device knows which.
@@ -99,7 +107,7 @@ const SharedHost: React.FC = () => {
         anchors: i.anchors,
         unassignedOpening: i.unassignedOpening,
         pairs: i.pairs,
-        business: i.business,
+        wallet: i.wallet,
         today: indiaDay(),
         updatedAt: new Date().toISOString(),
       });

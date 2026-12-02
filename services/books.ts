@@ -23,7 +23,7 @@
 import { TransactionType, type Transaction } from '../types';
 import type { InsidePairs } from './cashflow';
 import { natureIn } from './sharedCopy';
-import { NATURE_NAMES, type Nature } from './shareTypes';
+import { NATURE_NAMES, type Nature, type ShareEntry } from './shareTypes';
 import type { FlowInfo } from './spend';
 
 /** One entry as the books read it. */
@@ -39,6 +39,8 @@ export interface BookEntry {
   t: 'i' | 'o';
   /** The other half of a move between two of the wallet's own accounts (or to Cash, or sent back), if it is one. */
   other?: string;
+  /** In Cash (for presumptive income's cash receipts). */
+  cash?: boolean;
 }
 
 /** The wallet's entries as the books read them (from its `ledger`). */
@@ -48,6 +50,8 @@ export function bookEntries(i: {
   pairs: InsidePairs;
   business: boolean;
   payee: (t: Transaction) => string;
+  /** Whether an entry is in Cash. */
+  isCash?: (t: Transaction) => boolean;
 }): BookEntry[] {
   return i.entries.map(t => {
     const e: BookEntry = {
@@ -61,9 +65,23 @@ export function bookEntries(i: {
     };
     const other = i.pairs.other.get(t.id);
     if (other !== undefined) e.other = other;
+    if (i.isCash?.(t)) e.cash = true;
     return e;
   });
 }
+
+/**
+ * A Shared copy's entries as the books read them (services/sharedCopy.ts):
+ * the same day, payee, category, nature and amount, the other half of a move
+ * between two of the accounts shared, and whether it's in Cash.
+ */
+export const sharedBookEntries = (entries: readonly ShareEntry[]): BookEntry[] =>
+  entries.map(e => {
+    const b: BookEntry = { id: e.id, d: e.d, p: e.p, c: e.c, n: e.n, a: e.a, t: e.t };
+    if (e.o !== undefined) b.other = e.o;
+    if (e.k === 'cash') b.cash = true;
+    return b;
+  });
 
 // ── The year ────────────────────────────────────────────────────────────────
 
@@ -106,6 +124,8 @@ export interface YearBooks {
   refunds: number;
   taxes: BookLine[];
   totals: { receipts: number; otherIncome: number; expenses: number; taxes: number };
+  /** Receipts that came into Cash (for presumptive income, services/presumptive.ts). */
+  cashReceipts: number;
   /** Receipts and other income less expenses (net of refunds). */
   profit: number;
   cash: {
@@ -138,6 +158,7 @@ export function yearBooks(entries: readonly BookEntry[], fy: string, today: stri
   const expenses = new Map<string, BookLine>();
   const taxes = new Map<string, BookLine>();
   let refunds = 0;
+  let cashReceipts = 0;
   const cash = {
     investing: { bought: 0, sold: 0 },
     financing: { capital: 0, drawings: 0, borrowed: 0, repaid: 0 },
@@ -155,7 +176,10 @@ export function yearBooks(entries: readonly BookEntry[], fy: string, today: stri
     net += isIn ? e.a : -e.a;
     switch (e.n) {
       case 'income':
-        if (isIn) add(OTHER_INCOME.has(e.c) ? otherIncome : receipts, e.c === 'Transfer In' || e.c === 'Uncategorized' || e.c === 'Other' ? 'Other receipts' : e.c, e.a);
+        if (!isIn) break;
+        if (OTHER_INCOME.has(e.c)) { add(otherIncome, e.c, e.a); break; }
+        add(receipts, e.c === 'Transfer In' || e.c === 'Uncategorized' || e.c === 'Other' ? 'Other receipts' : e.c, e.a);
+        if (e.cash) cashReceipts += e.a;
         break;
       case 'refund':
         refunds += isIn ? e.a : -e.a;
@@ -190,6 +214,7 @@ export function yearBooks(entries: readonly BookEntry[], fy: string, today: stri
     refunds,
     taxes: tx,
     totals,
+    cashReceipts,
     profit,
     cash: { operating: profit - totals.taxes, ...cash, net },
   };
@@ -211,8 +236,12 @@ const csvSafe = (s: string): string => csvCell(/^[=+\-@\t\r]/.test(s) ? `'${s}` 
 const rupees = (p: number): string => (p / 100).toFixed(2);
 const NATURE_WORD: Partial<Record<Nature, string>> = NATURE_NAMES;
 
-/** The year's books as rows (section, line, amount), then every entry in it with where it went. */
-export function booksCsv(b: YearBooks, entries: readonly BookEntry[], kind: 'business' | 'huf'): { csv: string; rows: number } {
+/**
+ * The year's books as rows (section, line, amount), then every entry in it
+ * with where it went. `extra`: more rows after the cash flow (a business's
+ * presumptive income, services/presumptive.ts).
+ */
+export function booksCsv(b: YearBooks, entries: readonly BookEntry[], kind: 'business' | 'huf', extra: readonly (readonly [string, string, number])[] = []): { csv: string; rows: number } {
   const words = kind === 'business'
     ? { receipts: 'Receipts', expenses: 'Expenses', profit: b.profit >= 0 ? 'Profit' : 'Loss' }
     : { receipts: 'Income', expenses: 'Outgoings', profit: 'Left over' };
@@ -234,6 +263,7 @@ export function booksCsv(b: YearBooks, entries: readonly BookEntry[], kind: 'bus
   line('Cash flow', 'Other money in', b.cash.other.in);
   line('Cash flow', 'Other money out', -b.cash.other.out);
   line('Cash flow', 'Net change', b.cash.net);
+  for (const [section, label, amount] of extra) line(section, label, amount);
   const head = ['Section', 'Line', 'Amount (INR)'];
   const first = monthIndex(b.fy);
   const inYear = (d: string) => { const i = monthIndex(d.slice(0, 7)); return i >= first && i < first + 12; };

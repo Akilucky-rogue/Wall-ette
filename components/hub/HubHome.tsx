@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import HomeBar from '../HomeBar';
+import { TopBarRow } from '../HomeBar';
+import { SPLIT_NAME } from '../../utils/platform';
 import type { AppScreen } from '../../types';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';
@@ -23,7 +24,7 @@ const HubHome: React.FC<{
   uid: string;
   hub: HubState;
   onOpenGroup: (groupId: string) => void;
-  /** Home's bar: switching back to Personal, and the bell. */
+  /** The bar's bell, and Split's links to the rest of the app. */
   onNavigate: (screen: AppScreen) => void;
 }> = ({ uid, hub, onOpenGroup, onNavigate }) => {
   const [sheet, setSheet] = useState<null | 'group' | 'pair' | 'upi'>(null);
@@ -55,10 +56,16 @@ const HubHome: React.FC<{
   const empty = !hub.loading && hub.groups.length === 0;
 
   return (
-    // Home's width, so the bar (and its switch) stays put between Personal and Hub.
+    // A tab of its own from 1.13.0 (Home's third mode until then): its title
+    // and the bell, without Home's Personal and Family switch.
     <div className="relative w-full min-h-page max-w-[430px] md:max-w-3xl lg:max-w-6xl mx-auto pb-36 lg:pb-12">
       <Garden />
-      <HomeBar mode="hub" onNavigate={onNavigate} />
+      <div className="bg-zen-bg/80 backdrop-blur-md px-6 pt-5 md:pt-6 pb-2 lg:px-8 page-head sticky top-0 z-30">
+        <TopBarRow
+          onNavigate={onNavigate}
+          lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">{SPLIT_NAME}</h1>}
+        />
+      </div>
 
       <div className="px-5 lg:px-8 pt-3 space-y-5 max-w-3xl">
         {hub.loading && hub.groups.length === 0 && (

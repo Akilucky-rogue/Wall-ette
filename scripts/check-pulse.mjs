@@ -41,6 +41,10 @@ const eq = (label, actual, expected) => {
   const a = JSON.stringify(actual), e = JSON.stringify(expected);
   if (a !== e) { failures++; if (failures <= 40) console.log(`  FAIL ${label}: got ${a}, expected ${e}`); }
 };
+const ok = (label, cond) => {
+  checks++;
+  if (!cond) { failures++; if (failures <= 40) console.log(`  FAIL ${label}`); }
+};
 const near = (label, actual, expected, tol = 0.005) => {
   checks++;
   if (!(Math.abs(actual - expected) <= tol)) { failures++; if (failures <= 40) console.log(`  FAIL ${label}: got ${actual}, expected ${expected}`); }
@@ -211,6 +215,13 @@ for (let run = 0; run < 300; run++) {
     near(`${tag} month column`, res.months[5].spent, spent);
     eq(`${tag} split shares`, res.split.shares.reduce((s, v) => s + v, 0), spent > 0 ? 100 : 0);
     eq(`${tag} category shares`, res.categories.reduce((s, c) => s + c.share, 0), spent > 0 ? 100 : 0);
+    // Each category's top payees (Categories, from 1.13.0): at most five, largest first, inside the category's total
+    for (const c of res.categories) {
+      ok(`${tag} ${c.name}: at most 5 payees, largest first`, c.payees.length <= 5 && c.payees.every((p, i, all) => i === 0 || all[i - 1].amount >= p.amount));
+      const top = c.payees.reduce((s, p) => s + p.amount, 0);
+      ok(`${tag} ${c.name}: payees within the category`, top <= c.amount + 1e-6 && c.payees.reduce((s, p) => s + p.count, 0) <= c.count);
+      if (c.payees.length < 5) near(`${tag} ${c.name}: every payee listed adds up`, top, c.amount);
+    }
     eq(`${tag} kept %`, res.keptPct, cameIn > 0 ? Math.round(((cameIn - spent) / cameIn) * 100) : null);
     const through = res.pace.through;
     if (through > 0) near(`${tag} line at its end`, res.pace.now[through - 1], res.daily.slice(0, through).reduce((s, v) => s + v, 0));

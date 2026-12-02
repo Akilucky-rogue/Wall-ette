@@ -36,7 +36,7 @@ interface SpendAnalysisProps {
 }
 
 const PAGE_TITLE: Record<PulsePage, string> = {
-  hub: 'Pulse', trends: 'Trends', categories: 'Categories', recurring: 'Recurring', health: 'Insights',
+  hub: 'Pulse', trends: 'Trends', categories: 'Categories', recurring: 'Recurring', health: 'Overview',
 };
 
 const TONE: Record<Insight['tone'], { tint: string; group: string }> = {
@@ -48,14 +48,16 @@ const TONE: Record<Insight['tone'], { tint: string; group: string }> = {
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-/** Pulse's own quick services, as Home has them: the pages that go deeper (the web app after 1.9.0, both apps from 1.10.0). */
+/**
+ * Pulse's own quick services, as Home has them: the pages that go deeper (the
+ * web app after 1.9.0, both apps from 1.10.0). From 1.13.0 Category split is
+ * part of Categories, Money moved lives in Vault, and Insights is Overview.
+ */
 const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint: string }[] = [
-  { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean' },
+  { screen: AppScreen.PULSE_HEALTH, title: 'Overview', icon: 'summarize', tint: 'bg-sand-light text-sand-ink' },
   { screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage' },
+  { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean' },
   { screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender' },
-  { screen: AppScreen.PULSE_HEALTH, title: 'Insights', icon: 'lightbulb', tint: 'bg-sand-light text-sand-ink' },
-  { screen: AppScreen.MONEY_MOVED, title: 'Money moved', icon: 'swap_horiz', tint: 'bg-rose-light text-rose' },
-  { screen: AppScreen.CATEGORY_SPLIT, title: 'Category split', icon: 'pie_chart', tint: 'bg-blue-zen-light text-blue-zen' },
 ];
 
 const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' }) => {
@@ -229,9 +231,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         </div>
         <div className="grid grid-cols-2 gap-2.5 mt-3">
           <Pocket
-            label="Came in" icon="south_west"
+            label="Income" icon="south_west"
             value={`+${formatAmountCompact(r.cameIn)}`}
-            note={r.cameIn > 0 ? (r.kept >= 0 ? `Kept ${formatAmountCompact(r.kept)}, ${keptShare(r.kept, r.cameIn)}` : `${formatAmountCompact(-r.kept)} more out`) : 'Nothing yet'}
+            note={r.cameIn > 0 ? (r.kept >= 0 ? `Kept ${formatAmountCompact(r.kept)}, ${keptShare(r.kept, r.cameIn)}` : `${formatAmountCompact(-r.kept)} over income`) : 'Nothing yet'}
           />
           {r.isCurrent ? (
             p.projected !== null ? (
@@ -245,7 +247,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
         </div>
     </>
   );
-  // Each account's card in the stack: its spending for the month, what came in, and how it's going.
+  // Each account's card in the stack: its spending for the month, its income, and how it's going.
   const accountSlides = accountPulses.map(({ place: pl, r: ar }) => {
     const ap = ar.pace;
     const aToday = ar.isCurrent && ap.today ? ar.daily[ap.today - 1] ?? 0 : 0;
@@ -270,9 +272,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           </div>
           <div className="relative grid grid-cols-2 gap-2.5 mt-3">
             <Pocket
-              label="Came in" icon="south_west"
+              label="Income" icon="south_west"
               value={`+${formatAmountCompact(ar.cameIn)}`}
-              note={ar.cameIn > 0 ? (ar.kept >= 0 ? `Kept ${formatAmountCompact(ar.kept)}, ${keptShare(ar.kept, ar.cameIn)}` : `${formatAmountCompact(-ar.kept)} more out`) : 'Nothing yet'}
+              note={ar.cameIn > 0 ? (ar.kept >= 0 ? `Kept ${formatAmountCompact(ar.kept)}, ${keptShare(ar.kept, ar.cameIn)}` : `${formatAmountCompact(-ar.kept)} over income`) : 'Nothing yet'}
             />
             {ar.isCurrent ? (
               ap.projected !== null ? (
@@ -311,7 +313,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
           services sit; on phones and tablets, further down (CSS order). */}
       <nav className="lg:col-span-5 lg:order-2 order-last lg:pt-0" aria-label="Dive deep">
           <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5 mt-2 lg:mt-0">Dive deep</h3>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             {DIVE_DEEP.map(t => (
               <button
                 key={t.screen}
@@ -333,7 +335,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
 
       {/* What stands out: the top findings */}
       <Card className="lg:col-span-5 lg:order-4 lg:row-span-2">
-        <SectionTitle action={r.insights.length > 0 ? { label: 'All insights', onClick: () => onNavigate(AppScreen.PULSE_HEALTH) } : undefined}>
+        <SectionTitle action={r.insights.length > 0 ? { label: 'Overview', onClick: () => onNavigate(AppScreen.PULSE_HEALTH) } : undefined}>
           What stands out
         </SectionTitle>
         {empty ? (
@@ -553,6 +555,98 @@ const Trends: React.FC<{
 
 // ── Categories ────────────────────────────────────────────────────────────
 
+// The chart's colours, in order of size (Category split's, until 1.13.0).
+const CAT_COLORS = ['var(--sage)', 'var(--rose)', 'var(--lavender)', 'var(--ocean)', 'var(--sand)', '#E8C1A0', '#AED5D5', '#C5B8D9'];
+const sharePct = (share: number, amount: number) => (share === 0 && amount > 0 ? 'under 1%' : `${share}%`);
+
+/**
+ * Where the month's spending went (from 1.13.0, what Category split showed on
+ * a screen of its own): a ring of the categories, and the list. Opening a
+ * category, on the ring or the list, shows its top payees.
+ */
+const CategoryBreakdown: React.FC<{ r: PulseResult; className?: string }> = ({ r, className = '' }) => {
+  const { formatWhole, formatAmountCompact } = useWallet();
+  const [open, setOpen] = useState<string | null>(null);
+  const cats = r.categories;
+  const chosen = cats.find(c => c.name === open) ?? null;
+  const R = 74, SW = 24, C = 2 * Math.PI * R;
+  let acc = 0;
+  const arcs = cats.map((c, i) => {
+    const len = r.spent > 0 ? (c.amount / r.spent) * C : 0;
+    const arc = { name: c.name, color: CAT_COLORS[i % CAT_COLORS.length], len, offset: acc };
+    acc += len;
+    return arc;
+  });
+  const toggle = (name: string) => { tick(); setOpen(o => (o === name ? null : name)); };
+  return (
+    <Card className={className}>
+      <SectionTitle aside={cats.length > 0 ? `${cats.length} ${cats.length === 1 ? 'category' : 'categories'}` : undefined}>By category</SectionTitle>
+      {cats.length === 0 ? (
+        <p className="text-[13px] text-muted-taupe leading-relaxed">No spending in {r.name} yet.</p>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-[176px_1fr] sm:items-start">
+          <div className="relative w-[176px] h-[176px] mx-auto" role="img" aria-label={`Spending in ${r.name} by category`}>
+            <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90" aria-hidden="true">
+              {arcs.map(a => (
+                <circle
+                  key={a.name}
+                  cx="100" cy="100" r={R} fill="none"
+                  stroke={a.color}
+                  strokeWidth={open === a.name ? SW + 6 : SW}
+                  strokeDasharray={`${Math.max(0.5, a.len - 1.5)} ${C - Math.max(0.5, a.len - 1.5)}`}
+                  strokeDashoffset={-a.offset}
+                  opacity={open && open !== a.name ? 0.25 : 1}
+                  onClick={() => toggle(a.name)}
+                  className="cursor-pointer transition-all duration-200"
+                />
+              ))}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-7 text-center">
+              <span className="text-[9px] font-medium uppercase tracking-[0.15em] text-muted-taupe truncate max-w-full">{chosen ? chosen.name : 'Spent'}</span>
+              <span className="text-[20px] font-semibold tabular-nums text-premium-charcoal">{formatWhole(chosen ? chosen.amount : r.spent)}</span>
+              <span className="text-[10px] font-semibold text-muted-taupe">{chosen ? sharePct(chosen.share, chosen.amount) : r.name}</span>
+            </div>
+          </div>
+          <ul className="divide-y divide-premium-charcoal/[0.06] -my-1 min-w-0">
+            {cats.map((c, i) => {
+              const isOpen = open === c.name;
+              const color = CAT_COLORS[i % CAT_COLORS.length];
+              return (
+                <li key={c.name}>
+                  <button
+                    onClick={() => toggle(c.name)}
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center gap-3 py-2.5 text-left"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[13px] font-semibold text-premium-charcoal truncate">{c.name}</span>
+                      <span className="block text-[11px] text-muted-taupe">{c.count} {c.count === 1 ? 'payment' : 'payments'} · {sharePct(c.share, c.amount)}</span>
+                    </span>
+                    <span className="text-[13px] font-semibold tabular-nums text-premium-charcoal shrink-0">{formatWhole(c.amount)}</span>
+                    <span className={`material-symbols-outlined text-[18px] text-muted-taupe/60 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true">expand_more</span>
+                  </button>
+                  {isOpen && c.payees.length > 0 && (
+                    <ul className="pb-3 pl-5 space-y-1.5" aria-label={`Top payees in ${c.name}`}>
+                      {c.payees.map(p => (
+                        <li key={p.name} className="flex items-center gap-2 min-w-0">
+                          <span className="text-[12px] text-premium-charcoal truncate flex-1" title={p.name}>{p.name}</span>
+                          <span className="text-[11px] text-muted-taupe shrink-0">{p.count}×</span>
+                          <span className="text-[12px] font-semibold tabular-nums text-premium-charcoal shrink-0">{formatAmountCompact(p.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+};
+
 const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => void }> = ({ r, onNavigate }) => {
   const names = [...r.baseline].reverse().map(k => parseDay(`${k}-01`).toLocaleDateString('en-GB', { month: 'short' }));
   const span = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}–${names[names.length - 1]}`;
@@ -563,6 +657,8 @@ const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => 
     : '';
   return (
     <div className="px-5 lg:px-8 pt-1 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+      {/* Transfers to payees nobody has sorted count as spending until they are */}
+      <UnsortedTransfers onNavigate={onNavigate} className="lg:col-span-12" />
       <SplitBar className="lg:col-span-5" split={r.split} spent={r.spent} />
       {r.usual.length > 0 ? (
         <UsualBars className="lg:col-span-7" rows={r.usual} basis={baselineNote} />
@@ -572,15 +668,7 @@ const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => 
           <p className="text-[13px] text-muted-taupe leading-relaxed">Once your entries cover a full month before {r.name}, each category is compared with its usual here.</p>
         </Card>
       )}
-      <RankedBars
-        className="lg:col-span-7"
-        title="By category"
-        head={['Category', 'Spent']}
-        rows={r.categories.map(c => ({ name: c.name, amount: c.amount, note: `${c.count} ${c.count === 1 ? 'payment' : 'payments'}, ${c.share === 0 && c.amount > 0 ? 'under 1' : c.share}%` }))}
-        footer={r.categories.length > 0 ? (
-          <button onClick={() => onNavigate(AppScreen.CATEGORY_SPLIT)} className="text-[10px] text-sage font-semibold uppercase tracking-wider hover:underline">See the split as a chart</button>
-        ) : undefined}
-      />
+      <CategoryBreakdown className="lg:col-span-7" r={r} />
       <RankedBars
         className="lg:col-span-5"
         title="Top payees"
@@ -679,7 +767,7 @@ const Recurring: React.FC = () => {
   );
 };
 
-// ── Insights ──────────────────────────────────────────────────────────────
+// ── Overview: everything that stands out (Insights until 1.13.0) ─────────────
 
 const Insights: React.FC<{ r: PulseResult; open: (screen: AppScreen, section?: ScreenSection) => void }> = ({ r, open }) => {
   const groups = (['watch', 'good', 'info'] as const)

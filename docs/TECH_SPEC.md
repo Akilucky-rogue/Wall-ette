@@ -57,8 +57,9 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   `PULSE_HEALTH` (Insights; the same component with `page` set); they share the month through
   `components/pulseView.ts`, a small `useSyncExternalStore` store. Everything Pulse shows comes
   from one pure analysis, `services/pulseAnalysis.ts` (§5, Pulse), drawn by `components/charts/`. Self is a hub (who you are, sign out) with `SELF_ACCOUNT`, `SELF_ALERTS`, `SELF_DATA`,
-  `SELF_APPEARANCE` and `SELF_ABOUT` (`Profile` with `page` set); Money moved now sits under
-  Your data. Resources (1.13.0, `components/Resources.tsx`): `SELF_RESOURCES` lists the
+  `SELF_APPEARANCE` and `SELF_ABOUT` (`Profile` with `page` set). Money moved sat under Your
+  data until 1.13.0; it is now a view of Vault (Entries | Flow | Money moved,
+  `components/VaultTabs.tsx`). Resources (1.13.0, `components/Resources.tsx`): `SELF_RESOURCES` lists the
   website's guides but its calculators (those are Home → Calculate), and `SELF_RESOURCE` shows
   the one chosen (`chooseResource` in `services/resources.ts`): a bank's statement steps with
   Import, the payment codes or money terms with a search, or the monthly budget sheet saved
@@ -451,7 +452,42 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   (Terra) in the light themes, at least 4.6:1 on every surface; no text is drawn fainter than
   that. Checked by `scripts/check-contrast.mjs`.
 - **Moved-vs-spent separation** — Transfer Out / Adjustment / Investment count in cash-flow
-  totals but are excluded from every *spending* analysis (reports, Category Split, heatmaps).
+  totals but are excluded from every *spending* analysis (reports, Categories, heatmaps).
+- **Inflow and outflow** (1.13.0, `services/cashflow.ts`) — Home's cards say Inflow and
+  Outflow, not Income and Spending: every rupee in and out, whatever it was (a loan paid
+  out is inflow, an EMI or an investment outflow). One account's card counts every entry of
+  its own. All accounts leaves out, both ways, what only moved inside the wallet:
+  `insidePairs` pairs a payment with its reversal (`services/reversals.ts`
+  `reversalPartners`, both ways), cash moves with their Cash side, and transfers between
+  your accounts (`ownPairs`), each side once and in that order; `cashFlow` leaves a pair out
+  only when both sides fall in the period, so the balance at the start + inflow − outflow is
+  the balance at the end (a transfer on its way at a month's end counts in each month). What
+  was left out shows under the pockets ("Left out: ₹12K between your accounts, ₹500
+  reversed", opening Money moved). Flow's 12-month balance (`BalanceTrend`) counts the same.
+  Income and Spending stay where they mean exactly that: Pulse, Flow's story, budgets, Left
+  to spend, Rewind and the report. Vault's filters, the edit sheet and New entry say Inflow
+  and Outflow; Vault's and the report's CSVs write Inflow or Outflow as the type, which the
+  statement reader also reads back (`readDirection`). `scripts/check-cashflow.mjs`: the sum
+  holds to the paisa every month on 300 random wallets with transfers, cash and reversals,
+  and the accounts' inflow less All accounts' is exactly what was left out.
+- **Loans and cards** (1.13.0) — a payee type, `loan` (Money moved's "Loan or card"; the
+  review offers it and guesses it from lenders' and card issuers' names): money from it is
+  borrowing and money to it a repayment, both money moved (`MovedKind` `loan`, "Loans and
+  cards"); money in filed as Loan & EMI is borrowing too. EMIs with no rule still count as
+  spending. Left to spend leaves borrowing out of what came in, counts repayments as moved
+  (`repaid`) and still sets the next EMI aside as a bill. Versions before 1.13.0 drop a rule
+  of a kind they don't know and save the list without it, so a Loan rule is saved as
+  "ignore" marked `as: 'loan'` (`toStoredRule` / `fromStoredRule` in `types.ts`), on the
+  device, in the cloud and in backups: they keep it and leave its payments out of spending.
+- **Money moved, checking payments** (1.13.0, `services/reconcile.ts`) — Money moved works
+  like a bank reconciliation: progress in rupees (`checkProgress`: transfers sorted by a rule
+  or found in a pair are checked; to review is what has a card, money out to a named payee
+  and money in from one from ₹5,000); the review oldest first, grouped by the age of each
+  payee's oldest payment waiting (`agedReview`: This month, 1–2 months, Older, each with the
+  money at stake; `ReviewPayees aged`); Between your accounts (`ownAccountsCheck`: payments
+  sorted as your own account whose other side isn't in Wall·ette, by payee, with Import);
+  and Matched (`matchedPairs`: transfers between your accounts and reversals, both sides and
+  the bank reference). `scripts/check-reconcile.mjs`.
 - **Feature screens** — Pulse (a hub and pages: Trends, Categories, Recurring with price rises,
   Insights, with "Ask Wall-ette" marked coming soon), Category Split (interactive SVG donut with merchant drill-down), Income
   Insights (Flow), Left to spend, Rewind (lifetime timeline) with exportable "Wall·ette
@@ -543,10 +579,11 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   so it follows the account, never its place; Cash khaki; the first card the theme's).
   Swipe the top card away (pointer events, `touch-action: pan-y`, a flick or a fifth of
   its width) for the next, back for the one before, or tap a dot; arrow keys too. Each card
-  is the account's balance at the period's end and its month's income and spending as they
-  count (`services/accounts.ts` `accountPeriod`, to the paisa; with what no account claims
-  they make the wallet's own, `check-accounts`), Entries opens Vault on it, and the period
-  switch is shared. The strip of account chips is gone. One account keeps the one card.
+  is the account's balance at the period's end and (from 1.13.0) its inflow and outflow,
+  every entry as its statement shows it, so its balance moves by exactly inflow − outflow
+  (`services/accounts.ts` `accountPeriod`, to the paisa; with what no account claims they
+  make the wallet's own, `check-accounts`); income and spending until then. Entries opens
+  Vault on it, and the period switch is shared. The strip of account chips is gone. One account keeps the one card.
 - **Family** (1.9.0, Home's third mode: Personal · Family · Hub; `components/family/`,
   `context/FamilyContext.tsx`, `services/familyStore.ts`, `services/familyShare.ts`,
   `components/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10

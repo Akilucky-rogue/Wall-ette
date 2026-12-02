@@ -20,10 +20,9 @@ import {
  * the budget sheet. The calculators are Home → Calculate.
  */
 
-// Account's frame (components/Profile.tsx): settings' width; in the web app
-// on desktops, lined up with the other tabs' left edge.
-const FRAME = `relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-3xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`;
-const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8 lg:max-w-3xl' : 'px-6 pt-2 space-y-4';
+// Account's frame (components/Profile.tsx): settings' width, centred.
+const FRAME = 'relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg';
+const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8' : 'px-6 pt-2 space-y-4';
 
 const TINT: Record<Resource['kind'], string> = {
   bank: 'bg-sage-light text-sage',

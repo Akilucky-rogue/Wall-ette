@@ -89,7 +89,7 @@ tooltips and the rail, `pressed` for switch tracks and wells.
 | `Navigation` | `Navigation.tsx` | Phones and tablets: the dock with its sprout and lotus. Desktops (≥1024px): a rail with the logo, the four tabs, Add an entry and Import (the web app: Ask Wall-ette, coming soon, above them) |
 | `HomeBar`, `TopBarRow`, `ModeSwitch` | `HomeBar.tsx` | Home's top bar (Personal, Family, Split); in the web app the same row (title or whose wallet, the switch, the bell) tops Home, Vault and Pulse |
 | Chart kit | `charts/kit.tsx` | `ChartCard` (label, legend, Numbers/Chart switch to a table), `Tooltip`, `Legend`, `niceTicks` in the shown currency |
-| Charts | `charts/*.tsx` | `MoneyInOut`, `PaceChart`, `SplitBar`, `RankedBars`, `UsualBars`, `WeekdayBars`, `CalendarHeat` |
+| Charts | `charts/*.tsx` | `MoneyInOut` (titled Income and spending from 1.13.0), `PaceChart`, `SplitBar`, `RankedBars`, `UsualBars`, `WeekdayBars`, `CalendarHeat` |
 | Brand | `ui/Brand.tsx` | `BrandIcon` (the app icon's tile), `Wordmark` (with a cream copy for dark themes), `Mascot` (welcome, think, encourage, celebrate, review), `TAGLINE` |
 | Decorations | `ui/Decor.tsx` | `Sprout`, `LotusFlower`, `FloatingLeaf`, `RangoliCorner`, `Diya`, `PottedPlant`, `MandalaDots`, `Paisley` |
 
@@ -97,13 +97,30 @@ Every chart has a hover/tap tooltip, keyboard focus, a table of the same
 numbers, solid hairline gridlines, bars of 24px at most with 4px rounded
 ends, 2px lines and ringed dots.
 
+## Words for money (from 1.13.0)
+
+Money in and out is said the way a cash-flow statement says it:
+
+- **Inflow** and **Outflow** are all money in and out of an account, whatever
+  it was: Home's cards, Flow's balance chart, Vault's filters, the edit sheet,
+  New entry's switch and the CSVs. A loan paid out to you is inflow; an EMI,
+  an investment or money to family is outflow. On All accounts, money that
+  only moved between your accounts, to and from Cash or was sent back by the
+  bank is left out, and the card says how much under its pockets.
+- **Income** and **Spending** are only what they say: Pulse, Flow's story,
+  budgets, Left to spend, Rewind and the report. Never "came in" or "went
+  out" for these.
+- **Money moved** is neither: between your accounts, to family, to
+  investments, or borrowing and repaying (Loan or card). Each kind keeps its
+  name (`MOVED_LABELS`).
+
 ## Layout
 
 | Width | Layout |
 |---|---|
 | Phones (<768px) | One column, 430px at most, the dock floating at the bottom |
 | Tablets (768–1023px) | Content up to 672–768px; Home's cards in two columns; the dock |
-| Desktops (≥1024px) | The rail on the left; content beside it, 12-column grids: Home, Pulse and its pages up to 1152px, Flow, Rewind, Data Studio and Category split up to 1024px, Vault 896px, settings and forms 672–768px. The web app (after 1.9.0): the four tabs share one width and edges, up to 1152px; Account's settings stay 768px wide from the left edge |
+| Desktops (≥1024px) | The rail on the left; content beside it, 12-column grids: Home, Pulse and its pages up to 1152px, Flow, Rewind and Data Studio up to 1024px, Vault 896px, settings and forms 672–768px. The web app (after 1.9.0): the four tabs share one width and edges, up to 1152px; Account's settings are 768px wide, centred (from 1.13.0; before, from the left edge) |
 
 Every screen is checked for overflow and errors at 360, 820, 1024 and 1440px.
 
@@ -132,9 +149,10 @@ Made for the web app after 1.9.0, in both apps from 1.10.0:
 - Pulse has Home's shape: a stack of cards (all accounts, then each one's
   spending) and Dive deep, its quick services (beside the cards on wide
   screens, below on phones); the month is picked on the cards, as on Home.
-  Ask Wall-ette comes last. Category split goes back to whichever of Pulse
-  or its Categories opened it.
-- Vault has a Transfers filter (money moved, and transfers still to sort).
+  Ask Wall-ette comes last. From 1.13.0 the category split is part of
+  Categories (a donut, and each category opens on its payees).
+- Vault has a Transfers filter (money moved, and transfers still to sort),
+  after All, Inflow and Outflow (Income and Expenses until 1.13.0).
   Below 480px its four filters are short and without icons, so they fit;
   on desktops in the web app its tools sit at the end of the filter row.
 

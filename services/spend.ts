@@ -6,13 +6,15 @@
 // name as Transfer Out, so the payment rail says nothing about whether money
 // was spent (audit H3). This decides by payee instead, in this order:
 //   1. A payee rule (Money Moved screen) wins. Your own accounts, family,
-//      investments and ignored payees are money moved; "counts" and "salary"
-//      keep a payee counted.
+//      investments, loans (from 1.13.0: a lender's or card issuer's money is
+//      borrowing and repaying) and ignored payees are money moved; "counts"
+//      and "salary" keep a payee counted.
 //   0. A payment and its reversal (paired by bank reference in
 //      services/reversals.ts) cancel out: both are money moved.
 //   1. (as above)
 //   2. Investments (debits filed as Investment, credits from a broker or a
-//      fund redemption) and balance adjustments are money moved.
+//      fund redemption), money in filed as Loan & EMI (from 1.13.0: a loan
+//      paid out to you) and balance adjustments are money moved.
 //   Hub (from 1.7.0): money paid back between friends, and the part of a
 //   split payment they owe you (services/hubLedger.ts), are money moved.
 //   Cash (from 1.8.0): with a Cash account, withdrawals and cash deposits
@@ -31,7 +33,7 @@ import { payeeFields } from './narration';
 import { movesCash } from './accounts';
 
 export type Flow = 'spend' | 'income' | 'moved';
-export type MovedKind = 'mine' | 'family' | 'investment' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash';
+export type MovedKind = 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash';
 
 export interface FlowInfo {
   flow: Flow;
@@ -45,6 +47,7 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   mine: 'My accounts',
   family: 'Family',
   investment: 'Investments',
+  loan: 'Loans and cards',
   ignore: 'Not counted',
   adjustment: 'Adjustments',
   reversal: 'Reversed',
@@ -52,7 +55,7 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   cash: 'Cash',
 };
 
-const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore']);
+const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 'ignore']);
 const FUND_REDEMPTION = /redemption/;
 
 // Words that vary between narrations of the same payee ("Mr.", "and", "Pvt Ltd").
@@ -121,6 +124,9 @@ export function flowClassifier(
       info = { flow: 'moved', moved: 'mine', rule: null };
     } else if (t.category === 'Adjustment') {
       info = { flow: 'moved', moved: 'adjustment', rule: null };
+    } else if (income && t.category === 'Loan & EMI') {
+      // Money in filed as a loan (from 1.13.0): borrowed, not income.
+      info = { flow: 'moved', moved: 'loan', rule: null };
     } else if (!income && t.category === 'Investment') {
       info = { flow: 'moved', moved: 'investment', rule: null };
     } else if (income && t.category === 'Redemption proceeds') {
@@ -207,6 +213,8 @@ export interface PayeeSuggestion {
   count: number;
   /** Latest date, YYYY-MM-DD. */
   last: string;
+  /** Earliest date, YYYY-MM-DD: how long it has waited (Money moved's ages, from 1.13.0). */
+  first: string;
 }
 
 /**
@@ -228,10 +236,11 @@ export function suggestPayees(
     const match = matchText(name);
     if (match.length < 3) continue;
     let g = groups.get(match);
-    if (!g) groups.set(match, (g = { name, match, out: 0, in: 0, count: 0, last: t.date }));
+    if (!g) groups.set(match, (g = { name, match, out: 0, in: 0, count: 0, last: t.date, first: t.date }));
     if (t.type === TransactionType.INCOME) g.in += t.amount; else g.out += t.amount;
     g.count++;
     if (t.date > g.last) g.last = t.date;
+    if (t.date < g.first) g.first = t.date;
   }
   return [...groups.values()]
     .filter(g => g.out + g.in >= minTotal)

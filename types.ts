@@ -80,11 +80,12 @@ export interface IncomeSource {
 
 /**
  * How payments to or from a payee count (Money Moved screen, audit H3).
- * mine, family, investment and ignore are money moved: in the balance, but
- * neither spending nor income. counts keeps a payee counted; salary also marks
- * its credits as your pay.
+ * mine, family, investment, loan and ignore are money moved: in the balance,
+ * but neither spending nor income. counts keeps a payee counted; salary also
+ * marks its credits as your pay. loan (from 1.13.0) is a lender or a card
+ * issuer: money from it is borrowing, money to it a repayment.
  */
-export type PayeeKind = 'mine' | 'family' | 'investment' | 'ignore' | 'counts' | 'salary';
+export type PayeeKind = 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'counts' | 'salary';
 
 export interface PayeeRule {
   id: string;
@@ -97,7 +98,27 @@ export interface PayeeRule {
    * review after an import; payments with a category of their own keep it.
    */
   category?: string;
+  /** Only in a saved rule: what a rule saved as "ignore" really is (toStoredRule). */
+  as?: 'loan';
 }
+
+/**
+ * A rule as saved, on this device, in the cloud and in backups. Versions
+ * before 1.13.0 drop a rule of a kind they don't know and then save the list
+ * without it, so a phone not yet updated would delete a Loan rule made on
+ * the web. Saved as "ignore" (money moved there too) marked as a loan, it is
+ * kept by them and read back as a Loan rule here.
+ */
+export const toStoredRule = (rule: PayeeRule): PayeeRule => {
+  const { as: _as, ...rest } = rule;
+  return rule.kind === 'loan' ? { ...rest, kind: 'ignore', as: 'loan' } : rest;
+};
+
+/** A saved rule as the app uses it: a loan saved as "ignore" is a loan again. */
+export const fromStoredRule = (rule: PayeeRule): PayeeRule => {
+  const { as, ...rest } = rule;
+  return rule.kind === 'ignore' && as === 'loan' ? { ...rest, kind: 'loan' } : rest;
+};
 
 export interface UserProfile {
   email: string;
@@ -119,7 +140,6 @@ export enum AppScreen {
   PULSE_RECURRING = 'PULSE_RECURRING',
   PULSE_HEALTH = 'PULSE_HEALTH',
   INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Flow
-  CATEGORY_SPLIT = 'CATEGORY_SPLIT',
   MONEY_MOVED = 'MONEY_MOVED', // payee rules: what counts as spending
   BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Accounts (banks and Cash)
   PAYMENT_APPS = 'PAYMENT_APPS', // Self → Your data → Payments from your apps (Android)

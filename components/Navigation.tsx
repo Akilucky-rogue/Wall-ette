@@ -1,7 +1,7 @@
 import React from 'react';
 import { AppScreen } from '../types';
 import { tick } from '../utils/haptics';
-import { IS_WEB, SELF_NAME } from '../utils/platform';
+import { IS_WEB, SELF_NAME, SPLIT_NAME } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
 
 interface NavigationProps {
@@ -11,22 +11,24 @@ interface NavigationProps {
   showDock?: boolean;
 }
 
-// The four tabs, and the screens that belong to each, so a page opened from a
-// tab keeps that tab lit. Hub is Home's other mode (the switch at the top of
-// Home), so Home stays lit there.
+// The tabs, and the screens that belong to each, so a page opened from a tab
+// keeps that tab lit. Split (Hub) is a tab of its own from 1.13.0; until then
+// it was one of Home's modes. Family stays Home's other mode.
 const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] }[] = [
   {
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
-    owns: [AppScreen.INCOME_INSIGHTS, AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.HUB, AppScreen.FAMILY, AppScreen.CALCULATORS],
+    owns: [AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.FAMILY, AppScreen.CALCULATORS],
   },
-  { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [] },
+  // Vault's views: Flow and Money moved (from 1.13.0).
+  { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED] },
   {
     screen: AppScreen.ANALYSIS, label: 'Pulse', icon: 'query_stats',
-    owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH, AppScreen.CATEGORY_SPLIT],
+    owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH],
   },
+  { screen: AppScreen.HUB, label: SPLIT_NAME, icon: 'call_split', owns: [] },
   {
     screen: AppScreen.SELF, label: SELF_NAME, icon: 'account_circle',
-    owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_DATA, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.MONEY_MOVED, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN, AppScreen.SELF_RESOURCES, AppScreen.SELF_RESOURCE],
+    owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_DATA, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN, AppScreen.SELF_RESOURCES, AppScreen.SELF_RESOURCE],
   },
 ];
 
@@ -49,7 +51,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
           aria-label="Main"
           className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-6 pt-6 pb-[var(--nav-bottom)] z-40 bg-gradient-to-t from-zen-bg via-zen-bg to-transparent pointer-events-none"
         >
-          <div className="relative bg-white/95 backdrop-blur-xl border border-black/[0.05] rounded-[32px] shadow-soft px-8 py-3 flex justify-between items-center pointer-events-auto">
+          <div className="relative bg-white/95 backdrop-blur-xl border border-black/[0.05] rounded-[32px] shadow-soft px-5 py-3 flex justify-between items-center pointer-events-auto">
             {TABS.map(tab => {
               const active = isActive(tab, currentScreen);
               return (
@@ -60,7 +62,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
                   className={`flex flex-col items-center gap-1 ${active ? 'text-sage' : 'text-muted-taupe opacity-60 hover:text-sage hover:opacity-100 transition-colors'}`}
                 >
                   <span className={`material-symbols-outlined text-[26px] ${active ? 'icon-fill' : ''}`} aria-hidden="true">{tab.icon}</span>
-                  <span className="text-[10px] font-bold uppercase tracking-widest">{tab.label}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">{tab.label}</span>
                 </button>
               );
             })}

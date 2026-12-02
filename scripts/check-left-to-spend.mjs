@@ -13,6 +13,8 @@
  *   - without a known pay the period is the calendar month; a late pay gives
  *     one day left; nothing in yet gives nothing to show
  *   - a figure from entries several days old says so
+ *   - (1.13.0) a loan paid out isn't what came in; a repayment has left the
+ *     account, and an EMI still to come is set aside as a bill
  *
  * Usage (after `npm ci`):
  *   node scripts/check-left-to-spend.mjs
@@ -163,6 +165,27 @@ const rent = d => out(d, 22000, 'Rent', 'IMPS/P2A/512000000005/SUNRISE HOMES/ICI
   const seen = [salary('2026-09-01'), salary('2026-10-01'), salary('2026-11-01'), out('2026-11-03', 500, 'Dining', 'x')];
   eq('a confirmed pay wins over the day given', leftToSpend({ transactions: seen, flowOf, savingsGoal: 0, payDay: 25, now: NOW }).basis, 'pay');
   eq('no pay day: the calendar month', leftToSpend({ transactions: list.slice(1).concat(inc('2026-11-01', 100, 'Transfer In', 'x')), flowOf, savingsGoal: 0, payDay: null, now: NOW }).basis, 'month');
+}
+
+// ── Loans and cards (1.13.0): borrowing isn't pay; repaying has left the account ──
+{
+  const lenderFlow = t => (t.merchant || '').includes('LENDER')
+    ? { flow: 'moved', moved: 'loan', rule: null }
+    : flowOf(t);
+  const list = [
+    salary('2026-09-01'), salary('2026-10-01'), salary('2026-11-01'),
+    inc('2026-11-04', 200000, 'Transfer In', 'NEFT/CR/SAMPLE LENDER/LOAN DISB'),
+    out('2026-09-07', 9000, 'Loan & EMI', 'NACH/SAMPLE LENDER/EMI'),
+    out('2026-10-07', 9000, 'Loan & EMI', 'NACH/SAMPLE LENDER/EMI'),
+    out('2026-11-07', 9000, 'Loan & EMI', 'NACH/SAMPLE LENDER/EMI'),
+    out('2026-11-05', 10000, 'Family', 'UPI/DR/3/MOM/x/y'),
+  ];
+  const r = leftToSpend({ transactions: list, flowOf: lenderFlow, savingsGoal: 0, now: NOW });
+  eq('loan: a loan paid out isn\'t what came in', r.cameIn, 85000);
+  eq('loan: an EMI paid is moved, and repaid', [r.moved, r.repaid, r.invested], [19000, 9000, 0]);
+  eq('loan: the next EMI is a bill still to come (in December, after this pay period)', r.bills.length, 0);
+  const early = leftToSpend({ transactions: list.filter(t => t.date !== '2026-11-07'), flowOf: lenderFlow, savingsGoal: 0, now: new Date(2026, 10, 5, 12) });
+  eq('loan: an EMI due before the period ends is set aside as a bill', early.bills.map(b => [b.name.includes('LENDER') || b.amount === 9000, b.amount]), [[true, 9000]]);
 }
 
 console.log(`${checks - failures}/${checks} left-to-spend checks passed`);

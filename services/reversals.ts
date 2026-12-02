@@ -43,8 +43,13 @@ function reversedReference(t: Transaction): string | null {
   return null;
 }
 
-/** Ids of payments and the reversals that cancel them, both sides of each pair. */
-export function reversalPairs(list: readonly Transaction[]): Set<string> {
+/**
+ * Each payment and the reversal that cancels it, both ways: the payment's id
+ * to the reversal's and the reversal's to the payment's (from 1.13.0, so
+ * Home can leave a pair out only when both sides fall in its period, and
+ * Money moved can show them side by side).
+ */
+export function reversalPartners(list: readonly Transaction[]): Map<string, string> {
   const paymentsByRef = new Map<string, Transaction[]>();
   for (const t of list) {
     if (t.type !== TransactionType.EXPENSE) continue;
@@ -53,18 +58,25 @@ export function reversalPairs(list: readonly Transaction[]): Set<string> {
     const same = paymentsByRef.get(ref);
     if (same) same.push(t); else paymentsByRef.set(ref, [t]);
   }
-  const paired = new Set<string>();
-  if (paymentsByRef.size === 0) return paired;
+  const partners = new Map<string, string>();
+  if (paymentsByRef.size === 0) return partners;
   for (const t of list) {
     if (t.type !== TransactionType.INCOME) continue;
     if (!SAYS_REVERSED.test(`${t.merchant ?? ''} ${t.note ?? ''}`)) continue;
     const ref = reversedReference(t);
     if (!ref) continue;
     const payment = paymentsByRef.get(ref)?.find(p =>
-      !paired.has(p.id) && paise(p.amount) === paise(t.amount) && p.date.slice(0, 10) <= t.date.slice(0, 10));
+      !partners.has(p.id) && paise(p.amount) === paise(t.amount) && p.date.slice(0, 10) <= t.date.slice(0, 10));
     if (!payment) continue;
-    paired.add(payment.id);
-    paired.add(t.id);
+    partners.set(payment.id, t.id);
+    partners.set(t.id, payment.id);
   }
-  return paired;
+  return partners;
 }
+
+/** Ids of payments and the reversals that cancel them, both sides of each pair. */
+export const reversalPairs = (list: readonly Transaction[]): Set<string> => new Set(reversalPartners(list).keys());
+
+/** The bank reference a payment or its reversal names, for showing a pair. */
+export const pairReference = (t: Transaction): string | null =>
+  t.type === TransactionType.INCOME ? reversedReference(t) : referenceOf(t);

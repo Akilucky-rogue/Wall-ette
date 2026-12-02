@@ -81,20 +81,20 @@ const WrappedStory: React.FC<{
       ),
     });
     list.push({
-      id: 'kept', shade: 'sage', title: y.rate === null ? 'What came in and went out' : kept ? `You kept ${percent(y.rate / 100)}` : 'More went out than came in',
+      id: 'kept', shade: 'sage', title: y.rate === null ? 'Income and spending' : kept ? `You kept ${percent(y.rate / 100)}` : 'Spent over income',
       body: (
         <div className="flex flex-col gap-5">
           <Mascot pose={(kept ? 'celebrate' : 'encourage') as MascotPose} height={150} className="self-end -mb-2" />
           {y.rate === null ? (
-            <Big>{y.out > 0 ? 'Nothing came in this year, or it isn\'t in Wall·ette yet.' : 'Nothing went out.'}</Big>
+            <Big>{y.out > 0 ? 'No income this year, or it isn\'t in Wall·ette yet.' : 'Nothing spent.'}</Big>
           ) : kept ? (
-            <Big>You kept {percent(y.rate / 100)} of what came in.</Big>
+            <Big>You kept {percent(y.rate / 100)} of your income.</Big>
           ) : (
-            <Big>{money(-y.kept)} more went out than came in.</Big>
+            <Big>{money(-y.kept)} more spent than your income.</Big>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Pocket label="Came in" value={money(y.inc)} />
-            <Pocket label="Went out" value={money(y.out)} />
+            <Pocket label="Income" value={money(y.inc)} />
+            <Pocket label="Spending" value={money(y.out)} />
           </div>
           <Line>
             {kept
@@ -177,7 +177,7 @@ const WrappedStory: React.FC<{
               </div>
             </div>
             <Line>
-              {money(y.months[y.busiestMonth])} went out in {MONTH_LONG[y.busiestMonth]}.
+              {money(y.months[y.busiestMonth])} spent in {MONTH_LONG[y.busiestMonth]}.
               {y.weekendShare !== null && ` ${percent(y.weekendShare)} of the year's spending happened on weekends`}
               {y.busiestWeekday !== null && `, and ${WEEKDAY_LONG[y.busiestWeekday]}s cost the most.`}
             </Line>

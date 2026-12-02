@@ -4,8 +4,9 @@ import type { MonthPoint } from '../../services/pulseAnalysis';
 import { ChartCard, columnPath, niceTicks, Tooltip, usePointer, useWidth, VIZ } from './kit';
 
 /**
- * Money in and out: six months of what came in (blue) beside what was spent
- * (orange), the month on show labelled in ink.
+ * Income and spending (called Money in and out until 1.13.0, though it's
+ * only these two): six months of income (blue) beside spending (orange),
+ * the month on show labelled in ink.
  */
 const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey: string; className?: string }> = ({ months, selectedKey, liveKey, className }) => {
   const { formatWhole, formatAmountCompact, shownRate } = useWallet();
@@ -30,18 +31,18 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
   return (
     <ChartCard
       className={className}
-      title="Money in and out"
+      title="Income and spending"
       subtitle="The last six months"
-      legend={[{ label: 'Came in', color: VIZ.in }, { label: 'Spent', color: VIZ.out }]}
+      legend={[{ label: 'Income', color: VIZ.in }, { label: 'Spending', color: VIZ.out }]}
       table={{
-        head: ['Month', 'Came in', 'Spent', 'Kept'],
+        head: ['Month', 'Income', 'Spending', 'Kept'],
         rows: months.map(m => m.hasData
           ? [note(m) ? `${m.label} (${note(m)})` : m.label, formatWhole(m.cameIn), formatWhole(m.spent), m.cameIn > 0 ? formatWhole(kept(m)) : '–']
           : [m.label, '–', '–', '–']),
       }}
     >
       <div ref={ref} className="relative select-none" onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(null); }}>
-        <svg width={width} height={TOP + PLOT + AXIS} role="group" aria-label="Money in and out, the last six months" className="block overflow-visible">
+        <svg width={width} height={TOP + PLOT + AXIS} role="group" aria-label="Income and spending, the last six months" className="block overflow-visible">
           {ticks.map(t => (
             <g key={t}>
               <line x1={LEFT} x2={width - RIGHT} y1={y(t)} y2={y(t)} stroke={t === 0 ? VIZ.axis : VIZ.grid} strokeWidth="1" shapeRendering="crispEdges" />
@@ -65,7 +66,7 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
                 <rect
                   x={LEFT + i * band} y={0} width={band} height={TOP + PLOT + AXIS} fill="transparent"
                   tabIndex={0} role="img" className="outline-none focus-visible:stroke-sage focus-visible:stroke-2"
-                  aria-label={m.hasData ? `${m.label}${note(m) ? `, ${note(m)}` : ''}: came in ${formatWhole(m.cameIn)}, spent ${formatWhole(m.spent)}` : `${m.label}: no entries`}
+                  aria-label={m.hasData ? `${m.label}${note(m) ? `, ${note(m)}` : ''}: income ${formatWhole(m.cameIn)}, spending ${formatWhole(m.spent)}` : `${m.label}: no entries`}
                   {...handlers(i)}
                 />
               </g>
@@ -79,9 +80,9 @@ const MoneyInOut: React.FC<{ months: MonthPoint[]; selectedKey: string; liveKey:
             width={width}
             title={note(tip) ? `${tip.label}, ${note(tip)}` : tip.label}
             rows={tip.hasData ? [
-              { color: VIZ.in, value: formatWhole(tip.cameIn), label: 'came in' },
-              { color: VIZ.out, value: formatWhole(tip.spent), label: 'spent' },
-              ...(tip.cameIn > 0 ? [{ value: formatWhole(Math.abs(kept(tip))), label: kept(tip) >= 0 ? 'kept' : 'more out than in' }] : []),
+              { color: VIZ.in, value: formatWhole(tip.cameIn), label: 'income' },
+              { color: VIZ.out, value: formatWhole(tip.spent), label: 'spending' },
+              ...(tip.cameIn > 0 ? [{ value: formatWhole(Math.abs(kept(tip))), label: kept(tip) >= 0 ? 'kept' : 'spent over income' }] : []),
             ] : [{ value: 'No entries', label: '' }]}
           />
         )}

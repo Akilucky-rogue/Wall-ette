@@ -61,7 +61,7 @@ export const categoryToStore = (stored: Transaction, shown: string, category: st
 
 // ── The review: what each payee was ─────────────────────────────────────────
 
-export type ReviewChoiceId = 'investment' | 'rent' | 'software' | 'family' | 'mine' | 'spend';
+export type ReviewChoiceId = 'investment' | 'rent' | 'software' | 'family' | 'mine' | 'loan' | 'spend';
 
 export interface ReviewChoice {
   id: ReviewChoiceId;
@@ -80,10 +80,13 @@ export const REVIEW_CHOICES: readonly ReviewChoice[] = [
   { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software' },
   { id: 'family', label: 'Family', icon: 'diversity_3', kind: 'family' },
   { id: 'mine', label: 'My own account', icon: 'account_balance', kind: 'mine' },
+  { id: 'loan', label: 'Loan or card', icon: 'credit_card', kind: 'loan' },
   { id: 'spend', label: 'Other spending', icon: 'payments', kind: 'counts', category: 'Other' },
 ];
 
 const INVESTMENT_WORDS = /mutual ?fund|\bmf\b|\bamc\b|\bsip\b|securities|broking|brokers?|capital market|invest|wealth|\bnps\b|\bppf\b|demat|clearing|stock ?exchange|\bnse\b|\bbse\b|asset management/;
+// Lenders and card issuers (from 1.13.0): EMIs, loan accounts, card bills.
+const LOAN_WORDS = /\bloans?\b|\bemi\b|\bnbfc\b|fin ?serv|fincorp|finance (ltd|limited|co)|housing finance|home finance|credit cards?|\bcards? (bill|dues?|payment)|\bcc (bill|payment)|\bbajaj fin|\bhdb\b|tata capital|aditya birla (finance|capital)|\bl ?& ?t finance|muthoot|manappuram|lendingkart|kreditbee|moneyview|money view|onecard|\buni card|\bcred\b|cred club|credila|avanse|home credit|lazypay|\bsimpl\b/;
 const RENT_WORDS = /\brent\b|rental|landlord|society|\bchs\b|co ?op(erative)? (hsg|housing)|\bhsg\b|housing|maintenance|apartments?|residency|residences|towers?|heights|owners? association|\brwa\b|nobroker|nestaway|realty|estates?/;
 const SOFTWARE_WORDS = /google|apple|microsoft|adobe|openai|chatgpt|anthropic|claude|github|atlassian|jetbrains|notion|figma|canva|zoom|slack|dropbox|digitalocean|hostinger|godaddy|namecheap|cloudflare|vercel|heroku|amazon web services|\baws\b|linode|replit|cursor|grammarly|1password/;
 // Words that mark a business, not a person.
@@ -96,6 +99,7 @@ const BUSINESS_WORDS = /\b(ltd|limited|pvt|private|llp|inc|corp|corporation|co|c
 export function suggestChoice(name: string): ReviewChoiceId | null {
   const text = name.toLowerCase();
   if (INVESTMENT_PLATFORM.test(text) || INVESTMENT_WORDS.test(text)) return 'investment';
+  if (LOAN_WORDS.test(text)) return 'loan';
   if (RENT_WORDS.test(text)) return 'rent';
   if (SOFTWARE_WORDS.test(text)) return 'software';
   // A person: two to four words of letters, none a business word.

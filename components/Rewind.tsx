@@ -180,11 +180,11 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
                 )}
                 <div className="grid grid-cols-3 gap-2.5 mt-4">
                   <div className="wallet-pocket rounded-2xl px-3 py-2.5 min-w-0">
-                    <p className="text-[11px] text-denim-mut">Came in</p>
+                    <p className="text-[11px] text-denim-mut">Income</p>
                     <p className="text-[15px] font-semibold tabular-nums truncate">{formatAmountCompact(wrapped.inc)}</p>
                   </div>
                   <div className="wallet-pocket rounded-2xl px-3 py-2.5 min-w-0">
-                    <p className="text-[11px] text-denim-mut">Went out</p>
+                    <p className="text-[11px] text-denim-mut">Spending</p>
                     <p className="text-[15px] font-semibold tabular-nums truncate">{formatAmountCompact(wrapped.out)}</p>
                   </div>
                   <div className="wallet-pocket rounded-2xl px-3 py-2.5 min-w-0">

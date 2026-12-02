@@ -244,8 +244,10 @@ const mix = (a: Pose, b: Pose, p: number): Pose => ({
 
 /**
  * A way to the card before or after, on desktops: a round paper button over
- * the stack's edge, half outside it. Above the cards (z), hidden on phones
- * and tablets, where the cards are swiped.
+ * the stack's edge, half outside it. Above the cards, hidden on phones and
+ * tablets, where the cards are swiped. Its layer counts inside the stack
+ * only (isolate, below), so sheets and dialogs cover it: it showed through
+ * Whose wallet's close button.
  */
 const StackArrow: React.FC<{ side: 'left' | 'right'; disabled: boolean; onClick: () => void; label: string }> = ({ side, disabled, onClick, label }) => (
   <button
@@ -255,7 +257,7 @@ const StackArrow: React.FC<{ side: 'left' | 'right'; disabled: boolean; onClick:
     aria-label={disabled ? undefined : label}
     aria-hidden={disabled || undefined}
     tabIndex={disabled ? -1 : undefined}
-    className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 ${side === 'left' ? '-left-4' : '-right-4'} z-[120] w-9 h-9 rounded-full bg-white text-premium-charcoal shadow-float border border-black/[0.06] items-center justify-center transition-opacity hover:text-sage disabled:opacity-0 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage`}
+    className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 ${side === 'left' ? '-left-4' : '-right-4'} z-10 w-9 h-9 rounded-full bg-white text-premium-charcoal shadow-float border border-black/[0.06] items-center justify-center transition-opacity hover:text-sage disabled:opacity-0 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage`}
   >
     <span className="material-symbols-outlined text-[22px]" aria-hidden="true">{side === 'left' ? 'chevron_left' : 'chevron_right'}</span>
   </button>
@@ -373,7 +375,7 @@ export const AccountStack: React.FC<{
         else if (e.key === 'ArrowLeft') { e.preventDefault(); go(active - 1); }
       }}
     >
-      <div className={`px-5 lg:px-0${arrows ? ' relative' : ''}`}>
+      <div className={`px-5 lg:px-0${arrows ? ' relative isolate' : ''}`}>
         {arrows && n > 1 && (
           <>
             <StackArrow side="left" disabled={active === 0} onClick={() => go(active - 1)} label={`Previous: ${slides[active - 1]?.label ?? ''}`} />

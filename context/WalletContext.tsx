@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef, ReactNode } from 'react';
-import { Transaction, TransactionType, CurrencyCode, PayeeKind, PayeeRule, CATEGORIES, canonicalCategory } from '../types';
+import { Transaction, TransactionType, CurrencyCode, PayeeKind, PayeeRule, CATEGORIES, canonicalCategory, fromStoredRule, toStoredRule } from '../types';
 import app, { auth, db, firestoreRestBase } from '../services/firebase';
 import { collection, query, onSnapshot, doc, setDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch, getDocs, orderBy, DocumentReference, deleteField } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
@@ -13,7 +13,7 @@ import { mergeImport, type StatementAccount } from '../services/statementImport'
 import { type AccountAnchor, asAccountAnchors, cashMoves as cashSideOf, cashSince, cleanAccountName, totalOpening } from '../services/accounts';
 import { ownTransferPairs } from '../services/ownTransfers';
 import { asOnboarding, cleanPayDay, type OnboardingRecord } from '../services/onboarding';
-import { reversalPairs } from '../services/reversals';
+import { reversalPartners } from '../services/reversals';
 import { categoryToStore, shownCategory, withShownCategories } from '../services/review';
 import { hubById, hubShares, withHub } from '../services/hubLedger';
 import { useHub } from '../components/hub/useHub';
@@ -79,7 +79,7 @@ const asLoaded = (list: Transaction[]): Transaction[] =>
     })
     .sort(byNewest);
 
-const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore', 'counts', 'salary']);
+const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 'ignore', 'counts', 'salary']);
 
 // Payee rules as saved (Firestore or this device); anything malformed is dropped.
 // A rule's category, kept only on a rule that counts and only when it's a list name.
@@ -90,7 +90,9 @@ const asPayeeRules = (raw: unknown): PayeeRule[] =>
         .filter((r): r is PayeeRule =>
           !!r && typeof r.id === 'string' && typeof r.match === 'string' &&
           matchText(r.match).length >= MIN_MATCH && PAYEE_KINDS.has(r.kind))
-        .map(r => {
+        .map(saved => {
+          // A Loan rule is saved as "ignore" for earlier versions (toStoredRule).
+          const r = fromStoredRule(saved);
           const { category, ...rule } = r;
           return r.kind === 'counts' && typeof category === 'string' && RULE_CATEGORIES.has(category) ? { ...rule, category } : rule;
         })
@@ -189,6 +191,8 @@ interface WalletContextType {
   cashMoves: Transaction[];
   /** Transfers between your own accounts, paired (services/ownTransfers.ts): each id to its other half's. */
   ownPairs: ReadonlyMap<string, string>;
+  /** Payments and the reversals that sent them back (services/reversals.ts): each id to its other half's (from 1.13.0). */
+  reversedPairs: ReadonlyMap<string, string>;
   /** This entry isn't half of a transfer between your accounts: it and its pair stop pairing. */
   refusePair: (id: string) => void;
   /** Entries refused as transfers between your accounts (for backups). */
@@ -1164,7 +1168,8 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   // One classifier per rule set. counted leaves money moved out, so totals,
   // charts and insights see only real spending and income.
   // A payment and its reversal (same bank reference and amount) cancel out.
-  const reversed = useMemo(() => reversalPairs(transactions), [transactions]);
+  const reversedPairs = useMemo(() => reversalPartners(transactions), [transactions]);
+  const reversed = useMemo(() => new Set(reversedPairs.keys()), [reversedPairs]);
   // Cash (from 1.8.0): from the day Cash was counted, withdrawals and
   // deposits move money to and from it; transfers between your own accounts
   // pair up, except those the person said aren't.
@@ -1455,8 +1460,10 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   // Firestore's queue, which also holds the write while offline.
   const persistPayeeRules = useCallback((rules: PayeeRule[]) => {
     setPayeeRules(rules);
-    saveToLocal('payeeRules', rules);
-    saveSetting('payeeRules', { payeeRules: rules });
+    // Saved so versions before 1.13.0 keep a Loan rule (types.ts toStoredRule).
+    const stored = rules.map(toStoredRule);
+    saveToLocal('payeeRules', stored);
+    saveSetting('payeeRules', { payeeRules: stored });
   }, [saveToLocal, saveSetting]);
 
   const savePayeeRule = useCallback((match: string, kind: PayeeKind, category?: string) => {
@@ -1561,6 +1568,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       removeAccount,
       cashMoves: cashSide,
       ownPairs,
+      reversedPairs,
       refusePair,
       notPaired,
       profileName,
@@ -1591,7 +1599,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   }), [
       shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, counted, ledger, hubSharesOn, setHubSharesOn, dailyLimit, mfaEnabled, isOnline,
       isBackendReady, walletLoaded, openingBalance, walletOpening, openingBalanceAsOf, accounts, budgets, savingsGoal,
-      saveAccount, removeAccount, cashSide, ownPairs, refusePair, notPaired, profileName, setProfileName,
+      saveAccount, removeAccount, cashSide, ownPairs, reversedPairs, refusePair, notPaired, profileName, setProfileName,
       onboarding, onboardingKnown, saveOnboarding, payDay, setPayDay,
       setCurrency, setDailyLimit, setMfaEnabled, setBudget, setSavingsGoal,
       setOpeningBalance, addTransaction, addTransactions, editTransaction, deleteTransaction,

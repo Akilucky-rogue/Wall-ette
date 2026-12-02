@@ -26,7 +26,7 @@
  * services/onboarding.ts only, so
  * scripts/check-restore.mjs can test it in Node.
  */
-import { TransactionType, type PayeeKind, type PayeeRule, type Transaction } from '../types';
+import { TransactionType, toStoredRule, type PayeeKind, type PayeeRule, type Transaction } from '../types';
 import { type AccountAnchor, type AccountAnchors, asAccountAnchors, CASH_KEY } from './accounts';
 import { cleanPayDay } from './onboarding';
 
@@ -97,7 +97,8 @@ export function buildBackup(wallet: WalletForBackup, now: Date = new Date()): Wa
       budgets: { ...wallet.budgets },
       savingsGoal: wallet.savingsGoal,
       dailyLimit: wallet.dailyLimit,
-      payeeRules: wallet.payeeRules.map(r => ({ ...r })),
+      // A Loan rule as "ignore" marked as a loan, which earlier versions can restore (types.ts).
+      payeeRules: wallet.payeeRules.map(toStoredRule),
       ...(wallet.notPaired && wallet.notPaired.length > 0 ? { notPaired: [...wallet.notPaired] } : {}),
       ...(wallet.profileName ? { profileName: wallet.profileName } : {}),
       ...(wallet.payDay ? { payDay: wallet.payDay } : {}),
@@ -152,7 +153,7 @@ export function isEntryId(s: unknown): s is string {
 }
 
 const TYPES = new Set<string>(Object.values(TransactionType));
-const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'ignore', 'counts', 'salary']);
+const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 'ignore', 'counts', 'salary']);
 const CURRENCY = /^[A-Z]{3}$/;
 const ACCOUNT_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*:\d{4}$/;
 const VIA = /^[a-z][a-z0-9]{1,19}$/;
@@ -241,7 +242,9 @@ function readSettings(raw: unknown, version: number, legacyOpening: unknown): Ba
       // A rule that counts may carry the category its payments show under.
       const category = r.kind === 'counts' && typeof r.category === 'string' && /^[A-Za-z][A-Za-z &]{0,39}$/.test(r.category)
         ? r.category : undefined;
-      rules.push(category ? { id: r.id, match, kind: 'counts', category } : { id: r.id, match, kind: r.kind as PayeeKind });
+      // A Loan rule is saved as "ignore" marked as a loan (types.ts toStoredRule).
+      const kind = r.kind === 'ignore' && r.as === 'loan' ? 'loan' : r.kind as PayeeKind;
+      rules.push(category ? { id: r.id, match, kind: 'counts', category } : { id: r.id, match, kind });
     }
     if (rules.length > 0) s.payeeRules = rules;
   }

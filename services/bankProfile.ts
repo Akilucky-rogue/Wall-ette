@@ -263,11 +263,15 @@ const amountAfter = (row: readonly Cell[], from: number): number | undefined => 
   return undefined;
 };
 
-/** A Dr/Cr cell's direction: out for Dr, Debit, D, Withdrawal; in for Cr, Credit, C, Deposit. */
+/**
+ * A Dr/Cr cell's direction: out for Dr, Debit, D, Withdrawal; in for Cr,
+ * Credit, C, Deposit. Also Outflow and Inflow, as Vault's CSV says them
+ * (from 1.13.0), and EXPENSE and INCOME, as it said them before.
+ */
 export function readDirection(c: Cell): 'out' | 'in' | null {
   const s = cellText(c).toLowerCase().replace(/[^a-z]/g, '');
-  if (/^(dr|d|debit|debited|withdrawal|withdrawn|wdl)$/.test(s)) return 'out';
-  if (/^(cr|c|credit|credited|deposit|deposited|dep)$/.test(s)) return 'in';
+  if (/^(dr|d|debit|debited|withdrawal|withdrawn|wdl|outflow|expense)$/.test(s)) return 'out';
+  if (/^(cr|c|credit|credited|deposit|deposited|dep|inflow|income)$/.test(s)) return 'in';
   return null;
 }
 

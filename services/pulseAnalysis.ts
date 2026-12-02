@@ -4,7 +4,7 @@
  * (money moved between your own accounts, to family or to investments is
  * left out: pass the wallet's `counted`).
  *
- *   months   the last six months, money in and out (Money in and out)
+ *   months   the last six months, income and spending (Income and spending)
  *   usual    each category this month against its average over the months
  *            before that the data fully covers (up to three)
  *   pace     spending added up day by day, this month and the one before,
@@ -161,8 +161,12 @@ export interface PulseResult {
   pace: Pace;
   split: Split;
   payees: PayeeRow[];
-  /** Spending by category this month, largest first, with whole-percent shares adding up to 100. */
-  categories: { name: string; amount: number; count: number; share: number }[];
+  /**
+   * Spending by category this month, largest first, with whole-percent shares
+   * adding up to 100, and each category's top five payees (Categories shows
+   * them when a category is opened; Category split's job until 1.13.0).
+   */
+  categories: { name: string; amount: number; count: number; share: number; payees: PayeeRow[] }[];
   insights: Insight[];
 }
 
@@ -490,10 +494,22 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
   }
   const payees = [...payeeBy.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)).slice(0, 5);
   const catCount = new Map<string, number>();
-  for (const t of thisMonth) catCount.set(t.category, (catCount.get(t.category) ?? 0) + 1);
+  const catPayees = new Map<string, Map<string, PayeeRow>>();
+  for (const t of thisMonth) {
+    catCount.set(t.category, (catCount.get(t.category) ?? 0) + 1);
+    const n = prettyMerchant(t.merchant || t.category);
+    const byPayee = catPayees.get(t.category) ?? new Map<string, PayeeRow>();
+    const row = byPayee.get(n) ?? { name: n, amount: 0, count: 0 };
+    row.amount += t.amount; row.count++;
+    byPayee.set(n, row);
+    catPayees.set(t.category, byPayee);
+  }
   const catRows = [...nowCats.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const catShares = wholeShares(catRows.map(([, v]) => v));
-  const categories = catRows.map(([n, amount], i) => ({ name: n, amount, count: catCount.get(n) ?? 0, share: catShares[i] }));
+  const categories = catRows.map(([n, amount], i) => ({
+    name: n, amount, count: catCount.get(n) ?? 0, share: catShares[i],
+    payees: [...(catPayees.get(n)?.values() ?? [])].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)).slice(0, 5),
+  }));
 
   // ── Weekdays: everyday spending a day, over the days covered ──
   const wk = Array.from({ length: 7 }, () => ({ sum: 0, days: 0 }));

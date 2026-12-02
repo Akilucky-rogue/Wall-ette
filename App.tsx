@@ -42,7 +42,6 @@ const TransactionHistory = React.lazy(() => import('./components/TransactionHist
 const NewEntry = React.lazy(() => import('./components/NewEntry'));
 const SpendAnalysis = React.lazy(() => import('./components/SpendAnalysis'));
 const IncomeInsights = React.lazy(() => import('./components/IncomeInsights'));
-const CategorySplit = React.lazy(() => import('./components/CategorySplit'));
 const MoneyMoved = React.lazy(() => import('./components/MoneyMoved'));
 const BankAccounts = React.lazy(() => import('./components/BankAccounts'));
 const PaymentsFromApps = React.lazy(() => import('./components/PaymentsFromApps'));
@@ -65,17 +64,15 @@ const SIGN_IN_HASH = '#signin';
 const WEBSITE_URL = '/';
 
 // ── Swipe navigation ──────────────────────────────────────────────────────
-// Swipe left/right on the four main tabs to move between them; swipe right
-// on a sub-screen to go back (Hub, Home's other mode, back to Personal).
+// Swipe left/right on the five main tabs to move between them; swipe right
+// on a sub-screen to go back (Family, Home's other mode, back to Personal).
 // Swipes that start on horizontally scrollable strips, charts, text fields
 // or anything marked data-noswipe (Hub's group pages and sheets, Home's
 // stack of account cards) are ignored so nothing fights the content.
-const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.SELF];
+const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.HUB, AppScreen.SELF];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,
   [AppScreen.EXPORT]: AppScreen.DASHBOARD,
-  [AppScreen.INCOME_INSIGHTS]: AppScreen.DASHBOARD,
-  [AppScreen.CATEGORY_SPLIT]: AppScreen.PULSE_CATEGORIES,
   [AppScreen.PULSE_TRENDS]: AppScreen.ANALYSIS,
   [AppScreen.PULSE_CATEGORIES]: AppScreen.ANALYSIS,
   [AppScreen.PULSE_RECURRING]: AppScreen.ANALYSIS,
@@ -85,9 +82,8 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_DATA]: AppScreen.SELF,
   [AppScreen.SELF_APPEARANCE]: AppScreen.SELF,
   [AppScreen.SELF_ABOUT]: AppScreen.SELF,
-  // Money moved opens from Home, Pulse, Category split, the Vault and Your
-  // data; Back returns to whichever it came from (AppContent's backOf).
-  [AppScreen.MONEY_MOVED]: AppScreen.SELF_DATA,
+  // Flow and Money moved are Vault's other views (from 1.13.0); Back returns
+  // to whichever screen opened them (AppContent's backOf), Vault by default.
   [AppScreen.BANK_ACCOUNTS]: AppScreen.SELF_DATA,
   [AppScreen.PAYMENT_APPS]: AppScreen.SELF_DATA,
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
@@ -96,20 +92,22 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
   [AppScreen.CALCULATORS]: AppScreen.DASHBOARD,
-  // Family and Hub are Home's other modes (the switch at the top of Home): back is Personal.
+  // Family is Home's other mode (the switch at the top of Home): back is Personal.
+  // Split (Hub) is a tab from 1.13.0, so back from it is Home, as from any tab.
   [AppScreen.FAMILY]: AppScreen.DASHBOARD,
-  [AppScreen.HUB]: AppScreen.DASHBOARD,
 };
 
 // How a screen enters (tailwind animations, motion-safe only): deeper pages
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
-const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.HUB]);
+const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY]);
+// Vault's views (from 1.13.0): Entries, Flow and Money moved.
+const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED]);
 
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
-  // Switching Home between Personal, Family and Hub: one place, so no slide.
-  if (HOME_MODES.has(prev) && HOME_MODES.has(next)) {
+  // Switching Home between Personal and Family: one place, so no slide.
+  if ((HOME_MODES.has(prev) && HOME_MODES.has(next)) || (VAULT_VIEWS.has(prev) && VAULT_VIEWS.has(next))) {
     return 'motion-safe:animate-tab-in';
   }
   if (backOf(next) === prev || next === AppScreen.NEW_ENTRY || next === AppScreen.IMPORT) return 'motion-safe:animate-page-in';
@@ -149,11 +147,10 @@ function AppContent() {
   const shownScreenRef = useRef<AppScreen>(AppScreen.DASHBOARD);
   // Where Money moved and Category split were opened from, for their Back
   // (Pulse's Dive deep opens both, from 1.10.0 in the Android app too).
-  const movedFromRef = useRef<AppScreen>(AppScreen.SELF_DATA);
-  const splitFromRef = useRef<AppScreen>(AppScreen.PULSE_CATEGORIES);
+  // Where Flow or Money moved was opened from (Vault, or a link elsewhere): Back returns there.
+  const vaultFromRef = useRef<AppScreen>(AppScreen.HISTORY);
   const backOf = (screen: AppScreen): AppScreen | undefined =>
-    screen === AppScreen.MONEY_MOVED ? movedFromRef.current
-      : screen === AppScreen.CATEGORY_SPLIT ? splitFromRef.current
+    screen === AppScreen.MONEY_MOVED || screen === AppScreen.INCOME_INSIGHTS ? vaultFromRef.current
       : BACK_TARGET[screen];
   const screenMotion = useMemo(() => motionFor(shownScreenRef.current, currentScreen, backOf), [currentScreen]);
   useEffect(() => { shownScreenRef.current = currentScreen; }, [currentScreen]);
@@ -177,8 +174,8 @@ function AppContent() {
   }, [user, loading]);
 
   // A Hub invite link opened the Android app (wallette://join/<CODE>), at
-  // launch or while it runs. It waits for sign-in (and the lock), then Hub
-  // (Home's other mode) shows it. So does a statement opened in the iPhone
+  // launch or while it runs. It waits for sign-in (and the lock), then Split
+  // (the Hub tab) shows it. So does a statement opened in the iPhone
   // app from another app (a file:// address; services/incomingStatement.ts),
   // for the import screen.
   useEffect(() => {
@@ -414,11 +411,8 @@ function AppContent() {
 
   const handleNavigate = (screen: AppScreen) => {
     const from = currentScreenRef.current;
-    if (screen === AppScreen.MONEY_MOVED && from !== AppScreen.MONEY_MOVED) movedFromRef.current = from;
-    // Category split goes back to Pulse or its Categories, whichever opened it.
-    if (screen === AppScreen.CATEGORY_SPLIT && from !== AppScreen.CATEGORY_SPLIT) {
-      splitFromRef.current = from === AppScreen.ANALYSIS ? AppScreen.ANALYSIS : AppScreen.PULSE_CATEGORIES;
-    }
+    // Switching between Vault's views keeps where the first of them was opened from.
+    if ((screen === AppScreen.MONEY_MOVED || screen === AppScreen.INCOME_INSIGHTS) && from !== AppScreen.MONEY_MOVED && from !== AppScreen.INCOME_INSIGHTS) vaultFromRef.current = from;
     setCurrentScreen(screen);
     window.scrollTo(0,0);
   };
@@ -534,10 +528,8 @@ function AppContent() {
         return <SpendAnalysis onNavigate={handleNavigate} page="health" />;
       case AppScreen.INCOME_INSIGHTS:
         return <IncomeInsights onNavigate={handleNavigate} />;
-      case AppScreen.CATEGORY_SPLIT:
-        return <CategorySplit onNavigate={handleNavigate} backTo={splitFromRef.current} />;
       case AppScreen.MONEY_MOVED:
-        return <MoneyMoved onNavigate={handleNavigate} backTo={movedFromRef.current} />;
+        return <MoneyMoved onNavigate={handleNavigate} />;
       case AppScreen.BANK_ACCOUNTS:
         return <BankAccounts onNavigate={handleNavigate} />;
       case AppScreen.PAYMENT_APPS:

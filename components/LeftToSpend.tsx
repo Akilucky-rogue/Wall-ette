@@ -23,7 +23,18 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
   const { formatWhole, savingsGoal, payDay, setPayDay } = useWallet();
   const left = useLeftToSpend();
   const money = formatWhole;
-  const movedLabel = !left || left.invested === 0 ? 'Sent to family' : left.invested >= left.moved ? 'Invested' : 'Sent to family and invested';
+  // What left the account without being spent: to family, invested, repaid
+  // on loans and cards (from 1.13.0), named by the parts it holds.
+  const movedLabel = (() => {
+    if (!left) return 'Sent to family';
+    const parts = [
+      left.moved - left.invested - left.repaid > 0 ? 'sent to family' : '',
+      left.invested > 0 ? 'invested' : '',
+      left.repaid > 0 ? 'repaid' : '',
+    ].filter(Boolean);
+    const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'sent to family';
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  })();
   const goals = () => { openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); };
 
   return (
@@ -76,7 +87,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
               <>
                 <p className="font-semibold text-[44px] leading-none text-rose tabular-nums">{money(-left.left)} over</p>
                 <p className="text-[13px] text-muted-taupe mt-2 leading-relaxed">
-                  Spending, bills and your savings goal come to more than came in {left.basis !== 'month' ? 'since your last pay' : 'this month'}.
+                  Spending, bills and your savings goal come to more than your inflow {left.basis !== 'month' ? 'since your last pay' : 'this month'}.
                 </p>
               </>
             )}
@@ -134,7 +145,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
             <p className="text-[13px] font-semibold text-premium-charcoal mb-3">How it adds up</p>
             <dl className="space-y-2.5 text-[13px]">
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-taupe">{left.basis !== 'month' ? `Came in since ${shortDay(left.from)}` : 'Came in this month'}</dt>
+                <dt className="text-muted-taupe">{left.basis !== 'month' ? `Inflow since ${shortDay(left.from)}` : 'Inflow this month'}</dt>
                 <dd className="whitespace-nowrap tabular-nums text-sage font-semibold">+{money(left.cameIn)}</dd>
               </div>
               <div className="flex justify-between gap-3">
@@ -197,7 +208,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
           </div>
 
           <p className="text-[11px] text-muted-taupe leading-relaxed px-1">
-            Money between your own accounts isn't counted. Bills are the payments that repeat in your history.
+            Money between your own accounts isn't counted, and neither is a loan paid out to you: it's borrowed, not pay. Bills are the payments that repeat in your history, EMIs among them.
             Processed on this device.
           </p>
         </div>

@@ -11,10 +11,10 @@ import ExpenseForm from './ExpenseForm';
 import JoinSheet from './JoinSheet';
 
 /**
- * Hub (1.7.0), Home's other mode: your groups and the people you share them
+ * Hub (1.7.0), the Split tab from 1.13.0: your groups and the people you share them
  * with, a group's balances and activity, and the expense form. Moving inside
  * Hub keeps the screen: the back button (and back gesture) steps out one
- * level, and from Hub's home to Personal.
+ * level, and from Split's front page to Home, as from any tab.
  */
 type View =
   | { at: 'home' }
@@ -22,7 +22,7 @@ type View =
 
 export interface ExpenseTarget { groupId: string; item?: HubItem; paidBy?: MemberId }
 
-/** Home in Hub mode (App.tsx: AppScreen.HUB); `onNavigate` switches back to Personal. */
+/** The Split tab (App.tsx: AppScreen.HUB); `onNavigate` goes to the other tabs. */
 const Hub: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { user } = useAuth();
   const uid = user?.uid ?? null;

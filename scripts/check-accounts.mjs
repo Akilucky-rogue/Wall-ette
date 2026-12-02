@@ -14,11 +14,12 @@
  *   - accounts come busiest first, named as the statement named them, and an
  *     account the settings don't know is still named from its key
  *   - from 1.9.0: one account's period for Home's cards (accountPeriod): its
- *     balance at a month's end, and that month's income and spending as they
- *     count; with what no account claims, the wallet's own, to the paisa, on
- *     200 random wallets; and (after 1.9.0) the web app's longer periods,
- *     3, 6 or 12 months: income and spending over all their months, the
- *     balance at their end
+ *     balance at a month's end, and (from 1.13.0) that month's inflow and
+ *     outflow, every entry as its statement shows it, so its balance moves
+ *     by exactly inflow − outflow; with what no account claims, the
+ *     wallet's own, to the paisa, on 200 random wallets; and (after 1.9.0)
+ *     the web app's longer periods, 3, 6 or 12 months: inflow and outflow
+ *     over all their months, the balance at their end
  *   - from 1.8.0: Cash and accounts added by hand. Withdrawals and cash
  *     deposits after the day Cash was counted have a Cash side (cashMoves) that
  *     leaves the wallet's balance where the money is: banks and Cash add up
@@ -230,6 +231,8 @@ for (let w = 0; w < 300; w++) {
 }
 
 // ── One account's period, for Home's account cards (1.9.0) ──────────────────
+// From 1.13.0 a card says Inflow and Outflow: every entry of the account, as
+// its statement shows them (money moved too), not only income and spending.
 {
   const anchors = {
     [hdfc]: { bank: 'HDFC Bank', last4: '1234', opening: 1000, asOf: '2026-09-01' },
@@ -239,31 +242,34 @@ for (let w = 0; w < 300; w++) {
     e('pay', 500, 'INCOME', '2026-10-05', { account: hdfc }),
     e('food', 200, 'EXPENSE', '2026-11-03', { account: hdfc }),
     e('cab', 100.25, 'EXPENSE', '2026-11-30', { account: hdfc }),
-    e('self', 300, 'EXPENSE', '2026-11-10', { account: hdfc, category: 'Transfer Out' }), // money moved: not counted
+    e('self', 300, 'EXPENSE', '2026-11-10', { account: hdfc, category: 'Transfer Out' }), // money moved: still outflow
     e('other', 75, 'EXPENSE', '2026-11-12', { account: equitas }),
     e('typed', 40, 'EXPENSE', '2026-11-12', { createdAt: '2026-11-12T08:00:00.000Z' }),
   ];
-  const counted = list.filter(t => t.id !== 'self');
-  const P = (month, key = hdfc) => A.accountPeriod(key, list, counted, anchors, month, '2026-11-30');
+  const P = (month, key = hdfc) => A.accountPeriod(key, list, anchors, month, '2026-11-30');
   eq('period: its balance at the end of an earlier month', P('2026-10').balance, 1500);
   eq('period: this month, and all time, now', [P('2026-11').balance, P(null).balance], [899.75, 899.75]);
-  eq('period: money moved changes the balance but isn\'t spending', [P('2026-11').spending, P('2026-11').payments], [300.25, 2]);
-  eq('period: what came in, that month', [P('2026-10').income, P('2026-10').credits, P('2026-11').income], [500, 1, 0]);
+  eq('period: outflow is every debit, money moved too', [P('2026-11').outflow, P('2026-11').debits], [600.25, 3]);
+  eq('period: what came in, that month', [P('2026-10').inflow, P('2026-10').credits, P('2026-11').inflow], [500, 1, 0]);
   eq('period: today', [P('2026-11').todayIn, P('2026-11').todayOut, P('2026-10').todayOut], [0, 100.25, 100.25]);
-  eq('period: only its own entries', [P('2026-11', equitas).balance, P('2026-11', equitas).spending], [-25, 75]);
+  eq('period: only its own entries', [P('2026-11', equitas).balance, P('2026-11', equitas).outflow], [-25, 75]);
   eq('period: before anything, its opening', P('2026-08').balance, 1000);
-  eq('period: an account with nothing', A.accountPeriod('sbi:0000', list, counted, anchors, '2026-11', '2026-11-30'),
-    { balance: 0, income: 0, spending: 0, credits: 0, payments: 0, todayIn: 0, todayOut: 0 });
+  eq('period: the balance at the start + inflow − outflow is the balance at the end',
+    Math.round((P('2026-10').balance + P('2026-11').inflow - P('2026-11').outflow) * 100) / 100, P('2026-11').balance);
+  eq('period: an account with nothing', A.accountPeriod('sbi:0000', list, anchors, '2026-11', '2026-11-30'),
+    { balance: 0, inflow: 0, outflow: 0, credits: 0, debits: 0, todayIn: 0, todayOut: 0 });
   // The web app's longer periods (after 1.9.0): the months from `from` to the month.
-  const L = (month, from, key = hdfc) => A.accountPeriod(key, list, counted, anchors, month, '2026-11-30', from);
-  eq('longer period: income and spending over its months, the balance at its end',
-    [L('2026-11', '2026-10').income, L('2026-11', '2026-10').credits, L('2026-11', '2026-10').spending, L('2026-11', '2026-10').payments, L('2026-11', '2026-10').balance],
-    [500, 1, 300.25, 2, 899.75]);
+  const L = (month, from, key = hdfc) => A.accountPeriod(key, list, anchors, month, '2026-11-30', from);
+  eq('longer period: inflow and outflow over its months, the balance at its end',
+    [L('2026-11', '2026-10').inflow, L('2026-11', '2026-10').credits, L('2026-11', '2026-10').outflow, L('2026-11', '2026-10').debits, L('2026-11', '2026-10').balance],
+    [500, 1, 600.25, 3, 899.75]);
   eq('longer period: from its own month is that month', L('2026-11', '2026-11'), P('2026-11'));
   eq('longer period: from left out or null is the month', [L('2026-10', undefined), L('2026-10', null)], [P('2026-10'), P('2026-10')]);
-  eq('longer period: months before anything', [L('2026-09', '2026-07').income, L('2026-09', '2026-07').spending, L('2026-09', '2026-07').balance], [0, 0, 1000]);
+  eq('longer period: months before anything', [L('2026-09', '2026-07').inflow, L('2026-09', '2026-07').outflow, L('2026-09', '2026-07').balance], [0, 0, 1000]);
   // On random wallets, every account's month-end balance and month, with
-  // what no account claims, is the wallet's, to the paisa.
+  // what no account claims, is the wallet's, to the paisa; and each
+  // account's balance moves from one month's end to the next by exactly its
+  // inflow less its outflow.
   let seed3 = 41;
   const rnd = () => { seed3 = (seed3 * 1103515245 + 12345) % 2147483648; return seed3 / 2147483648; };
   for (let n = 0; n < 200; n++) {
@@ -277,27 +283,30 @@ for (let w = 0; w < 300; w++) {
       const extra = r < 0.6 ? { account: r < 0.3 ? hdfc : equitas } : r < 0.8 ? { createdAt: '2026-05-01T09:00:00.000Z' } : {};
       return e(`p${n}-${i}`, Math.round(rnd() * 2_000_000) / 100, rnd() < 0.25 ? 'INCOME' : 'EXPENSE', `2026-${pad(1 + Math.floor(rnd() * 9))}-${pad(1 + Math.floor(rnd() * 28))}`, extra);
     });
-    const counted = list.filter(() => rnd() < 0.8);
-    const month = `2026-${pad(1 + Math.floor(rnd() * 9))}`;
+    const month = `2026-${pad(2 + Math.floor(rnd() * 8))}`;
+    const before = `2026-${pad(+month.slice(5) - 1)}`;
     const keys = [hdfc, equitas, A.OTHER_ENTRIES];
-    const parts = keys.map(k => A.accountPeriod(k, list, counted, anchors, month, '2026-09-30'));
+    const parts = keys.map(k => A.accountPeriod(k, list, anchors, month, '2026-09-30'));
+    const prior = keys.map(k => A.accountPeriod(k, list, anchors, before, '2026-09-30'));
     const cents = x => Math.round(x * 100);
     const wallet = cents(A.totalOpening(unassigned, anchors))
       + list.filter(t => t.date.slice(0, 7) <= month).reduce((x, t) => x + (t.type === 'INCOME' ? 1 : -1) * cents(t.amount), 0);
     ok(`period wallet ${n}: accounts and other entries make the month-end balance`,
       parts.reduce((x, f) => x + cents(f.balance), 0) + cents(unassigned) === wallet);
-    const inMonth = counted.filter(t => t.date.slice(0, 7) === month);
-    const spent = inMonth.filter(t => t.type === 'EXPENSE').reduce((x, t) => x + cents(t.amount), 0);
+    const inMonth = list.filter(t => t.date.slice(0, 7) === month);
+    const out = inMonth.filter(t => t.type === 'EXPENSE').reduce((x, t) => x + cents(t.amount), 0);
     const got = inMonth.filter(t => t.type === 'INCOME').reduce((x, t) => x + cents(t.amount), 0);
-    ok(`period wallet ${n}: and the month's spending and income`,
-      parts.reduce((x, f) => x + cents(f.spending), 0) === spent && parts.reduce((x, f) => x + cents(f.income), 0) === got);
-    // A longer period ending with the month: its months' spending and income, and the same month-end balance.
+    ok(`period wallet ${n}: and the month's outflow and inflow`,
+      parts.reduce((x, f) => x + cents(f.outflow), 0) === out && parts.reduce((x, f) => x + cents(f.inflow), 0) === got);
+    ok(`period wallet ${n}: each account's balance moves by its inflow less its outflow`,
+      parts.every((f, i) => cents(f.balance) === cents(prior[i].balance) + cents(f.inflow) - cents(f.outflow)));
+    // A longer period ending with the month: its months' outflow and inflow, and the same month-end balance.
     const from = `2026-${pad(Math.max(1, +month.slice(5) - Math.floor(rnd() * 6)))}`;
-    const longer = keys.map(k => A.accountPeriod(k, list, counted, anchors, month, '2026-09-30', from));
-    const inSpan = counted.filter(t => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= month);
-    ok(`period wallet ${n}: a longer period's spending and income, ${from} to ${month}`,
-      longer.reduce((x, f) => x + cents(f.spending), 0) === inSpan.filter(t => t.type === 'EXPENSE').reduce((x, t) => x + cents(t.amount), 0)
-      && longer.reduce((x, f) => x + cents(f.income), 0) === inSpan.filter(t => t.type === 'INCOME').reduce((x, t) => x + cents(t.amount), 0));
+    const longer = keys.map(k => A.accountPeriod(k, list, anchors, month, '2026-09-30', from));
+    const inSpan = list.filter(t => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= month);
+    ok(`period wallet ${n}: a longer period's outflow and inflow, ${from} to ${month}`,
+      longer.reduce((x, f) => x + cents(f.outflow), 0) === inSpan.filter(t => t.type === 'EXPENSE').reduce((x, t) => x + cents(t.amount), 0)
+      && longer.reduce((x, f) => x + cents(f.inflow), 0) === inSpan.filter(t => t.type === 'INCOME').reduce((x, t) => x + cents(t.amount), 0));
     ok(`period wallet ${n}: a longer period ends on the same balance`,
       longer.every((f, i) => f.balance === parts[i].balance));
   }

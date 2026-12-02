@@ -28,7 +28,7 @@ const UnsortedTransfers: React.FC<UnsortedTransfersProps> = ({ onNavigate, class
       >
         <span className="material-symbols-outlined text-lavender text-[20px] shrink-0">swap_horiz</span>
         <span className="flex-1 min-w-0 text-[12px] text-premium-charcoal leading-snug">
-          <b>{formatAmountCompact(unsortedOut)}</b> of payments are still to review. Say which were investments, rent, family or your own accounts.
+          <b>{formatAmountCompact(unsortedOut)}</b> of payments are still to review. Say which were investments, rent, family, loans or your own accounts.
         </span>
         <span className="material-symbols-outlined text-muted-taupe text-[18px] shrink-0">chevron_right</span>
       </button>

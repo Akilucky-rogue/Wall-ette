@@ -64,10 +64,10 @@ const PAGE_TITLE: Record<SelfPage, string> = {
 };
 
 /**
- * A page's body. In the web app (after 1.9.0) it lines up with the other
- * tabs on desktops: the same left edge as the title, at settings' width.
+ * A page's body. Account is centred on desktops, at settings' width, in the
+ * web app too (it lined up with the other tabs' left edge until 1.13.0).
  */
-const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8 lg:max-w-3xl' : 'px-6 pt-2 space-y-4';
+const SECTION = IS_WEB ? 'px-6 pt-2 space-y-4 lg:px-8' : 'px-6 pt-2 space-y-4';
 
 interface ProfileProps {
   onNavigate: (screen: AppScreen) => void;
@@ -496,12 +496,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     ? `${plan.entitlement.plan === 'plus' ? 'Plus' : 'Essential'}${plan.entitlement.trial ? ', free month' : ''}`
     : 'Essential or Plus, invites, codes and students';
   const pages: { screen: AppScreen; title: string; icon: string; tint: string; preview: string }[] = [
-    // On the web and in the app, plans on or not (1.6.1): free for now until they start.
-    { screen: AppScreen.SELF_PLAN, title: 'Membership', icon: 'workspace_premium', tint: 'bg-sand-light text-sand-ink', preview: plan.live ? planLabel : 'Free while paid plans are set up' },
     {
       screen: AppScreen.SELF_ACCOUNT, title: PAGE_TITLE.account, icon: 'shield_person', tint: 'bg-sage-light text-sage',
       preview: isNative() && bioOn ? 'Biometric unlock is on' : 'Password, unlock and sign-in',
     },
+    // On the web and in the app, plans on or not (1.6.1): free for now until they start.
+    { screen: AppScreen.SELF_PLAN, title: 'Membership', icon: 'workspace_premium', tint: 'bg-sand-light text-sand-ink', preview: plan.live ? planLabel : 'Free while paid plans are set up' },
     {
       screen: AppScreen.SELF_ALERTS, title: PAGE_TITLE.alerts, icon: 'notifications', tint: 'bg-rose-light text-rose',
       preview: isNative()
@@ -510,7 +510,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     },
     {
       screen: AppScreen.SELF_DATA, title: PAGE_TITLE.data, icon: 'folder_open', tint: 'bg-lavender-light text-lavender',
-      preview: 'Import, export and money moved',
+      preview: 'Import, export and accounts',
     },
     {
       screen: AppScreen.SELF_APPEARANCE, title: PAGE_TITLE.appearance, icon: 'palette', tint: 'bg-ocean-light text-ocean',
@@ -533,7 +533,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   useBackHandler(outWarn, () => setOutWarn(false));
 
   return (
-    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-3xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
+    <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
       <Garden />
       {/* Header: Account, or the page's title with a way back */}
       <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 page-head sticky top-0 z-30${IS_WEB ? ' lg:px-8' : ''}`}>
@@ -780,9 +780,6 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             <Row icon="account_balance" iconCls="bg-sage-light text-sage" title="Accounts"
                  sub={accountCount > 0 ? `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}, each with its balance` : 'Your bank accounts and Cash, each with its balance'}
                  onClick={() => onNavigate(AppScreen.BANK_ACCOUNTS)}>
-              {chevron}
-            </Row>
-            <Row icon="swap_horiz" iconCls="bg-lavender-light text-lavender" title="Money moved" sub="Your own accounts, family and investments" onClick={() => onNavigate(AppScreen.MONEY_MOVED)}>
               {chevron}
             </Row>
             {/* On the web too (from 1.11.0), so people there know it's in the Android app */}

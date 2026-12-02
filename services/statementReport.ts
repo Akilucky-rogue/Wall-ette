@@ -166,7 +166,7 @@ export function buildStatementHtml(input: ReportInput): { html: string; data: Re
   const pct = (n: number | null) => (n === null ? '–' : `${n}%`);
   const shareText = (s: number, amount: number) => (s === 0 && amount > 0 ? 'under 1%' : `${s}%`);
 
-  // ── Money in and out, by month (SVG columns), drawn for a phone and for a
+  // ── Income and spending, by month (SVG columns), drawn for a phone and for a
   // wider page so the labels stay readable at either size ──
   const chartMonths = d.months.slice(-12);
   const maxV = Math.max(1, ...chartMonths.map(x => Math.max(x.cameIn, x.spent)));
@@ -189,7 +189,7 @@ export function buildStatementHtml(input: ReportInput): { html: string; data: Re
       return `<path d="M${x},${y(0)}V${y(v) + r}A${r},${r} 0 0 1 ${x + r},${y(v)}H${x + bar - r}A${r},${r} 0 0 1 ${x + bar},${y(v) + r}V${y(0)}Z" fill="${fill}"/>`;
     };
     const every = Math.max(1, Math.ceil(chartMonths.length / Math.floor((W - LEFT) / 44)));
-    return `<svg viewBox="0 0 ${W} ${TOP + PLOT + AXIS}" role="img" aria-label="Money in and out by month" class="chart ${cls}">
+    return `<svg viewBox="0 0 ${W} ${TOP + PLOT + AXIS}" role="img" aria-label="Income and spending by month" class="chart ${cls}">
       ${ticks.map(t => `<line x1="${LEFT}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? C.line2 : C.line}" stroke-width="1"/>
       <text x="${LEFT - 8}" y="${y(t)}" dy="0.32em" text-anchor="end" class="tick">${esc(m(t))}</text>`).join('')}
       ${chartMonths.map((x, i) => {
@@ -201,7 +201,7 @@ export function buildStatementHtml(input: ReportInput): { html: string; data: Re
   };
   const monthsSvg = chartMonths.length > 1 ? `
     ${columns(360, 'narrow')}${columns(680, 'wide-chart')}
-    <div class="legend"><span><i style="background:${C.in}"></i>Came in</span><span><i style="background:${C.out}"></i>Spent</span></div>` : '';
+    <div class="legend"><span><i style="background:${C.in}"></i>Income</span><span><i style="background:${C.out}"></i>Spending</span></div>` : '';
 
   // ── Bills, everyday, one-offs (tall segmented bar) ──
   const parts = [
@@ -290,20 +290,20 @@ export function buildStatementHtml(input: ReportInput): { html: string; data: Re
     <p class="wl">Spent${input.period === 'MONTH' ? ` in ${esc(monthLabel(monthKey(now), true).split(' ')[0])} so far` : `, ${esc(d.periodLabel.toLowerCase())}`}</p>
     <p class="fig">${esc(m(d.spent))}</p>
     <div class="pockets">
-      <div class="pocket"><p class="pl">Came in</p><p class="pv">+${esc(m(d.cameIn))}</p><p class="pn">${d.keptPct !== null ? `Kept ${sign(d.kept)}${esc(m(Math.abs(d.kept)))}, ${d.keptPct}%` : 'Nothing came in'}</p></div>
+      <div class="pocket"><p class="pl">Income</p><p class="pv">+${esc(m(d.cameIn))}</p><p class="pn">${d.keptPct !== null ? `Kept ${sign(d.kept)}${esc(m(Math.abs(d.kept)))}, ${d.keptPct}%` : 'No income'}</p></div>
       ${d.months.length > 1 ? `<div class="pocket"><p class="pl">A month</p><p class="pv">${esc(m(d.spent / d.months.length))}</p><p class="pn">spent, over ${d.months.length} months</p></div>` : ''}
       <div class="pocket"><p class="pl">Balance now</p><p class="pv">${sign(d.balance)}${esc(m(Math.abs(d.balance)))}</p><p class="pn">with your opening balance</p></div>
     </div>
   </section>
-  ${d.movedIn + d.movedOut > 0 ? `<p class="note">Money moved between your own accounts, to family or to investments: ${[d.movedOut > 0 ? `${esc(m(d.movedOut))} out` : '', d.movedIn > 0 ? `${esc(m(d.movedIn))} in` : ''].filter(Boolean).join(' and ')}. It isn't spending or income, so it's left out below. All money in: ${esc(m(d.moneyIn))}; all money out: ${esc(m(d.moneyOut))}.</p>` : ''}
+  ${d.movedIn + d.movedOut > 0 ? `<p class="note">Money moved between your own accounts, to family, to investments or on loans: ${[d.movedOut > 0 ? `${esc(m(d.movedOut))} out` : '', d.movedIn > 0 ? `${esc(m(d.movedIn))} in` : ''].filter(Boolean).join(' and ')}. It isn't spending or income, so it's left out below. Inflow, all money in: ${esc(m(d.moneyIn))}; outflow, all money out: ${esc(m(d.moneyOut))}.</p>` : ''}
 
   ${d.insights.length ? `<section class="card"><p class="label">What stands out${d.months.length > 1 ? ` in ${esc(d.insightsMonth)}` : ''}</p>
     <ul class="ins">${d.insights.map(i => `<li><span class="tone" style="color:${toneColor[i.tone]}">${toneLabel[i.tone]}</span><span class="t">${esc(i.title)}</span><div class="d">${esc(i.detail)}</div></li>`).join('')}</ul>
   </section>` : ''}
 
-  ${d.months.length > 1 ? `<section class="card"><p class="label">Money in and out${d.months.length > 12 ? ' · last 12 months' : ''}</p>
+  ${d.months.length > 1 ? `<section class="card"><p class="label">Income and spending${d.months.length > 12 ? ' · last 12 months' : ''}</p>
     ${monthsSvg}
-    <table><tr><th>Month</th><th class="num">Came in</th><th class="num">Spent</th><th class="num">Kept</th><th class="num">Kept %</th></tr>
+    <table><tr><th>Month</th><th class="num">Income</th><th class="num">Spending</th><th class="num">Kept</th><th class="num">Kept %</th></tr>
     ${d.months.slice().reverse().map(x => `<tr><td>${esc(x.label)}</td><td class="num">${esc(m(x.cameIn))}</td><td class="num">${esc(m(x.spent))}</td><td class="num">${sign(x.kept)}${esc(m(Math.abs(x.kept)))}</td><td class="num mut">${pct(x.keptPct)}</td></tr>`).join('')}
     </table>
   </section>` : ''}
@@ -385,7 +385,7 @@ export function transactionsCsv(
     t.date,
     safe(t.merchant || ''),
     safe(t.category),
-    t.type === TransactionType.INCOME ? 'In' : 'Out',
+    t.type === TransactionType.INCOME ? 'Inflow' : 'Outflow',
     t.amount.toFixed(2),
     isMoved(t) ? 'Money moved' : t.type === TransactionType.INCOME ? 'Income' : 'Spending',
     safe(t.note || ''),

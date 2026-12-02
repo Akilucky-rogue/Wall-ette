@@ -23,7 +23,8 @@ interface NewEntryProps {
 
 // Category quick-picks per type; "More" reveals the full list.
 const EXPENSE_QUICK: Category[] = ['Food Delivery', 'Groceries', 'Dining', 'Coffee', 'Transport', 'Shopping', 'Entertainment', 'Bills', 'Rent', 'Healthcare', 'Cash Withdrawal', 'Subscriptions'];
-const INCOME_QUICK: Category[] = ['Salary', 'Freelance', 'Bonus', 'Investment Returns', 'Dividend', 'Interest Income', 'Transfer In'];
+// Inflow is any money in (from 1.13.0): a loan paid out to you too, which is borrowing, not income.
+const INCOME_QUICK: Category[] = ['Salary', 'Freelance', 'Bonus', 'Investment Returns', 'Dividend', 'Interest Income', 'Transfer In', 'Loan & EMI'];
 
 // Merchant → category assist (only fires while category is unset).
 const AUTO_CATEGORY: [RegExp, Category][] = [
@@ -215,7 +216,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
     <div className="relative flex h-page w-full flex-col max-w-[430px] md:max-w-xl mx-auto bg-zen-bg overflow-hidden">
       <Garden />
 
-      {/* Header, with Expense or Income */}
+      {/* Header, with Outflow or Inflow (Expense or Income until 1.13.0: either can be more than spending or income) */}
       <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-5 pb-2 page-head sticky top-0 z-30">
         <button
           onClick={() => onNavigate(AppScreen.DASHBOARD)}
@@ -226,8 +227,8 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
         </button>
         <h2 className="text-premium-charcoal text-[20px] font-display font-bold tracking-tight leading-tight flex-1 truncate">New entry</h2>
         <div className="bg-white/70 p-1 rounded-full flex gap-0.5 border border-black/[0.04] shadow-soft" role="radiogroup" aria-label="Type">
-          {typeButton(TransactionType.EXPENSE, 'Expense', 'arrow_downward', 'bg-rose-light text-rose')}
-          {typeButton(TransactionType.INCOME, 'Income', 'arrow_upward', 'bg-sage-light text-sage')}
+          {typeButton(TransactionType.EXPENSE, 'Outflow', 'arrow_downward', 'bg-rose-light text-rose')}
+          {typeButton(TransactionType.INCOME, 'Inflow', 'arrow_upward', 'bg-sage-light text-sage')}
         </div>
       </div>
 

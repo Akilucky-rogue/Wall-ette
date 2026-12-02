@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { TransactionType } from '../types';
 import { useWallet } from '../context/WalletContext';
-import { parseDay } from '../utils/dates';
+import { localDay } from '../utils/dates';
+import { cashFlow, insidePairs, monthsPeriod } from '../services/cashflow';
 
 interface BalanceTrendProps {
   /** Any day in the last month shown; the chart covers it and the 11 before. */
@@ -11,58 +12,41 @@ interface BalanceTrendProps {
 
 /**
  * The balance at the end of each of 12 months, as a line; tap a month for
- * what came in and went out (Flow's Story). Counts every entry, moved money
- * included, as the balance does.
+ * its inflow and outflow (Flow's Story), as Home's All accounts card counts
+ * them (from 1.13.0, services/cashflow.ts): every entry, money moved
+ * included, except what only moved inside the wallet (between your
+ * accounts, to and from Cash, sent back by the bank), so each month's end is
+ * the month before's plus its inflow less its outflow.
  */
 const BalanceTrend: React.FC<BalanceTrendProps> = ({ endMonth, className = '' }) => {
-  const { transactions, cashMoves, openingBalance, formatWhole, formatAmountCompact } = useWallet();
+  const { transactions, cashMoves, ownPairs, reversedPairs, openingBalance, formatWhole, formatAmountCompact } = useWallet();
   const money = formatWhole;
+  const pairs = useMemo(() => insidePairs(cashMoves, ownPairs, reversedPairs), [cashMoves, ownPairs, reversedPairs]);
 
-  // One pass: net flow per month in the window, then a running sum.
   const months = useMemo(() => {
     const endYear = endMonth.getFullYear();
     const endM = endMonth.getMonth();
-    const lastKey = endYear * 12 + endM;
-    const firstKey = lastKey - 11;
-    const inc = new Array(12).fill(0);
-    const exp = new Array(12).fill(0);
-    let beforeWindow = 0;
-    for (const t of transactions) {
-      const d = parseDay(t.date);
-      const k = d.getFullYear() * 12 + d.getMonth();
-      const isIncome = t.type === TransactionType.INCOME;
-      if (k < firstKey) beforeWindow += isIncome ? t.amount : -t.amount;
-      else if (k <= lastKey) {
-        if (isIncome) inc[k - firstKey] += t.amount;
-        else exp[k - firstKey] += t.amount;
-      }
-    }
-    // Cash's side of a withdrawal (from 1.8.0): the money stayed in your
-    // wallet, so it takes the bank's row back out of what went out.
-    for (const t of cashMoves) {
-      const d = parseDay(t.date);
-      const k = d.getFullYear() * 12 + d.getMonth();
-      const isIncome = t.type === TransactionType.INCOME;
-      if (k < firstKey) beforeWindow += isIncome ? t.amount : -t.amount;
-      else if (k <= lastKey) {
-        if (isIncome) exp[k - firstKey] -= t.amount;
-        else inc[k - firstKey] -= t.amount;
-      }
-    }
-    let running = openingBalance + beforeWindow;
-    return inc.map((_, i) => {
-      running += inc[i] - exp[i];
+    const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const first = keyOf(new Date(endYear, endM - 11, 1));
+    const every = [...transactions, ...cashMoves];
+    // The balance before the window: the opening and every entry before it.
+    let running = openingBalance;
+    for (const t of every) if (t.date.slice(0, 7) < first) running += t.type === TransactionType.INCOME ? t.amount : -t.amount;
+    const today = localDay();
+    return Array.from({ length: 12 }, (_, i) => {
       const d = new Date(endYear, endM - (11 - i), 1);
+      const f = cashFlow(every, monthsPeriod(keyOf(d)), today, pairs);
+      running += f.inflow - f.outflow;
       return {
         label: d.toLocaleString('en-GB', { month: 'short' }),
         fullLabel: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
         value: running,
-        income: inc[i],
-        expense: exp[i],
-        net: inc[i] - exp[i],
+        income: f.inflow,
+        expense: f.outflow,
+        net: f.inflow - f.outflow,
       };
     });
-  }, [transactions, cashMoves, openingBalance, endMonth]);
+  }, [transactions, cashMoves, pairs, openingBalance, endMonth]);
 
   // The newest month with activity, until one is tapped.
   const [picked, setPicked] = useState<number | null>(null);
@@ -131,24 +115,32 @@ const BalanceTrend: React.FC<BalanceTrendProps> = ({ endMonth, className = '' })
           <span key={i} className="text-[10px] text-muted-taupe">{m.label}</span>
         ))}
       </div>
-      {/* The month picked */}
-      <div className="mt-3 pt-3 border-t border-premium-charcoal/[0.08] flex items-center justify-between gap-2">
-        <div className="shrink-0">
-          <p className="text-[11px] text-muted-taupe">End of {sel.fullLabel}</p>
-          <p className="text-[15px] font-semibold text-premium-charcoal tabular-nums">{money(sel.value)}</p>
-        </div>
-        {quiet ? (
-          <p className="text-[11px] text-muted-taupe text-right">Nothing came in or went out</p>
-        ) : (
-          <>
-            <div className="text-right text-[11px] font-semibold tabular-nums">
-              <p className="text-sage">+{money(sel.income)} in</p>
-              <p className="text-rose">−{money(sel.expense)} out</p>
-            </div>
+      {/* The month picked: its end balance and what moved it, inflow and outflow */}
+      <div className="mt-3 pt-3 border-t border-premium-charcoal/[0.08]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] text-muted-taupe">End of {sel.fullLabel}</p>
+            <p className="text-[15px] font-semibold text-premium-charcoal tabular-nums">{money(sel.value)}</p>
+          </div>
+          {quiet ? (
+            <p className="text-[11px] text-muted-taupe text-right">No inflow or outflow</p>
+          ) : (
             <div className={`text-[12px] font-semibold px-3 py-1.5 rounded-full shrink-0 tabular-nums ${sel.net >= 0 ? 'bg-sage-light text-sage' : 'bg-rose-light text-rose'}`}>
               {sel.net >= 0 ? '+' : '−'}{money(Math.abs(sel.net))}
             </div>
-          </>
+          )}
+        </div>
+        {!quiet && (
+          <dl className="mt-2 grid grid-cols-2 gap-3 text-[11px]">
+            <div className="min-w-0">
+              <dt className="text-muted-taupe">Inflow</dt>
+              <dd className="font-semibold tabular-nums text-sage truncate">+{money(sel.income)}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-muted-taupe">Outflow</dt>
+              <dd className="font-semibold tabular-nums text-rose truncate">−{money(sel.expense)}</dd>
+            </div>
+          </dl>
         )}
       </div>
     </div>

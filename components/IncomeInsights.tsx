@@ -13,6 +13,8 @@ import { Mascot } from './ui/Brand';
 import BalanceTrend from './BalanceTrend';
 import { tick } from '../utils/haptics';
 import Garden from './ui/Garden';
+import { VaultHeader } from './VaultTabs';
+import { IS_WEB } from '../utils/platform';
 
 // Categories Flow doesn't offer a budget for (services/review.ts TO_REVIEW).
 const NOT_BUDGETED = new Set(['Transfer Out', 'Transfer In', 'To review', 'Adjustment', 'Investment']);
@@ -146,13 +148,13 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
     if (m.inc > 0) {
       lines.push({
         icon: 'south_west', tone: 'pos',
-        text: <><b>{formatWhole(m.inc)}</b> came in{topSource ? <> — mostly from <b>{topSource[0]}</b> ({formatAmountCompact(topSource[1])})</> : null}.</>,
+        text: <><b>{formatWhole(m.inc)}</b> of income{topSource ? <> — mostly from <b>{topSource[0]}</b> ({formatAmountCompact(topSource[1])})</> : null}.</>,
       });
     }
     if (m.out > 0) {
       lines.push({
         icon: 'north_east', tone: 'neg',
-        text: <><b>{formatWhole(m.out)}</b> went out{topCat ? <>, led by <b>{topCat[0]}</b> ({formatAmountCompact(topCat[1])})</> : null}.</>,
+        text: <><b>{formatWhole(m.out)}</b> spent{topCat ? <>, led by <b>{topCat[0]}</b> ({formatAmountCompact(topCat[1])})</> : null}.</>,
       });
     }
     lines.push(saved >= 0
@@ -277,19 +279,12 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
   const hasData = transactions.length > 0;
 
   return (
-    <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-3xl lg:max-w-5xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
+    // Vault's frame and header (from 1.13.0, when Flow moved there from Home),
+    // so the title and its tabs stay put between Entries, Flow and Money moved.
+    <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      {/* Header */}
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 page-head sticky top-0 z-30">
-        <button
-          onClick={() => onNavigate(AppScreen.DASHBOARD)}
-          className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-          aria-label="Back to Home"
-        >
-          <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
-        </button>
-        <h2 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Flow</h2>
-      </div>
+      <VaultHeader view="flow" onNavigate={onNavigate} />
+      <div className="pt-4 lg:max-w-5xl">
 
       {!hasData ? (
         <div className="flex flex-col items-center py-16 px-6 text-center">
@@ -306,7 +301,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
           </button>
         </div>
       ) : (
-        <div className="px-6 pt-2">
+        <div className={`px-6 pt-2${IS_WEB ? ' lg:px-8' : ''}`}>
           {/* Story / Goals switch */}
           <div className="bg-premium-charcoal/[0.06] shadow-pressed rounded-2xl p-1 flex mb-4" role="group" aria-label="Show">
             {(['STORY', 'GOALS'] as const).map(t => (
@@ -681,6 +676,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

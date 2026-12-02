@@ -8,9 +8,11 @@
  * then from the pay day you gave (from 1.8.0) to the next; or through the
  * calendar month otherwise. Within it:
  *
- *   came in      every credit except money from your own accounts
+ *   came in      every credit except money from your own accounts and,
+ *                from 1.13.0, money borrowed (a loan paid out isn't pay)
  *   spent        your spending
- *   moved        money sent to family or invested (it has left the account)
+ *   moved        money sent to family, invested, or repaid on loans and
+ *                cards (it has left the account)
  *   bills        recurring charges expected after today and before the period ends
  *   to set aside the savings goal, less what you already invested this period
  *   left         came in − spent − moved − bills − to set aside
@@ -50,10 +52,12 @@ export interface LeftToSpend {
   pay: number | null;
   cameIn: number;
   spent: number;
-  /** Sent to family and invested. */
+  /** Sent to family, invested and repaid. */
   moved: number;
   /** The invested part of `moved`. */
   invested: number;
+  /** The part of `moved` repaid on loans and cards (from 1.13.0). */
+  repaid: number;
   bills: UpcomingBill[];
   billsTotal: number;
   toSetAside: number;
@@ -106,13 +110,15 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
   const today = localDay(now);
 
   // What counts: everything except your own accounts (Cash among them, from
-  // 1.8.0: a withdrawal is still yours until it's spent from Cash) and
-  // entries set to not count.
+  // 1.8.0: a withdrawal is still yours until it's spent from Cash), entries
+  // set to not count and (from 1.13.0) money borrowed. Repayments stay in:
+  // they leave the account, and EMIs come back as bills.
   const keep = (list: readonly Transaction[]) => {
     const out: { t: Transaction; info: FlowInfo }[] = [];
     for (const t of list) {
       const info = flowOf(t);
       if (info.moved === 'mine' || info.moved === 'cash' || info.moved === 'ignore' || info.moved === 'adjustment') continue;
+      if (info.moved === 'loan' && t.type === TransactionType.INCOME) continue;
       out.push({ t, info });
     }
     return out;
@@ -161,7 +167,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
     else { from = payOn(m - 1); until = thisMonth; }
   }
 
-  let cameIn = 0, spent = 0, moved = 0, invested = 0;
+  let cameIn = 0, spent = 0, moved = 0, invested = 0, repaid = 0;
   let newest = '';
   for (const { t, info } of kept) {
     const day = dayOf(t);
@@ -171,6 +177,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
     if (info.flow === 'moved') {
       moved += t.amount;
       if (info.moved === 'investment') invested += t.amount;
+      if (info.moved === 'loan') repaid += t.amount;
     } else {
       spent += t.amount;
     }
@@ -203,7 +210,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
   const daysLeft = Math.max(1, daysBetween(today, until));
   return {
     basis, from, until, daysLeft, pay,
-    cameIn, spent, moved, invested, bills, billsTotal, toSetAside, left,
+    cameIn, spent, moved, invested, repaid, bills, billsTotal, toSetAside, left,
     perDay: left > 0 ? left / daysLeft : 0,
     used: (spent + moved + billsTotal + toSetAside) / cameIn,
     newest,

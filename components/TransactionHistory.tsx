@@ -29,6 +29,7 @@ import SplitEntrySheet from './hub/SplitEntrySheet';
 import { canSplit } from '../services/planRules';
 import { IS_WEB } from '../utils/platform';
 import { TopBarRow } from './HomeBar';
+import { VaultTabs } from './VaultTabs';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -346,7 +347,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
             const merchant = `"${(t.merchant || "").replace(/"/g, '""')}"`;
             const category = `"${t.category.replace(/"/g, '""')}"`;
             const amount = t.amount.toFixed(2);
-            const type = t.type;
+            // Inflow or Outflow (from 1.13.0; the stored INCOME or EXPENSE until then).
+            const type = t.type === TransactionType.INCOME ? 'Inflow' : 'Outflow';
             const note = `"${(t.note || "").replace(/"/g, '""')}"`;
             return [date, merchant, category, amount, type, note].join(",");
         })
@@ -479,12 +481,14 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
        </button>
     </div>
   );
-  // All, Income, Expenses and Transfers. On phones, short and without icons,
-  // so all four fit the row (from 1.10.0, when Transfers came to the Android app).
+  // All, Inflow, Outflow and Transfers. On phones, short and without icons,
+  // so all four fit the row (from 1.10.0, when Transfers came to the Android
+  // app). Inflow and Outflow were Income and Expenses until 1.13.0: they
+  // filter every credit and debit, which is more than income and spending.
   const TYPE_CHIPS: { type: typeof activeType; label: string; short?: string; icon: string; on: string }[] = [
     { type: 'ALL', label: 'All activity', short: 'All', icon: 'apps', on: 'bg-sage text-white shadow-sm' },
-    { type: TransactionType.INCOME, label: 'Income', icon: 'arrow_downward', on: 'bg-sage text-white shadow-sm' },
-    { type: TransactionType.EXPENSE, label: 'Expenses', icon: 'arrow_upward', on: 'bg-rose/90 text-white shadow-sm' },
+    { type: TransactionType.INCOME, label: 'Inflow', icon: 'arrow_downward', on: 'bg-sage text-white shadow-sm' },
+    { type: TransactionType.EXPENSE, label: 'Outflow', icon: 'arrow_upward', on: 'bg-rose/90 text-white shadow-sm' },
     { type: 'TRANSFER', label: 'Transfers', icon: 'swap_horiz', on: 'bg-sage text-white shadow-sm' },
   ];
   const typeChips = (
@@ -511,7 +515,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         {IS_WEB ? (
           // The web app's top bar, as on Home and Pulse: Personal, Family or Split, and the bell.
           <TopBarRow
-            className="mb-4"
+            className="mb-3"
             mode="personal"
             onNavigate={onNavigate}
             lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
@@ -519,11 +523,14 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
             extra={<div className="lg:hidden">{tools}</div>}
           />
         ) : (
-        <div className="flex items-center justify-between mb-5 -mt-0.5">
+        <div className="flex items-center justify-between mb-3 -mt-0.5">
           <h1 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Vault</h1>
           {tools}
         </div>
         )}
+
+        {/* Entries, Flow and Money moved (from 1.13.0) */}
+        <VaultTabs view="entries" onNavigate={onNavigate} className="mb-4" />
         
         {/* Quick Type Filters (and, in the web app, the tools at the end) */}
         {IS_WEB ? (
@@ -1211,7 +1218,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-gray-50'
                                 }`}
                             >
-                                Expense
+                                Outflow
                             </button>
                             <button
                                 type="button"
@@ -1222,7 +1229,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         : 'bg-white border border-premium-charcoal/[0.08] text-muted-taupe hover:bg-gray-50'
                                 }`}
                             >
-                                Income
+                                Inflow
                             </button>
                         </div>
                     </div>

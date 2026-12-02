@@ -307,11 +307,15 @@ export function accountSummaries(
 export interface AccountPeriod {
   /** At the end of the period (now, for this month or all time): its opening plus its entries up to then. */
   balance: number;
-  /** What came in and went out in the period, as it counts: money moved is left out. */
-  income: number;
-  spending: number;
+  /**
+   * Everything that came in and went out in the period, as its statement
+   * shows it (from 1.13.0; income and spending until then), so the balance
+   * at the period's start + inflow − outflow is the balance at its end.
+   */
+  inflow: number;
+  outflow: number;
   credits: number;
-  payments: number;
+  debits: number;
   /** The same, today. */
   todayIn: number;
   todayOut: number;
@@ -320,47 +324,41 @@ export interface AccountPeriod {
 /**
  * One account's figures for its card on Home, to the paisa. `entries`: every
  * entry and Cash's side of withdrawals (the balance counts them all);
- * `counted`: the wallet's counted entries (income and spending); `month`:
- * YYYY-MM, or null for all time; `today`: YYYY-MM-DD. An entry is the
- * account's as Bank accounts and Vault count it (entryAccount).
+ * `month`: YYYY-MM, or null for all time; `today`: YYYY-MM-DD. An entry is
+ * the account's as Bank accounts and Vault count it (entryAccount).
  */
 export function accountPeriod(
   key: string,
   entries: readonly Entry[],
-  counted: readonly Entry[],
   anchors: AccountAnchors,
   month: string | null,
   today: string,
   /**
    * The first month of a longer period that ends with `month` (the web app's
-   * 3, 6 or 12 months, after 1.9.0); income and spending then cover all of
+   * 3, 6 or 12 months, after 1.9.0); inflow and outflow then cover all of
    * it. Left out, the period is `month` alone.
    */
   from?: string | null,
 ): AccountPeriod {
   const legacy = legacyAccount(anchors);
   const first = from ?? month;
-  const mine = (t: Entry) => entryAccount(t, legacy) === key;
   const dayOf = (t: Entry) => (typeof t.date === 'string' ? t.date.slice(0, 10) : '');
   const paise = (t: Entry) => Math.round(t.amount * 100);
   const isIn = (t: Entry) => String(t.type) === 'INCOME';
   let balance = Math.round((anchors[key]?.opening ?? 0) * 100);
+  let inflow = 0, outflow = 0, credits = 0, debits = 0, todayIn = 0, todayOut = 0;
   for (const t of entries) {
-    if (!mine(t) || (month && dayOf(t).slice(0, 7) > month)) continue;
-    balance += (isIn(t) ? 1 : -1) * paise(t);
-  }
-  let income = 0, spending = 0, credits = 0, payments = 0, todayIn = 0, todayOut = 0;
-  for (const t of counted) {
-    if (!mine(t)) continue;
+    if (entryAccount(t, legacy) !== key) continue;
     const day = dayOf(t);
     const m = day.slice(0, 7);
+    if (!month || m <= month) balance += (isIn(t) ? 1 : -1) * paise(t);
     if (!month || (first !== null && m >= first && m <= month)) {
-      if (isIn(t)) { income += paise(t); credits++; } else { spending += paise(t); payments++; }
+      if (isIn(t)) { inflow += paise(t); credits++; } else { outflow += paise(t); debits++; }
     }
     if (day === today) { if (isIn(t)) todayIn += paise(t); else todayOut += paise(t); }
   }
   return {
-    balance: balance / 100, income: income / 100, spending: spending / 100, credits, payments,
+    balance: balance / 100, inflow: inflow / 100, outflow: outflow / 100, credits, debits,
     todayIn: todayIn / 100, todayOut: todayOut / 100,
   };
 }

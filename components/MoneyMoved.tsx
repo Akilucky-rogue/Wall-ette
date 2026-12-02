@@ -1,16 +1,19 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppScreen, PayeeKind, TransactionType } from '../types';
 import { useWallet } from '../context/WalletContext';
-import { flowClassifier, matchText, MIN_MATCH, suggestPayees } from '../services/spend';
+import { flowClassifier, matchText, MIN_MATCH, payeeName, suggestPayees } from '../services/spend';
+import { checkProgress, matchedPairs, ownAccountsCheck, type MatchedPair } from '../services/reconcile';
+import { accountShortLabel, CASH_KEY } from '../services/accounts';
+import { prettyMerchant } from '../services/analyticsService';
 import { parseDay } from '../utils/dates';
 import { takeSection } from '../utils/screenSection';
 import ReviewPayees from './ReviewPayees';
 import Garden from './ui/Garden';
+import { VaultHeader } from './VaultTabs';
+import { IS_WEB } from '../utils/platform';
 
 interface MoneyMovedProps {
   onNavigate: (screen: AppScreen) => void;
-  /** The screen it was opened from; Back returns there. */
-  backTo?: AppScreen;
 }
 
 // Static class strings: dynamic Tailwind names are purged at build time.
@@ -18,30 +21,36 @@ const KIND_INFO: Record<PayeeKind, { label: string; icon: string; cls: string }>
   mine:       { label: 'My account',  icon: 'account_balance', cls: 'bg-sage-light text-sage' },
   family:     { label: 'Family',      icon: 'diversity_3',     cls: 'bg-lavender-light text-lavender' },
   investment: { label: 'Investments', icon: 'trending_up',     cls: 'bg-ocean-light text-ocean' },
+  loan:       { label: 'Loan or card', icon: 'credit_card',    cls: 'bg-blue-zen-light text-blue-zen' },
   ignore:     { label: 'Not counted', icon: 'visibility_off',  cls: 'bg-gray-100 text-muted-taupe' },
   counts:     { label: 'Counts',      icon: 'payments',        cls: 'bg-rose-light text-rose' },
   salary:     { label: 'My pay',      icon: 'work',            cls: 'bg-sand-light text-sand' },
 };
 
 // What a suggestion's buttons set, left to right; the last one keeps it counted.
-const SORT_KINDS: PayeeKind[] = ['mine', 'family', 'investment'];
-const SHORT_LABEL: Partial<Record<PayeeKind, string>> = { mine: 'Mine', family: 'Family', investment: 'Invest' };
-const RULE_KINDS: PayeeKind[] = ['mine', 'family', 'investment', 'ignore', 'counts', 'salary'];
+const SORT_KINDS: PayeeKind[] = ['mine', 'family', 'investment', 'loan'];
+const SHORT_LABEL: Partial<Record<PayeeKind, string>> = { mine: 'Mine', family: 'Family', investment: 'Invest', loan: 'Loan' };
+const RULE_KINDS: PayeeKind[] = ['mine', 'family', 'investment', 'loan', 'ignore', 'counts', 'salary'];
 
 const SHOW_FIRST = 6;
+const PAIRS_FIRST = 3;
 
-// What Back names, by where it goes.
-const BACK_LABEL: Partial<Record<AppScreen, string>> = {
-  [AppScreen.DASHBOARD]: 'Back to Home',
-  [AppScreen.HISTORY]: 'Back to the Vault',
-  [AppScreen.ANALYSIS]: 'Back to Pulse',
-  [AppScreen.CATEGORY_SPLIT]: 'Back to Category split',
-  [AppScreen.SELF_DATA]: 'Back to Your data',
-};
-
-const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.SELF_DATA }) => {
-  const { transactions, ledger, payeeRules, flowOf, savePayeeRule, deletePayeeRule, formatAmountCompact } = useWallet();
+/**
+ * Money moved (from 1.13.0 a view of Vault; Account → Your data until then):
+ * which payments were money moved rather than spending or income, sorted by
+ * payee. From 1.13.0 it checks payments the way a bank reconciliation does
+ * (services/reconcile.ts): how much is checked, what's still to review
+ * oldest first, the pairs found on both sides, and transfers to your own
+ * accounts whose other side is missing. Back (App.tsx) returns to wherever
+ * it was opened from.
+ */
+const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
+  const {
+    transactions, ledger, payeeRules, flowOf, savePayeeRule, deletePayeeRule, formatAmountCompact,
+    accounts, ownPairs, reversedPairs,
+  } = useWallet();
   const [showAll, setShowAll] = useState(false);
+  const [allPairs, setAllPairs] = useState(false);
   const [newMatch, setNewMatch] = useState('');
   const [newKind, setNewKind] = useState<PayeeKind>('family');
   // Pulse's "Sent to family" opens on the Family payees (from 1.8.0).
@@ -72,6 +81,30 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
     return { perRule, movedOut, movedIn };
   }, [ledger, flowOf]);
 
+  // Checking (services/reconcile.ts): progress in rupees, pairs found on both
+  // sides, and money between your own accounts that doesn't net to zero.
+  const progress = useMemo(() => checkProgress(transactions, flowOf), [transactions, flowOf]);
+  const pairs = useMemo(() => matchedPairs(transactions, ownPairs, reversedPairs, flowOf), [transactions, ownPairs, reversedPairs, flowOf]);
+  const own = useMemo(() => ownAccountsCheck(transactions, ownPairs, flowOf), [transactions, ownPairs, flowOf]);
+  const checkedPct = progress.toReview > 0 ? Math.min(99, Math.floor(progress.share * 100)) : 100;
+  const accountName = (key?: string) => {
+    const a = key ? accounts[key] : undefined;
+    return a ? accountShortLabel(a) : key === CASH_KEY ? 'Cash' : 'Another account';
+  };
+  const pairTitle = (p: MatchedPair) => p.kind === 'own'
+    ? `${accountName(p.out.account)} → ${accountName(p.in.account)}`
+    : prettyMerchant(payeeName(p.out.merchant) ?? p.out.merchant ?? 'A payment');
+  // "10 Dec", with the year when it isn't this one.
+  const shortDay = (day: string) => {
+    const d = parseDay(day);
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  };
+  const pairDays = (p: MatchedPair) => {
+    const out = p.out.date.slice(0, 10), back = p.in.date.slice(0, 10);
+    if (p.kind === 'own') return out === back ? `Out and in ${shortDay(out)}` : `Out ${shortDay(out)} · in ${shortDay(back)}`;
+    return out === back ? `Paid and sent back ${shortDay(out)}` : `Paid ${shortDay(out)} · sent back ${shortDay(back)}`;
+  };
+
   // Live preview for the rule being typed
   const preview = useMemo(() => {
     if (matchText(newMatch).length < MIN_MATCH) return null;
@@ -101,42 +134,51 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
     parseDay(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
-    <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
+    <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-6 pb-3 page-head sticky top-0 z-30">
-        <button
-          onClick={() => onNavigate(backTo)}
-          className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
-          aria-label={BACK_LABEL[backTo] ?? 'Back'}
-        >
-          <span className="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_back</span>
-        </button>
-        <h2 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Money moved</h2>
-      </div>
+      <VaultHeader view="moved" onNavigate={onNavigate} />
+      <div className={`max-w-2xl${IS_WEB ? ' lg:px-2' : ''}`}>
 
       <div className="px-6 pt-6 pb-4">
         <h1 className="text-premium-charcoal font-display font-bold text-[28px] leading-tight mb-3">Moved, not spent</h1>
         <p className="text-muted-taupe text-[14px] leading-relaxed">
-          Money sent to your own accounts, family or investments isn't spending, and money coming back from them isn't income.
+          Money sent to your own accounts, family, investments or a loan isn't spending, and money coming from them isn't income.
           Sort a payee once and every payment to or from it is left out of both. Your balance still counts it.
         </p>
-        {(movedOut > 0 || movedIn > 0) && (
-          <div className="mt-4 bg-white rounded-2xl px-4 py-3 shadow-soft border border-black/[0.02] flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-muted-taupe font-bold">Not counted</span>
-            <span className="text-[13px] text-premium-charcoal font-semibold tabular-nums">
-              {formatAmountCompact(movedOut)} out · {formatAmountCompact(movedIn)} in
-            </span>
+        {/* How much of what needs a decision has one, in rupees */}
+        {progress.checked + progress.toReview > 0 && (
+          <div className="mt-4 bg-white rounded-2xl px-4 py-3.5 shadow-soft border border-black/[0.02]">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[11px] uppercase tracking-wider text-muted-taupe font-bold">Checked</span>
+              <span className="text-[13px] text-premium-charcoal font-semibold tabular-nums">{checkedPct}%</span>
+            </div>
+            <div
+              className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden"
+              role="progressbar" aria-label="Payments checked" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkedPct}
+            >
+              <div className="h-full bg-sage rounded-full" style={{ width: `${checkedPct}%` }} />
+            </div>
+            <p className="mt-2 text-[12px] text-muted-taupe tabular-nums">
+              {formatAmountCompact(progress.checked)} sorted or matched · {progress.toReview > 0
+                ? <><span className="font-semibold text-premium-charcoal">{formatAmountCompact(progress.toReview)}</span> to review</>
+                : 'nothing to review'}
+            </p>
+            {(movedOut > 0 || movedIn > 0) && (
+              <p className="mt-1 text-[12px] text-muted-taupe tabular-nums">
+                Money moved: {formatAmountCompact(movedOut)} out · {formatAmountCompact(movedIn)} in
+              </p>
+            )}
           </div>
         )}
       </div>
 
-      {/* To review: payments to payees no rule covers yet (services/review.ts) */}
+      {/* To review: payments to payees no rule covers yet, oldest first (services/review.ts, reconcile.ts) */}
       <section className="px-6 pb-2">
         <h3 className="text-muted-taupe text-[11px] font-bold uppercase tracking-[0.2em] mb-1 pl-1">To review</h3>
         <p className="text-muted-taupe text-[12px] mb-3 pl-1">
-          These payments count as spending until you say what they were.
+          Oldest first. These payments count as spending until you say what they were; one answer covers every payment to the payee.
         </p>
-        <ReviewPayees />
+        <ReviewPayees aged first={4} />
       </section>
 
       {/* Money in from payees no rule covers yet, with nothing going out to them */}
@@ -153,7 +195,7 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
                 <p className="text-muted-taupe text-[11px] mt-0.5">
                   {formatAmountCompact(s.in)} in · {s.count} {s.count === 1 ? 'payment' : 'payments'} · last {dayLabel(s.last)}
                 </p>
-                <div className="grid grid-cols-4 gap-2 mt-3">
+                <div className="grid grid-cols-5 gap-1.5 mt-3">
                   {SORT_KINDS.map(kind => (
                     <button
                       key={kind}
@@ -180,6 +222,94 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
               className="w-full mt-3 text-[11px] font-semibold text-sage uppercase tracking-wider py-2"
             >
               {showAll ? 'Show fewer' : `Show ${incoming.length - SHOW_FIRST} more`}
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Between your own accounts: out and in should net to zero; what doesn't, and why */}
+      {own.unmatched.length > 0 && (
+        <section className="px-6 pt-6">
+          <h3 className="text-muted-taupe text-[11px] font-bold uppercase tracking-[0.2em] mb-3 pl-1">Between your accounts</h3>
+          <div className="bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft">
+            <div className="flex items-start gap-3">
+              <div className="bg-sand-light text-sand-ink p-2 rounded-2xl shrink-0">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">link_off</span>
+              </div>
+              <p className="text-[13px] text-premium-charcoal leading-snug">
+                {own.unmatchedOut > 0 && <><b className="tabular-nums">{formatAmountCompact(own.unmatchedOut)}</b> went to your own accounts</>}
+                {own.unmatchedOut > 0 && own.unmatchedIn > 0 && ' and '}
+                {own.unmatchedIn > 0 && <><b className="tabular-nums">{formatAmountCompact(own.unmatchedIn)}</b> came from them</>}
+                {' '}with no other side in Wall·ette, so money between your accounts doesn't add up to zero. Import the other account's statement to match them.
+              </p>
+            </div>
+            <ul className="mt-3 divide-y divide-premium-charcoal/[0.06]">
+              {own.unmatched.slice(0, 5).map(u => (
+                <li key={u.name} className="flex items-baseline justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-premium-charcoal truncate" title={u.name}>{u.name}</span>
+                    <span className="block text-[11px] text-muted-taupe">{u.count} {u.count === 1 ? 'payment' : 'payments'} · last {shortDay(u.last)}</span>
+                  </span>
+                  <span className="text-[12px] text-muted-taupe tabular-nums shrink-0">
+                    {[u.out > 0 ? `${formatAmountCompact(u.out)} out` : '', u.in > 0 ? `${formatAmountCompact(u.in)} in` : ''].filter(Boolean).join(' · ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {own.unmatched.length > 5 && (
+              <p className="text-[11px] text-muted-taupe mt-1">And {own.unmatched.length - 5} more payees.</p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3">
+              <button
+                onClick={() => onNavigate(AppScreen.IMPORT)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-sage text-white px-4 py-2 text-[12px] font-semibold active:scale-95 transition-transform"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
+                Import a statement
+              </button>
+              {own.matched > 0 && (
+                <span className="text-[11px] text-muted-taupe tabular-nums">{formatAmountCompact(own.matched)} already matched on both sides</span>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Matched: moves found on both sides, so they cancel out */}
+      {pairs.length > 0 && (
+        <section className="px-6 pt-6">
+          <div className="flex items-baseline justify-between gap-3 mb-1 pl-1">
+            <h3 className="text-muted-taupe text-[11px] font-bold uppercase tracking-[0.2em]">Matched</h3>
+            <span className="text-[11px] text-muted-taupe tabular-nums">{pairs.length} {pairs.length === 1 ? 'pair' : 'pairs'}</span>
+          </div>
+          <p className="text-muted-taupe text-[12px] mb-3 pl-1">
+            Found on both sides, so they cancel out: transfers between two of your accounts, and payments the bank sent back.
+          </p>
+          <ul className="bg-white rounded-3xl border border-black/[0.02] shadow-soft divide-y divide-premium-charcoal/[0.06]">
+            {(allPairs ? pairs : pairs.slice(0, PAIRS_FIRST)).map(p => (
+              <li key={`${p.out.id}-${p.in.id}`} className="flex items-start gap-3 p-4">
+                <div className={`${p.kind === 'own' ? 'bg-sage-light text-sage' : 'bg-gray-100 text-muted-taupe'} p-2 rounded-2xl shrink-0`}>
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{p.kind === 'own' ? 'sync_alt' : 'undo'}</span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-premium-charcoal font-semibold text-[14px] truncate" title={pairTitle(p)}>{pairTitle(p)}</p>
+                    <p className="text-premium-charcoal text-[13px] font-semibold tabular-nums shrink-0">{formatAmountCompact(p.out.amount)}</p>
+                  </div>
+                  <p className="text-muted-taupe text-[11px] mt-0.5">
+                    {pairDays(p)}
+                    {p.reference && <> · ref <span className="tabular-nums">{p.reference}</span></>}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {pairs.length > PAIRS_FIRST && (
+            <button
+              onClick={() => setAllPairs(v => !v)}
+              className="w-full mt-3 text-[11px] font-semibold text-sage uppercase tracking-wider py-2"
+            >
+              {allPairs ? 'Show fewer' : `Show all ${pairs.length}`}
             </button>
           )}
         </section>
@@ -282,6 +412,7 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate, backTo = AppScreen.
           </p>
         </div>
       </section>
+      </div>
     </div>
   );
 };

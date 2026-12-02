@@ -149,13 +149,13 @@ export async function drawWrappedCard(canvas: HTMLCanvasElement, input: CardInpu
   pocket(ctx, left, top, width, keptH);
   const kept = y.kept >= 0;
   const headline = y.rate === null
-    ? (y.out > 0 ? 'Nothing came in' : 'Nothing went out')
+    ? (y.out > 0 ? 'No income' : 'Nothing spent')
     : kept ? `Kept ${percent(y.rate / 100)}` : `Spent ${percent(-y.rate / 100)} more`;
-  text(ctx, y.rate === null ? 'This year' : 'Of what came in', left + 52, top + 74, `600 36px ${BODY}`, MUT);
+  text(ctx, y.rate === null ? 'This year' : 'Of your income', left + 52, top + 74, `600 36px ${BODY}`, MUT);
   text(ctx, headline, left + 52, top + 166, `800 96px ${DISPLAY}`, kept ? INK : ROSE, 'left', width - 104);
   if (showAmounts) {
-    text(ctx, `In ${money(y.inc)}`, left + 52, top + 252, `600 40px ${BODY}`, INK, 'left', width / 2 - 64);
-    text(ctx, `Out ${money(y.out)}`, left + width / 2 + 12, top + 252, `600 40px ${BODY}`, INK, 'left', width / 2 - 64);
+    text(ctx, `Income ${money(y.inc)}`, left + 52, top + 252, `600 40px ${BODY}`, INK, 'left', width / 2 - 64);
+    text(ctx, `Spent ${money(y.out)}`, left + width / 2 + 12, top + 252, `600 40px ${BODY}`, INK, 'left', width / 2 - 64);
   }
   top += keptH + 44;
 

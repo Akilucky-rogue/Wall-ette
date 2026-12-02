@@ -18,6 +18,7 @@ import styles from './Dashboard.module.css';
 import Garden from './ui/Garden';
 import { useAccountPlaces } from './AccountSheets';
 import { accountPeriod, CASH_KEY } from '../services/accounts';
+import { cashFlow, insidePairs, monthsPeriod } from '../services/cashflow';
 import {
   AccountCard, AccountStack, accountTints, PERIOD_MONTHS, periodStart, PeriodSwitch, Pockets, spanLabel, PERIODS,
   type PeriodMode,
@@ -32,9 +33,9 @@ interface DashboardProps {
 
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const {
-    getDailyIncome, getDailyExpense, transactions, counted, flowOf, formatAmount, formatWhole, formatEntry,
+    transactions, counted, formatWhole, formatEntry,
     formatAmountCompact, isCloudSyncing, isOnline, refresh, openingBalance, budgets, walletLoaded,
-    cashMoves, accounts,
+    cashMoves, accounts, ownPairs, reversedPairs,
   } = useWallet();
 
   const { places } = useAccountPlaces();
@@ -64,12 +65,19 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   }, []);
 
+  // The period as months: YYYY-MM it ends with (null for all time), and its
+  // first month when it's longer than one (the web app's 3, 6 or 12 months).
+  const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const monthKey = periodMode === 'ALL' ? null : keyOf(selectedDate);
+  const fromKey = periodMode === 'ALL' || periodMode === 'MONTH' ? undefined : keyOf(periodStart(selectedDate, periodMode));
+  const today = localDay();
+
   // --- Period figures ---
   // The balance counts every transaction. Income and expenses count only
   // real income and spending (the wallet's counted): money moved to your own
   // accounts, family or investments is left out (audit H3), so the savings
-  // rate means something.
-  const { income, expenses, credits, payments, balance, periodLabel } = useMemo(() => {
+  // rate means something. The card itself says Inflow and Outflow (below).
+  const { income, expenses, balance, periodLabel } = useMemo(() => {
     const all = periodMode === 'ALL';
     const month = selectedDate.getMonth();
     const year = selectedDate.getFullYear();
@@ -81,8 +89,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     let net = 0;              // every transaction up to the end of the period
     let periodIncome = 0;
     let periodExpenses = 0;
-    let credits = 0;
-    let payments = 0;
 
     const inPeriodOf = (t: { date: string }) => {
       const txDate = parseDay(t.date);
@@ -98,21 +104,31 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     // split in Hub, your share; your shares of what friends paid).
     for (const t of counted) {
       if (!inPeriodOf(t)) continue;
-      if (t.type === TransactionType.INCOME) { periodIncome += t.amount; credits++; }
-      else { periodExpenses += t.amount; payments++; }
+      if (t.type === TransactionType.INCOME) periodIncome += t.amount;
+      else periodExpenses += t.amount;
     }
 
     return {
       income: periodIncome,
       expenses: periodExpenses,
-      credits,
-      payments,
       balance: openingBalance + net,
       periodLabel: all ? 'All Time'
         : periodMode === 'MONTH' ? `${selectedDate.toLocaleString('default', { month: 'short' })} ${year}`
         : spanLabel(selectedDate, periodMode),
     };
   }, [transactions, cashMoves, counted, openingBalance, periodMode, selectedDate]);
+
+  // Inflow and outflow (from 1.13.0): every rupee into and out of your
+  // accounts in the period, whatever it was (a loan paid out is inflow, not
+  // income). Money that only moved inside the wallet, between your accounts,
+  // to and from Cash or sent back by the bank, is left out both ways, so the
+  // balance at the start + inflow − outflow = the balance at the end
+  // (services/cashflow.ts).
+  const pairs = useMemo(() => insidePairs(cashMoves, ownPairs, reversedPairs), [cashMoves, ownPairs, reversedPairs]);
+  const flow = useMemo(
+    () => cashFlow([...transactions, ...cashMoves], monthsPeriod(monthKey, fromKey), today, pairs),
+    [transactions, cashMoves, pairs, monthKey, fromKey, today],
+  );
 
   // Today's figures belong under the cards only while they show this month.
   const showingThisMonth = periodMode === 'MONTH' && selectedDate.getTime() === currentMonthStart.getTime();
@@ -145,17 +161,12 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   }, [transactions]);
   // Each account's card (from 1.9.0): its balance at the period's end, and
   // what came in and went out of it, the same period as the first card.
-  const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const monthKey = periodMode === 'ALL' ? null : keyOf(selectedDate);
-  // A longer period's first month (3, 6 or 12 months).
-  const fromKey = periodMode === 'ALL' || periodMode === 'MONTH' ? undefined : keyOf(periodStart(selectedDate, periodMode));
-  const today = localDay();
   const tints = useMemo(() => accountTints(places.map(p => p.key), CASH_KEY), [places]);
   const accountCards = useMemo(() => {
     if (!multi) return [];
     const every = [...transactions, ...cashMoves];
-    return places.map(p => ({ place: p, figures: accountPeriod(p.key, every, counted, accounts, monthKey, today, fromKey) }));
-  }, [multi, places, transactions, cashMoves, counted, accounts, monthKey, today, fromKey]);
+    return places.map(p => ({ place: p, figures: accountPeriod(p.key, every, accounts, monthKey, today, fromKey) }));
+  }, [multi, places, transactions, cashMoves, accounts, monthKey, today, fromKey]);
   const status = refreshing ? 'Refreshing…'
     : isCloudSyncing ? 'Saved to your account'
     : isOnline ? "Can't reach your account · Retry"
@@ -240,10 +251,10 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     return 'payments';
   };
 
-  // Quick services. The web app's desktop rail has Import a statement, so the
-  // tiles beside the wallet leave it out there, and Calculate (the money
-  // calculators, after 1.9.0) takes its place. Elsewhere Calculate is a card.
-  const quickServices = (withImport: boolean, withCalculate = false) => (
+  // Quick services: the same six everywhere (from 1.13.0). Flow moved to
+  // Vault, which made room for Import beside Calculate on desktops too (the
+  // rail has Import as well) and for Calculate on phones, where it was a card.
+  const quickServices = (
     <>
           <h3 className="text-premium-charcoal text-[15px] font-display font-bold tracking-tight mb-5">Quick services</h3>
           <div className="grid grid-cols-3 gap-4">
@@ -266,16 +277,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Report</span>
             </button>
             <button
-              onClick={() => onNavigate(AppScreen.INCOME_INSIGHTS)}
-              className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
-            >
-              <div className="bg-blue-zen-light text-blue-zen p-3 rounded-2xl">
-                <span className="material-symbols-outlined">bubble_chart</span>
-              </div>
-              <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Flow</span>
-            </button>
-            {withImport && (
-            <button
               onClick={() => onNavigate(AppScreen.IMPORT)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
             >
@@ -284,7 +285,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Import</span>
             </button>
-            )}
             <button
               onClick={() => onNavigate(AppScreen.REWIND)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
@@ -303,7 +303,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">Left to spend</span>
             </button>
-            {withCalculate && (
             <button
               onClick={() => onNavigate(AppScreen.CALCULATORS)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
@@ -313,26 +312,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Calculate</span>
             </button>
-            )}
           </div>
     </>
-  );
-
-  // Calculate as a card, where the quick services have no room for it.
-  const calculateCard = (
-    <button
-      onClick={() => onNavigate(AppScreen.CALCULATORS)}
-      className="w-full bg-white rounded-3xl p-4 shadow-soft border border-black/[0.02] flex items-center gap-3 text-left"
-    >
-      <span className="w-10 h-10 rounded-2xl bg-sand-light text-sand-ink flex items-center justify-center shrink-0" aria-hidden="true">
-        <span className="material-symbols-outlined text-[20px]">calculate</span>
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-premium-charcoal text-[13px] font-semibold">Calculate</span>
-        <span className="block text-muted-taupe text-[11px] truncate">EMI, savings goal, emergency fund and more</span>
-      </span>
-      <span className="material-symbols-outlined text-muted-taupe/50 text-[18px] shrink-0" aria-hidden="true">chevron_right</span>
-    </button>
   );
 
   const startPanel = (
@@ -395,8 +376,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     />
   );
 
-  // The wallet: all your money, for the period picked, with what came in and
-  // went out in its two pockets (styles.css .wallet).
+  // Inflow and outflow leave out money that only moved inside the wallet:
+  // said under them, as "Left out: ₹12,000 between your accounts, ₹500
+  // reversed", which opens Money moved, where the pairs are.
+  const leftOut = [
+    flow.between > 0 ? `${formatAmountCompact(flow.between)} between your accounts` : '',
+    flow.reversed > 0 ? `${formatAmountCompact(flow.reversed)} reversed` : '',
+  ].filter(Boolean).join(', ');
+
+  // The wallet: all your money, for the period picked, with its inflow and
+  // outflow in its two pockets (styles.css .wallet).
   const allCard = (
     <div className="wallet w-full rounded-[30px] px-6 pt-6 pb-5 shadow-raised overflow-hidden">
       <p className="relative text-[12px] font-medium tracking-wide" style={{ color: 'var(--wallet-mut)' }}>{balanceLabel}</p>
@@ -430,10 +419,20 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         showToday={showingThisMonth}
         money={formatAmountCompact}
         pockets={[
-          { label: 'Income', amount: income, sign: '+', icon: 'south_west', today: getDailyIncome(), count: credits, noun: 'credit' },
-          { label: 'Spending', amount: expenses, sign: '−', icon: 'north_east', today: getDailyExpense(), count: payments, noun: 'payment' },
+          { label: 'Inflow', amount: flow.inflow, sign: '+', icon: 'south_west', today: flow.todayIn, count: flow.credits, noun: 'credit' },
+          { label: 'Outflow', amount: flow.outflow, sign: '−', icon: 'north_east', today: flow.todayOut, count: flow.debits, noun: 'debit' },
         ]}
       />
+      {/* What moved inside the wallet, left out of both (only All accounts leaves anything out) */}
+      {leftOut && (
+        <button
+          onClick={() => onNavigate(AppScreen.MONEY_MOVED)}
+          className="relative mt-2.5 -mx-1 px-1 py-0.5 rounded-lg text-left text-[11px] font-medium leading-snug hover:bg-black/10 transition-colors"
+          style={{ color: 'var(--wallet-mut)' }}
+        >
+          Left out: {leftOut}
+        </button>
+      )}
     </div>
   );
 
@@ -486,8 +485,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                       showToday={showingThisMonth}
                       money={formatAmountCompact}
                       pockets={[
-                        { label: 'Income', amount: f.income, sign: '+', icon: 'south_west', today: f.todayIn, count: f.credits, noun: 'credit' },
-                        { label: 'Spending', amount: f.spending, sign: '−', icon: 'north_east', today: f.todayOut, count: f.payments, noun: 'payment' },
+                        { label: 'Inflow', amount: f.inflow, sign: '+', icon: 'south_west', today: f.todayIn, count: f.credits, noun: 'credit' },
+                        { label: 'Outflow', amount: f.outflow, sign: '−', icon: 'north_east', today: f.todayOut, count: f.debits, noun: 'debit' },
                       ]}
                     />
                   </AccountCard>
@@ -502,8 +501,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       </section>
       )}
       <div className="hidden lg:block lg:col-span-5 lg:pt-3">
-        {quickServices(!IS_WEB, IS_WEB)}
-        {!IS_WEB && <div className="mt-4">{calculateCard}</div>}
+        {quickServices}
       </div>
       </div>
 
@@ -596,11 +594,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       )}
       {/* Quick services (on wide screens they sit beside the wallet instead) */}
       <div className="px-6 py-8 break-inside-avoid lg:hidden">
-        {quickServices(true)}
-      </div>
-      {/* Calculate on phones and tablets: a card under the quick services */}
-      <div className="px-6 pb-4 -mt-4 break-inside-avoid lg:hidden">
-        {calculateCard}
+        {quickServices}
       </div>
       {/* Savings Rate + Category Breakdown */}
       {(income > 0 || categoryBreakdown.length > 0) && (
@@ -608,7 +602,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           {/* Savings Rate */}
           {income > 0 && (
             <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02] flex flex-col items-center gap-3">
-              <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold self-start">{overspent ? 'More out than in' : showingThisMonth ? 'Kept so far' : 'Kept'}</p>
+              <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold self-start">{overspent ? 'Over income' : showingThisMonth ? 'Kept so far' : 'Kept'}</p>
               <svg viewBox="0 0 36 36" className="w-16 h-16 -rotate-90">
                 <circle cx="18" cy="18" r="14" fill="none" stroke="var(--sage-soft)" strokeWidth="4" />
                 <circle
@@ -623,7 +617,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
                 : <p className="text-premium-charcoal text-xl font-semibold -mt-2 tabular-nums">{keptLabel}%</p>}
               <p className="text-[10px] text-muted-taupe text-center leading-snug">
                 {overspent
-                  ? (showingThisMonth ? 'more spent than came in so far' : 'more spent than came in')
+                  ? (showingThisMonth ? 'spent over your income so far' : 'spent over your income')
                   : showingThisMonth ? "of this month's income" : showAllTime ? 'of all income'
                   : periodMode === 'MONTH' ? `of ${monthLong}'s income` : `of income in ${periodLabel}`}
               </p>

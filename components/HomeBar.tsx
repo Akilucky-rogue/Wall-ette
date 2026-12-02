@@ -1,28 +1,29 @@
 import React from 'react';
 import { AppScreen } from '../types';
 import { tick } from '../utils/haptics';
-import { IS_WEB, SPLIT_NAME } from '../utils/platform';
+import { IS_WEB } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
 import NotificationCenter from './NotificationCenter';
 
-export type HomeMode = 'personal' | 'family' | 'hub';
+export type HomeMode = 'personal' | 'family';
 
 const MODES: readonly { mode: HomeMode; label: string; screen: AppScreen }[] = [
   { mode: 'personal', label: 'Personal', screen: AppScreen.DASHBOARD },
   { mode: 'family', label: 'Family', screen: AppScreen.FAMILY },
-  { mode: 'hub', label: SPLIT_NAME, screen: AppScreen.HUB },
 ];
 
 /**
- * Whose money: your own (Personal), your household's (Family, from 1.9.0)
- * or what you share with friends (Hub; called Split in the web app). Family
- * and Hub are Home's other modes, so picking one opens it there. The web app
- * shows the switch on Vault and Pulse too, where they stay your own.
+ * Whose money: your own (Personal) or your household's (Family, from 1.9.0).
+ * Family is Home's other mode, so picking it opens it there. The web app
+ * shows the switch on Vault and Pulse too, where they stay your own. Split
+ * was the third mode until 1.13.0, when it became a tab of its own; Shared
+ * (what people share with you, docs: Plan Shared, profiles and money terms)
+ * is to take its place here.
  */
 export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; className?: string }> = ({ mode, onNavigate, className = '' }) => (
   <div
     role="radiogroup"
-    aria-label="Whose money: your own, your family's or split with friends"
+    aria-label="Whose money: your own or your family's"
     className={`flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 shrink-0 ${className}`}
   >
     {MODES.map(m => {
@@ -52,7 +53,8 @@ export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScre
  */
 export const TopBarRow: React.FC<{
   lead: React.ReactNode;
-  mode: HomeMode;
+  /** Whose money the screen shows; without it (Split) there's no switch. */
+  mode?: HomeMode;
   onNavigate: (screen: AppScreen) => void;
   /** Before the bell, on the first row (a screen's own tools on phones). */
   extra?: React.ReactNode;
@@ -64,14 +66,14 @@ export const TopBarRow: React.FC<{
     <div className="md:order-last">
       <NotificationCenter onNavigate={onNavigate} />
     </div>
-    <ModeSwitch mode={mode} onNavigate={onNavigate} className="basis-full md:basis-auto" />
+    {mode && <ModeSwitch mode={mode} onNavigate={onNavigate} className="basis-full md:basis-auto" />}
   </div>
 );
 
 /**
- * Home's top bar: the brand, the switch between Personal, Family and Hub,
- * and the notification bell. The same bar sits on all three, so switching
- * keeps you on Home. Currency is chosen in Self → Appearance.
+ * Home's top bar: the brand, the switch between Personal and Family, and
+ * the notification bell. The same bar sits on both, so switching keeps you
+ * on Home. Currency is chosen in Account → Appearance.
  *
  * Phones keep the name: the brand and the bell share the first row and the
  * switch takes the full width under them. All three sit in one row from

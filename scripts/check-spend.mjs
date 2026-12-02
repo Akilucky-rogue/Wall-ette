@@ -25,6 +25,12 @@
  *     moved to and from Cash (a payee rule doesn't change that), spending
  *     from Cash counts, and both halves of a transfer between your own
  *     accounts are money moved, unless a payee rule or reversal says else
+ *   - (1.13.0) a payee sorted as Loan or card is money moved both ways
+ *     (borrowing and repaying), and money in filed as Loan & EMI is too;
+ *     EMIs no rule covers still count; the review offers Loan or card and
+ *     guesses it from lenders' and card issuers' names; a reversal names its
+ *     payment both ways; a Loan rule is saved as "ignore" marked as a loan,
+ *     which versions before 1.13.0 keep, and read back as a Loan rule
  *
  * Usage (after `npm ci`):
  *   node scripts/check-spend.mjs
@@ -49,7 +55,8 @@ await build({
       `export { analyzeIncome, byLabel, detectRecurringCharges, flowColumn, prettyMerchant } from ${JSON.stringify(join(root, 'services', 'analyticsService.ts'))};`,
       `export { tidyName, paymentRail } from ${JSON.stringify(join(root, 'utils', 'names.ts'))};`,
       `export * from ${JSON.stringify(join(root, 'services', 'review.ts'))};`,
-      `export { reversalPairs } from ${JSON.stringify(join(root, 'services', 'reversals.ts'))};`,
+      `export { reversalPairs, reversalPartners, pairReference } from ${JSON.stringify(join(root, 'services', 'reversals.ts'))};`,
+      `export { toStoredRule, fromStoredRule } from ${JSON.stringify(join(root, 'types.ts'))};`,
       `export { categorizeNarration } from ${JSON.stringify(join(root, 'services', 'categorize.ts'))};`,
       `export { bankWords } from ${JSON.stringify(join(root, 'services', 'narration.ts'))};`,
     ].join('\n'),
@@ -63,7 +70,8 @@ await build({
   logLevel: 'error',
 });
 const { analyzeIncome, byLabel, detectRecurringCharges, flowClassifier, flowColumn, matchText, payeeName, paymentRail, prettyMerchant, suggestPayees, tidyName,
-  shownCategory, withShownCategories, categoryToStore, suggestChoice, reviewPayees, toReviewTotal, REVIEW_CHOICES, reversalPairs, categorizeNarration, bankWords } =
+  shownCategory, withShownCategories, categoryToStore, suggestChoice, reviewPayees, toReviewTotal, REVIEW_CHOICES, reversalPairs, categorizeNarration, bankWords,
+  reversalPartners, pairReference, toStoredRule, fromStoredRule, MOVED_LABELS } =
   await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
@@ -270,8 +278,8 @@ eq('rail: from the first field', ['UPI/DR/1/X', 'NEFT/2/Y', 'MB/IMPS/3/Z', 'POS 
 
   eq('guesses', ['BLUECHIP MUTUAL FUND', 'ZERODHA BROKING LTD', 'SUNRISE CHS', 'Green Park Co-op Housing Society', 'GITHUB INC', 'OPENAI LLC', 'Mr. ANITA SHARMA', 'KABIR S', 'KAVYA TRADERS', 'ACME FOODS PVT LTD', 'X'].map(suggestChoice),
     ['investment', 'investment', 'rent', 'rent', 'software', 'software', 'family', 'family', null, null, null]);
-  eq('the review offers six answers, rules first-class', REVIEW_CHOICES.map(c => [c.id, c.kind, c.category ?? null]),
-    [['investment', 'investment', null], ['rent', 'counts', 'Rent'], ['software', 'counts', 'Software'], ['family', 'family', null], ['mine', 'mine', null], ['spend', 'counts', 'Other']]);
+  eq('the review offers seven answers (Loan or card from 1.13.0), rules first-class', REVIEW_CHOICES.map(c => [c.id, c.kind, c.category ?? null]),
+    [['investment', 'investment', null], ['rent', 'counts', 'Rent'], ['software', 'counts', 'Software'], ['family', 'family', null], ['mine', 'mine', null], ['loan', 'loan', null], ['spend', 'counts', 'Other']]);
   const review = reviewPayees(shown, none);
   eq('review: payees with money out, largest first, with guesses', review.map(p => [p.name, p.out, p.in, p.suggestion]),
     [['BLUECHIP MUTUAL FUND', 150000, 0, 'investment'], ['SUNRISE CHS', 18000, 500, 'rent']]);
@@ -382,6 +390,44 @@ eq('rail: from the first field', ['UPI/DR/1/X', 'NEFT/2/Y', 'MB/IMPS/3/Z', 'POS 
   eq('own: a reversal still wins', flowClassifier([], new Set(['out']), { ownPairs: pairs })(sent).moved, 'reversal');
   eq('own: no longer a transfer to review once paired',
     suggestPayees([sent, got], own).length, 0);
+}
+
+// ── Loans and cards (1.13.0) ────────────────────────────────────────────────
+{
+  const rule = { id: 'r-loan', match: 'bajaj finance', kind: 'loan' };
+  const flowOf = flowClassifier([rule]);
+  const disbursal = inc('2026-11-02', 200000, 'Transfer In', 'NEFT/CR/BAJAJ FINANCE LTD/LOAN DISB');
+  const emi = out('2026-11-05', 9000, 'Loan & EMI', 'NACH/BAJAJ FINANCE LTD/EMI');
+  eq('loan: money from a lender is borrowing, money to it repaying', [flowOf(disbursal).moved, flowOf(emi).moved], ['loan', 'loan']);
+  eq('loan: neither income nor spending', [flowOf(disbursal).flow, flowOf(emi).flow], ['moved', 'moved']);
+  eq('loan: its label', MOVED_LABELS.loan, 'Loans and cards');
+  eq('loan: without a rule, an EMI still counts as spending', flowClassifier([])(emi).flow, 'spend');
+  eq('loan: money in filed as Loan & EMI is borrowing', flowClassifier([])(inc('2026-11-03', 50000, 'Loan & EMI', 'Personal loan from bank')).moved, 'loan');
+  eq('loan: a rule saying it counts wins over the category', flowClassifier([{ id: 'c', match: 'sample lender', kind: 'counts' }])(inc('2026-11-03', 500, 'Loan & EMI', 'Sample Lender')).flow, 'income');
+  eq('loan: the review offers it', REVIEW_CHOICES.some(c => c.id === 'loan' && c.kind === 'loan'), true);
+  eq('loan: guessed from lenders\' and card issuers\' names',
+    ['BAJAJ FINANCE LTD', 'HDFC BANK CREDIT CARDS', 'CRED CLUB', 'TATA CAPITAL LIMITED', 'Muthoot Fincorp', 'KreditBee'].map(suggestChoice),
+    ['loan', 'loan', 'loan', 'loan', 'loan', 'loan']);
+  eq('loan: not from names that only look like one', ['Navi Mumbai Stores', 'Simple Kitchen', 'Pizza Slice', 'Zerodha Broking'].map(suggestChoice).map(x => x === 'loan'), [false, false, false, false]);
+  // Saved so versions before 1.13.0 keep it: they know "ignore" and keep extra fields.
+  const stored = toStoredRule(rule);
+  eq('loan rule: saved as ignore, marked as a loan', [stored.kind, stored.as], ['ignore', 'loan']);
+  eq('loan rule: read back as a loan', fromStoredRule(stored), rule);
+  eq('loan rule: other rules saved and read as they are', [toStoredRule({ id: 'f', match: 'mom', kind: 'family' }), fromStoredRule({ id: 'i', match: 'x y', kind: 'ignore' })],
+    [{ id: 'f', match: 'mom', kind: 'family' }, { id: 'i', match: 'x y', kind: 'ignore' }]);
+  eq('loan rule: a mark on a rule changed to another kind is dropped', fromStoredRule({ id: 'g', match: 'x y', kind: 'family', as: 'loan' }), { id: 'g', match: 'x y', kind: 'family' });
+  // An earlier version reads the saved rule as Not counted: still money moved.
+  eq('loan rule: earlier versions still leave it out of spending', flowClassifier([stored])(emi).moved, 'ignore');
+}
+
+// ── Reversals, both ways (1.13.0) ──────────────────────────────────────────
+{
+  const paid = { id: 'p1', date: '2026-11-04', type: 'EXPENSE', amount: 750, category: 'Transfer Out', merchant: 'UPI/DR/612345678901/SAMPLE SHOP/YESB/x@ybl/UPI', note: '' };
+  const back = { id: 'r1', date: '2026-11-05', type: 'INCOME', amount: 750, category: 'Refunds', merchant: 'REV/UPI/612345678901/SAMPLE SHOP', note: '' };
+  const m = reversalPartners([paid, back]);
+  eq('reversal: each side names the other', [m.get('p1'), m.get('r1')], ['r1', 'p1']);
+  eq('reversal: the set is both sides', [...reversalPairs([paid, back])].sort(), ['p1', 'r1']);
+  eq('reversal: the reference both name', [pairReference(paid), pairReference(back)], ['rrn:612345678901', 'rrn:612345678901']);
 }
 
 console.log(`${checks - failures}/${checks} checks passed.`);

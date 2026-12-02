@@ -90,6 +90,7 @@ function wallet(n) {
     payeeRules: [
       { id: 'rule-1', match: 'ravi kumar', kind: 'family' },
       { id: 'rule-2', match: 'zerodha', kind: 'investment' },
+      { id: 'rule-3', match: 'bajaj finance', kind: 'loan' },
     ],
   };
 }
@@ -110,6 +111,9 @@ console.log('Round trip');
     openingBalance: w.openingBalance, openingBalanceAsOf: w.openingBalanceAsOf, budgets: w.budgets,
     savingsGoal: w.savingsGoal, dailyLimit: w.dailyLimit, payeeRules: w.payeeRules,
   });
+  // A Loan rule (1.13.0) is written as "ignore" marked as a loan, so an
+  // earlier version restores it as Not counted, and this one as a Loan rule.
+  eq('a Loan rule is written for earlier versions too', JSON.parse(file).settings.payeeRules[2], { id: 'rule-3', match: 'bajaj finance', kind: 'ignore', as: 'loan' });
   const paise = list => list.reduce((s, t) => s + Math.round(t.amount * 100), 0);
   eq('total to the paisa', paise(r.backup.entries), paise(w.transactions));
   const typed = r.backup.entries.filter(t => t.typedCurrency);

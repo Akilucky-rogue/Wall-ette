@@ -156,7 +156,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
       icon: 'description',
       iconCls: 'bg-sage-light text-sage',
       title: 'Statement report',
-      desc: 'Money in and out, where it went, recurring charges and what stands out, worked out like Pulse. Opens anywhere; print it to save a PDF.',
+      desc: 'Income and spending, where it went, recurring charges and what stands out, worked out like Pulse. Opens anywhere; print it to save a PDF.',
       meta: `${PERIOD_LABELS[period]} · HTML`,
       action: exportStatement,
       needsEntries: true,
@@ -238,8 +238,8 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
             </div>
             <DenimFigure className="mt-3">{summary.entries.toLocaleString('en-IN')} <span className="text-[22px]">{summary.entries === 1 ? 'entry' : 'entries'}</span></DenimFigure>
             <div className="grid grid-cols-2 gap-2.5 mt-4">
-              <Pocket label="Came in" icon="south_west" value={`+${formatAmountCompact(summary.cameIn)}`} note="income" />
-              <Pocket label="Spent" icon="north_east" value={`−${formatAmountCompact(summary.spent)}`} note="money moved left out" />
+              <Pocket label="Income" icon="south_west" value={`+${formatAmountCompact(summary.cameIn)}`} note="as Pulse counts it" />
+              <Pocket label="Spending" icon="north_east" value={`−${formatAmountCompact(summary.spent)}`} note="money moved left out" />
             </div>
           </Denim>
 

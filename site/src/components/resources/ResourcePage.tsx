@@ -7,7 +7,7 @@ import {
   safe, left, split, goal, subscriptions, emi, salary,
 } from "@/lib/calculators";
 import {
-  type Resource, paymentTerms, financeTerms,
+  type Resource, paymentTerms, financeTerms, budgetSheetCsv,
 } from "./catalog";
 
 const inputClass =
@@ -477,25 +477,7 @@ function BudgetSheet() {
   const [downloaded, setDownloaded] = useState(false);
 
   function download() {
-    const records = [
-      ["Type", "Category", "Planned INR", "Actual INR", "Notes"],
-      ["Income", "Take-home salary", "", "", ""],
-      ["Income", "Other income", "", "", ""],
-      ["Expense", "Rent / housing", "", "", ""],
-      ["Expense", "Groceries", "", "", ""],
-      ["Expense", "Utilities", "", "", ""],
-      ["Expense", "Transport", "", "", ""],
-      ["Expense", "Insurance", "", "", ""],
-      ["Expense", "Minimum loan repayments", "", "", ""],
-      ["Expense", "Subscriptions", "", "", ""],
-      ["Expense", "Eating out / leisure", "", "", ""],
-      ["Savings", "Emergency fund", "", "", ""],
-      ["Savings", "Other goals", "", "", ""],
-      ["Debt goal", "Additional repayment", "", "", ""],
-    ];
-    const quote = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
-    const csv = "\uFEFF" +
-      records.map((row) => row.map(quote).join(",")).join("\r\n");
+    const csv = budgetSheetCsv();
     const url = URL.createObjectURL(
       new Blob([csv], { type: "text/csv;charset=utf-8;" }),
     );

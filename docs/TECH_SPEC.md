@@ -58,7 +58,12 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   `components/pulseView.ts`, a small `useSyncExternalStore` store. Everything Pulse shows comes
   from one pure analysis, `services/pulseAnalysis.ts` (§5, Pulse), drawn by `components/charts/`. Self is a hub (who you are, sign out) with `SELF_ACCOUNT`, `SELF_ALERTS`, `SELF_DATA`,
   `SELF_APPEARANCE` and `SELF_ABOUT` (`Profile` with `page` set); Money moved now sits under
-  Your data. Home opens `LEFT_TO_SPEND` (§5); the 12-month balance chart moved from Home to
+  Your data. Resources (1.13.0, `components/Resources.tsx`): `SELF_RESOURCES` lists the
+  website's guides but its calculators (those are Home → Calculate), and `SELF_RESOURCE` shows
+  the one chosen (`chooseResource` in `services/resources.ts`): a bank's statement steps with
+  Import, the payment codes or money terms with a search, or the monthly budget sheet saved
+  through `utils/exportFile.ts`. The steps, terms and sheet are the website's
+  (`site/src/components/resources/catalog.ts`), kept the same by `scripts/check-resources.mjs`. Home opens `LEFT_TO_SPEND` (§5); the 12-month balance chart moved from Home to
   Flow's Story (`components/BalanceTrend.tsx`, ending at the story's month).
   `components/Navigation.tsx` lists the screens each tab owns, so a page keeps its tab lit. The screen container is keyed by screen and plays a
   motion-safe entrance: deeper pages slide in from the right, Back slides the other way, tabs

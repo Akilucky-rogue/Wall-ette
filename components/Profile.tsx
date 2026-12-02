@@ -516,6 +516,11 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       screen: AppScreen.SELF_APPEARANCE, title: PAGE_TITLE.appearance, icon: 'palette', tint: 'bg-ocean-light text-ocean',
       preview: `${themeName}, amounts in ${currency}`,
     },
+    // The website's guides, in the app (1.13.0); the calculators are Home → Calculate.
+    {
+      screen: AppScreen.SELF_RESOURCES, title: 'Resources', icon: 'menu_book', tint: 'bg-blue-zen-light text-blue-zen',
+      preview: 'Statement guides and money terms',
+    },
     {
       screen: AppScreen.SELF_ABOUT, title: PAGE_TITLE.about, icon: 'info', tint: 'bg-sand-light text-sand-ink',
       preview: `Version ${__APP_VERSION__}`,

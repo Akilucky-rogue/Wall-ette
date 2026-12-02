@@ -114,6 +114,34 @@ export const resources: Resource[] = [
   },
 ];
 
+/**
+ * The monthly budget sheet: template rows only, no personal data and no
+ * formulas. The app's Account → Resources saves the same file
+ * (services/resources.ts; scripts/check-resources.mjs compares them).
+ */
+export const budgetSheetRows = [
+  ["Type", "Category", "Planned INR", "Actual INR", "Notes"],
+  ["Income", "Take-home salary", "", "", ""],
+  ["Income", "Other income", "", "", ""],
+  ["Expense", "Rent / housing", "", "", ""],
+  ["Expense", "Groceries", "", "", ""],
+  ["Expense", "Utilities", "", "", ""],
+  ["Expense", "Transport", "", "", ""],
+  ["Expense", "Insurance", "", "", ""],
+  ["Expense", "Minimum loan repayments", "", "", ""],
+  ["Expense", "Subscriptions", "", "", ""],
+  ["Expense", "Eating out / leisure", "", "", ""],
+  ["Savings", "Emergency fund", "", "", ""],
+  ["Savings", "Other goals", "", "", ""],
+  ["Debt goal", "Additional repayment", "", "", ""],
+];
+
+/** The sheet as CSV: a byte-order mark so Excel reads it as UTF-8, every cell quoted, Windows line ends. */
+export function budgetSheetCsv(): string {
+  const quote = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
+  return "\uFEFF" + budgetSheetRows.map((row) => row.map(quote).join(",")).join("\r\n");
+}
+
 export const paymentTerms = [
   ["UPI", "Unified Payments Interface: an instant payment system. A UPI ID is a payment address, not proof of the recipient’s legal identity."],
   ["NEFT", "National Electronic Funds Transfer: bank-to-bank transfers processed in batches, available around the clock."],

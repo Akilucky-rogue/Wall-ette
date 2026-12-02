@@ -73,7 +73,7 @@ function Points({ items, inverse = false }: { items: string[]; inverse?: boolean
 function ImportChapter() {
   return (
     <>
-      <section id="import" className="edge edge-wave z-[9] section-fit tint-sage relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
+      <section id="import" className="edge edge-wave z-[9] tint-sage relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
         <Doodle kind="leaf" className="left-[4%] top-16 size-12" />
         <Doodle kind="spark" className="right-[6%] top-10 size-9" style={{ animationDelay: "1.5s" }} />
         <div className="container-site grid items-center gap-14 lg:grid-cols-[1.05fr_.95fr]">
@@ -117,7 +117,7 @@ function ImportChapter() {
 function ExpensesChapter() {
   return (
     <>
-    <section id="expenses" className="edge edge-scallop z-[7] section-fit tint-sand relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
+    <section id="expenses" className="edge edge-scallop z-[7] tint-sand relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
       <Doodle kind="coin" className="right-[5%] top-14 size-12" />
       <Doodle kind="arrow" className="bottom-12 left-[45%] hidden size-14 lg:block" style={{ animationDelay: "2s" }} />
       <div className="container-site grid items-center gap-14 lg:grid-cols-2">
@@ -148,7 +148,7 @@ function ExpensesChapter() {
 
 function FlowChapter() {
   return (
-    <section id="flow" className="edge edge-tilt z-[6] section-fit relative scroll-mt-32 overflow-hidden bg-forest-gradient py-20 text-on-forest sm:py-28">
+    <section id="flow" className="edge edge-tilt z-[6] relative scroll-mt-32 overflow-hidden bg-forest-gradient py-20 text-on-forest sm:py-28">
       <Doodle kind="leaf" className="right-[8%] top-12 size-14 !text-on-forest !opacity-30" />
       <Doodle kind="spark" className="bottom-16 left-[6%] size-10 !text-on-forest !opacity-30" />
       <div className="container-site">
@@ -174,7 +174,7 @@ function LeftToSpendChapter() {
   const result = leftToSpend({ cameIn: 85000, spent: 50616, billsDue: 649, savingsGoal: 15000 });
   const rows = [["Came in", 85000], ["Spent", -50616], ["Bills still due", -649], ["Savings goal", -15000]] as const;
   return (
-    <section id="left-to-spend" className="edge edge-wave z-[5] section-fit tint-peach relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
+    <section id="left-to-spend" className="edge edge-wave z-[5] tint-peach relative scroll-mt-32 overflow-hidden py-20 sm:py-28">
       <Doodle kind="rupee" className="left-[4%] top-14 size-11" />
       <Doodle kind="coin" className="bottom-14 right-[44%] hidden size-10 lg:block" style={{ animationDelay: "1s" }} />
       <div className="container-site grid items-center gap-14 lg:grid-cols-[1.05fr_.95fr]">

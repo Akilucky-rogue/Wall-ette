@@ -58,7 +58,7 @@ function Page() {
       </div>
       <Sticker className="-bottom-2 right-0" tilt={4}><span className="font-semibold">No permanent free plan</span></Sticker>
     </Reveal>} />
-    <section className="container-site !pt-[calc(var(--edge-h)+0.25rem)] pb-10" aria-label="Before paid plans start">
+    <section className="container-site pb-10" aria-label="Before paid plans start">
       <p className="rounded-2xl border border-border bg-card p-5 text-muted-foreground shadow-soft"><strong className="text-foreground">Paid plans haven’t started yet.</strong> Until they do, Wall·ette is free and no card is asked for. These are the prices when they start, and we’ll tell members before anything changes.</p>
     </section>
     <section className="edge edge-wave relative z-[4] overflow-hidden tint-sage py-16 sm:py-20" aria-labelledby="plans-title">

@@ -153,7 +153,7 @@ function Showcase() {
   const [active, setActive] = useState(0);
   const s = SCREENS[active] ?? SCREENS[0];
   return (
-    <section className="edge edge-wave relative z-[6] bg-background"><div className="section-fit container-site overflow-x-clip py-16 sm:py-24">
+    <section className="edge edge-wave relative z-[6] bg-background"><div className="section-fit container-site overflow-x-clip">
       <div className="grid items-center gap-12 lg:grid-cols-2">
         <Reveal>
           <p className="text-eyebrow">The app</p>
@@ -258,7 +258,7 @@ function Bento() {
 
 function Banks() {
   return (
-    <section className="edge edge-arc relative z-[4] bg-background"><div className="container-site py-16 sm:py-20">
+    <section className="edge edge-arc relative z-[4] bg-background"><div className="container-site">
       <Reveal className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
         <div>
           <p className="text-eyebrow">Supported banks</p>

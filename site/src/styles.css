@@ -318,11 +318,20 @@
   mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--edge-h) + 1px) no-repeat, var(--edge-svg) bottom / 100% var(--edge-h) no-repeat;
 }
 .edge + * { padding-top: calc(var(--edge-h) + 3rem); }
+.edge + .sticky { padding-top: 0; margin-top: var(--edge-h); }
 @media (min-width: 40rem) { :root { --edge-h: 4.5rem; } }
 .edge-wave { --edge-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v40c-180 30-360 40-540 20S540 0 360 10 90 50 0 40Z'/%3E%3C/svg%3E"); }
 .edge-scallop { --edge-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v30c-60 0-60 40-120 40s-60-40-120-40-60 40-120 40-60-40-120-40-60 40-120 40-60-40-120-40-60 40-120 40-60-40-120-40-60 40-120 40-60-40-120-40-60 40-120 40S60 30 0 30Z'/%3E%3C/svg%3E"); }
 .edge-arc { --edge-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v10C1080 90 360 90 0 10Z'/%3E%3C/svg%3E"); }
 .edge-tilt { --edge-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 80' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1440v20C1200 70 900 78 700 60S200 10 0 76Z'/%3E%3C/svg%3E"); }
+/* Page headers: a gentler wave, with plain content close under it. The header's cream runs into the
+   plain cream below, so the wave doesn't show there, and a deep wave plus 3rem only read as a blank
+   gap. A tinted section still starts 3rem below the wave; a sticky tab bar sits right under it. */
+:root { --edge-head-h: 2rem; }
+.page-header { --edge-h: var(--edge-head-h); }
+.page-header + * { padding-top: calc(var(--edge-head-h) + 3rem); }
+.page-header + :not(.edge, .sticky) { padding-top: calc(var(--edge-head-h) + 1rem); }
+.page-header + .sticky { margin-top: var(--edge-head-h); }
 
 /* Featured plan glow */
 .plan-glow { box-shadow: 0 0 0 1px color-mix(in oklab, var(--forest) 40%, transparent), 0 30px 60px -20px color-mix(in oklab, var(--forest) 55%, transparent); }
@@ -330,7 +339,6 @@
   .plan-glow { animation: plan-pulse 3.2s ease-in-out infinite; }
   @keyframes plan-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--forest) 18%, transparent), 0 30px 60px -20px color-mix(in oklab, var(--forest) 55%, transparent); } }
 }
-.edge + .sticky { padding-top: 0; margin-top: var(--edge-h); }
 
 /* Dark-mode smoothing: solid forest surfaces stay deep so light text reads; softer whites; calmer tints */
 .dark {

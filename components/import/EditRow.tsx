@@ -2,9 +2,12 @@ import React from 'react';
 import { TransactionType, categoryOptions } from '../../types';
 import styles from '../ImportStatement.module.css';
 import type { ImportModel } from './useImport';
+import { useProfiles } from '../../context/ProfilesContext';
 
 /** Changing one row before it's imported: payee, amount, direction, category and day. */
 const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
+  // A business's wallet offers its own categories first (from 1.13.0).
+  const business = useProfiles().activeProfile?.type === 'business';
   const { cancelEdit, editingTx, saveEdit, setEditingTx } = m;
   if (!editingTx) return null;
   return (
@@ -82,7 +85,7 @@ const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
                                                         title="Category"
                                                         aria-label="Category"
                                                 >
-                    {categoryOptions(editingTx.category).map(cat => (
+                    {categoryOptions(editingTx.category, business).map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                     ))}
                 </select>

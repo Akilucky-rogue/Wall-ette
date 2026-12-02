@@ -17,7 +17,7 @@ interface NavigationProps {
 const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] }[] = [
   {
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
-    owns: [AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.FAMILY, AppScreen.SHARED, AppScreen.SHARED_VIEW, AppScreen.CALCULATORS],
+    owns: [AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.BOOKS, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.FAMILY, AppScreen.SHARED, AppScreen.SHARED_VIEW, AppScreen.CALCULATORS],
   },
   // Vault's views: Flow and Money moved (from 1.13.0).
   { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED] },

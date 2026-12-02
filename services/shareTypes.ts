@@ -47,7 +47,7 @@ export interface Share {
 
 /** What an entry was, as a cash-flow statement would put it (docs: Plan, §1). */
 export type Nature =
-  | 'income' | 'spending' | 'refund' | 'investment' | 'loan' | 'family' | 'friends' | 'own' | 'cash' | 'reversal' | 'other';
+  | 'income' | 'spending' | 'refund' | 'investment' | 'loan' | 'family' | 'friends' | 'own' | 'cash' | 'reversal' | 'owner' | 'other';
 
 export const NATURE_NAMES: Record<Nature, string> = {
   income: 'Income',
@@ -60,6 +60,7 @@ export const NATURE_NAMES: Record<Nature, string> = {
   own: 'Own accounts',
   cash: 'Cash',
   reversal: 'Reversed',
+  owner: 'Capital and drawings',
   other: 'Other',
 };
 

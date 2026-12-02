@@ -33,6 +33,7 @@ import { VaultTabs } from './VaultTabs';
 import { useShared } from '../context/SharedContext';
 import { QuestionsSheet } from './shared/SharedSheets';
 import type { Share, ShareQuestion } from '../services/shareStore';
+import { useProfiles } from '../context/ProfilesContext';
 
 /**
  * A name for money in from a payment app that the app saved without one
@@ -66,6 +67,8 @@ const entryTime = (t: Transaction): string | null =>
 const accountEditable = (t: Transaction | null): boolean => !!t && !t.cashOf && (!!t.createdAt || !!t.via) && !t.id.startsWith('import-');
 
 const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) => {
+  // A business's wallet offers its own categories first (from 1.13.0).
+  const business = useProfiles().activeProfile?.type === 'business';
   const { transactions, flowOf, deleteTransaction, editTransaction, clearAllTransactions, formatAmount, formatAmountCompact, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh, cashMoves, ownPairs, refusePair } = useWallet();
   // A saved amount as the edit box and the amount filter see it: as typed
   // when typed in the currency shown, else converted, to the decimals that
@@ -1297,7 +1300,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                             title="Category"
                             aria-label="Category"
                           >
-                            {categoryOptions(editForm.category).map(cat => (
+                            {categoryOptions(editForm.category, business).map(cat => (
                                 <option key={cat} value={cat}>{cat}</option>
                             ))}
                         </select>

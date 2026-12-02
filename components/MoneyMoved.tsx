@@ -11,13 +11,14 @@ import ReviewPayees from './ReviewPayees';
 import Garden from './ui/Garden';
 import { VaultHeader } from './VaultTabs';
 import { IS_WEB } from '../utils/platform';
+import { useProfiles } from '../context/ProfilesContext';
 
 interface MoneyMovedProps {
   onNavigate: (screen: AppScreen) => void;
 }
 
 // Static class strings: dynamic Tailwind names are purged at build time.
-const KIND_INFO: Record<PayeeKind, { label: string; icon: string; cls: string }> = {
+const KINDS_PERSONAL: Record<PayeeKind, { label: string; icon: string; cls: string }> = {
   mine:       { label: 'My account',  icon: 'account_balance', cls: 'bg-sage-light text-sage' },
   family:     { label: 'Family',      icon: 'diversity_3',     cls: 'bg-lavender-light text-lavender' },
   investment: { label: 'Investments', icon: 'trending_up',     cls: 'bg-ocean-light text-ocean' },
@@ -29,7 +30,13 @@ const KIND_INFO: Record<PayeeKind, { label: string; icon: string; cls: string }>
 
 // What a suggestion's buttons set, left to right; the last one keeps it counted.
 const SORT_KINDS: PayeeKind[] = ['mine', 'family', 'investment', 'loan'];
-const SHORT_LABEL: Partial<Record<PayeeKind, string>> = { mine: 'Mine', family: 'Family', investment: 'Invest', loan: 'Loan' };
+const SHORT_PERSONAL: Partial<Record<PayeeKind, string>> = { mine: 'Mine', family: 'Family', investment: 'Invest', loan: 'Loan' };
+// A business's (from 1.13.0): its owner instead of "my account".
+const KINDS_BUSINESS: Record<PayeeKind, { label: string; icon: string; cls: string }> = {
+  ...KINDS_PERSONAL,
+  mine: { label: 'The owner', icon: 'person', cls: KINDS_PERSONAL.mine.cls },
+};
+const SHORT_BUSINESS: Partial<Record<PayeeKind, string>> = { ...SHORT_PERSONAL, mine: 'Owner' };
 const RULE_KINDS: PayeeKind[] = ['mine', 'family', 'investment', 'loan', 'ignore', 'counts', 'salary'];
 
 const SHOW_FIRST = 6;
@@ -45,6 +52,10 @@ const PAIRS_FIRST = 3;
  * it was opened from.
  */
 const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
+  // In a business's wallet (from 1.13.0) money to or from "my account" is the owner's: capital or drawings.
+  const business = useProfiles().activeProfile?.type === 'business';
+  const KIND_INFO = business ? KINDS_BUSINESS : KINDS_PERSONAL;
+  const SHORT_LABEL = business ? SHORT_BUSINESS : SHORT_PERSONAL;
   const {
     transactions, ledger, payeeRules, flowOf, savePayeeRule, deletePayeeRule, formatAmountCompact,
     accounts, ownPairs, reversedPairs,

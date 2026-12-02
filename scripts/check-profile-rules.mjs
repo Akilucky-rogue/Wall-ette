@@ -12,7 +12,11 @@
  * details, a change of type taking the old details away, a profile from
  * before types read as family; and refused: an unknown type or detail, a
  * detail of another type, a GSTIN out of shape, an allowance that isn't
- * whole paise.
+ * whole paise. A business's invoices (services/invoiceStore.ts): added,
+ * changed, paid by an entry or by hand, opened again, cancelled, deleted,
+ * and deleted with the profile; refused: anyone else's, and invoices out of
+ * shape (paid with no day, received when not paid, GST not less than the
+ * amount, due before issued, other fields).
  *
  * Needs the Firestore emulator:
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-profile-rules.mjs"
@@ -35,7 +39,7 @@ mkdirSync(outDir, { recursive: true });
 const outfile = join(outDir, 'profiles.mjs');
 await build({
   stdin: {
-    contents: "export * from './services/profileStore.ts'; export { saveToMonths, deleteMonths, monthsCollection } from './services/monthStore.ts'; export { emptyLayout } from './services/months.ts';",
+    contents: "export * from './services/profileStore.ts'; export * from './services/invoiceStore.ts'; export { saveToMonths, deleteMonths, monthsCollection } from './services/monthStore.ts'; export { emptyLayout } from './services/months.ts';",
     resolveDir: root, loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'error',
@@ -126,6 +130,52 @@ await refused('a business form not on the list', F.setDoc(F.doc(A, 'users', asha
 await refused('invoices that aren\'t yes or no', F.setDoc(F.doc(A, 'users', asha, 'profiles', 't12'), { name: 'X', type: 'business', does: 'shop', form: 'llp', invoices: 'yes', ...at }));
 await refused('Meera changes Asha\'s business', S.updateProfile(M, asha, biz, { name: 'Mine now', type: 'business', does: 'shop', form: 'llp' }));
 for (const id of [biz, huf, kid, 'old1']) await S.deleteProfile(A, asha, id);
+
+// ── A business's invoices (from 1.13.0) ──
+{
+  const shop = await allowed('a business to bill from', S.addProfile(A, asha, { name: 'Northwind Studio', type: 'business', does: 'freelance', form: 'proprietorship' }, 'INR'));
+  const draft = { client: 'Contoso Ltd', number: 'INV-001', issued: '2026-10-01', due: '2026-10-31', amount: 11800000, gst: 1800000, tds: 1000000, note: 'Design' };
+  const iid = await allowed('Asha adds an invoice', S.addInvoice(A, asha, shop, draft));
+  const got = () => first(S.listenInvoices, A, asha, shop);
+  eq('it reads back open', (await got()).map(i => [i.number, i.client, i.status, i.amount]), [['INV-001', 'Contoso Ltd', 'open', 11800000]]);
+  await allowed('she changes it, taking its due day and TDS off', S.changeInvoice(A, asha, shop, iid, { client: 'Contoso Ltd', number: 'INV-001', issued: '2026-10-01', amount: 11800000, gst: 1800000 }));
+  const changed = (await F.getDoc(F.doc(A, 'users', asha, 'profiles', shop, 'invoices', iid))).data();
+  eq('changed, with nothing left over', [changed.due, changed.tds, changed.note, changed.gst], [undefined, undefined, undefined, 1800000]);
+  await allowed('paid by an entry', S.markPaid(A, asha, shop, iid, { day: '2026-11-02', received: 10800000, entry: 'e-neft-1' }));
+  eq('paid', (await got()).map(i => [i.status, i.paid, i.received, i.entry]), [['paid', '2026-11-02', 10800000, 'e-neft-1']]);
+  await allowed('not paid after all', S.reopenInvoice(A, asha, shop, iid));
+  const reopened = (await F.getDoc(F.doc(A, 'users', asha, 'profiles', shop, 'invoices', iid))).data();
+  eq('open, its payment gone', [reopened.status, 'paid' in reopened, 'received' in reopened, 'entry' in reopened], ['open', false, false, false]);
+  await allowed('paid by hand, with no entry', S.markPaid(A, asha, shop, iid, { day: '2026-11-05', received: 11800000 }));
+  eq('paid by hand', (await got()).map(i => [i.status, i.entry ?? null]), [['paid', null]]);
+  await allowed('cancelled', S.cancelInvoice(A, asha, shop, iid));
+  eq('cancelled, its payment gone', (await got()).map(i => [i.status, i.paid ?? null]), [['cancelled', null]]);
+  let thrown = null;
+  try { await S.addInvoice(A, asha, shop, { ...draft, due: '2026-09-01' }); } catch (e) { thrown = e.message; }
+  eq('a draft out of shape is caught first', thrown, "It can't be due before it was issued.");
+  const inv = (over) => ({ number: 'X-1', client: 'C', issued: '2026-10-01', amount: 1000, status: 'open', createdAt: '2026-10-01', updatedAt: '2026-10-01', ...over });
+  const col = F.doc(A, 'users', asha, 'profiles', shop, 'invoices', 'raw1');
+  await refused('paid with no day', F.setDoc(col, inv({ status: 'paid' })));
+  await refused('a day paid while open', F.setDoc(col, inv({ paid: '2026-10-02' })));
+  await refused('received when not paid', F.setDoc(col, inv({ received: 1000 })));
+  await refused('an entry when not paid', F.setDoc(col, inv({ entry: 'e1' })));
+  await refused('received more than billed', F.setDoc(col, inv({ status: 'paid', paid: '2026-10-02', received: 1001 })));
+  await refused('GST as much as the amount', F.setDoc(col, inv({ gst: 1000 })));
+  await refused('TDS more than the amount', F.setDoc(col, inv({ tds: 2000 })));
+  await refused('due before issued', F.setDoc(col, inv({ due: '2026-09-30' })));
+  await refused('an amount in part paise', F.setDoc(col, inv({ amount: 10.5 })));
+  await refused('a status not on the list', F.setDoc(col, inv({ status: 'sent' })));
+  await refused('other fields', F.setDoc(col, inv({ pdf: 'x' })));
+  await refused('no client', F.setDoc(col, inv({ client: '' })));
+  await refused('a day that isn\'t one', F.setDoc(col, inv({ issued: '1 Oct 2026' })));
+  await allowed('a bare one is fine', F.setDoc(col, inv({})));
+  await refused('Meera reads Asha\'s invoices', first(S.listenInvoices, M, asha, shop));
+  await refused('Meera adds one', S.addInvoice(M, asha, shop, draft));
+  await refused('Meera deletes one', S.deleteInvoice(M, asha, shop, iid));
+  await allowed('Asha deletes one', S.deleteInvoice(A, asha, shop, 'raw1'));
+  await allowed('deleting the business', S.deleteProfile(A, asha, shop));
+  eq('takes its invoices with it', (await F.getDocs(F.collection(A, 'users', asha, 'profiles', shop, 'invoices'))).size, 0);
+}
 
 // ── Its entries, by month ──
 const wallet = `users/${asha}/profiles/${pid}`;

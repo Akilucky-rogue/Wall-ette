@@ -15,6 +15,8 @@
 //   2. Investments (debits filed as Investment, credits from a broker or a
 //      fund redemption), money in filed as Loan & EMI (from 1.13.0: a loan
 //      paid out to you) and balance adjustments are money moved.
+//   A business's owner (from 1.13.0): money filed as Capital introduced or
+//   Drawings is the owner's, money moved, ahead of payee rules.
 //   Hub (from 1.7.0): money paid back between friends, and the part of a
 //   split payment they owe you (services/hubLedger.ts), are money moved.
 //   Cash (from 1.8.0): with a Cash account, withdrawals and cash deposits
@@ -27,13 +29,13 @@
 // screen reads totals through flowClassifier (via the wallet's flowOf and
 // counted), so they agree.
 
-import { Transaction, TransactionType, type PayeeKind, type PayeeRule } from '../types';
+import { OWNER_CATEGORIES, Transaction, TransactionType, type PayeeKind, type PayeeRule } from '../types';
 import { INVESTMENT_PLATFORM } from './categorize';
 import { payeeFields } from './narration';
 import { movesCash } from './accounts';
 
 export type Flow = 'spend' | 'income' | 'moved';
-export type MovedKind = 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash';
+export type MovedKind = 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash' | 'owner';
 
 export interface FlowInfo {
   flow: Flow;
@@ -53,6 +55,7 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   reversal: 'Reversed',
   hub: 'Split with friends',
   cash: 'Cash',
+  owner: "The owner's money",
 };
 
 const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 'ignore']);
@@ -115,6 +118,9 @@ export function flowClassifier(
       info = { flow: 'moved', moved: 'hub', rule: null };
     } else if (t.hubPart === 'owed') {
       info = { flow: 'spend', moved: null, rule: null };
+    } else if (OWNER_CATEGORIES.has(t.category)) {
+      // A business's owner putting money in or taking it out (from 1.13.0).
+      info = { flow: 'moved', moved: 'owner', rule: null };
     } else if (match) {
       const kind = match.rule.kind;
       info = MOVED_KINDS.has(kind)

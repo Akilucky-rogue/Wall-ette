@@ -6,7 +6,8 @@ import { isLive, useQuestions, useShared } from '../../context/SharedContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebase';
 import { copyMonths, entriesCsv, monthEntries, summaryCsv } from '../../services/sharedCopy';
-import { coverText, TAX_GROUPS, taxPack, taxPackCsv, taxYears, yearText, type TaxKey } from '../../services/taxPack';
+import { coverText, taxPack, taxPackCsv, taxYears, yearText } from '../../services/taxPack';
+import { TaxPackLines } from '../TaxPackView';
 import {
   askQuestion, LIMITS, listenCopy, NATURE_NAMES, type CopyDoc, type Nature, type Share, type ShareBalances,
   type ShareEntry, type ShareMonth,
@@ -384,7 +385,6 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = (
     () => (shownFy ? taxPack(months.flatMap(m => monthEntries(docs, m)), shownFy, months) : null),
     [docs, months, shownFy],
   );
-  const [open, setOpen] = useState<TaxKey | null>(null);
   const [note, setNote] = useState<string | null>(null);
   if (!pack) return <Card><p className="text-[14px] text-muted-taupe">No months here yet, so no tax pack.</p></Card>;
 
@@ -404,7 +404,7 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = (
       {years.length > 1 && (
         <div className="flex items-center gap-2">
           <label htmlFor={id} className="text-[12px] font-semibold text-muted-taupe">Year</label>
-          <select id={id} value={shownFy ?? ''} onChange={e => { tick(); setFy(e.target.value); setOpen(null); }} className="bg-white border border-black/[0.08] rounded-full px-3 py-1.5 text-[14px] font-semibold text-premium-charcoal shadow-soft">
+          <select id={id} value={shownFy ?? ''} onChange={e => { tick(); setFy(e.target.value); }} className="bg-white border border-black/[0.08] rounded-full px-3 py-1.5 text-[14px] font-semibold text-premium-charcoal shadow-soft">
             {years.map(y => <option key={y} value={y}>{yearText(y)}</option>)}
           </select>
         </div>
@@ -419,59 +419,7 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = (
           {pack.act === '2025' ? ' Section numbers are the Income-tax Act, 2025\'s, with the 1961 Act\'s in brackets.' : ''}
         </p>
       </Card>
-      {TAX_GROUPS.map(g => {
-        const lines = pack.lines.filter(l => l.group === g.group);
-        return (
-          <section key={g.group} aria-label={g.title}>
-            <SectionTitle as="h3">{g.title}</SectionTitle>
-            {g.note && <p className="text-[12px] text-muted-taupe -mt-2 mb-2">{g.note}</p>}
-            <Card flush>
-              <ul>
-                {lines.map(l => {
-                  const expanded = open === l.key;
-                  const found = l.entries.length;
-                  return (
-                    <li key={l.key} className="border-b border-black/[0.04] last:border-0">
-                      <button
-                        onClick={() => { tick(); setOpen(expanded ? null : l.key); }}
-                        aria-expanded={expanded}
-                        className="w-full text-left px-5 py-3 flex items-start gap-3 hover:bg-black/[0.015]"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className={`block text-[14px] font-semibold ${found ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{l.title}</span>
-                          <span className="block text-[12px] text-muted-taupe">
-                            {l.section ? `${l.section} · ` : ''}{found ? `${found} ${found === 1 ? 'entry' : 'entries'}` : 'None found'}
-                          </span>
-                        </span>
-                        <span className={`text-[14px] font-semibold tabular-nums shrink-0 ${found ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{found ? money(l.total) : '—'}</span>
-                        <span className="material-symbols-outlined text-[20px] text-muted-taupe shrink-0" aria-hidden="true">{expanded ? 'expand_less' : 'expand_more'}</span>
-                      </button>
-                      {expanded && (
-                        <div className="px-5 pb-4 space-y-2">
-                          <p className="text-[12px] text-muted-taupe">{l.note}</p>
-                          {found > 0 && (
-                            <ul className="rounded-2xl bg-zen-bg border border-black/[0.05] divide-y divide-black/[0.05]">
-                              {l.entries.map(({ e, why }) => (
-                                <li key={`${l.key}-${e.id}`} className="px-3 py-2 flex items-baseline justify-between gap-3">
-                                  <span className="min-w-0">
-                                    <span className="block text-[13px] text-premium-charcoal truncate">{e.p}</span>
-                                    <span className="block text-[11px] text-muted-taupe">{dayLabel(e.d)} · {why ?? e.c}{e.ac ? ` · ${e.ac}` : ''}</span>
-                                  </span>
-                                  <span className="text-[13px] tabular-nums text-premium-charcoal shrink-0">{money(e.a)}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          </section>
-        );
-      })}
+      <TaxPackLines key={pack.fy} pack={pack} />
       <Card className="space-y-2">
         <SectionTitle>Download</SectionTitle>
         <button onClick={download} className="px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">Tax pack (CSV)</button>

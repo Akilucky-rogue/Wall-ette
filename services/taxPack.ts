@@ -4,7 +4,7 @@
  * matter for the return, worked out from the share's own entries (their
  * category, kind and payee, as the owner's Vault shows them):
  *
- *   Income       salary credited, interest, dividends, rent received, fees
+ *   Income       salary credited, interest, dividends, rent received, fees and sales
  *   Investments  bought; sold or redeemed (for capital gains)
  *   Possible deductions (the old tax regime only)
  *                life insurance, PPF, ELSS, Sukanya Samriddhi and tuition;
@@ -68,7 +68,7 @@ const LINES: LineDef[] = [
     note: () => 'Taxed as income. Savings account interest up to ₹10,000 may be deducted, or for those 60 and over interest on any deposit up to ₹50,000.' },
   { key: 'dividends', group: 'income', title: 'Dividends', note: () => 'Taxed as income; the company may have deducted tax.' },
   { key: 'rentIn', group: 'income', title: 'Rent received', note: () => 'Taxed as income from house property.' },
-  { key: 'fees', group: 'income', title: 'Freelance and fees', note: () => 'Income from work outside a job: business or profession income.' },
+  { key: 'fees', group: 'income', title: 'Fees and sales', note: () => 'Receipts from work outside a job or from a business: the gross receipts business or profession income starts from.' },
   { key: 'invested', group: 'investments', title: 'Investments bought', note: () => 'For capital gains later: each purchase\'s date and cost.' },
   { key: 'redeemed', group: 'investments', title: 'Investments sold or redeemed',
     note: () => 'The gain is taxed, not the amount: the broker\'s or fund\'s capital gains statement has it.' },
@@ -126,13 +126,13 @@ export function taxLinesOf(e: ShareEntry): { key: TaxKey; why?: string }[] {
     else if (e.c === 'Interest Income' || INTEREST.test(e.p)) out.push({ key: 'interest' });
     else if (e.c === 'Dividend' || DIVIDEND.test(e.p)) out.push({ key: 'dividends' });
     else if (e.c === 'Rental Income') out.push({ key: 'rentIn' });
-    else if (e.c === 'Freelance') out.push({ key: 'fees' });
+    else if (e.c === 'Freelance' || e.c === 'Fees received' || e.c === 'Sales') out.push({ key: 'fees' });
     else if (e.n === 'investment') out.push({ key: 'redeemed' });
     return out;
   }
   // Money out: what it bought, then at most one possible deduction, or tax paid.
   if (e.n === 'investment') out.push({ key: 'invested' });
-  if (TAX_PAID.test(e.p) && !/\bgst\b/i.test(e.p)) { out.push({ key: 'taxPaid' }); return out; }
+  if (e.c === 'Income tax' || (TAX_PAID.test(e.p) && !/\bgst\b/i.test(e.p) && e.c !== 'GST paid' && e.c !== 'TDS paid')) { out.push({ key: 'taxPaid' }); return out; }
   const loan = e.n === 'loan' || e.c === 'Loan & EMI';
   const savings = savingsKind(e);
   if (loan && HOME.test(e.p)) out.push({ key: 'homeLoan' });

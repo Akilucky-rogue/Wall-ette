@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AppScreen, TransactionType, CATEGORIES, type Category } from '../types';
+import { AppScreen, TransactionType, categoryList, type Category } from '../types';
+import { useProfiles } from '../context/ProfilesContext';
 import { getSymbol, localeFor, niceAmount, toBase } from '../utils/currencyUtils';
 import { amountValue, entryFromForm, pressKey } from '../utils/entryAmount';
 import { useWallet } from '../context/WalletContext';
@@ -25,6 +26,9 @@ interface NewEntryProps {
 const EXPENSE_QUICK: Category[] = ['Food Delivery', 'Groceries', 'Dining', 'Coffee', 'Transport', 'Shopping', 'Entertainment', 'Bills', 'Rent', 'Healthcare', 'Cash Withdrawal', 'Subscriptions'];
 // Inflow is any money in (from 1.13.0): a loan paid out to you too, which is borrowing, not income.
 const INCOME_QUICK: Category[] = ['Salary', 'Freelance', 'Bonus', 'Investment Returns', 'Dividend', 'Interest Income', 'Transfer In', 'Loan & EMI'];
+// A business's (from 1.13.0): what it sells and buys, its people and taxes, and the owner's money.
+const BUSINESS_EXPENSE_QUICK: Category[] = ['Purchases', 'Salaries & wages', 'Rent', 'Professional fees', 'Office & admin', 'Software', 'Marketing', 'Travel', 'Bank charges', 'GST paid', 'TDS paid', 'Drawings'];
+const BUSINESS_INCOME_QUICK: Category[] = ['Sales', 'Fees received', 'Interest Income', 'Capital introduced', 'Transfer In', 'Loan & EMI'];
 
 // Merchant → category assist (only fires while category is unset).
 const AUTO_CATEGORY: [RegExp, Category][] = [
@@ -41,6 +45,15 @@ const AUTO_CATEGORY: [RegExp, Category][] = [
 
 const CAT_ICON = (cat: string): string => {
   const l = cat.toLowerCase();
+  if (l === 'sales') return 'storefront';
+  if (l === 'fees received' || l === 'professional fees') return 'request_quote';
+  if (l === 'purchases') return 'inventory_2';
+  if (l.includes('wages')) return 'badge';
+  if (l.includes('office')) return 'business_center';
+  if (l === 'marketing') return 'campaign';
+  if (l === 'bank charges') return 'account_balance';
+  if (l === 'gst paid' || l === 'tds paid' || l === 'income tax') return 'receipt';
+  if (l === 'capital introduced' || l === 'drawings') return 'savings';
   if (l.includes('food') || l.includes('dining')) return 'restaurant';
   if (l.includes('grocer')) return 'local_grocery_store';
   if (l.includes('coffee')) return 'coffee';
@@ -66,6 +79,7 @@ const CAT_ICON = (cat: string): string => {
 const QUICK_AMOUNTS_INR = [100, 200, 500, 1000, 2000, 5000];
 
 const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
+  const business = useProfiles().activeProfile?.type === 'business';
   const { shownCurrency, shownRate, addTransaction, transactions, counted, flowOf, dailyLimit, formatAmount, formatWhole, accounts } = useWallet();
   // Essential keeps 12 months: an entry can't be dated before them.
   const limits = useLimits(accounts);
@@ -193,8 +207,8 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
     return selectedDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   })();
 
-  const quickCats = type === TransactionType.EXPENSE ? EXPENSE_QUICK : INCOME_QUICK;
-  const catList = showAllCats ? CATEGORIES : quickCats;
+  const quickCats = type === TransactionType.EXPENSE ? (business ? BUSINESS_EXPENSE_QUICK : EXPENSE_QUICK) : (business ? BUSINESS_INCOME_QUICK : INCOME_QUICK);
+  const catList = showAllCats ? categoryList(business) : quickCats;
   const amtFont = amount.length > 9 ? 'text-[30px]' : amount.length > 6 ? 'text-[36px]' : 'text-[44px]';
   const typeButton = (t: TransactionType, label: string, icon: string, on: string) => (
     <button
@@ -263,7 +277,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
                 type="text"
                 value={merchant}
                 onChange={e => applyMerchant(e.target.value)}
-                placeholder={type === TransactionType.EXPENSE ? 'Paid to (Swiggy, Amazon…)' : 'From (employer, client…)'}
+                placeholder={type === TransactionType.EXPENSE ? (business ? 'Paid to (a supplier, staff…)' : 'Paid to (Swiggy, Amazon…)') : (business ? 'From (a client, customer…)' : 'From (employer, client…)')}
                 aria-label={type === TransactionType.EXPENSE ? 'Paid to' : 'Received from'}
                 className="flex-1 min-w-0 bg-transparent border-none p-0 focus:ring-0 text-premium-charcoal text-[15px] font-semibold outline-none placeholder:text-muted-taupe placeholder:font-normal placeholder:text-[14px]"
               />

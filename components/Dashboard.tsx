@@ -25,6 +25,8 @@ import {
 } from './AccountCards';
 import { showAccountInVault } from '../utils/vaultAccount';
 import { ProfileChip } from './ProfilesSheet';
+import { useProfiles } from '../context/ProfilesContext';
+import { keepsBooks } from '../services/profileTypes';
 import { IS_WEB } from '../utils/platform';
 
 interface DashboardProps {
@@ -39,6 +41,9 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   } = useWallet();
 
   const { places } = useAccountPlaces();
+  // A business's or an HUF's wallet keeps books (from 1.13.0): Books takes Left to spend's place.
+  const { activeProfile } = useProfiles();
+  const books = keepsBooks(activeProfile);
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = () => {
     if (refreshing) return;
@@ -251,7 +256,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
     return 'payments';
   };
 
-  // Quick services: the same six everywhere (from 1.13.0). Flow moved to
+  // Quick services: the same six everywhere (from 1.13.0; a business's or an
+  // HUF's wallet has Books where the others have Left to spend). Flow moved to
   // Vault, which made room for Import beside Calculate on desktops too (the
   // rail has Import as well) and for Calculate on phones, where it was a card.
   const quickServices = (
@@ -294,15 +300,27 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
               <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Rewind</span>
             </button>
-            <button
-              onClick={() => onNavigate(AppScreen.LEFT_TO_SPEND)}
-              className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
-            >
-              <div className="bg-ocean-light text-ocean p-3 rounded-2xl">
-                <span className="material-symbols-outlined">account_balance_wallet</span>
-              </div>
-              <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">Left to spend</span>
-            </button>
+            {books ? (
+              <button
+                onClick={() => onNavigate(AppScreen.BOOKS)}
+                className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
+              >
+                <div className="bg-ocean-light text-ocean p-3 rounded-2xl">
+                  <span className="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                </div>
+                <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter">Books</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => onNavigate(AppScreen.LEFT_TO_SPEND)}
+                className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
+              >
+                <div className="bg-ocean-light text-ocean p-3 rounded-2xl">
+                  <span className="material-symbols-outlined">account_balance_wallet</span>
+                </div>
+                <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">Left to spend</span>
+              </button>
+            )}
             <button
               onClick={() => onNavigate(AppScreen.CALCULATORS)}
               className="flex flex-col items-center gap-3 bg-white p-4 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform"
@@ -516,8 +534,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       {/* Payments read from your apps that wait for a tap (Android): first, as they need you */}
       <PaymentsToCheckCard className="px-6 pt-2 break-inside-avoid" />
 
-      {/* What's left until pay day, once something has come in */}
-      <LeftToSpendCard onNavigate={onNavigate} className="px-6 pt-2 break-inside-avoid" />
+      {/* What's left until pay day, once something has come in (not for a business's or an HUF's books) */}
+      {!books && <LeftToSpendCard onNavigate={onNavigate} className="px-6 pt-2 break-inside-avoid" />}
 
       {/* Budgets this month (set in Flow → Goals) */}
       {arriving ? null : budgetRows.length > 0 ? (

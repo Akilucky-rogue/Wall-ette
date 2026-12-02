@@ -36,7 +36,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'wallette-family-budgets-'));
 const entry = join(tmp, 'entry.ts');
 writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services/familyBudgets.ts'))};`,
-  `export { CATEGORIES } from ${JSON.stringify(join(root, 'types.ts'))};`,
+  `export { CATEGORIES, BUSINESS_CATEGORIES } from ${JSON.stringify(join(root, 'types.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'family-budgets.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
@@ -69,7 +69,7 @@ eq('Cash Withdrawal and Other can have one', m.asFamilyBudgets({ 'Cash Withdrawa
   eq("firestore.rules' categories are the app's", listed, [...m.BUDGET_CATEGORIES]);
   eq('and twenty at most there too', /b\.size\(\) <= 20/.test(rules), true);
   const notSpending = m.CATEGORIES.filter(c => !m.BUDGET_CATEGORIES.includes(c));
-  eq('income, transfers and adjustments have none', notSpending, ['Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend', 'Investment Returns', 'Redemption proceeds', 'Rental Income', 'Refunds', 'Investment', 'Transfer Out', 'Transfer In', 'Cash Deposit', 'Adjustment', 'Uncategorized']);
+  eq('income, transfers, adjustments and a business\'s own have none', notSpending, ['Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend', 'Investment Returns', 'Redemption proceeds', 'Rental Income', 'Refunds', 'Investment', 'Transfer Out', 'Transfer In', 'Cash Deposit', 'Adjustment', ...m.BUSINESS_CATEGORIES, 'Uncategorized']);
 }
 
 // ── Typed amounts ───────────────────────────────────────────────────────────

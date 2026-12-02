@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useWallet } from '../context/WalletContext';
-import { REVIEW_CHOICES, reviewPayees, type ReviewChoice, type ReviewPayee } from '../services/review';
+import { BUSINESS_REVIEW_CHOICES, REVIEW_CHOICES, reviewPayees, type ReviewChoice, type ReviewPayee } from '../services/review';
+import { useProfiles } from '../context/ProfilesContext';
 import { AGE_LABELS, agedReview } from '../services/reconcile';
 import { localDay, parseDay } from '../utils/dates';
 import { tick } from '../utils/haptics';
@@ -27,6 +28,7 @@ interface ReviewPayeesProps {
  */
 const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = false, className = '' }) => {
   const { transactions, flowOf, savePayeeRule, formatAmountCompact } = useWallet();
+  const choices = useProfiles().activeProfile?.type === 'business' ? BUSINESS_REVIEW_CHOICES : REVIEW_CHOICES;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sorted, setSorted] = useState<{ name: string; label: string } | null>(null);
   const payees = useMemo(() => (aged ? [] : reviewPayees(transactions, flowOf, onlyIds)), [aged, transactions, flowOf, onlyIds]);
@@ -55,7 +57,7 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
         {p.in > 0 && <> · {formatAmountCompact(p.in)} came back</>}
       </p>
       <div className="flex flex-wrap gap-2 mt-3" role="group" aria-label={`What were the payments to ${p.name}?`}>
-        {REVIEW_CHOICES.map(choice => {
+        {choices.map(choice => {
           const suggested = p.suggestion === choice.id;
           return (
             <button
@@ -74,7 +76,7 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
           );
         })}
       </div>
-      {p.suggestion && (
+      {p.suggestion && choices.some(c => c.id === p.suggestion) && (
         <p id={`suggested-${p.match.replace(/\s+/g, '-')}`} className="mt-2 text-[11px] text-muted-taupe">
           Wall-ette's guess from the name is highlighted. Nothing changes until you tap.
         </p>

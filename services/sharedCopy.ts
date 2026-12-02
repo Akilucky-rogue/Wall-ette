@@ -70,6 +70,16 @@ export const fyStart = (month: string): string => {
 
 // ── Natures ─────────────────────────────────────────────────────────────────
 
+/**
+ * What an entry was in a wallet: natureOf, and in a business's wallet (from
+ * 1.13.0) money to or from "My own account" that isn't a move between two of
+ * the business's own accounts is the owner's: capital introduced or drawings.
+ */
+export function natureIn(t: Pick<Transaction, 'id' | 'category'>, info: FlowInfo, pairs: InsidePairs, business: boolean): Nature {
+  if (business && info.moved === 'mine' && !pairs.other.has(t.id)) return 'owner';
+  return natureOf(t, info);
+}
+
 /** What an entry was (docs: Plan, §1), from how the wallet counts it. */
 export function natureOf(t: Pick<Transaction, 'category'>, info: FlowInfo): Nature {
   if (info.flow === 'income') return t.category === 'Refunds' ? 'refund' : 'income';
@@ -82,6 +92,7 @@ export function natureOf(t: Pick<Transaction, 'category'>, info: FlowInfo): Natu
     case 'hub': return 'friends';
     case 'cash': return 'cash';
     case 'reversal': return 'reversal';
+    case 'owner': return 'owner';
     default: return 'other';
   }
 }
@@ -148,6 +159,8 @@ export interface CopyInput {
   pairs: InsidePairs;
   today: string;
   updatedAt: string;
+  /** A business's wallet (from 1.13.0): its owner's money shows as capital and drawings. */
+  business?: boolean;
 }
 
 /** A category as a map key Firestore takes: never empty, never __reserved__. */
@@ -273,7 +286,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
       // Left out when both sides of a move inside the wallet are shared, in this month.
       const other = i.pairs.other.get(t.id);
       if (other !== undefined && monthOfId.get(other) === month) continue;
-      const n = natureOf(t, i.flowOf(t));
+      const n = natureIn(t, i.flowOf(t), i.pairs, !!i.business);
       const a = paise(t.amount);
       if (t.type === TransactionType.INCOME) { inBy[n] = (inBy[n] ?? 0) + a; inflow += a; }
       else { outBy[n] = (outBy[n] ?? 0) + a; outflow += a; }
@@ -305,7 +318,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
             d: dayOf(t),
             p: sharePayee(t),
             c: categoryKey(t.category),
-            n: natureOf(t, i.flowOf(t)),
+            n: natureIn(t, i.flowOf(t), i.pairs, !!i.business),
             a: paise(t.amount),
             t: t.type === TransactionType.INCOME ? 'i' : 'o',
           };
@@ -365,10 +378,10 @@ const csvCell = (s: string): string => `"${s.replace(/"/g, '""')}"`;
 // A cell that starts like a formula is written as text (CSV injection).
 const csvSafe = (s: string): string => csvCell(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 const rupees = (p: number): string => (p / 100).toFixed(2);
-const NATURE_ORDER: readonly Nature[] = ['income', 'refund', 'spending', 'investment', 'loan', 'family', 'friends', 'own', 'cash', 'reversal', 'other'];
+const NATURE_ORDER: readonly Nature[] = ['income', 'refund', 'spending', 'investment', 'loan', 'family', 'friends', 'own', 'cash', 'reversal', 'owner', 'other'];
 const NATURE_HEAD: Record<Nature, string> = {
   income: 'Income', refund: 'Refunds', spending: 'Spending', investment: 'Investments', loan: 'Loans and cards',
-  family: 'Family', friends: 'Friends', own: 'Own accounts', cash: 'Cash', reversal: 'Reversed', other: 'Other',
+  family: 'Family', friends: 'Friends', own: 'Own accounts', cash: 'Cash', reversal: 'Reversed', owner: 'Capital and drawings', other: 'Other',
 };
 
 /** The months the copy holds, oldest first. */

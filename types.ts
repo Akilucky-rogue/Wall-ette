@@ -158,6 +158,7 @@ export enum AppScreen {
   CALCULATORS = 'CALCULATORS', // Home → Calculate: money calculators (after 1.9.0)
   SELF_RESOURCES = 'SELF_RESOURCES', // Account → Resources: the website's guides (1.13.0)
   SELF_RESOURCE = 'SELF_RESOURCE', // One of them: a bank's statement steps, codes, terms or the budget sheet
+  BOOKS = 'BOOKS', // A business's or an HUF's books by financial year (1.13.0)
 }
 
 // The one category list: statement parsers (services/categorize.ts), New
@@ -178,8 +179,32 @@ export const CATEGORIES = [
   'Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend',
   'Investment Returns', 'Redemption proceeds', 'Rental Income', 'Refunds',
   'Investment', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Cash Deposit', 'Adjustment',
+  // A business's own (from 1.13.0, BUSINESS_CATEGORIES): first in a business's wallet.
+  'Sales', 'Fees received', 'Purchases', 'Salaries & wages', 'Professional fees', 'Office & admin',
+  'Marketing', 'Bank charges', 'GST paid', 'TDS paid', 'Income tax', 'Capital introduced', 'Drawings',
   'Other', 'Uncategorized',
 ] as const;
+
+/**
+ * A business's categories (from 1.13.0; docs: "Plan Shared, profiles and money
+ * terms" §4), on the one list too. Capital introduced and Drawings are the
+ * owner's money in and out: money moved, never income or spending
+ * (services/spend.ts). Households don't budget them (services/familyBudgets.ts).
+ */
+export const BUSINESS_CATEGORIES = [
+  'Sales', 'Fees received', 'Purchases', 'Salaries & wages', 'Professional fees', 'Office & admin',
+  'Marketing', 'Bank charges', 'GST paid', 'TDS paid', 'Income tax', 'Capital introduced', 'Drawings',
+] as const satisfies readonly (typeof CATEGORIES[number])[];
+
+/** The owner's money into and out of a business: neither income nor spending. */
+export const OWNER_CATEGORIES: ReadonlySet<string> = new Set(['Capital introduced', 'Drawings']);
+
+/** Categories in the order a wallet offers them: a business's own first in a business's wallet. */
+export function categoryList(business = false): readonly string[] {
+  if (!business) return CATEGORIES;
+  const own = new Set<string>(BUSINESS_CATEGORIES);
+  return [...BUSINESS_CATEGORIES, ...CATEGORIES.filter(c => !own.has(c))];
+}
 
 export type Category = typeof CATEGORIES[number];
 
@@ -204,9 +229,10 @@ export function canonicalCategory(category: string, type: TransactionType): stri
   return LEGACY_CATEGORIES[category] ?? category;
 }
 
-/** Edit dropdown options: the list, plus the current value if it isn't on it. */
-export function categoryOptions(current: string): readonly string[] {
-  return current && !(CATEGORIES as readonly string[]).includes(current) ? [current, ...CATEGORIES] : CATEGORIES;
+/** Edit dropdown options: the list (a business's own first in one), plus the current value if it isn't on it. */
+export function categoryOptions(current: string, business = false): readonly string[] {
+  const list = categoryList(business);
+  return current && !list.includes(current) ? [current, ...list] : list;
 }
 
 /** An ISO 4217 code ('INR', 'USD', 'AED', …). Stored amounts are always INR. */

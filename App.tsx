@@ -53,6 +53,7 @@ const ImportStatement = React.lazy(() => import('./components/ImportStatement'))
 const ExportReports = React.lazy(() => import('./components/ExportReports'));
 const Rewind = React.lazy(() => import('./components/Rewind'));
 const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
+const Books = React.lazy(() => import('./components/Books'));
 const Profile = React.lazy(() => import('./components/Profile'));
 const Hub = React.lazy(() => import('./components/hub/Hub'));
 const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
@@ -96,6 +97,7 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_RESOURCE]: AppScreen.SELF_RESOURCES,
   [AppScreen.REWIND]: AppScreen.DASHBOARD,
   [AppScreen.LEFT_TO_SPEND]: AppScreen.DASHBOARD,
+  [AppScreen.BOOKS]: AppScreen.DASHBOARD,
   [AppScreen.CALCULATORS]: AppScreen.DASHBOARD,
   // Family and Shared are Home's other modes (the switch at the top of Home): back is Personal.
   // Split (Hub) is a tab from 1.13.0, so back from it is Home, as from any tab.
@@ -576,6 +578,8 @@ function AppContent() {
         );
       case AppScreen.LEFT_TO_SPEND:
         return <LeftToSpend onNavigate={handleNavigate} />;
+      case AppScreen.BOOKS:
+        return <Books onNavigate={handleNavigate} />;
       case AppScreen.CALCULATORS:
         return <Calculators onNavigate={handleNavigate} />;
       case AppScreen.SELF:

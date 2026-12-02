@@ -13,7 +13,7 @@
 // No React or Firebase imports: scripts/check-family-budgets.mjs runs it in
 // Node.
 
-import { CATEGORIES } from '../types';
+import { BUSINESS_CATEGORIES, CATEGORIES } from '../types';
 
 /** Categories that aren't spending, so a household can't budget them. */
 const NOT_SPENDING: ReadonlySet<string> = new Set([
@@ -21,8 +21,11 @@ const NOT_SPENDING: ReadonlySet<string> = new Set([
   'Rental Income', 'Refunds', 'Investment', 'Transfer Out', 'Transfer In', 'Cash Deposit', 'Adjustment', 'Uncategorized',
 ]);
 
+/** A business's categories (from 1.13.0) are its own, not a household's. */
+const BUSINESS: ReadonlySet<string> = new Set(BUSINESS_CATEGORIES);
+
 /** The categories a household can budget, in the app's order. firestore.rules lists the same names. */
-export const BUDGET_CATEGORIES: readonly string[] = CATEGORIES.filter(c => !NOT_SPENDING.has(c));
+export const BUDGET_CATEGORIES: readonly string[] = CATEGORIES.filter(c => !NOT_SPENDING.has(c) && !BUSINESS.has(c));
 
 export const FAMILY_BUDGETS = {
   /** Budgets a family keeps. */

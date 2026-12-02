@@ -61,7 +61,7 @@ export const categoryToStore = (stored: Transaction, shown: string, category: st
 
 // ── The review: what each payee was ─────────────────────────────────────────
 
-export type ReviewChoiceId = 'investment' | 'rent' | 'software' | 'family' | 'mine' | 'loan' | 'spend';
+export type ReviewChoiceId = 'investment' | 'rent' | 'software' | 'family' | 'mine' | 'loan' | 'spend' | 'purchases' | 'staff';
 
 export interface ReviewChoice {
   id: ReviewChoiceId;
@@ -82,6 +82,22 @@ export const REVIEW_CHOICES: readonly ReviewChoice[] = [
   { id: 'mine', label: 'My own account', icon: 'account_balance', kind: 'mine' },
   { id: 'loan', label: 'Loan or card', icon: 'credit_card', kind: 'loan' },
   { id: 'spend', label: 'Other spending', icon: 'payments', kind: 'counts', category: 'Other' },
+];
+
+/**
+ * A business's answers (from 1.13.0): what it buys, its staff, and its
+ * owner where the others have "My own account" (capital and drawings,
+ * services/books.ts); no family.
+ */
+export const BUSINESS_REVIEW_CHOICES: readonly ReviewChoice[] = [
+  { id: 'purchases', label: 'Purchases', icon: 'inventory_2', kind: 'counts', category: 'Purchases' },
+  { id: 'staff', label: 'Salaries & wages', icon: 'badge', kind: 'counts', category: 'Salaries & wages' },
+  { id: 'rent', label: 'Rent', icon: 'home', kind: 'counts', category: 'Rent' },
+  { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software' },
+  { id: 'investment', label: 'Investment', icon: 'trending_up', kind: 'investment' },
+  { id: 'mine', label: 'The owner', icon: 'person', kind: 'mine' },
+  { id: 'loan', label: 'Loan or card', icon: 'credit_card', kind: 'loan' },
+  { id: 'spend', label: 'Other expense', icon: 'payments', kind: 'counts', category: 'Other' },
 ];
 
 const INVESTMENT_WORDS = /mutual ?fund|\bmf\b|\bamc\b|\bsip\b|securities|broking|brokers?|capital market|invest|wealth|\bnps\b|\bppf\b|demat|clearing|stock ?exchange|\bnse\b|\bbse\b|asset management/;

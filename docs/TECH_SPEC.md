@@ -631,8 +631,19 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   and let the person it's for read until its end; they ask about an entry in `questions/`,
   which the owner answers (Shared, Vault's entry, the bell). The viewer (`SharedView`):
   Balances, Summary, Entries, with CSV downloads (`summaryCsv`, `entriesCsv`; formulas
-  written as text). Checked by `check-shared`, `check-shared-copy`, `check-shared-rules`,
-  `check-shared-server` and `check-app-links`.
+  written as text), and at Every entry a Tax pack (`services/taxPack.ts`), worked out on the
+  viewer's device from the entries it already reads, for one financial year at a time: lines
+  a CA checks for a return, grouped as income (salary, interest, dividends, rent, fees),
+  investments (bought, sold or redeemed), possible deductions (only under the old regime:
+  life insurance, PPF, ELSS and tuition; the NPS of your own; health insurance; home loan
+  EMIs; rent; donations; other insurance to check) and tax paid and refunds, each found from
+  the entry's category, kind and payee (`taxLinesOf`, one deduction line at most an entry),
+  with its section: the Income-tax Act, 1961's up to FY 2025–26 and the Income-tax Act,
+  2025's from tax year 2026–27, with the old number in brackets (`sectionText`); what part
+  of the year is shared (`coverText`); and a CSV of every line's entries and total
+  (`taxPackCsv`). It suggests, it doesn't decide: the app says so, and the terms. Checked by
+  `check-shared`, `check-shared-copy`, `check-shared-rules`, `check-shared-server`,
+  `check-tax-pack` and `check-app-links`.
 - **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
   `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
   sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a

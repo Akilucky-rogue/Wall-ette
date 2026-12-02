@@ -6,6 +6,7 @@ import { isLive, useQuestions, useShared } from '../../context/SharedContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebase';
 import { copyMonths, entriesCsv, monthEntries, summaryCsv } from '../../services/sharedCopy';
+import { coverText, TAX_GROUPS, taxPack, taxPackCsv, taxYears, yearText, type TaxKey } from '../../services/taxPack';
 import {
   askQuestion, LIMITS, listenCopy, NATURE_NAMES, type CopyDoc, type Nature, type Share, type ShareBalances,
   type ShareEntry, type ShareMonth,
@@ -15,7 +16,8 @@ import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
 import { monthText, shareLine, StopShareSheet, untilText } from './SharedSheets';
 
-type Tab = 'balances' | 'summary' | 'entries';
+type Tab = 'balances' | 'summary' | 'entries' | 'tax';
+const TAB_NAMES: Record<Tab, string> = { balances: 'Balances', summary: 'Summary', entries: 'Entries', tax: 'Tax pack' };
 
 const signed = (paise: number): string => `${paise < 0 ? '−' : ''}${money(paise)}`;
 
@@ -78,7 +80,8 @@ const SharedView: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
     );
   }
 
-  const levels: Tab[] = share.level === 'balances' ? ['balances'] : share.level === 'summary' ? ['balances', 'summary'] : ['balances', 'summary', 'entries'];
+  // Every entry adds the tax pack for a CA (services/taxPack.ts).
+  const levels: Tab[] = share.level === 'balances' ? ['balances'] : share.level === 'summary' ? ['balances', 'summary'] : ['balances', 'summary', 'entries', 'tax'];
   return (
     <div className="relative w-full min-h-page max-w-[430px] md:max-w-3xl lg:max-w-5xl mx-auto pb-36 lg:pb-12">
       <div className="bg-zen-bg/80 backdrop-blur-md px-5 lg:px-8 pt-5 md:pt-6 pb-3 page-head sticky top-0 z-30">
@@ -132,7 +135,7 @@ const SharedView: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
 };
 
 const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; tabs: Tab[]; mine: boolean }> = ({ share, docs, tabs, mine }) => {
-  const [tab, setTab] = useState<Tab>(tabs[tabs.length - 1]);
+  const [tab, setTab] = useState<Tab>(tabs.includes('entries') ? 'entries' : tabs[tabs.length - 1]);
   const months = useMemo(() => copyMonths(docs).reverse(), [docs]);
   // The newest month with anything in it, to start.
   const [month, setMonth] = useState<string | null>(null);
@@ -159,19 +162,20 @@ const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; ta
           label="What to show"
           value={tab}
           onChange={v => { tick(); setTab(v); }}
-          options={tabs.map(t => ({ value: t, label: t === 'balances' ? 'Balances' : t === 'summary' ? 'Summary' : 'Entries' }))}
+          options={tabs.map(t => ({ value: t, label: TAB_NAMES[t] }))}
         />
       )}
       {tab === 'balances' && <BalancesTab b={docs.get('balances') as ShareBalances | undefined} share={share} />}
-      {tab !== 'balances' && months.length === 0 && (
+      {(tab === 'summary' || tab === 'entries') && months.length === 0 && (
         <Card><p className="text-[14px] text-muted-taupe">No months here yet{mine ? '' : `: they come from ${share.ownerName}'s device`}.</p></Card>
       )}
-      {tab !== 'balances' && months.length > 0 && shown && (
+      {(tab === 'summary' || tab === 'entries') && months.length > 0 && shown && (
         <MonthPicker months={months} value={shown} onChange={setMonth} />
       )}
       {tab === 'summary' && shown && <SummaryTab m={docs.get(`m_${shown}`) as ShareMonth} months={months.map(x => docs.get(`m_${x}`) as ShareMonth)} onPick={setMonth} />}
       {tab === 'entries' && shown && <EntriesTab share={share} month={shown} entries={monthEntries(docs, shown)} mine={mine} />}
-      {tab !== 'balances' && (
+      {tab === 'tax' && <TaxTab share={share} docs={docs} />}
+      {(tab === 'summary' || tab === 'entries') && (
         <Card className="space-y-2">
           <SectionTitle>Download</SectionTitle>
           <div className="flex flex-wrap gap-2">
@@ -365,6 +369,115 @@ const AskSheet: React.FC<{ share: Share; month: string; entry: ShareEntry; onClo
         <p className="text-[12px] text-muted-taupe">{share.ownerName} sees it with the entry and answers in Wall·ette.</p>
       </div>
     </Sheet>
+  );
+};
+
+// ── The tax pack (Every entry) ───────────────────────────────────────────────
+
+const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc> }> = ({ share, docs }) => {
+  const id = useId();
+  const months = useMemo(() => copyMonths(docs), [docs]);
+  const years = useMemo(() => taxYears(months), [months]);
+  const [fy, setFy] = useState<string | null>(null);
+  const shownFy = fy && years.includes(fy) ? fy : years[0] ?? null;
+  const pack = useMemo(
+    () => (shownFy ? taxPack(months.flatMap(m => monthEntries(docs, m)), shownFy, months) : null),
+    [docs, months, shownFy],
+  );
+  const [open, setOpen] = useState<TaxKey | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  if (!pack) return <Card><p className="text-[14px] text-muted-taupe">No months here yet, so no tax pack.</p></Card>;
+
+  const download = async () => {
+    const { csv, rows } = taxPackCsv(pack);
+    const who = share.ownerName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'shared';
+    try {
+      const how = await exportFile(`wall-ette-${who}-tax-pack-${pack.fy.slice(0, 4)}.csv`, 'text/csv;charset=utf-8;', csv);
+      setNote(`${rows} rows ${how === 'downloaded' ? 'downloaded' : 'ready to save or send'}.`);
+    } catch {
+      setNote("Couldn't save the file. Try again.");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {years.length > 1 && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="text-[12px] font-semibold text-muted-taupe">Year</label>
+          <select id={id} value={shownFy ?? ''} onChange={e => { tick(); setFy(e.target.value); setOpen(null); }} className="bg-white border border-black/[0.08] rounded-full px-3 py-1.5 text-[14px] font-semibold text-premium-charcoal shadow-soft">
+            {years.map(y => <option key={y} value={y}>{yearText(y)}</option>)}
+          </select>
+        </div>
+      )}
+      <Card className="space-y-2">
+        <h2 className="font-display font-bold text-[17px] text-premium-charcoal">{pack.year}</h2>
+        <p className="text-[13px] text-premium-charcoal">
+          Possible items for a CA to check. {coverText(pack)}{share.allAccounts ? '' : ` From ${share.accountNames.join(', ')} only.`}
+        </p>
+        <p className="text-[12px] text-muted-taupe">
+          Found from {share.ownerName}'s categories and payees, so check each one. Not tax advice: {pack.act === '1961' ? 'Form 16' : 'Form 130'}, the AIS and your judgement decide.
+          {pack.act === '2025' ? ' Section numbers are the Income-tax Act, 2025\'s, with the 1961 Act\'s in brackets.' : ''}
+        </p>
+      </Card>
+      {TAX_GROUPS.map(g => {
+        const lines = pack.lines.filter(l => l.group === g.group);
+        return (
+          <section key={g.group} aria-label={g.title}>
+            <SectionTitle as="h3">{g.title}</SectionTitle>
+            {g.note && <p className="text-[12px] text-muted-taupe -mt-2 mb-2">{g.note}</p>}
+            <Card flush>
+              <ul>
+                {lines.map(l => {
+                  const expanded = open === l.key;
+                  const found = l.entries.length;
+                  return (
+                    <li key={l.key} className="border-b border-black/[0.04] last:border-0">
+                      <button
+                        onClick={() => { tick(); setOpen(expanded ? null : l.key); }}
+                        aria-expanded={expanded}
+                        className="w-full text-left px-5 py-3 flex items-start gap-3 hover:bg-black/[0.015]"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-[14px] font-semibold ${found ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{l.title}</span>
+                          <span className="block text-[12px] text-muted-taupe">
+                            {l.section ? `${l.section} · ` : ''}{found ? `${found} ${found === 1 ? 'entry' : 'entries'}` : 'None found'}
+                          </span>
+                        </span>
+                        <span className={`text-[14px] font-semibold tabular-nums shrink-0 ${found ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{found ? money(l.total) : '—'}</span>
+                        <span className="material-symbols-outlined text-[20px] text-muted-taupe shrink-0" aria-hidden="true">{expanded ? 'expand_less' : 'expand_more'}</span>
+                      </button>
+                      {expanded && (
+                        <div className="px-5 pb-4 space-y-2">
+                          <p className="text-[12px] text-muted-taupe">{l.note}</p>
+                          {found > 0 && (
+                            <ul className="rounded-2xl bg-zen-bg border border-black/[0.05] divide-y divide-black/[0.05]">
+                              {l.entries.map(({ e, why }) => (
+                                <li key={`${l.key}-${e.id}`} className="px-3 py-2 flex items-baseline justify-between gap-3">
+                                  <span className="min-w-0">
+                                    <span className="block text-[13px] text-premium-charcoal truncate">{e.p}</span>
+                                    <span className="block text-[11px] text-muted-taupe">{dayLabel(e.d)} · {why ?? e.c}{e.ac ? ` · ${e.ac}` : ''}</span>
+                                  </span>
+                                  <span className="text-[13px] tabular-nums text-premium-charcoal shrink-0">{money(e.a)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          </section>
+        );
+      })}
+      <Card className="space-y-2">
+        <SectionTitle>Download</SectionTitle>
+        <button onClick={download} className="px-3.5 py-2 rounded-full bg-white border border-sage-border text-[13px] font-semibold text-premium-charcoal">Tax pack (CSV)</button>
+        {note && <p role="status" className="text-[12px] text-muted-taupe">{note}</p>}
+      </Card>
+    </div>
   );
 };
 

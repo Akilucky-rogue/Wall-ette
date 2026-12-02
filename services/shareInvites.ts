@@ -179,7 +179,7 @@ export const openShare = (code: string, name: string) => call<{ shareId: string;
 export const LEVEL_DETAIL: Record<Level, string> = {
   balances: "Each account's balance now, and what went into investments and loans. No entries.",
   summary: 'Balances, and each month: money in and out by kind, income, spending by category.',
-  entries: "The summary, and each entry: its day, payee, category and amount. Never account numbers.",
+  entries: "The summary, and each entry: its day, payee, category and amount, with a tax pack for a CA. Never account numbers.",
 };
 
 /** What the owner sends with a link. It goes from their own phone, so it needn't say who it's from. */

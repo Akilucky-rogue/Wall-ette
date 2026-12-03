@@ -95,6 +95,12 @@ export interface NotificationInput {
     asked: { shareId: string; who: string; questions: { id: string; payee: string; askedAt: string }[] }[];
     answered: { shareId: string; owner: string; questions: { id: string; payee: string; answeredAt: string }[] }[];
   };
+  /**
+   * Splitz (3 Dec 2026 review, services/hubAttention.ts): reminders friends
+   * sent you that still stand, and UPI payments to you to confirm. Amounts in
+   * paise (Splitz keeps rupees whatever the wallet's currency).
+   */
+  splitz?: { id: string; kind: 'reminder' | 'confirm'; who: string; group: string; amount: number; at: string; paidTo?: string | null }[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -121,7 +127,7 @@ const NEAR_BUDGET = 0.8;
 const MAX_SHOWN = 20;
 
 const RANK = {
-  security: 0, plan: 5, overBudget: 10, overLimit: 11, asked: 15, copies: 20, creep: 23,
+  security: 0, plan: 5, overBudget: 10, overLimit: 11, splitz: 14, asked: 15, copies: 20, creep: 23,
   due: 30, nearBudget: 31, stale: 40, cash: 41, answered: 45, goal: 50, update: 60, release: 61,
 } as const;
 /** An answer to your question is news for this long. */
@@ -512,12 +518,41 @@ function shareNotes(input: NotificationInput): AppNotification[] {
   return out;
 }
 
+/** Splitz's rupees, exact, without ".00" on whole rupees. */
+const splitzRupees = (paise: number): string =>
+  `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/**
+ * Splitz: a friend reminded you to settle up (while you still owe them), or
+ * says they paid you by UPI and waits for your word that it arrived.
+ */
+function splitzNotes(input: NotificationInput): AppNotification[] {
+  return (input.splitz ?? []).map(a => {
+    // A pair is named after the friend: "in Sameer" would read oddly.
+    const where = a.group === a.who ? '' : ` in ${a.group}`;
+    return a.kind === 'reminder'
+      ? {
+        id: `splitz:${a.id}`, tone: 'warn' as const, icon: 'notifications_active',
+        title: `${a.who} reminded you to settle up`,
+        body: `You owe ${a.who} ${splitzRupees(a.amount)}${where}. Settle up in Splitz.`,
+        at: new Date(a.at), action: { kind: 'screen' as const, screen: AppScreen.HUB }, rank: RANK.splitz,
+      }
+      : {
+        id: `splitz:${a.id}`, tone: 'info' as const, icon: 'qr_code_2',
+        title: `${a.who} says they paid ${a.paidTo ?? 'you'}`,
+        body: `${splitzRupees(a.amount)} by UPI${where}. Confirm it in Splitz once it's in your account.`,
+        at: new Date(a.at), action: { kind: 'screen' as const, screen: AppScreen.HUB }, rank: RANK.splitz,
+      };
+  });
+}
+
 /** Every notification that applies now, most important first. */
 export function buildNotifications(input: NotificationInput): AppNotification[] {
   return [
     ...securityNotes(input),
     ...planNotes(input),
     ...budgetNotes(input),
+    ...splitzNotes(input),
     ...shareNotes(input),
     ...walletNotes(input),
     ...dueNotes(input),

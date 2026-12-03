@@ -213,6 +213,39 @@ service cloud.firestore {
                               && hubCanConfirm(groupId, resource.data)));
         allow delete: if hubSoleAccount(groupId);
       }
+
+      // A cost the group shares every month (3 Dec 2026 review): anyone in
+      // the group adds, changes or stops one. Each month's copy is an item
+      // (with `repeat`), added by whichever member's app gets there first in
+      // a transaction that moves `next` on (services/hubStore.ts addRepeatMonth).
+      match /repeats/{repeatId} {
+        allow read: if inHub(groupId);
+        allow create: if inHub(groupId)
+                      && hubRepeatShape(request.resource.data)
+                      && request.resource.data.createdBy == request.auth.uid;
+        allow update: if inHub(groupId)
+                      && hubRepeatShape(request.resource.data)
+                      && request.resource.data.createdBy == resource.data.createdBy;
+        allow delete: if inHub(groupId);
+      }
+
+      // A reminder to settle up (3 Dec 2026 review), one per pair: sent from
+      // your own member only, cleared by anyone in the group (the person
+      // reminded dismisses it, or it's settled).
+      match /nudges/{nudgeId} {
+        allow read: if inHub(groupId);
+        allow create, update: if inHub(groupId)
+                      && request.resource.data.keys().hasOnly(['from', 'to', 'amount', 'at'])
+                      && hubText(request.resource.data.from, 40)
+                      && hubText(request.resource.data.to, 40)
+                      && request.resource.data.from != request.resource.data.to
+                      && nudgeId == request.resource.data.from + '_' + request.resource.data.to
+                      && request.resource.data.amount is int
+                      && request.resource.data.amount > 0 && request.resource.data.amount <= 10000000000
+                      && hubText(request.resource.data.at, 40)
+                      && get(/databases/$(database)/documents/hubGroups/$(groupId)/members/$(request.resource.data.from)).data.get('uid', null) == request.auth.uid;
+        allow delete: if inHub(groupId);
+      }
     }
     // The caller is the group's one account: nobody else can see what's deleted.
     function hubSoleAccount(groupId) {
@@ -220,7 +253,7 @@ service cloud.firestore {
     }
     function hubItemShape(d) {
       return d.keys().hasOnly(['kind', 'title', 'amount', 'date', 'paidBy', 'to', 'split', 'owed', 'category',
-                               'note', 'status', 'method', 'deleted', 'createdBy', 'createdAt', 'updatedAt', 'updatedBy'])
+                               'note', 'status', 'method', 'repeat', 'deleted', 'createdBy', 'createdAt', 'updatedAt', 'updatedBy'])
           && d.kind in ['expense', 'settle']
           && hubText(d.title, 80)
           && d.amount is int && d.amount > 0 && d.amount <= 10000000000
@@ -232,7 +265,27 @@ service cloud.firestore {
           && (!('note' in d) || (d.note is string && d.note.size() <= 300))
           && (!('category' in d) || hubText(d.category, 40))
           && (!('deleted' in d) || d.deleted is bool)
-          && (!('method' in d) || d.method in ['upi', 'cash', 'other']);
+          && (!('method' in d) || d.method in ['upi', 'cash', 'other'])
+          && (!('repeat' in d) || hubText(d.repeat, 40))
+          && hubLines(d);
+    }
+    // An itemised bill keeps 40 lines at most (services/hub.ts LINE_LIMITS).
+    function hubLines(d) {
+      return !('split' in d) || !(d.split is map) || !('lines' in d.split)
+          || (d.split.lines is list && d.split.lines.size() <= 40);
+    }
+    function hubRepeatShape(d) {
+      return d.keys().hasOnly(['title', 'amount', 'paidBy', 'split', 'owed', 'category', 'note', 'day', 'next',
+                               'createdBy', 'createdAt', 'updatedAt', 'updatedBy'])
+          && hubText(d.title, 80)
+          && d.amount is int && d.amount > 0 && d.amount <= 10000000000
+          && hubText(d.paidBy, 40)
+          && d.owed is map && d.owed.size() >= 1 && d.owed.size() <= 50
+          && d.day is int && d.day >= 1 && d.day <= 28
+          && d.next is string && d.next.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && (!('note' in d) || (d.note is string && d.note.size() <= 300))
+          && (!('category' in d) || hubText(d.category, 40))
+          && hubLines(d);
     }
     function hubCanConfirm(groupId, item) {
       let to = get(/databases/$(database)/documents/hubGroups/$(groupId)/members/$(item.to)).data;

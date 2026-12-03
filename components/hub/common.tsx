@@ -20,9 +20,16 @@ export function useSplitGate(): { allowed: boolean; gate: (fn: () => void) => ()
   return { allowed, gate: fn => () => { if (allowed) fn(); else openPlans('hub'); } };
 }
 
-/** Hub keeps every amount in rupees (paise inside), whatever the wallet's currency. */
+/**
+ * Hub keeps every amount in rupees (paise inside), whatever the wallet's
+ * currency: exact, without ".00" on whole rupees (3 Dec 2026 review).
+ */
 const inr = getCurrencyFormatter('INR');
-export const money = (paise: number): string => inr.format(Math.abs(paise) / 100);
+const inrWhole = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
+export const money = (paise: number): string => (paise % 100 ? inr.format(Math.abs(paise) / 100) : inrWhole.format(Math.abs(paise) / 100));
+
+/** To the rupee, for totals in small places (the wallet's pockets, a group's tile). */
+export const moneyWhole = (paise: number): string => inrWhole.format(Math.round(Math.abs(paise) / 100));
 
 /** A day as Hub lists it: Today, Yesterday, or 28 Nov (with the year if not this one). */
 export function dayLabel(day: string): string {
@@ -149,6 +156,60 @@ export const Avatar: React.FC<{ name: string; joined?: boolean; size?: number }>
   >
     {(name.trim()[0] ?? '?').toUpperCase()}
   </span>
+);
+
+/** A group's people as overlapping initials: the first few, then "+3". */
+export const AvatarStack: React.FC<{ group: HubGroup; ids: MemberId[]; max?: number; size?: number }> = ({ group, ids, max = 4, size = 26 }) => {
+  const shown = ids.slice(0, max);
+  const more = ids.length - shown.length;
+  return (
+    <span className="flex items-center" aria-hidden="true">
+      {shown.map((id, i) => (
+        <span key={id} className="rounded-full ring-2 ring-white" style={{ marginLeft: i ? -size * 0.3 : 0 }}>
+          <Avatar name={group.members[id]?.name ?? '?'} joined={!!group.members[id]?.uid} size={size} />
+        </span>
+      ))}
+      {more > 0 && (
+        <span
+          className="rounded-full ring-2 ring-white bg-premium-charcoal/[0.06] text-muted-taupe font-semibold flex items-center justify-center"
+          style={{ width: size, height: size, marginLeft: -size * 0.3, fontSize: Math.round(size * 0.38) }}
+        >
+          +{more}
+        </span>
+      )}
+    </span>
+  );
+};
+
+/** Where you stand, as a small tinted pill: owed (sage), owing (rose) or settled. */
+export const BalancePill: React.FC<{ net: number; ready?: boolean; className?: string }> = ({ net, ready = true, className = '' }) => (
+  <span
+    className={`inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums whitespace-nowrap ${
+      !ready ? 'bg-premium-charcoal/[0.05] text-muted-taupe'
+        : net > 0 ? 'bg-sage-light text-sage' : net < 0 ? 'bg-rose-light text-rose' : 'bg-premium-charcoal/[0.05] text-muted-taupe'
+    } ${className}`}
+  >
+    {!ready ? '…' : net > 0 ? `You're owed ${money(net)}` : net < 0 ? `You owe ${money(net)}` : 'Settled up'}
+  </span>
+);
+
+/** A square action on paper, as Home's quick services: a tinted icon over a short label. */
+export const ActionTile: React.FC<{ icon: string; label: string; tint: string; onClick: () => void; badge?: number; disabled?: boolean }> = ({ icon, label, tint, onClick, badge, disabled }) => (
+  <button
+    onClick={onClick}
+    disabled={disabled}
+    className="relative flex flex-col items-center gap-2.5 bg-white px-2 py-3.5 rounded-3xl border border-black/[0.02] shadow-soft active:scale-95 transition-transform disabled:opacity-50 min-w-0"
+  >
+    <span className={`${tint} p-2.5 rounded-2xl`}>
+      <span className="material-symbols-outlined icon-fill text-[22px]" aria-hidden="true">{icon}</span>
+    </span>
+    <span className="text-[11px] font-semibold text-muted-taupe leading-tight text-center">{label}</span>
+    {!!badge && (
+      <span className="absolute top-2 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold flex items-center justify-center" aria-label={`${badge} waiting`}>
+        {badge}
+      </span>
+    )}
+  </button>
 );
 
 /** What a failed write says. */

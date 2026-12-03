@@ -1,5 +1,7 @@
 /**
- * Hub: splitting with friends (docs/PLAN_1.7.0_HUB.md). The arithmetic,
+ * Hub, called Splitz from 1.13.0: splitting with friends
+ * (docs/PLAN_1.7.0_HUB.md; itemised bills, costs every month and reminders
+ * from the 3 Dec 2026 review, docs/PLAN_REVIEW_3DEC.md). The arithmetic,
  * with no Firestore in it, so scripts/check-hub.mjs can run it in Node.
  *
  * Every amount is whole paise. A split always adds up to its expense
@@ -48,6 +50,20 @@ export interface HubSplit {
   how: SplitHow;
   /** equal: 1 for each member in it; amounts: paise; percent: percent; shares: shares. */
   parts: Record<MemberId, number>;
+  /**
+   * An itemised bill (from the 3 Dec 2026 review): its lines. Saved with
+   * `how: 'amounts'` and each person's final share in `parts`, so an app
+   * from before itemised bills reads (and edits) it as exact amounts.
+   */
+  lines?: HubLine[];
+}
+
+/** One line of an itemised bill: what it was, its price and who had it. */
+export interface HubLine {
+  title: string;
+  /** Paise. */
+  amount: number;
+  members: MemberId[];
 }
 
 export interface HubItem {
@@ -71,10 +87,51 @@ export interface HubItem {
   status?: 'pending' | 'confirmed';
   /** How a settlement was paid. */
   method?: 'upi' | 'cash' | 'other';
+  /** A month's copy of a cost the group shares every month: the HubRepeat's id. */
+  repeat?: string;
   deleted?: boolean;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+/**
+ * A cost the group shares every month, such as rent or Wi-Fi (from the 3 Dec
+ * 2026 review): Splitz adds it as an expense on its day each month, split
+ * the same way. hubGroups/{groupId}/repeats/{id}.
+ */
+export interface HubRepeat {
+  id: string;
+  title: string;
+  /** Paise. */
+  amount: number;
+  paidBy: MemberId;
+  split: HubSplit;
+  owed: Record<MemberId, number>;
+  category?: string;
+  note?: string;
+  /** The day of the month it's added on, 1 to 28 (every month has one). */
+  day: number;
+  /** The next month to add, 'YYYY-MM'. */
+  next: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+/**
+ * A reminder to settle up (from the 3 Dec 2026 review), from the member owed
+ * to the member who owes: the latest one per pair. hubGroups/{groupId}/nudges/{from_to}.
+ */
+export interface HubNudge {
+  id: string;
+  from: MemberId;
+  to: MemberId;
+  /** What was owed when it was sent, in paise. */
+  amount: number;
+  /** When it was sent (ISO 8601). */
+  at: string;
 }
 
 export interface Transfer { from: MemberId; to: MemberId; amount: number }
@@ -198,6 +255,104 @@ export function splitAmount(amount: number, split: HubSplit, order: MemberId[]):
   for (const id of Object.keys(owed)) if (owed[id] === 0) delete owed[id];
   return { ok: true, owed };
 }
+
+/** The most lines an itemised bill keeps, and the length of a line's name. */
+export const LINE_LIMITS = { lines: 40, title: 40 } as const;
+
+export type ItemisedResult =
+  | {
+    ok: true;
+    owed: Record<MemberId, number>;
+    /** What the lines come to. */
+    itemsTotal: number;
+    /** The bill less its lines: tax, service and tip, or (below zero) a discount. */
+    rest: number;
+    /** Each person's items, before the rest is shared. */
+    subtotal: Record<MemberId, number>;
+  }
+  | { ok: false; message: string };
+
+/** The lines that say something: a name, a price or someone who had it. */
+export const usedLines = (lines: readonly HubLine[]): HubLine[] =>
+  lines.filter(l => l.amount > 0 || l.members.length > 0 || l.title.trim() !== '');
+
+/**
+ * An itemised bill's shares: each line split equally among the people who
+ * had it, then the rest of the bill (tax, service and tip; or a discount,
+ * when the lines come to more than the bill) shared in proportion to what
+ * each person's items came to. Adds up to `total` to the paisa; nobody's
+ * share goes below zero, since a discount is smaller than the lines.
+ */
+export function splitItemised(total: number, lines: readonly HubLine[], order: MemberId[]): ItemisedResult {
+  if (!Number.isSafeInteger(total) || total <= 0) return { ok: false, message: 'Enter the total on the bill.' };
+  const used = usedLines(lines);
+  if (used.length === 0) return { ok: false, message: 'Add the first item and who had it.' };
+  if (used.length > LINE_LIMITS.lines) return { ok: false, message: `A bill can have ${LINE_LIMITS.lines} items at most.` };
+  for (const [i, l] of used.entries()) {
+    const name = l.title.trim() || `item ${i + 1}`;
+    if (!Number.isSafeInteger(l.amount) || l.amount <= 0) return { ok: false, message: `Enter a price for ${name}.` };
+    if (!order.some(id => l.members.includes(id))) return { ok: false, message: `Choose who had ${name}.` };
+  }
+  const subtotal: Record<MemberId, number> = {};
+  let itemsTotal = 0;
+  for (const l of used) {
+    const had = order.filter(id => l.members.includes(id));
+    for (const [id, v] of Object.entries(proportional(l.amount, had.map(id => [id, 1])))) subtotal[id] = (subtotal[id] ?? 0) + v;
+    itemsTotal += l.amount;
+  }
+  const rest = total - itemsTotal;
+  const weights = order.filter(id => (subtotal[id] ?? 0) > 0).map(id => [id, subtotal[id]] as [MemberId, number]);
+  const restShares = rest === 0 ? {} : proportional(Math.abs(rest), weights);
+  const owed: Record<MemberId, number> = {};
+  for (const [id, sub] of weights) {
+    const v = sub + Math.sign(rest) * (restShares[id] ?? 0);
+    if (v > 0) owed[id] = v;
+  }
+  return { ok: true, owed, itemsTotal, rest, subtotal };
+}
+
+// ── Every month ──────────────────────────────────────────────────────────────
+
+/** The last day a monthly cost can fall on: every month has a 28th. */
+export const REPEAT_LAST_DAY = 28;
+
+/** The month after 'YYYY-MM'. */
+export function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/** A month's copy's day: 'YYYY-MM' and the day of the month. */
+export const repeatDate = (month: string, day: number): string => `${month}-${String(day).padStart(2, '0')}`;
+
+/** The day of the month a monthly cost starting on `date` falls on (the 28th at the latest). */
+export const repeatDayOf = (date: string): number => Math.min(REPEAT_LAST_DAY, Math.max(1, Number(date.slice(8, 10)) || 1));
+
+/**
+ * The months a monthly cost still has to add by `today` ('YYYY-MM-DD'),
+ * oldest first: from its next month, every month whose day has come. A
+ * year at most, so a group nobody opened for long doesn't fill up at once.
+ */
+export function monthsDue(r: Pick<HubRepeat, 'next' | 'day'>, today: string): string[] {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.next) || !(r.day >= 1 && r.day <= REPEAT_LAST_DAY)) return [];
+  const out: string[] = [];
+  for (let m = r.next; out.length < 12 && repeatDate(m, r.day) <= today; m = nextMonth(m)) out.push(m);
+  return out;
+}
+
+/** A month's copy's id: the same on every phone, so two adding it at once add it once. */
+export const repeatItemId = (repeatId: string, month: string): string => `${repeatId}-${month}`;
+
+/** "1st", "2nd", "23rd": the day a monthly cost falls on. */
+export function ordinalDay(day: number): string {
+  if (day % 100 >= 11 && day % 100 <= 13) return `${day}th`;
+  return `${day}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th'}`;
+}
+
+// ── Reminders ────────────────────────────────────────────────────────────────
+
+/** A reminder's id: one per pair, from the member owed to the member who owes. */
+export const nudgeId = (from: MemberId, to: MemberId): string => `${from}_${to}`;
 
 // ── Balances ─────────────────────────────────────────────────────────────────
 
@@ -325,6 +480,21 @@ export function counterparts(groups: readonly { group: HubGroup; items: readonly
     }
   }
   return [...people.values()].filter(p => p.net !== 0).sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name));
+}
+
+/** What `debtor` owes `creditor` in a group now, in the payments it shows (0 if nothing). */
+export function owedBetween(group: Pick<HubGroup, 'members' | 'order' | 'simplify'>, items: readonly HubItem[], debtor: MemberId, creditor: MemberId): number {
+  return groupDebts(group, items).filter(t => t.from === debtor && t.to === creditor).reduce((s, t) => s + t.amount, 0);
+}
+
+/**
+ * The message a reminder sends from your phone (WhatsApp or any app), in
+ * your words: who, how much, what for, and your UPI ID when you've added one.
+ */
+export function reminderMessage(o: { friend: string; amount: number; group: string; kind: 'group' | 'pair'; upi?: string | null }): string {
+  const what = o.kind === 'pair' ? 'for what we split' : `for ${o.group}`;
+  const pay = o.upi ? ` You can pay me by UPI at ${o.upi}.` : '';
+  return `Hi ${o.friend}, a reminder from Splitz: you owe me ${rupeeText(o.amount)} ${what}.${pay} Thanks!`;
 }
 
 /** Your total across groups: what you're owed and what you owe. */

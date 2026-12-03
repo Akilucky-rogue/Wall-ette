@@ -17,6 +17,8 @@ import {
   type AppNotification, type NotificationState, type NotificationTone, type UnlockEvent,
 } from '../services/notifications';
 import WhatsNewSheet from './WhatsNewSheet';
+import { useHub } from './hub/useHub';
+import { splitzAttention } from '../services/hubAttention';
 
 const TONE: Record<NotificationTone, string> = {
   alert: 'bg-rose-light text-rose',
@@ -59,6 +61,11 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
     })),
   }), [owned, seen, questions]);
   const update = useSyncExternalStore(subscribe, getUpdateState);
+  // Splitz: reminders you got and UPI payments to confirm (3 Dec 2026 review).
+  const hub = useHub(uid);
+  const splitz = useMemo(() => splitzAttention(hub.groups, uid).map(a => ({
+    id: a.id, kind: a.kind, who: a.who, group: a.group, amount: a.amount, at: a.at, paidTo: a.paidTo,
+  })), [hub.groups, uid]);
 
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -97,7 +104,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
     accounts,
     cashMoves,
     shared,
-  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring, accounts, cashMoves, shared]);
+    splitz,
+  }), [now, transactions, counted, budgets, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, recurring, accounts, cashMoves, shared, splitz]);
   const { fresh, earlier } = useMemo(() => arrange(all, state, now.getTime()), [all, state, now]);
 
   const commit = useCallback((next: NotificationState) => {

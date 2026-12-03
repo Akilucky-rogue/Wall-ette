@@ -9,7 +9,9 @@
  * member to an account, from the app; changing someone else's name or UPI
  * ID; items in the wrong shape or under someone else's name; confirming
  * your own UPI payment; removing anything while others are in the group;
- * and any use of invites. Also that listenHub delivers the group, its
+ * and any use of invites; monthly costs (3 Dec 2026 review) in the wrong
+ * shape or added twice when two phones add the same month at once; reminders
+ * sent as anyone but yourself. Also that listenHub delivers the group, its
  * members in order and its items newest first.
  *
  * Needs the Firestore emulator:
@@ -276,6 +278,76 @@ try {
   }).catch(e => e);
   eq('u1 adds two more friends later, then their own UPI ID, and Hub shows them',
     later instanceof Error ? later.message : 'shown', 'shown');
+
+  // ── Every month (3 Dec 2026 review) ────────────────────────────────────────
+  const rent = { title: 'Rent', amount: 4500000, paidBy: asha, split: { how: 'equal', parts: { [asha]: 1, [ravi]: 1 } }, owed: { [asha]: 2250000, [ravi]: 2250000 }, category: 'Rent', day: 1, next: '2026-10' };
+  const rentId = await allowed('u1 adds a monthly cost', store.saveRepeat(u1.db, 'u1', gid, rent));
+  const repeatRef = (db, id) => F.doc(db, `hubGroups/${gid}/repeats/${id}`);
+  const rawRepeat = { ...rent, createdBy: 'u1', createdAt: at, updatedAt: at };
+  const newRepeat = db => F.doc(F.collection(db, `hubGroups/${gid}/repeats`));
+  await refused('a monthly cost on the 29th', F.setDoc(newRepeat(u1.db), { ...rawRepeat, day: 29 }));
+  await refused('a month that isn\'t one', F.setDoc(newRepeat(u1.db), { ...rawRepeat, next: '2026-13' }));
+  await refused('a monthly cost in someone else\'s name', F.setDoc(newRepeat(u1.db), { ...rawRepeat, createdBy: 'u2' }));
+  await refused('a monthly cost with no shares', F.setDoc(newRepeat(u1.db), { ...rawRepeat, owed: {} }));
+  await refused('a field monthly costs don\'t use', F.setDoc(newRepeat(u1.db), { ...rawRepeat, interest: 1 }));
+  await refused('an outsider adding a monthly cost', F.setDoc(newRepeat(u3.db), { ...rawRepeat, createdBy: 'u3' }));
+  await refused('an outsider reading them', F.getDocs(F.collection(u3.db, `hubGroups/${gid}/repeats`)));
+  const rentNow = async () => ({ id: rentId, ...(await F.getDoc(repeatRef(u1.db, rentId))).data() });
+  await allowed('u2 changes it', store.saveRepeat(u2.db, 'u2', gid, { ...rent, amount: 4600000, owed: { [asha]: 2300000, [ravi]: 2300000 } }, await rentNow()));
+  await refused('u2 taking it over', F.updateDoc(repeatRef(u2.db, rentId), { createdBy: 'u2' }));
+  eq('a month adds a copy', await allowed('u2\'s app adds October', store.addRepeatMonth(u2.db, 'u2', gid, rentId, '2026-10')), true);
+  const copy = (await F.getDoc(itemRef(u1.db, `${rentId}-2026-10`))).data();
+  eq('…on the cost\'s day, carrying its id, at the changed amount', [copy?.date, copy?.repeat, copy?.amount, copy?.createdBy], ['2026-10-01', rentId, 4600000, 'u2']);
+  eq('…and the cost moves on a month', (await rentNow()).next, '2026-11');
+  eq('the same month again adds nothing', await allowed('u1\'s app tries October too', store.addRepeatMonth(u1.db, 'u1', gid, rentId, '2026-10')), false);
+  // Two phones adding November at the same moment: it's added once.
+  const both = await Promise.all([
+    store.addRepeatMonth(u1.db, 'u1', gid, rentId, '2026-11').catch(e => e?.code ?? String(e)),
+    store.addRepeatMonth(u2.db, 'u2', gid, rentId, '2026-11').catch(e => e?.code ?? String(e)),
+  ]);
+  eq('two phones at once: one adds it', both.filter(x => x === true).length, 1);
+  const copies = (await F.getDocs(F.collection(u1.db, `hubGroups/${gid}/items`))).docs.filter(d => d.data().repeat === rentId);
+  eq('…two months, no copy twice', copies.map(d => d.id).sort(), [`${rentId}-2026-10`, `${rentId}-2026-11`]);
+  await allowed('u1 adds an expense that repeats every month', store.saveExpenseRepeating(u1.db, 'u1', gid,
+    { title: 'Wi-Fi', amount: 118000, date: today, paidBy: asha, split: { how: 'equal', parts: { [asha]: 1, [ravi]: 1 } }, owed: { [asha]: 59000, [ravi]: 59000 } },
+    { title: 'Wi-Fi', amount: 118000, paidBy: asha, split: { how: 'equal', parts: { [asha]: 1, [ravi]: 1 } }, owed: { [asha]: 59000, [ravi]: 59000 }, day: 28, next: '2026-12' },
+    store.newItemId(u1.db, gid), store.newRepeatId(u1.db, gid)));
+  await refused('an item\'s monthly cost id too long', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, repeat: 'x'.repeat(41) }));
+  // An itemised bill keeps its lines inside the split, 40 at most.
+  const lines = n => Array.from({ length: n }, (_, i) => ({ title: `Item ${i + 1}`, amount: 100, members: [asha] }));
+  await allowed('u1 adds an itemised bill', store.saveExpense(u1.db, 'u1', gid, {
+    title: 'Dinner', amount: 300, date: today, paidBy: asha, split: { how: 'amounts', parts: { [asha]: 300 }, lines: lines(3) }, owed: { [asha]: 300 },
+  }));
+  await refused('a bill with 41 lines', F.setDoc(F.doc(F.collection(u1.db, `hubGroups/${gid}/items`)), { ...raw, split: { how: 'amounts', parts: { [asha]: 30000, [ravi]: 30000 }, lines: lines(41) } }));
+  await allowed('u2 stops the rent repeating', store.stopRepeat(u2.db, gid, await rentNow()));
+  eq('…the months added stay', (await F.getDocs(F.collection(u1.db, `hubGroups/${gid}/items`))).docs.filter(d => d.data().repeat === rentId).length, 2);
+
+  // ── Reminders (3 Dec 2026 review) ──────────────────────────────────────────
+  await allowed('u1 reminds Ravi (u2)', store.sendNudge(u1.db, gid, asha, ravi, 30000));
+  const nudges = await allowed('u2 sees it', F.getDocs(F.collection(u2.db, `hubGroups/${gid}/nudges`)));
+  eq('…one, from Asha to Ravi', nudges?.docs.map(d => [d.id, d.data().from, d.data().to, d.data().amount]), [[`${asha}_${ravi}`, asha, ravi, 30000]]);
+  await allowed('u1 reminds Ravi again (it replaces the first)', store.sendNudge(u1.db, gid, asha, ravi, 25000));
+  const nudgeRef = (db, id) => F.doc(db, `hubGroups/${gid}/nudges/${id}`);
+  const nudgeRaw = { from: asha, to: ravi, amount: 100, at };
+  await refused('a reminder sent as someone else', F.setDoc(nudgeRef(u1.db, `${ravi}_${asha}`), { ...nudgeRaw, from: ravi, to: asha }));
+  await refused('a reminder sent as a friend who hasn\'t joined', F.setDoc(nudgeRef(u1.db, `${meera}_${ravi}`), { ...nudgeRaw, from: meera }));
+  await refused('a reminder under the wrong id', F.setDoc(nudgeRef(u1.db, 'sneaky'), nudgeRaw));
+  await refused('a reminder for nothing', F.setDoc(nudgeRef(u1.db, `${asha}_${meera}`), { ...nudgeRaw, to: meera, amount: 0 }));
+  await refused('a reminder to yourself', F.setDoc(nudgeRef(u1.db, `${asha}_${asha}`), { ...nudgeRaw, to: asha }));
+  await refused('a field reminders don\'t use', F.setDoc(nudgeRef(u1.db, `${asha}_${meera}`), { ...nudgeRaw, to: meera, note: 'pay up' }));
+  await refused('an outsider reading reminders', F.getDocs(F.collection(u3.db, `hubGroups/${gid}/nudges`)));
+  await refused('an outsider sending one', F.setDoc(nudgeRef(u3.db, `${asha}_${ravi}`), nudgeRaw));
+  // listenHub carries the monthly costs and reminders.
+  const withBoth = await new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error('listenHub never showed the monthly cost and the reminder')), 8000);
+    const stop = store.listenHub(u2.db, 'u2', (s) => {
+      const g = s.groups.find(x => x.group.id === gid);
+      if (g?.ready && g.repeats.length === 1 && g.nudges.length === 1 && g.nudges[0].amount === 25000) { clearTimeout(timer); stop(); done(g); }
+    });
+  }).catch(e => e);
+  eq('listenHub: the Wi-Fi every month and the reminder', withBoth instanceof Error ? withBoth.message : [withBoth.repeats[0].title, withBoth.nudges[0].amount], ['Wi-Fi', 25000]);
+  await allowed('u2 dismisses the reminder', store.clearNudge(u2.db, gid, { id: `${asha}_${ravi}` }));
+  await allowed('u1 reminds again later', store.sendNudge(u1.db, gid, asha, ravi, 25000));
 
   // ── Leaving and deleting ───────────────────────────────────────────────────
   await allowed('u2 leaves', store.leaveGroup(u2.db, 'u2', await groupNow(u2.db)));

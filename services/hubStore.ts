@@ -8,19 +8,25 @@
  * hubGroups/{groupId}                 name, kind, createdBy, memberUids, simplify
  * hubGroups/{groupId}/members/{id}    name, uid?, upi?, left?, addedBy, addedAt
  * hubGroups/{groupId}/items/{id}      an expense or a settlement, in paise
+ * hubGroups/{groupId}/repeats/{id}    a cost shared every month (rent, Wi-Fi)
+ * hubGroups/{groupId}/nudges/{a_b}    a reminder to settle up, from a to b
  */
 import {
-  arrayRemove, collection, deleteField, doc, getDocs, onSnapshot, query, where, writeBatch,
+  arrayRemove, collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, query, runTransaction, setDoc, where, writeBatch,
   type DocumentData, type DocumentReference, type Firestore, type QuerySnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import {
-  counts, memberOf, orderByAdded,
-  type HubGroup, type HubItem, type HubMember, type HubSplit, type MemberId,
+  counts, memberOf, nextMonth, nudgeId, orderByAdded, repeatDate, repeatItemId,
+  type HubGroup, type HubItem, type HubMember, type HubNudge, type HubRepeat, type HubSplit, type MemberId,
 } from './hub';
 
 export interface HubGroupState {
   group: HubGroup;
   items: HubItem[];
+  /** Costs it shares every month, by title. */
+  repeats: HubRepeat[];
+  /** Reminders to settle up, newest first. */
+  nudges: HubNudge[];
   /**
    * Its members and items are in: from the server, or from this device's
    * copy of a group it has shown before (so balances show offline). A group
@@ -71,6 +77,8 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     data: DocumentData;
     members: Record<MemberId, HubMember>;
     items: HubItem[];
+    repeats: HubRepeat[];
+    nudges: HubNudge[];
     /** The server has answered for them. */
     membersIn: boolean;
     itemsIn: boolean;
@@ -103,7 +111,7 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
         updatedAt: g.data.updatedAt,
       };
       const ready = (g.membersIn && g.itemsIn) || (g.hadIt && g.itemsSeen);
-      groups.push({ group, items: g.items, ready });
+      groups.push({ group, items: g.items, repeats: g.repeats, nudges: g.nudges, ready });
     }
     groups.sort((a, b) => lastActive(b).localeCompare(lastActive(a)) || a.group.name.localeCompare(b.group.name));
     onChange({ groups, loading: !groupsIn, error });
@@ -147,6 +155,20 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
       g.itemsIn = arrived;
       emit();
     }, failIn));
+    // From the 3 Dec 2026 review. Until the rules for them are deployed these
+    // are refused (permission-denied, so failIn says nothing) and stay empty.
+    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/repeats`), (snap) => {
+      const repeats: HubRepeat[] = [];
+      snap.forEach(d => { repeats.push({ ...(d.data() as Omit<HubRepeat, 'id'>), id: d.id }); });
+      g.repeats = repeats.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+      emit();
+    }, failIn));
+    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/nudges`), (snap) => {
+      const nudges: HubNudge[] = [];
+      snap.forEach(d => { nudges.push({ ...(d.data() as Omit<HubNudge, 'id'>), id: d.id }); });
+      g.nudges = nudges.sort((a, b) => b.at.localeCompare(a.at));
+      emit();
+    }, failIn));
   };
 
   const stopGroups = onSnapshot(groupsOf(db, uid), { includeMetadataChanges: true }, (snap: QuerySnapshot) => {
@@ -159,7 +181,7 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
       if (g) g.data = d.data();
       else {
         const fresh: Live = {
-          data: d.data(), members: {}, items: [],
+          data: d.data(), members: {}, items: [], repeats: [], nudges: [],
           membersIn: false, itemsIn: false, membersSeen: false, itemsSeen: false, hadIt: false, stop: [],
         };
         live.set(d.id, fresh);
@@ -327,8 +349,15 @@ export async function leaveGroup(db: Firestore, uid: string, group: HubGroup): P
 export async function deleteGroup(db: Firestore, uid: string, group: HubGroup): Promise<void> {
   if (group.memberUids.length !== 1 || group.memberUids[0] !== uid) throw new Error('Others have joined this group: leave it instead.');
   const refs: DocumentReference[] = [];
-  for (const sub of ['items', 'members']) {
-    const snap = await getDocs(collection(db, `hubGroups/${group.id}/${sub}`));
+  for (const sub of ['items', 'repeats', 'nudges', 'members']) {
+    let snap;
+    try {
+      snap = await getDocs(collection(db, `hubGroups/${group.id}/${sub}`));
+    } catch (e) {
+      // Rules from before monthly costs and reminders refuse reading them: there are none.
+      if ((sub === 'repeats' || sub === 'nudges') && (e as { code?: string })?.code === 'permission-denied') continue;
+      throw e;
+    }
     refs.push(...snap.docs.map(d => d.ref));
   }
   refs.push(doc(db, `hubGroups/${group.id}`));
@@ -352,6 +381,8 @@ export interface ExpenseInput {
   owed: Record<MemberId, number>;
   category?: string;
   note?: string;
+  /** A month's copy of a monthly cost keeps its id (HubItem.repeat). */
+  repeat?: string;
 }
 
 export interface SettleInput {
@@ -388,6 +419,7 @@ export async function saveExpense(db: Firestore, uid: string, groupId: string, e
     owed: e.owed,
     category: e.category || undefined,
     note: e.note?.trim() ? e.note.trim().slice(0, LIMITS.note) : undefined,
+    repeat: e.repeat ?? existing?.repeat,
     createdBy: existing ? existing.createdBy : uid,
     createdAt: existing ? existing.createdAt : at,
     updatedAt: at,
@@ -444,3 +476,150 @@ export async function deleteItem(db: Firestore, uid: string, groupId: string, it
 
 /** Items that still change balances (for "nothing to settle" and the like). */
 export const counting = (items: readonly HubItem[]): HubItem[] => items.filter(counts);
+
+// ── Every month (from the 3 Dec 2026 review) ─────────────────────────────────
+
+export interface RepeatInput {
+  title: string;
+  /** Paise. */
+  amount: number;
+  paidBy: MemberId;
+  split: HubSplit;
+  owed: Record<MemberId, number>;
+  category?: string;
+  note?: string;
+  /** 1 to 28. */
+  day: number;
+  /** The next month to add, 'YYYY-MM'. */
+  next: string;
+}
+
+/** A new id for a monthly cost, known before it's saved (its first copy carries it). */
+export const newRepeatId = (db: Firestore, groupId: string): string => doc(collection(db, `hubGroups/${groupId}/repeats`)).id;
+
+/**
+ * Saves a cost the group shares every month (a new one under `id`, or
+ * changes to `existing`). The months already added keep what they were.
+ */
+export async function saveRepeat(db: Firestore, uid: string, groupId: string, r: RepeatInput, existing?: HubRepeat, id?: string): Promise<string> {
+  const ref = doc(db, `hubGroups/${groupId}/repeats/${existing?.id ?? id ?? newRepeatId(db, groupId)}`);
+  const at = now();
+  const batch = writeBatch(db);
+  batch.set(ref, defined({
+    title: r.title.trim().slice(0, LIMITS.title),
+    amount: r.amount,
+    paidBy: r.paidBy,
+    split: r.split,
+    owed: r.owed,
+    category: r.category || undefined,
+    note: r.note?.trim() ? r.note.trim().slice(0, LIMITS.note) : undefined,
+    day: r.day,
+    next: r.next,
+    createdBy: existing ? existing.createdBy : uid,
+    createdAt: existing ? existing.createdAt : at,
+    updatedAt: at,
+    updatedBy: existing ? uid : undefined,
+  }));
+  batch.update(doc(db, `hubGroups/${groupId}`), { updatedAt: at });
+  await batch.commit();
+  return ref.id;
+}
+
+/**
+ * An expense and, with it, the cost it starts repeating every month: one
+ * write, so neither is saved without the other.
+ */
+export async function saveExpenseRepeating(db: Firestore, uid: string, groupId: string, e: ExpenseInput, r: RepeatInput, itemId: string, repeatId: string): Promise<void> {
+  const at = now();
+  const batch = writeBatch(db);
+  batch.set(doc(db, `hubGroups/${groupId}/items/${itemId}`), defined({
+    kind: 'expense',
+    title: e.title.trim().slice(0, LIMITS.title),
+    amount: e.amount,
+    date: e.date,
+    paidBy: e.paidBy,
+    split: e.split,
+    owed: e.owed,
+    category: e.category || undefined,
+    note: e.note?.trim() ? e.note.trim().slice(0, LIMITS.note) : undefined,
+    repeat: repeatId,
+    createdBy: uid,
+    createdAt: at,
+    updatedAt: at,
+  }));
+  batch.set(doc(db, `hubGroups/${groupId}/repeats/${repeatId}`), defined({
+    title: r.title.trim().slice(0, LIMITS.title),
+    amount: r.amount,
+    paidBy: r.paidBy,
+    split: r.split,
+    owed: r.owed,
+    category: r.category || undefined,
+    note: r.note?.trim() ? r.note.trim().slice(0, LIMITS.note) : undefined,
+    day: r.day,
+    next: r.next,
+    createdBy: uid,
+    createdAt: at,
+    updatedAt: at,
+  }));
+  batch.update(doc(db, `hubGroups/${groupId}`), { updatedAt: at });
+  await batch.commit();
+}
+
+/** Stops a monthly cost: no more months are added; the ones added stay. */
+export async function stopRepeat(db: Firestore, groupId: string, repeat: HubRepeat): Promise<void> {
+  await deleteDoc(doc(db, `hubGroups/${groupId}/repeats/${repeat.id}`));
+}
+
+/**
+ * Adds one month's copy of a monthly cost, if it's still due: in a
+ * transaction that also moves the cost on to the following month, under an
+ * id every phone gives that month, so when several members' apps add it at
+ * the same moment it's added once. Needs the server (a transaction doesn't
+ * run offline). True when this call added it.
+ */
+export async function addRepeatMonth(db: Firestore, uid: string, groupId: string, repeatId: string, month: string): Promise<boolean> {
+  const repeatRef = doc(db, `hubGroups/${groupId}/repeats/${repeatId}`);
+  const itemRef = doc(db, `hubGroups/${groupId}/items/${repeatItemId(repeatId, month)}`);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(repeatRef);
+    const r = snap.data() as Omit<HubRepeat, 'id'> | undefined;
+    if (!r || r.next !== month) return false;
+    const copy = await tx.get(itemRef);
+    const at = now();
+    if (!copy.exists()) {
+      tx.set(itemRef, defined({
+        kind: 'expense',
+        title: r.title,
+        amount: r.amount,
+        date: repeatDate(month, r.day),
+        paidBy: r.paidBy,
+        split: r.split,
+        owed: r.owed,
+        category: r.category || undefined,
+        note: r.note || undefined,
+        repeat: repeatId,
+        createdBy: uid,
+        createdAt: at,
+        updatedAt: at,
+      }));
+    }
+    tx.update(repeatRef, { next: nextMonth(month), updatedAt: at });
+    tx.update(doc(db, `hubGroups/${groupId}`), { updatedAt: at });
+    return !copy.exists();
+  });
+}
+
+// ── Reminders (from the 3 Dec 2026 review) ───────────────────────────────────
+
+/**
+ * Reminds `to` that they owe `from` (your own member) `amount`: they see it
+ * in Splitz and the bell. One per pair, the latest; sending again replaces it.
+ */
+export async function sendNudge(db: Firestore, groupId: string, from: MemberId, to: MemberId, amount: number): Promise<void> {
+  await setDoc(doc(db, `hubGroups/${groupId}/nudges/${nudgeId(from, to)}`), { from, to, amount, at: now() });
+}
+
+/** Clears a reminder: the person reminded dismisses it, or it's settled. */
+export async function clearNudge(db: Firestore, groupId: string, nudge: HubNudge): Promise<void> {
+  await deleteDoc(doc(db, `hubGroups/${groupId}/nudges/${nudge.id}`));
+}

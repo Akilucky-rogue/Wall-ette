@@ -13,6 +13,10 @@
  *   - your balance with each person adds up across groups, an account being
  *     one person everywhere and a placeholder its own person
  *   - UPI IDs are checked and the pay link carries the amount in rupees
+ *   - itemised bills (3 Dec 2026 review): each line split among who had it,
+ *     the rest of the bill (or a discount) in proportion, adding up exactly
+ *   - monthly costs fall due on their day, months missed included (a year
+ *     at most), and reminders say who owes what
  *
  * Usage (after `npm ci`):
  *   node scripts/check-hub.mjs
@@ -151,6 +155,66 @@ eq('a UPI ID', [H.cleanUpi(' Asha.R@okhdfc '), H.cleanUpi('9876543210@ybl')], ['
 eq('not a UPI ID', [H.cleanUpi('asha'), H.cleanUpi('@ybl'), H.cleanUpi('a@1bank')], [null, null, null]);
 eq('the pay link', H.upiPayLink({ name: 'Asha R', upi: 'asha.r@okhdfc' }, 30050, 'Goa trip'),
   'upi://pay?pa=asha.r%40okhdfc&pn=Asha+R&am=300.50&cu=INR&tn=Goa+trip');
+
+console.log('Itemised bills');
+{
+  const line = (title, amount, members) => ({ title, amount, members });
+  // A dinner for three: ₹1,950 of items on a ₹2,360 bill (₹410 tax, service and tip).
+  const lines = [line('Pizza', 60000, ['a', 'b']), line('Pasta', 45000, ['c']), line('Drinks', 90000, ['a', 'b', 'c'])];
+  const r = H.splitItemised(236000, lines, order);
+  eq('each person’s items', r.subtotal, { a: 60000, b: 60000, c: 75000 });
+  eq('the rest of the bill', [r.itemsTotal, r.rest], [195000, 41000]);
+  // ₹410 in proportion to 600 : 600 : 750 = 126.15, 126.15, 157.69 → 126.16, 126.15, 157.69.
+  eq('the rest shared in proportion', r.owed, { a: 72616, b: 72615, c: 90769 });
+  eq('…adding up to the bill', sum(r.owed), 236000);
+  const off = H.splitItemised(180000, lines, order);
+  eq('a discount comes off in proportion (its odd paisa off the first)', [off.rest, sum(off.owed), off.owed], [-15000, 180000, { a: 55384, b: 55385, c: 69231 }]);
+  eq('items that match the bill', H.splitItemised(195000, lines, order).owed, { a: 60000, b: 60000, c: 75000 });
+  eq('an odd paisa on a shared line goes in member order', H.splitItemised(100, [line('Tea', 100, ['c', 'a', 'b'])], order).owed, { a: 34, b: 33, c: 33 });
+  eq('blank lines are left out', H.splitItemised(500, [line('', 0, []), line('Chai', 500, ['d'])], order).owed, { d: 500 });
+  eq('a line nobody had', H.splitItemised(500, [line('Chai', 500, [])], order).message, 'Choose who had Chai.');
+  eq('a line without a price', H.splitItemised(500, [line('', 0, ['a'])], order).message, 'Enter a price for item 1.');
+  eq('no lines', H.splitItemised(500, [], order).message, 'Add the first item and who had it.');
+  eq('no total', H.splitItemised(0, lines, order).ok, false);
+  eq('members not in the group are ignored', H.splitItemised(300, [line('Cake', 300, ['a', 'zz'])], order).owed, { a: 300 });
+  // Any bill and lines: shares add up, and nobody goes below zero.
+  let bad = 0;
+  for (let i = 0; i < 3000; i++) {
+    const n = 1 + (i % 5);
+    const ls = Array.from({ length: n }, (_, j) => line(`L${j}`, 1 + ((i * 7919 + j * 104729) % 50000), order.filter((_, k) => ((i + j + k) % 3) !== 0 || k === j % 4)));
+    const items = ls.reduce((s, l) => s + l.amount, 0);
+    const total = Math.max(1, items + (((i * 31) % 2001) - 1000) * 7);
+    const res = H.splitItemised(total, ls, order);
+    if (!res.ok || sum(res.owed) !== total || Object.values(res.owed).some(v => v <= 0)) bad++;
+  }
+  eq('3,000 made-up bills add up, no share at or below zero', bad, 0);
+}
+
+console.log('Every month');
+{
+  eq('next month', [H.nextMonth('2026-11'), H.nextMonth('2026-12')], ['2026-12', '2027-01']);
+  eq('a copy’s date', H.repeatDate('2027-01', 5), '2027-01-05');
+  eq('the day it falls on', [H.repeatDayOf('2026-12-03'), H.repeatDayOf('2026-01-31'), H.repeatDayOf('2026-02-28')], [3, 28, 28]);
+  eq('due once its day has come', H.monthsDue({ next: '2026-12', day: 3 }, '2026-12-03'), ['2026-12']);
+  eq('not before its day', H.monthsDue({ next: '2026-12', day: 5 }, '2026-12-03'), []);
+  eq('months missed are added', H.monthsDue({ next: '2026-09', day: 1 }, '2026-12-03'), ['2026-09', '2026-10', '2026-11', '2026-12']);
+  eq('a year at most', H.monthsDue({ next: '2020-01', day: 1 }, '2026-12-03').length, 12);
+  eq('nonsense adds nothing', [H.monthsDue({ next: '2026-13', day: 1 }, '2026-12-03'), H.monthsDue({ next: '2026-12', day: 29 }, '2026-12-30')], [[], []]);
+  eq('a copy’s id', H.repeatItemId('r1', '2027-01'), 'r1-2027-01');
+  eq('ordinal days', [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28].map(H.ordinalDay), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '28th']);
+}
+
+console.log('Reminders');
+{
+  const g = group({ a: { name: 'Asha', uid: 'u1' }, b: { name: 'Bala', uid: 'u2' }, c: { name: 'Chitra' } });
+  const items = [expense('a', 900, { a: 300, b: 300, c: 300 })];
+  eq('what one owes another', [H.owedBetween(g, items, 'b', 'a'), H.owedBetween(g, items, 'a', 'b')], [300, 0]);
+  eq('a reminder’s id', H.nudgeId('a', 'b'), 'a_b');
+  eq('the reminder message', H.reminderMessage({ friend: 'Bala', amount: 125050, group: 'Goa trip', kind: 'group', upi: 'asha@okhdfc' }),
+    'Hi Bala, a reminder from Splitz: you owe me ₹1,250.50 for Goa trip. You can pay me by UPI at asha@okhdfc. Thanks!');
+  eq('…between two, without a UPI ID', H.reminderMessage({ friend: 'Bala', amount: 30000, group: 'x', kind: 'pair' }),
+    'Hi Bala, a reminder from Splitz: you owe me ₹300 for what we split. Thanks!');
+}
 
 console.log(failures ? `\n${failures} of ${checks} Hub checks failed` : `\nAll ${checks} Hub checks passed`);
 process.exit(failures ? 1 : 0);

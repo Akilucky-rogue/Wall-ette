@@ -328,6 +328,21 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('shared: nothing without shares', byPrefix(build_({}), 'share-').length, 0);
 }
 
+// ── Splitz: reminders and payments to confirm (3 Dec 2026 review) ─────────
+{
+  const splitz = [
+    { id: 'nudge:g1:b_a:2026-11-18T09:00:00Z', kind: 'reminder', who: 'Bala', group: 'Goa trip', amount: 125050, at: '2026-11-18T09:00:00Z' },
+    { id: 'confirm:g2:i9', kind: 'confirm', who: 'Sameer', group: 'Sameer', amount: 200000, at: '2026-11-19T10:00:00Z' },
+  ];
+  const notes = byPrefix(build_({ splitz }), 'splitz:');
+  eq('splitz: a reminder and a payment to confirm', notes.map(n => [n.title, n.body, n.tone]), [
+    ['Sameer says they paid you', '₹2,000 by UPI. Confirm it in Splitz once it\'s in your account.', 'info'],
+    ['Bala reminded you to settle up', 'You owe Bala ₹1,250.50 in Goa trip. Settle up in Splitz.', 'warn'],
+  ]);
+  eq('splitz: both open Splitz', notes.every(n => n.action.kind === 'screen' && n.action.screen === 'HUB'), true);
+  eq('splitz: nothing without Splitz', byPrefix(build_({}), 'splitz:').length, 0);
+}
+
 // ── Everything together ────────────────────────────────────────────────────
 {
   ok('whenSaid: another day', N.whenSaid(new Date(2026, 10, 12, 18, 40), NOW) === 'on 12 Nov at 18:40');

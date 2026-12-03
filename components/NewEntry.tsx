@@ -4,7 +4,8 @@ import { AppScreen, TransactionType, type Category } from '../types';
 import CategoryPicker from './CategoryPicker';
 import { useProfiles } from '../context/ProfilesContext';
 import { getSymbol, localeFor, niceAmount, toBase } from '../utils/currencyUtils';
-import { amountValue, entryFromForm, pressKey } from '../utils/entryAmount';
+import { amountValue, entryFromForm, pressKey, typedAmount, EMPTY_AMOUNT } from '../utils/entryAmount';
+import { useMedia, WIDE } from '../utils/useMedia';
 import { useWallet } from '../context/WalletContext';
 import { useLimits } from '../services/plan';
 import { opens } from '../services/planRules';
@@ -134,6 +135,12 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
   };
 
   const handleKeypad = (val: string) => setAmount(prev => pressKey(prev, val));
+  // On a computer (3 Dec 2026 review): a form at the page's width, the amount
+  // typed on the keyboard and Enter to save, with no keypad.
+  const wide = useMedia(WIDE);
+  const enterSaves = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && wide) { e.preventDefault(); void handleSave(); }
+  };
 
   // One save per tap: a second tap before the first finishes (a double tap,
   // or Save pressed while saving) adds nothing.
@@ -201,11 +208,13 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
   // categories scroll sideways, and payee, category, date and note share a
   // card, so the keypad and Save stay in view without scrolling.
   return (
-    <div className="relative flex h-page w-full flex-col max-w-[430px] md:max-w-xl mx-auto bg-zen-bg overflow-hidden">
+    <div className={wide
+      ? 'relative flex min-h-page w-full flex-col max-w-2xl mx-auto bg-zen-bg pb-12'
+      : 'relative flex h-page w-full flex-col max-w-[430px] md:max-w-xl mx-auto bg-zen-bg overflow-hidden'}>
       <Garden />
 
       {/* Header, with Outflow or Inflow (Expense or Income until 1.13.0: either can be more than spending or income) */}
-      <div className="flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md px-5 pt-5 pb-2 page-head sticky top-0 z-30">
+      <div className={`flex items-center gap-2 bg-zen-bg/85 backdrop-blur-md pt-5 pb-2 page-head sticky top-0 z-30 ${wide ? 'px-8 lg:pt-8' : 'px-5'}`}>
         <button
           onClick={() => onNavigate(AppScreen.DASHBOARD)}
           className="w-10 h-10 -ml-2 flex items-center justify-center rounded-full text-premium-charcoal hover:bg-white/70 transition-colors"
@@ -220,16 +229,35 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 flex flex-col gap-3 pb-3">
+      <div className={wide ? 'px-8 flex flex-col gap-4 pt-2' : 'flex-1 overflow-y-auto px-5 flex flex-col gap-3 pb-3'}>
         {/* Amount */}
         <div className="text-center pt-1">
           <p className="sr-only">Amount</p>
+          {wide ? (
+            <label className="flex items-center justify-center gap-1 min-h-[64px]">
+              <span className={`text-3xl font-medium ${numAmount > 0 ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{getSymbol(shownCurrency)}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                value={amount === EMPTY_AMOUNT ? '' : amount}
+                onChange={e => setAmount(typedAmount(e.target.value))}
+                onKeyDown={enterSaves}
+                placeholder="0.00"
+                aria-label="Amount"
+                // As wide as what's typed, so the number sits by the currency sign.
+                style={{ width: `${Math.max(4, amount === EMPTY_AMOUNT ? 4 : amount.length) + 0.5}ch` }}
+                className="bg-transparent border-none p-0 text-left font-semibold leading-none tabular-nums text-[52px] text-premium-charcoal placeholder:text-muted-taupe/60 focus:outline-none focus:ring-0"
+              />
+            </label>
+          ) : (
           <div className="flex items-center justify-center gap-1 min-h-[52px]">
             <span className={`text-2xl font-medium ${numAmount > 0 ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{getSymbol(shownCurrency)}</span>
             <span className={`font-semibold leading-none tabular-nums ${amtFont} ${numAmount > 0 ? 'text-premium-charcoal' : 'text-muted-taupe'}`}>{amount}</span>
           </div>
-          {/* Quick amounts: one row */}
-          <div className="flex gap-1.5 mt-2 overflow-x-auto no-scrollbar justify-start sm:justify-center -mx-5 px-5">
+          )}
+          {/* Quick amounts: three by two on phones, a row from there up, so none is cut off */}
+          <div className="grid grid-cols-3 gap-1.5 mt-2 max-w-[320px] mx-auto sm:flex sm:flex-wrap sm:justify-center sm:max-w-none">
             {quickAmounts.map(q => (
               <button
                 key={q}
@@ -253,6 +281,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
                 onChange={e => applyMerchant(e.target.value)}
                 placeholder={type === TransactionType.EXPENSE ? (business ? 'Paid to (a supplier, staff…)' : 'Paid to (Swiggy, Amazon…)') : (business ? 'From (a client, customer…)' : 'From (employer, client…)')}
                 aria-label={type === TransactionType.EXPENSE ? 'Paid to' : 'Received from'}
+                onKeyDown={enterSaves}
                 className="flex-1 min-w-0 bg-transparent border-none p-0 focus:ring-0 text-premium-charcoal text-[15px] font-semibold outline-none placeholder:text-muted-taupe placeholder:font-normal placeholder:text-[14px]"
               />
             </div>
@@ -281,7 +310,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
                 All categories
               </button>
             </div>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4">
+            <div className={wide ? 'flex flex-wrap gap-1.5' : 'flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4'}>
               {catList.map(cat => (
                 <button
                   key={cat}
@@ -331,6 +360,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              onKeyDown={enterSaves}
               aria-label="Note"
             />
           </div>
@@ -381,8 +411,9 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      {/* Keypad + save */}
-      <div className="bg-white/80 backdrop-blur-xl border-t border-black/[0.05] rounded-t-[32px] px-6 pt-3 pb-3 shadow-soft">
+      {/* Keypad + save; on a computer, Save alone under the form */}
+      <div className={wide ? 'px-8 pt-5' : 'bg-white/80 backdrop-blur-xl border-t border-black/[0.05] rounded-t-[32px] px-6 pt-3 pb-3 shadow-soft'}>
+        {!wide && (
         <div className="grid grid-cols-3 gap-x-4">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
             <button key={num} onClick={() => handleKeypad(num.toString())} className="py-2 flex items-center justify-center text-[22px] font-medium tabular-nums text-premium-charcoal rounded-2xl active:bg-sage-light/50 active:scale-95 transition-all">
@@ -395,6 +426,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
             <span className="material-symbols-outlined text-[22px]" aria-hidden="true">backspace</span>
           </button>
         </div>
+        )}
 
         <div className="flex items-center gap-3 mt-2">
           <label className="flex items-center gap-2 shrink-0 select-none cursor-pointer">

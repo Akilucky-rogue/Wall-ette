@@ -91,6 +91,9 @@
                theme (theme.ts sets --c-bg). */
             background-color: rgb(var(--c-bg, 249 243 237));
             min-height: 100vh;
+            /* A phone's browser: the screen with its toolbars showing, so a
+               short page doesn't scroll by the toolbar's height. */
+            min-height: 100dvh;
             padding-top: var(--sat);
             padding-bottom: var(--sab);
         }

@@ -706,7 +706,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             </Row>
           </Card>
           <p className="text-[12px] text-muted-taupe px-1">
-            Signed in as {user?.email}{signInMethodsText(user?.providerData.map(p => p.providerId) ?? [])}. Last signed in {lastSignIn}.
+            Signed in as {user?.email}{signInMethodsText(user?.providerData?.map(p => p.providerId) ?? [])}. Last signed in {lastSignIn}.
           </p>
 
           <div className="pt-4">

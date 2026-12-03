@@ -5,8 +5,9 @@
  * toShown): typed in the currency shown, saved in rupees to the paisa.
  *
  * Checks that:
- *   - the keypad builds the amount people type, keeps two decimals at most,
- *     one point and eight digits, and backspace undoes a key
+ *   - the keypad (and typing on a computer) builds the amount people type,
+ *     keeps two decimals at most, one point and eight digits, and backspace
+ *     undoes a key
  *   - with rupees shown, the rupees saved are exactly the amount typed
  *   - in any currency, an amount typed, saved and shown again reads the same
  *     to the cent (every rate in the picker's fallback and a spread of real
@@ -74,6 +75,16 @@ const walk = (a, depth) => {
 };
 walk(E.EMPTY_AMOUNT, 5);
 eq('every key sequence stays a valid amount', valid, true);
+
+// Typed on a computer's keyboard (New entry on wide screens): the same rules.
+eq('typed: whole amount', E.typedAmount('1250'), '1250');
+eq('typed: commas dropped', E.typedAmount('1,25,000.50'), '125000.50');
+eq('typed: third decimal ignored', E.typedAmount('9.999'), '9.99');
+eq('typed: letters and signs ignored', E.typedAmount('₹ -12a'), '12');
+eq('typed: nothing', E.typedAmount(''), '0.00');
+eq('typed: a lone zero', E.typedAmount('0'), '0.00');
+eq('typed: point first', E.typedAmount('.5'), '0.5');
+eq('typed: eight digits at most', E.typedAmount('1234567890'), '12345678');
 
 // ── Rupees shown: exact ────────────────────────────────────────────────────
 for (const v of [0.01, 1, 99.99, 1234.5, 85000, 12345678.25]) {

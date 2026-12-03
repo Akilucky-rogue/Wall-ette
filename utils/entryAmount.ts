@@ -28,6 +28,17 @@ export function pressKey(amount: string, key: string): string {
   return amount + key;
 }
 
+/**
+ * Text typed on a keyboard (New entry on a computer, from the 3 Dec 2026
+ * review), held as the keypad would hold it: the same two decimals, one
+ * point and eight digits. Commas are dropped; anything else is ignored.
+ */
+export function typedAmount(text: string): string {
+  let amount = EMPTY_AMOUNT;
+  for (const ch of text.replace(/,/g, '')) amount = pressKey(amount, ch);
+  return amount;
+}
+
 /** The typed amount as a number (0 for the empty amount). */
 export const amountValue = (amount: string): number => {
   const n = parseFloat(amount);

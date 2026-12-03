@@ -645,7 +645,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
       id: `budget:${r.cat}`, icon: 'error', tone: 'watch', weight: r.used - r.b,
       title: `${r.cat} is ${money(r.used - r.b)} over budget`,
       detail: `${money(r.used)} ${w.spent} against a ${money(r.b)} budget${over.length > 1 ? `; ${over.length - 1} more ${over.length === 2 ? 'category is' : 'categories are'} over too` : ''}.`,
-      action: { screen: AppScreen.INCOME_INSIGHTS, section: 'goals', label: 'See budgets' },
+      action: { screen: AppScreen.GOALS, label: 'See budgets' },
     });
   }
 
@@ -661,7 +661,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
         detail: w.business
           ? `${money(spent)} of expenses against ${money(cameIn)} of receipts${isCurrent ? ' so far this month' : ''}.`
           : `${money(spent)} spent against ${money(cameIn)} in${isCurrent ? ' so far this month' : ''}.`,
-        action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Flow' },
+        action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Story' },
       });
     } else {
       // A month in progress isn't judged against whole months: it reads as a
@@ -674,7 +674,7 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
           : isCurrent ? `You've kept ${keptShare(kept, cameIn)} of what came in so far` : `You kept ${keptShare(kept, cameIn)} of what came in`,
         detail: `${money(kept)} of ${money(cameIn)}.`
           + (!isCurrent && avg !== null ? ` ${w.business ? 'The' : 'Your'} average over the ${history.length === 1 ? 'month' : `${history.length} months`} before is ${avg}%.` : ''),
-        action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Flow' },
+        action: { screen: AppScreen.INCOME_INSIGHTS, label: 'See Story' },
       });
     }
   }

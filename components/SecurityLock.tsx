@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { reauthenticateWithCredential, EmailAuthProvider, type MultiFactorResolver } from 'firebase/auth';
 import { auth, db } from '../services/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { isBiometricAvailable, isBiometricEnabled, authenticateBiometric, preloadBiometric } from '../utils/biometric';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { isBiometricEnabled, authenticateBiometric, preloadBiometric, biometryInfo, biometryWords, likelyBiometry, whenInFront, type BiometryKind } from '../utils/biometric';
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../services/mfa';
 import { signOutOfDevice } from '../services/session';
 import { getUnsaved, subscribeUnsaved } from '../services/cloudSaves';
@@ -37,13 +39,27 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
   const [totpResolver, setTotpResolver] = useState<MultiFactorResolver | null>(null);
   const [totpCode, setTotpCode] = useState('');
 
-  // Device biometric unlock (native only, user-enabled in Self → Security)
-  const [bioReady, setBioReady] = useState(false);
-  const bioAutoTried = useRef(false);
+  // Device biometric unlock (native only, turned on in Account and security).
+  // With it on for this account on this phone, the lock screen leads with it
+  // and asks by itself whenever the app is in front: at once if it is, else
+  // when the app comes back. With "Lock straight away" the lock goes on as
+  // the app leaves; a prompt then was refused by the phone and never asked
+  // again, so people had to find the button (3 Dec 2026).
+  const bioWanted = Capacitor.isNativePlatform() && !!auth.currentUser && isBiometricEnabled(auth.currentUser.uid);
+  const [bio, setBio] = useState<{ state: 'checking' | 'ready' | 'unavailable'; kind: BiometryKind }>(
+    () => ({ state: bioWanted ? 'checking' : 'unavailable', kind: likelyBiometry() }),
+  );
+  const bioFirst = bioWanted && bio.state !== 'unavailable';
+  const prompting = useRef(false);
+  const lastPromptEnded = useRef(0);
 
   const tryBiometric = async () => {
+    if (prompting.current) return;
+    prompting.current = true;
     setError('');
     const ok = await authenticateBiometric('Unlock your wallet');
+    prompting.current = false;
+    lastPromptEnded.current = Date.now();
     if (ok) {
       // Unlock the instant the OS confirms — the audit log is a network
       // write and must never sit between the fingerprint and the app.
@@ -53,23 +69,30 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
   };
 
   useEffect(() => {
+    if (!bioWanted) return;
     let cancelled = false;
-    // Load the native plugin immediately so the auto-prompt isn't
-    // waiting on a dynamic import.
+    let resumeHandle: PluginListenerHandle | null = null;
+    // Load the native plugin at once, so the prompt doesn't wait on it.
     preloadBiometric();
+    const askWhenInFront = async () => {
+      if (!(await whenInFront(3000)) || cancelled) return;
+      // A prompt just closed (cancelled, or the phone brought the app back
+      // from it): no second one on its heels.
+      if (Date.now() - lastPromptEnded.current < 1500) return;
+      void tryBiometric();
+    };
     (async () => {
-      const uid = auth.currentUser?.uid;
-      if (!uid || !isBiometricEnabled(uid)) return;
-      const available = await isBiometricAvailable();
-      if (cancelled || !available) return;
-      setBioReady(true);
-      // Prompt automatically once on lock — the natural "glance to unlock" flow
-      if (!bioAutoTried.current) {
-        bioAutoTried.current = true;
-        tryBiometric();
-      }
+      const info = await biometryInfo();
+      if (cancelled) return;
+      setBio({ state: info.available ? 'ready' : 'unavailable', kind: info.kind });
+      if (!info.available) return;
+      void askWhenInFront();
+      // Each time the app comes back while it's locked, ask again.
+      const handle = await CapacitorApp.addListener('resume', () => { void askWhenInFront(); });
+      if (cancelled) void handle.remove();
+      else resumeHandle = handle;
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; void resumeHandle?.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
@@ -248,6 +271,29 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
             {error && <div className="mb-4 text-center text-rose text-xs font-medium">{error}</div>}
             {info && <div className="mb-4 text-center text-sage text-xs font-medium">{info}</div>}
 
+            {/* Biometrics first when they're on; the password and Google or
+                Apple stay below, for when the phone can't check. */}
+            {bioFirst && (
+                <>
+                    <button
+                        type="button"
+                        onClick={() => void tryBiometric()}
+                        disabled={bio.state !== 'ready'}
+                        className="w-full bg-sage text-white py-4 rounded-2xl text-lg font-semibold shadow-soft hover:bg-sage/90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                        <span className="material-symbols-outlined text-[22px]" aria-hidden="true">{bio.kind === 'faceId' || bio.kind === 'face' ? 'face' : 'fingerprint'}</span>
+                        Unlock with {biometryWords(bio.kind)}
+                    </button>
+                    {(withPassword || (google && googleSignInAvailable()) || (apple && appleSignInAvailable())) && (
+                        <div className="relative flex items-center gap-2 py-4">
+                            <div className="h-px bg-black/5 flex-1"></div>
+                            <span className="text-[10px] text-muted-taupe uppercase tracking-widest">Or</span>
+                            <div className="h-px bg-black/5 flex-1"></div>
+                        </div>
+                    )}
+                </>
+            )}
+
             {withPassword && (
             <>
             <div className="mb-4">
@@ -257,7 +303,8 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full text-center bg-zen-bg rounded-2xl px-5 py-4 text-premium-charcoal text-lg tracking-widest outline-none focus:ring-1 focus:ring-sage border border-transparent focus:border-sage/30 transition-all placeholder:tracking-normal placeholder:text-base"
                     placeholder="Enter password"
-                    autoFocus
+                    // The keyboard only when the password is the way in.
+                    autoFocus={!bioFirst}
                 />
             </div>
 
@@ -270,9 +317,13 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
             <button
                 type="submit"
                 disabled={loading || busyWith !== null || password.length === 0}
-                className="w-full bg-sage text-white py-4 rounded-2xl text-lg font-semibold shadow-soft hover:bg-sage/90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`w-full py-4 rounded-2xl text-lg font-semibold active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                    bioFirst
+                        ? 'bg-white border border-sage-border text-premium-charcoal shadow-sm hover:bg-sage-light/30'
+                        : 'bg-sage text-white shadow-soft hover:bg-sage/90'
+                }`}
             >
-                {loading ? 'Verifying...' : 'Unlock wallet'}
+                {loading ? 'Verifying...' : bioFirst ? 'Unlock with password' : 'Unlock wallet'}
             </button>
             </>
             )}
@@ -301,23 +352,6 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
                 </>
             )}
 
-            {bioReady && (
-                <>
-                    <div className="relative flex items-center gap-2 py-4">
-                        <div className="h-px bg-black/5 flex-1"></div>
-                        <span className="text-[10px] text-muted-taupe uppercase tracking-widest">Or</span>
-                        <div className="h-px bg-black/5 flex-1"></div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={tryBiometric}
-                        className="w-full bg-white border border-sage-border text-premium-charcoal py-3 rounded-2xl text-base font-semibold shadow-sm hover:bg-sage-light/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-                    >
-                        <span className="material-symbols-outlined text-[20px] text-sage">fingerprint</span>
-                        Unlock with biometrics
-                    </button>
-                </>
-            )}
         </form>
         )}
 

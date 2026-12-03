@@ -147,7 +147,7 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
   return (
     <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      <VaultHeader view="moved" onNavigate={onNavigate} />
+      <VaultHeader view="review" onNavigate={onNavigate} />
       <div className={`max-w-2xl${IS_WEB ? ' lg:px-2' : ''}`}>
 
       <div className="px-6 pt-6 pb-4">

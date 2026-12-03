@@ -11,7 +11,7 @@ const WHAT: Record<LockReason, { icon: string; title: string; line: string; plus
   'flow-story': {
     icon: 'auto_stories', plus: true,
     title: 'Your money story is in Plus',
-    line: 'Where your money came from, what you kept and your balance over 12 months. Budgets and your savings goal stay here, on Goals.',
+    line: 'Where your money came from, what you kept and your balance over 12 months. Budgets and your savings goal are on every plan, in Goals.',
   },
   rewind: {
     icon: 'history', plus: true,

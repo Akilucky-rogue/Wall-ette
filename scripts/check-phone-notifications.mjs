@@ -111,7 +111,7 @@ const list = [
   const alerts = P.currentAlerts({ counted: month, budgets: { Dining: 5000, Groceries: 8000 }, dailyLimit: 1500, now, money });
   eq('alerts: the bell\'s budget and limit notes', alerts.map(a => a.key), ['budget:Dining:2026-11:over', 'budget:Groceries:2026-11:near', 'limit:2026-11-20']);
   eq('alerts: shown now', alerts.map(a => a.at), [null, null, null]);
-  eq('alerts: a budget opens Flow on Goals', [alerts[0].screen, alerts[0].section], ['INCOME_INSIGHTS', 'goals']);
+  eq('alerts: a budget opens Vault\'s Goals', [alerts[0].screen, alerts[0].section], ['GOALS', undefined]);
   eq('alerts: the limit opens Pulse', alerts[2].screen, 'ANALYSIS');
   eq('alerts: title', alerts[0].title, 'Dining is over budget');
 

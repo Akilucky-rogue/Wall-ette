@@ -98,7 +98,7 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
     <div className={className}>
       {sorted && (
         <p className="mb-3 px-1 text-[12px] text-muted-taupe" role="status">
-          Saved: payments to <span className="font-semibold text-premium-charcoal">{sorted.name}</span> are {sorted.label.toLowerCase()}. Change it any time in Money moved.
+          Saved: payments to <span className="font-semibold text-premium-charcoal">{sorted.name}</span> are {sorted.label.toLowerCase()}. Change it any time in Review.
         </p>
       )}
       {empty ? (

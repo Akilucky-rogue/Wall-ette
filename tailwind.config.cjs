@@ -101,6 +101,11 @@ module.exports = {
           '0%': { opacity: '0', transform: 'translateY(6px)' },
           '100%': { opacity: '1', transform: 'none' },
         },
+        // The Account menu slides in from the right edge (3 Dec 2026).
+        drawerIn: {
+          '0%': { transform: 'translateX(100%)' },
+          '100%': { transform: 'none' },
+        },
       },
       animation: {
         'slide-up': 'slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -108,6 +113,7 @@ module.exports = {
         'page-in': 'pageIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1)',
         'page-back': 'pageBack 0.26s cubic-bezier(0.2, 0.8, 0.2, 1)',
         'tab-in': 'tabIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'drawer-in': 'drawerIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
       },
     },
   },

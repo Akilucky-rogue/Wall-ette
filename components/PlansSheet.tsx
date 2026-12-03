@@ -19,7 +19,7 @@ const HOLDS: Record<PlanId, string[]> = {
   plus: [
     'Everything in Essential',
     'Unlimited bank accounts · full history',
-    'Flow\'s money story and Rewind',
+    'Your money story and Rewind',
     'Recurring bills and subscriptions',
     'Priority support and bank requests',
   ],

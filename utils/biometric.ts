@@ -24,6 +24,58 @@ export function preloadBiometric(): void {
   if (isNative()) void loadPlugin();
 }
 
+/** What the phone unlocks with, for the lock screen's words. */
+export type BiometryKind = 'faceId' | 'touchId' | 'fingerprint' | 'face' | 'biometrics';
+
+/** "Face ID", "Touch ID", "fingerprint", "face" or "biometrics". */
+export function biometryWords(kind: BiometryKind): string {
+  return { faceId: 'Face ID', touchId: 'Touch ID', fingerprint: 'fingerprint', face: 'face', biometrics: 'biometrics' }[kind];
+}
+
+/** Before the phone says: Face ID on an iPhone, a fingerprint on Android. */
+export const likelyBiometry = (): BiometryKind => (Capacitor.getPlatform() === 'ios' ? 'faceId' : 'fingerprint');
+
+/**
+ * Whether biometrics can unlock on this phone, and which kind. The plugin's
+ * numbers: 1 Touch ID, 2 Face ID, 3 fingerprint, 4 face, 5 iris (Android);
+ * an Android phone with more than one says "biometrics".
+ */
+export async function biometryInfo(): Promise<{ available: boolean; kind: BiometryKind }> {
+  if (!isNative()) return { available: false, kind: likelyBiometry() };
+  try {
+    const { BiometricAuth } = await loadPlugin();
+    const info = await BiometricAuth.checkBiometry();
+    const types = (info.biometryTypes ?? []).map(Number);
+    const one = types.length > 1 ? 0 : Number(info.biometryType);
+    const kind: BiometryKind = one === 1 ? 'touchId' : one === 2 ? 'faceId' : one === 3 ? 'fingerprint' : one === 4 ? 'face' : 'biometrics';
+    return { available: info.isAvailable, kind };
+  } catch {
+    log.warn('Biometry check failed');
+    return { available: false, kind: likelyBiometry() };
+  }
+}
+
+/**
+ * Wait until the app is in front, up to `ms`. The phone shows a biometric
+ * prompt only then: one asked for as the app leaves (the lock goes on at
+ * that moment with "Lock straight away") is refused, and iOS's resume comes
+ * a moment before the app is active. Measured by the clock, since timers
+ * sleep in the background.
+ */
+export async function whenInFront(ms: number): Promise<boolean> {
+  if (!isNative()) return document.visibilityState === 'visible';
+  const { App } = await import('@capacitor/app');
+  const until = Date.now() + ms;
+  for (;;) {
+    try {
+      const { isActive } = await App.getState();
+      if (isActive && document.visibilityState === 'visible') return true;
+    } catch { /* not ready yet */ }
+    if (Date.now() >= until) return false;
+    await new Promise(r => setTimeout(r, 120));
+  }
+}
+
 /** Is a biometric sensor available and enrolled on this device? */
 export async function isBiometricAvailable(): Promise<boolean> {
   if (!isNative()) return false;

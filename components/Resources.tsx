@@ -5,7 +5,6 @@ import { Card, IconChip, SectionTitle } from './ui/Paper';
 import Garden from './ui/Garden';
 import { exportFile, type ExportOutcome } from '../utils/exportFile';
 import { log } from '../utils/log';
-import { openAt } from '../utils/screenSection';
 import { IS_WEB, SELF_NAME } from '../utils/platform';
 import {
   BUDGET_SHEET_FILE, FINANCE_TERMS, PAYMENT_TERMS, RESOURCES, RESOURCE_GROUPS,
@@ -275,7 +274,7 @@ const BudgetSheet: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ on
         <IconChip icon="donut_large" tint="bg-sage-light text-sage" />
         <p className="flex-1 min-w-0 text-[13px] text-muted-taupe leading-snug">Or let Wall-ette keep your budgets, from your own entries.</p>
         <button
-          onClick={() => { openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); }}
+          onClick={() => onNavigate(AppScreen.GOALS)}
           className="shrink-0 text-[12px] text-sage font-semibold hover:underline"
         >
           Set budgets

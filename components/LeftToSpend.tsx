@@ -3,7 +3,6 @@ import { AppScreen } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { prettyMerchant } from '../services/analyticsService';
 import { addDays, localDay, ordinal, parseDay } from '../utils/dates';
-import { openAt } from '../utils/screenSection';
 import { shortDay, UsageBar, useLeftToSpend } from './LeftToSpendCard';
 import Garden from './ui/Garden';
 
@@ -35,7 +34,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
     const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'sent to family';
     return text.charAt(0).toUpperCase() + text.slice(1);
   })();
-  const goals = () => { openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); };
+  const goals = () => onNavigate(AppScreen.GOALS);
 
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
@@ -113,7 +112,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
               {left.basis === 'month' && (
                 <p>
                   Wall-ette doesn't know your pay yet, so this covers the calendar month.{' '}
-                  <button onClick={() => onNavigate(AppScreen.INCOME_INSIGHTS)} className="font-semibold text-sage underline-offset-2 hover:underline">Confirm your pay in Flow</button>
+                  <button onClick={() => onNavigate(AppScreen.INCOME_INSIGHTS)} className="font-semibold text-sage underline-offset-2 hover:underline">Confirm your pay in Story</button>
                   {' '}or give your pay day below to count from pay day to pay day.
                 </p>
               )}

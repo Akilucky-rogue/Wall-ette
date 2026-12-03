@@ -768,8 +768,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               </div>
             </Row>
             <Row icon="donut_large" iconCls="bg-sage-light text-sage" title="Budgets and savings goal"
-                 sub="Set in Flow. The bell tells you when a budget is nearly used up."
-                 onClick={() => { openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); }}>
+                 sub="Set in Vault → Goals. The bell tells you when a budget is nearly used up."
+                 onClick={() => onNavigate(AppScreen.GOALS)}>
               {chevron}
             </Row>
           </Card>

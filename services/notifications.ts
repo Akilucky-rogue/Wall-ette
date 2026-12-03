@@ -209,7 +209,7 @@ function budgetNotes({ counted, budgets, dailyLimit, now, money }: NotificationI
       body: over
         ? `${money(used)} spent in ${name} against a ${money(budget)} budget, ${money(used - budget)} over.`
         : `${money(used)} of ${money(budget)} spent, ${left}.`,
-      action: { kind: 'screen', screen: AppScreen.INCOME_INSIGHTS, section: 'goals' },
+      action: { kind: 'screen', screen: AppScreen.GOALS },
       rank: over ? RANK.overBudget : RANK.nearBudget,
     });
   }
@@ -305,7 +305,7 @@ function dataNotes({ transactions, counted, savingsGoal, now, money }: Notificat
       tone: 'info',
       icon: 'upload_file',
       title: 'Time to import a statement',
-      body: `Your newest entry is from ${shortDay(parseDay(newest))}. Import your latest statement to keep Home, Pulse and Flow up to date.`,
+      body: `Your newest entry is from ${shortDay(parseDay(newest))}. Import your latest statement to keep Home, Vault and Pulse up to date.`,
       action: { kind: 'screen', screen: AppScreen.IMPORT },
       rank: RANK.stale,
     });
@@ -335,7 +335,7 @@ function dataNotes({ transactions, counted, savingsGoal, now, money }: Notificat
         body: met
           ? `${money(saved)} saved against a goal of ${money(savingsGoal)}.`
           : `${money(savingsGoal - saved)} short of your ${money(savingsGoal)} goal.`,
-        action: { kind: 'screen', screen: AppScreen.INCOME_INSIGHTS, section: 'goals' },
+        action: { kind: 'screen', screen: AppScreen.GOALS },
         rank: RANK.goal,
       });
     }

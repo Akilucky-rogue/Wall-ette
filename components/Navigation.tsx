@@ -19,8 +19,8 @@ const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] 
     screen: AppScreen.DASHBOARD, label: 'Home', icon: 'home',
     owns: [AppScreen.EXPORT, AppScreen.REWIND, AppScreen.LEFT_TO_SPEND, AppScreen.BOOKS, AppScreen.NEW_ENTRY, AppScreen.IMPORT, AppScreen.FAMILY, AppScreen.SHARED, AppScreen.SHARED_VIEW, AppScreen.CALCULATORS],
   },
-  // Vault's views: Flow and Money moved (from 1.13.0).
-  { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED] },
+  // Vault's views: Flow, Review, Story and Goals (3 Dec 2026 review).
+  { screen: AppScreen.HISTORY, label: 'Vault', icon: 'wallet', owns: [AppScreen.MONEY_MOVED, AppScreen.INCOME_INSIGHTS, AppScreen.GOALS] },
   {
     screen: AppScreen.ANALYSIS, label: 'Pulse', icon: 'query_stats',
     owns: [AppScreen.PULSE_TRENDS, AppScreen.PULSE_CATEGORIES, AppScreen.PULSE_RECURRING, AppScreen.PULSE_HEALTH],
@@ -33,14 +33,17 @@ const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] 
 ];
 
 const isActive = (tab: typeof TABS[number], current: AppScreen) => current === tab.screen || tab.owns.includes(current);
+// Phones and tablets: Home, Vault, Pulse and Splitz. Account is a menu in
+// the top bar from the 3 Dec 2026 review; the desktop rail keeps it.
+const DOCK_TABS = TABS.filter(tab => tab.screen !== AppScreen.SELF);
 
 /**
  * Getting around. Phones and tablets get a raised dock floating over the
- * bottom of the page; wide screens (lg, 1024px and up) get a rail down the
- * left with the same four tabs and the two things people do most, adding an
- * entry and importing a statement. App.tsx pads the content for the rail.
- * In the web app the rail also holds Ask Wall-ette (coming soon), which
- * Pulse shows on phones and tablets, and a way back to the website.
+ * bottom of the page with Home, Vault, Pulse and Splitz; wide screens (lg,
+ * 1024px and up) get a rail down the left with those and Account, Ask
+ * Wall-ette and the two things people do most, adding an entry and importing
+ * a statement. App.tsx pads the content for the rail. In the web app the rail
+ * also has a way back to the website.
  */
 const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, showDock = true }) => {
   const go = (screen: AppScreen) => { if (currentScreen !== screen) tick(); onNavigate(screen); };
@@ -52,7 +55,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
           className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-6 pt-6 pb-[var(--nav-bottom)] z-40 bg-gradient-to-t from-zen-bg via-zen-bg to-transparent pointer-events-none"
         >
           <div className="relative bg-white/95 backdrop-blur-xl border border-black/[0.05] rounded-[32px] shadow-soft px-5 py-3 flex justify-between items-center pointer-events-auto">
-            {TABS.map(tab => {
+            {DOCK_TABS.map(tab => {
               const active = isActive(tab, currentScreen);
               return (
                 <button
@@ -101,21 +104,22 @@ const Navigation: React.FC<NavigationProps> = ({ currentScreen, onNavigate, show
         </ul>
 
         <div className="mt-auto space-y-2">
-          {IS_WEB && (
-            <div
-              className="flex items-center gap-2.5 rounded-2xl border border-dashed border-premium-charcoal/[0.14] px-3 py-2.5 mb-1"
-              aria-label="Ask Wall-ette: questions about your money, answered in plain words. Coming soon."
-              role="note"
-            >
-              <span className="w-8 h-8 rounded-xl bg-lavender-light text-lavender flex items-center justify-center shrink-0" aria-hidden="true">
-                <span className="material-symbols-outlined icon-fill text-[18px]">forum</span>
-              </span>
-              <span className="min-w-0" aria-hidden="true">
-                <span className="block text-[13px] font-semibold text-premium-charcoal leading-tight">Ask Wall-ette</span>
-                <span className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mt-0.5">Coming soon</span>
-              </span>
-            </div>
-          )}
+          {/* Ask Wall-ette: not built yet; its page says so (phones have it in the top bar) */}
+          <button
+            onClick={() => go(AppScreen.ASK)}
+            aria-current={currentScreen === AppScreen.ASK ? 'page' : undefined}
+            className={`w-full flex items-center gap-2.5 rounded-2xl border border-dashed px-3 py-2.5 mb-1 text-left transition-colors ${
+              currentScreen === AppScreen.ASK ? 'border-lavender/40 bg-lavender-light/40' : 'border-premium-charcoal/[0.14] hover:bg-zen-bg'
+            }`}
+          >
+            <span className="w-8 h-8 rounded-xl bg-lavender-light text-lavender flex items-center justify-center shrink-0" aria-hidden="true">
+              <span className="material-symbols-outlined icon-fill text-[18px]">forum</span>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-premium-charcoal leading-tight">Ask Wall-ette</span>
+              <span className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mt-0.5">Coming soon</span>
+            </span>
+          </button>
           <button
             onClick={() => go(AppScreen.NEW_ENTRY)}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-sage text-white text-[13px] font-semibold shadow-raised"

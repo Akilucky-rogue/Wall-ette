@@ -18,6 +18,7 @@ import Auth, { AuthType } from './components/Auth';
 import Dashboard from './components/Dashboard';
 import Navigation from './components/Navigation';
 import SplashScreen, { SplashVariant } from './components/SplashScreen';
+import { setSignOutHandler } from './utils/signOut';
 import { AppScreen } from './types';
 import { WalletProvider } from './context/WalletContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -47,6 +48,7 @@ const TransactionHistory = React.lazy(() => import('./components/TransactionHist
 const NewEntry = React.lazy(() => import('./components/NewEntry'));
 const SpendAnalysis = React.lazy(() => import('./components/SpendAnalysis'));
 const IncomeInsights = React.lazy(() => import('./components/IncomeInsights'));
+const AskWallette = React.lazy(() => import('./components/AskWallette'));
 const MoneyMoved = React.lazy(() => import('./components/MoneyMoved'));
 const BankAccounts = React.lazy(() => import('./components/BankAccounts'));
 const PaymentsFromApps = React.lazy(() => import('./components/PaymentsFromApps'));
@@ -77,7 +79,9 @@ const WEBSITE_URL = '/';
 // Swipes that start on horizontally scrollable strips, charts, text fields
 // or anything marked data-noswipe (Hub's group pages and sheets, Home's
 // stack of account cards) are ignored so nothing fights the content.
-const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.HUB, AppScreen.SELF];
+// The bottom bar's tabs, for swiping between them. Account is a menu in the
+// top bar from the 3 Dec 2026 review, so it's no longer one of them.
+const TAB_ORDER = [AppScreen.DASHBOARD, AppScreen.HISTORY, AppScreen.ANALYSIS, AppScreen.HUB];
 const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.IMPORT]: AppScreen.DASHBOARD,
   [AppScreen.EXPORT]: AppScreen.DASHBOARD,
@@ -90,8 +94,9 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_DATA]: AppScreen.SELF,
   [AppScreen.SELF_APPEARANCE]: AppScreen.SELF,
   [AppScreen.SELF_ABOUT]: AppScreen.SELF,
-  // Flow and Money moved are Vault's other views (from 1.13.0); Back returns
-  // to whichever screen opened them (AppContent's backOf), Vault by default.
+  // Review, Story and Goals are Vault's other views; Back returns to
+  // whichever screen opened them (AppContent's backOf), Vault by default.
+  // Ask Wall-ette returns to the screen it was opened from too.
   [AppScreen.BANK_ACCOUNTS]: AppScreen.SELF_DATA,
   [AppScreen.PAYMENT_APPS]: AppScreen.SELF_DATA,
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
@@ -113,8 +118,10 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
 const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.SHARED]);
-// Vault's views (from 1.13.0): Entries, Flow and Money moved.
-const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.INCOME_INSIGHTS, AppScreen.MONEY_MOVED]);
+// Vault's views (3 Dec 2026 review): Flow (the entries), Review, Story and Goals.
+const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.MONEY_MOVED, AppScreen.INCOME_INSIGHTS, AppScreen.GOALS]);
+// Vault's views other than Flow, which can be opened from elsewhere too.
+const VAULT_OTHERS: ReadonlySet<AppScreen> = new Set([AppScreen.MONEY_MOVED, AppScreen.INCOME_INSIGHTS, AppScreen.GOALS]);
 
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
@@ -167,8 +174,11 @@ function AppContent() {
   // (Pulse's Dive deep opens both, from 1.10.0 in the Android app too).
   // Where Flow or Money moved was opened from (Vault, or a link elsewhere): Back returns there.
   const vaultFromRef = useRef<AppScreen>(AppScreen.HISTORY);
+  // Where Ask Wall-ette was opened from (any tab's top bar).
+  const askFromRef = useRef<AppScreen>(AppScreen.DASHBOARD);
   const backOf = (screen: AppScreen): AppScreen | undefined =>
-    screen === AppScreen.MONEY_MOVED || screen === AppScreen.INCOME_INSIGHTS ? vaultFromRef.current
+    VAULT_OTHERS.has(screen) ? vaultFromRef.current
+      : screen === AppScreen.ASK ? askFromRef.current
       : BACK_TARGET[screen];
   const screenMotion = useMemo(() => motionFor(shownScreenRef.current, currentScreen, backOf), [currentScreen]);
   useEffect(() => { shownScreenRef.current = currentScreen; }, [currentScreen]);
@@ -445,7 +455,8 @@ function AppContent() {
   const handleNavigate = (screen: AppScreen) => {
     const from = currentScreenRef.current;
     // Switching between Vault's views keeps where the first of them was opened from.
-    if ((screen === AppScreen.MONEY_MOVED || screen === AppScreen.INCOME_INSIGHTS) && from !== AppScreen.MONEY_MOVED && from !== AppScreen.INCOME_INSIGHTS) vaultFromRef.current = from;
+    if (VAULT_OTHERS.has(screen) && !VAULT_OTHERS.has(from)) vaultFromRef.current = from;
+    if (screen === AppScreen.ASK && from !== AppScreen.ASK) askFromRef.current = from;
     setCurrentScreen(screen);
     window.scrollTo(0,0);
   };
@@ -488,6 +499,11 @@ function AppContent() {
     setSplashVariant('logout');
     setShowSplash(true);
   };
+  // The Account menu in the top bar signs out the same way (utils/signOut.ts).
+  useEffect(() => {
+    setSignOutHandler(handleLogout);
+    return () => setSignOutHandler(null);
+  });
 
   // Show splash screen on initial load or after auth
   if (showSplash) {
@@ -564,7 +580,11 @@ function AppContent() {
       case AppScreen.PULSE_HEALTH:
         return <SpendAnalysis onNavigate={handleNavigate} page="health" />;
       case AppScreen.INCOME_INSIGHTS:
-        return <IncomeInsights onNavigate={handleNavigate} />;
+        return <IncomeInsights onNavigate={handleNavigate} view="story" />;
+      case AppScreen.GOALS:
+        return <IncomeInsights onNavigate={handleNavigate} view="goals" />;
+      case AppScreen.ASK:
+        return <AskWallette onBack={() => handleNavigate(askFromRef.current)} />;
       case AppScreen.MONEY_MOVED:
         return <MoneyMoved onNavigate={handleNavigate} />;
       case AppScreen.BANK_ACCOUNTS:

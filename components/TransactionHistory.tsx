@@ -469,7 +469,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   // web app (after 1.9.0) at the end of the row of type filters on desktops,
   // so the top bar is the same as Home's (by the title on phones and tablets).
   const tools = (
-    <div className="flex items-center gap-0.5 -mr-2">
+    <div className="flex items-center gap-0.5 -mr-2 shrink-0">
        <button
           onClick={() => setShowClearConfirm(true)}
           className="w-10 h-10 flex items-center justify-center text-rose hover:bg-rose-light/20 rounded-full transition-colors"
@@ -529,60 +529,49 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   return (
     <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      {/* Header */}
-      <header className={`page-head sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20${IS_WEB ? ' lg:px-8' : ''}`}>
-        {IS_WEB ? (
-          // The web app's top bar, as on Home and Pulse: Personal, Family or Split, and the bell.
-          <TopBarRow
-            className="mb-3"
-            mode="personal"
-            onNavigate={onNavigate}
-            lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
-            // Phones and tablets keep the tools by the title, so the type filters have the row.
-            extra={<div className="lg:hidden">{tools}</div>}
-          />
-        ) : (
-        <div className="flex items-center justify-between mb-3 -mt-0.5">
-          <h1 className="text-premium-charcoal text-[22px] font-display font-bold tracking-tight leading-tight">Vault</h1>
-          {tools}
-        </div>
-        )}
+      {/* Header: Vault's title and the top bar, the pill of its views, then
+          the entries' type, search and tools (3 Dec 2026 review: the tools sit
+          by the search, so the bar keeps Ask Wall-ette, the bell and Account). */}
+      <header className="page-head sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20 lg:px-8">
+        <TopBarRow
+          className="mb-3"
+          mode={IS_WEB ? 'personal' : undefined}
+          modeFrom="lg"
+          onNavigate={onNavigate}
+          lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
+        />
 
-        {/* Entries, Flow and Money moved (from 1.13.0) */}
-        <VaultTabs view="entries" onNavigate={onNavigate} className="mb-4" />
-        
-        {/* Quick Type Filters (and, in the web app, the tools at the end) */}
-        {IS_WEB ? (
-          <div className="flex items-center gap-3">
-            <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar min-w-0 flex-1">
-              {typeChips}
-            </div>
-            <div className="hidden lg:block pb-2 shrink-0">{tools}</div>
-          </div>
-        ) : (
+        {/* Flow, Review, Story and Goals */}
+        <VaultTabs view="flow" onNavigate={onNavigate} className="mb-4" />
+
+        {/* All, Inflow, Outflow and Transfers */}
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
           {typeChips}
         </div>
-        )}
-        
-        {/* Search Bar */}
-        <div className="relative mt-3">
-          <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-muted-taupe pointer-events-none">search</span>
-          <input
-            type="text"
-            value={debouncedSearch}
-            onChange={e => setDebouncedSearch(e.target.value)}
-            placeholder="Search merchant, category, note..."
-            className="w-full pl-11 pr-10 py-2.5 bg-white border border-black/[0.06] rounded-2xl text-[13px] text-premium-charcoal placeholder:text-muted-taupe focus:outline-none focus:ring-2 focus:ring-sage/30 shadow-sm"
-          />
-          {debouncedSearch && (
-            <button
-              onClick={() => { setDebouncedSearch(''); setSearchQuery(''); }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-taupe hover:text-rose transition-colors"
-            >
-              <span className="material-symbols-outlined text-[18px]">close</span>
-            </button>
-          )}
+
+        {/* Search, with the tools beside it */}
+        <div className="flex items-center gap-1.5 mt-3">
+          <div className="relative flex-1 min-w-0">
+            <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-muted-taupe pointer-events-none">search</span>
+            <input
+              type="text"
+              value={debouncedSearch}
+              onChange={e => setDebouncedSearch(e.target.value)}
+              placeholder="Search payee, category, note…"
+              aria-label="Search entries"
+              className="w-full pl-11 pr-10 py-2.5 bg-white border border-black/[0.06] rounded-2xl text-[13px] text-premium-charcoal placeholder:text-muted-taupe focus:outline-none focus:ring-2 focus:ring-sage/30 shadow-sm"
+            />
+            {debouncedSearch && (
+              <button
+                onClick={() => { setDebouncedSearch(''); setSearchQuery(''); }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-taupe hover:text-rose transition-colors"
+                aria-label="Clear the search"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            )}
+          </div>
+          {tools}
         </div>
 
         {/* Active Filters Summary */}

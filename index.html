@@ -3,6 +3,22 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+        // iPhones and iPads zoom into a text field set under 16px when it's
+        // tapped, and never zoom back out: every screen then sat 6.5% too
+        // big (16 / 15), its right edge and the tabs' names off the screen
+        // (3 Dec 2026). maximum-scale=1 stops that zoom. Safari still lets
+        // people pinch to zoom (it ignores the limit for pinches); the iPhone
+        // app keeps its screens at their size, as native screens are.
+        // Android and computers are left as they are: there the limit would
+        // stop pinch-zoom, and they don't zoom into fields.
+        (function () {
+            var ua = navigator.userAgent || '';
+            var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            var meta = document.querySelector('meta[name="viewport"]');
+            if (ios && meta) meta.setAttribute('content', meta.getAttribute('content') + ', maximum-scale=1');
+        })();
+    </script>
     <title>Wall-ette: your bank statement, made readable</title>
     <meta name="description" content="Import your bank statement and see your spending, income and transfers clearly. The file is read on your phone, with no ads and no AI services." />
     <link rel="canonical" href="https://wall-ette.com/" />

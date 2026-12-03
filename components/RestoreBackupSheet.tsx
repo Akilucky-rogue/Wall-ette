@@ -40,7 +40,7 @@ export function settingsText(s: BackupSettings, money: (inr: number) => string):
   if (s.budgets) parts.push(count(Object.keys(s.budgets).length, 'budget', 'budgets'));
   if (s.savingsGoal) parts.push(`savings goal ${money(s.savingsGoal)}`);
   if (s.dailyLimit) parts.push(`daily limit ${money(s.dailyLimit)}`);
-  if (s.payeeRules) parts.push(count(s.payeeRules.length, 'Money moved rule', 'Money moved rules'));
+  if (s.payeeRules) parts.push(count(s.payeeRules.length, 'payee rule', 'payee rules'));
   if (s.notPaired) parts.push(count(s.notPaired.length, 'transfer you said isn’t between your accounts', 'transfers you said aren’t between your accounts'));
   if (s.profileName) parts.push('your name');
   if (s.payDay) parts.push(`pay day the ${ordinal(s.payDay)}`);

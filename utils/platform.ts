@@ -29,10 +29,11 @@ export const markPlatform = (): void => {
 };
 
 /**
- * Splitting costs with friends: "Split" (the code's Hub). Until 1.9.0 the
- * Android app called it Hub; from 1.10.0 both apps say Split.
+ * Splitting costs with friends: "Splitz" (the code's Hub). Until 1.9.0 the
+ * Android app called it Hub; from 1.10.0 both apps said Split, and Splitz
+ * from the 3 Dec 2026 review.
  */
-export const SPLIT_NAME = 'Split';
+export const SPLIT_NAME = 'Splitz';
 
-/** The fourth tab, you and your settings: "Account" (the Android app's Self until 1.9.0). */
+/** You and your settings: "Account" (the Android app's Self until 1.9.0); a menu in the top bar on phones from the 3 Dec 2026 review. */
 export const SELF_NAME = 'Account';

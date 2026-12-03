@@ -138,7 +138,7 @@ eq('kept, a month in progress is not judged', [by('kept').tone, by('kept').title
 eq('bills match the bar', by('bills').title, 'Bills take 28% of your spending');
 eq('one-off', [by('oneoff').title, by('oneoff').detail], ['Biggest one-off: Croma', '₹45,000 on 14 Nov.']);
 eq('quiet days', [by('quiet').title, by('quiet').detail], ['13 days without spending', 'So far this month, out of 20.']);
-eq('actions open screens', [by('pace').action.screen, by('budget:').action.section], ['PULSE_TRENDS', 'goals']);
+eq('actions open screens', [by('pace').action.screen, by('budget:').action.screen], ['PULSE_TRENDS', 'GOALS']);
 
 // Read on 30 November: the newest entry (19th) is 11 days old, so the month
 // is read up to the 19th. Everyday 11,050 / 19 days × 11 days = 6,397.37.

@@ -198,7 +198,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       .map(([category, budget]) => ({ category, budget, used: spent.get(category) ?? 0 }))
       .sort((a, b) => b.used / b.budget - a.used / a.budget);
   }, [counted, budgets]);
-  const openGoals = () => { openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); };
+  const openGoals = () => onNavigate(AppScreen.GOALS);
 
   // --- Savings Rate ---
   const savingsRate = useMemo(() => {
@@ -526,6 +526,51 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       {/* Wider screens: cards flow into two columns, three on desktops;
           phones/APK keep the single column (CSS columns are inert below md). */}
       <div className="md:columns-2 md:gap-x-0 lg:columns-3 lg:px-2">
+      {/* Under the wallet's cards: Quick services first, then recent entries,
+          then everything else (3 Dec 2026 review). On desktops Quick services
+          sit beside the wallet instead. */}
+      <div className="px-6 pt-6 pb-3 break-inside-avoid lg:hidden">
+        {quickServices}
+      </div>
+      {/* Recent entries, second (3 Dec 2026 review) */}
+      {recentTransactions.length > 0 && (
+        <div className="px-6 py-2 mb-2 break-inside-avoid">
+          <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02]">
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold">Recent</p>
+              <button
+                onClick={() => onNavigate(AppScreen.HISTORY)}
+                className="text-[10px] text-sage font-semibold uppercase tracking-wider hover:underline"
+              >
+                View all
+              </button>
+            </div>
+            <div className="space-y-3">
+              {recentTransactions.map(tx => (
+                <div key={tx.id} className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${tx.type === TransactionType.INCOME ? 'bg-sage-light text-sage' : 'bg-rose-light text-rose'}`}>
+                    <span className="material-symbols-outlined text-[15px]">
+                      {tx.type === TransactionType.INCOME ? 'arrow_upward' : 'arrow_downward'}
+                    </span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-premium-charcoal truncate" title={tx.merchant || undefined}>
+                      {tx.merchant ? prettyMerchant(tx.merchant) : tx.category}
+                    </p>
+                    <p className="text-[10px] text-muted-taupe truncate">
+                      {[paymentRail(tx.merchant), tx.category, parseDay(tx.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <span className={`text-[13px] font-bold flex-shrink-0 ${tx.type === TransactionType.INCOME ? 'text-sage' : 'text-rose'}`}>
+                    {tx.type === TransactionType.INCOME ? '+' : '-'}{formatEntry(tx, true)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {transactions.length === 0 && !isNewWallet && !arriving && <div className="break-inside-avoid">{startPanel}</div>}
 
       {/* After set-up, what's left to do (or what's new, for members from before it) */}
@@ -537,7 +582,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       {/* What's left until pay day, once something has come in (not for a business's or an HUF's books) */}
       {!books && <LeftToSpendCard onNavigate={onNavigate} className="px-6 pt-2 break-inside-avoid" />}
 
-      {/* Budgets this month (set in Flow → Goals) */}
+      {/* Budgets this month (set in Vault → Goals) */}
       {arriving ? null : budgetRows.length > 0 ? (
         <div className="px-6 pt-2 break-inside-avoid">
           <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02]">
@@ -573,7 +618,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             </div>
             {budgetRows.length > 4 && (
               <button onClick={openGoals} className="mt-3 text-[11px] text-muted-taupe hover:text-sage">
-                {budgetRows.length - 4} more in Flow
+                {budgetRows.length - 4} more in Goals
               </button>
             )}
           </div>
@@ -610,10 +655,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           </button>
         </div>
       )}
-      {/* Quick services (on wide screens they sit beside the wallet instead) */}
-      <div className="px-6 py-8 break-inside-avoid lg:hidden">
-        {quickServices}
-      </div>
       {/* Savings Rate + Category Breakdown */}
       {(income > 0 || categoryBreakdown.length > 0) && (
         <div className="px-6 py-2 mb-2 grid grid-cols-2 gap-4 break-inside-avoid">
@@ -656,45 +697,6 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Recent Transactions */}
-      {recentTransactions.length > 0 && (
-        <div className="px-6 py-2 mb-2 break-inside-avoid">
-          <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02]">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold">Recent</p>
-              <button
-                onClick={() => onNavigate(AppScreen.HISTORY)}
-                className="text-[10px] text-sage font-semibold uppercase tracking-wider hover:underline"
-              >
-                View all
-              </button>
-            </div>
-            <div className="space-y-3">
-              {recentTransactions.map(tx => (
-                <div key={tx.id} className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${tx.type === TransactionType.INCOME ? 'bg-sage-light text-sage' : 'bg-rose-light text-rose'}`}>
-                    <span className="material-symbols-outlined text-[15px]">
-                      {tx.type === TransactionType.INCOME ? 'arrow_upward' : 'arrow_downward'}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-semibold text-premium-charcoal truncate" title={tx.merchant || undefined}>
-                      {tx.merchant ? prettyMerchant(tx.merchant) : tx.category}
-                    </p>
-                    <p className="text-[10px] text-muted-taupe truncate">
-                      {[paymentRail(tx.merchant), tx.category, parseDay(tx.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <span className={`text-[13px] font-bold flex-shrink-0 ${tx.type === TransactionType.INCOME ? 'text-sage' : 'text-rose'}`}>
-                    {tx.type === TransactionType.INCOME ? '+' : '-'}{formatEntry(tx, true)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       )}
 

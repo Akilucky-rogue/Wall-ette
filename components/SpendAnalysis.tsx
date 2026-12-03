@@ -160,9 +160,10 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     <PulseWordsContext.Provider value={w}>
     <div className="relative flex h-auto min-h-page w-full flex-col max-w-[430px] lg:max-w-6xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
       <Garden />
-      {IS_WEB && page === 'hub' ? (
-        // The web app's top bar, as on Home and Vault: Personal, Family or
-        // Split, and the bell. The month is picked on the cards, as Home's is.
+      {page === 'hub' ? (
+        // The top bar, as on Home and Vault, on phones too (3 Dec 2026
+        // review): Personal | Family | Shared, Ask Wall-ette, the bell and
+        // Account. The month is picked on the cards, as Home's is.
         <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 page-head sticky top-0 z-30">
           <TopBarRow
             mode="personal"
@@ -173,10 +174,9 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       ) : (
       <PageHeader
         title={PAGE_TITLE[page]}
-        onBack={page === 'hub' ? undefined : () => onNavigate(AppScreen.ANALYSIS)}
+        onBack={() => onNavigate(AppScreen.ANALYSIS)}
         backLabel="Back to Pulse"
-        // Pulse's own month is picked on its cards, as Home's is.
-        right={page === 'recurring' || page === 'hub' ? undefined : monthSwitch}
+        right={page === 'recurring' ? undefined : monthSwitch}
       />
       )}
       {body}
@@ -381,8 +381,6 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
 
       {olderHidden && <PlanLock reason="history" compact className="lg:col-span-12 lg:order-7" />}
 
-      {/* Ask Wall-ette: last; in the web app's rail on desktops */}
-      <AskSoon className={`lg:col-span-12 order-last${IS_WEB ? ' lg:hidden' : ''}`} />
     </div>,
   );
 };

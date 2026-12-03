@@ -21,6 +21,8 @@ const NOT_BUDGETED = new Set(['Transfer Out', 'Transfer In', 'To review', 'Adjus
 
 interface IncomeInsightsProps {
   onNavigate: (screen: AppScreen) => void;
+  /** Vault's Story or Goals (two views of their own from the 3 Dec 2026 review). */
+  view: 'story' | 'goals';
 }
 
 const BADGE_STYLES: Record<StreamBadge, { label: string; cls: string }> = {
@@ -56,7 +58,7 @@ const prevMonthKey = (key: string) => {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 };
 
-const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
+const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate, view }) => {
   const {
     transactions, counted, flowOf, savePayeeRule, formatAmount, formatWhole, formatAmountCompact,
     budgets, savingsGoal, setBudget, setSavingsGoal, shownRate, shownCurrency,
@@ -64,9 +66,10 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
 
   // The story is Plus's; budgets and the savings goal (Goals) are every plan's.
   const storyOpen = opens(usePlan().access, 'flow-story');
-  const [tab, setTab] = useState<'STORY' | 'GOALS'>(storyOpen ? 'STORY' : 'GOALS');
-  // A budget or savings notification opens Goals (utils/screenSection.ts).
-  useLayoutEffect(() => { if (takeSection('goals')) setTab('GOALS'); }, []);
+  const tab: 'STORY' | 'GOALS' = view === 'goals' ? 'GOALS' : 'STORY';
+  // A budget or savings link from before the review still asked for Goals
+  // with Story's screen (utils/screenSection.ts): open Goals.
+  useLayoutEffect(() => { if (view === 'story' && takeSection('goals')) onNavigate(AppScreen.GOALS); }, []);
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
   const [storyMonth, setStoryMonth] = useState<string | null>(null);
   const [goalInput, setGoalInput] = useState<string | null>(null);
@@ -279,19 +282,20 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
   const hasData = transactions.length > 0;
 
   return (
-    // Vault's frame and header (from 1.13.0, when Flow moved there from Home),
-    // so the title and its tabs stay put between Entries, Flow and Money moved.
+    // Vault's frame and header, so the title and its pill stay put between
+    // Flow, Review, Story and Goals.
     <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
-      <VaultHeader view="flow" onNavigate={onNavigate} />
+      <VaultHeader view={view} onNavigate={onNavigate} />
       <div className="pt-4 lg:max-w-5xl">
 
-      {!hasData ? (
+      {/* Goals work before there's an entry: a goal and budgets can be set first. */}
+      {!hasData && view === 'story' ? (
         <div className="flex flex-col items-center py-16 px-6 text-center">
           <Mascot pose="think" height={112} />
           <p className="text-premium-charcoal font-display text-lg font-bold mt-4">Nothing to tell yet</p>
           <p className="text-muted-taupe text-[13px] mt-2 max-w-xs">
-            Add entries or import a bank statement, and Wall-ette will write your money story and track your goals.
+            Add entries or import a bank statement, and Wall-ette will tell your month's story.
           </p>
           <button
             onClick={() => onNavigate(AppScreen.IMPORT)}
@@ -302,25 +306,6 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
         </div>
       ) : (
         <div className={`px-6 pt-2${IS_WEB ? ' lg:px-8' : ''}`}>
-          {/* Story / Goals switch */}
-          <div className="bg-premium-charcoal/[0.06] shadow-pressed rounded-2xl p-1 flex mb-4" role="group" aria-label="Show">
-            {(['STORY', 'GOALS'] as const).map(t => (
-              <button
-                key={t}
-                onClick={() => { if (t !== tab) tick(); setTab(t); }}
-                aria-pressed={tab === t}
-                className={`flex-1 py-2.5 rounded-xl text-[12px] font-semibold transition-all flex items-center justify-center gap-1.5 ${
-                  tab === t ? 'bg-white shadow-soft text-premium-charcoal' : 'text-muted-taupe hover:text-premium-charcoal'
-                }`}
-              >
-                <span className={`material-symbols-outlined icon-fill text-[16px] ${tab === t ? 'text-sage' : ''}`} aria-hidden="true">
-                  {t === 'STORY' ? 'auto_stories' : 'flag'}
-                </span>
-                {t === 'STORY' ? 'Story' : 'Goals'}
-              </button>
-            ))}
-          </div>
-
           {tab === 'STORY' && !storyOpen && <PlanLock reason="flow-story" />}
 
           {tab === 'STORY' && storyOpen && (

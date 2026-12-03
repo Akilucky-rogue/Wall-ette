@@ -176,7 +176,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
       icon: 'cloud_download',
       iconCls: 'bg-sand-light text-sand-ink',
       title: 'Full backup',
-      desc: 'Every entry, your opening balance, budgets, goal, daily limit and Money moved rules, in one file you can restore below.',
+      desc: 'Every entry, your opening balance, budgets, goal, daily limit and payee rules, in one file you can restore below.',
       meta: `All time · ${transactions.length} entries · JSON`,
       action: exportBackup,
       needsEntries: false,

@@ -1,9 +1,11 @@
 import React from 'react';
 import { AppScreen } from '../types';
-import { tick } from '../utils/haptics';
 import { IS_WEB } from '../utils/platform';
 import { BrandIcon, Wordmark } from './ui/Brand';
+import { PillSwitch } from './ui/PillSwitch';
 import NotificationCenter from './NotificationCenter';
+import AccountMenu from './AccountMenu';
+import { AskButton } from './AskWallette';
 
 export type HomeMode = 'personal' | 'family' | 'shared';
 
@@ -22,52 +24,52 @@ const MODES: readonly { mode: HomeMode; label: string; screen: AppScreen }[] = [
  * until 1.13.0, when it became a tab of its own.
  */
 export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; className?: string }> = ({ mode, onNavigate, className = '' }) => (
-  <div
-    role="radiogroup"
-    aria-label="Whose money: your own, your family's, or shared"
-    className={`flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 shrink-0 ${className}`}
-  >
-    {MODES.map(m => {
-      const on = m.mode === mode;
-      return (
-        <button
-          key={m.mode}
-          role="radio"
-          aria-checked={on}
-          onClick={() => { if (!on) { tick(); onNavigate(m.screen); } }}
-          className={`flex-1 md:flex-none px-3.5 py-1.5 rounded-full text-[13px] md:text-[12px] font-semibold transition-all min-h-[36px] md:min-h-[32px] ${
-            on ? 'bg-white shadow-soft text-premium-charcoal' : 'text-muted-taupe hover:text-premium-charcoal'
-          }`}
-        >
-          {m.label}
-        </button>
-      );
-    })}
-  </div>
+  <PillSwitch
+    group="home-mode"
+    kind="radio"
+    label="Whose money: your own, your family's, or shared"
+    choices={MODES.map(m => ({ key: m.mode, label: m.label }))}
+    value={mode}
+    onPick={key => onNavigate(MODES.find(m => m.mode === key)!.screen)}
+    className={`shrink-0 ${className}`}
+    itemClassName="md:flex-none px-3.5 text-[13px] md:text-[12px] min-h-[36px] md:min-h-[32px]"
+  />
 );
 
 /**
- * The top bar's row: what the screen leads with (the brand, a title, whose
- * wallet), the bell, and the switch. Phones put the switch on a row of its
- * own under the other two; from tablets up (md) all three share one row.
- * In the web app every tab uses it, so the bar sits the same on each.
+ * The top bar's row, on every tab and every platform: what the screen leads
+ * with (the brand, a title, whose wallet), then Ask Wall-ette, the bell and
+ * the Account menu, and the switch. Phones put the switch on a row of its own
+ * under the others; from tablets up (md) they share one row. Desktops (lg)
+ * have Ask Wall-ette and Account in the rail, so the bar keeps the bell.
+ * (Until the 3 Dec 2026 review the phone apps showed the bell on Home only.)
  */
 export const TopBarRow: React.FC<{
   lead: React.ReactNode;
-  /** Whose money the screen shows; without it (Split) there's no switch. */
+  /** Whose money the screen shows; without it (Splitz) there's no switch. */
   mode?: HomeMode;
+  /** Show the switch only from this width up (Vault has its own pill on phones). */
+  modeFrom?: 'lg';
   onNavigate: (screen: AppScreen) => void;
-  /** Before the bell, on the first row (a screen's own tools on phones). */
+  /** Before Ask Wall-ette, on the first row (a screen's own tools). */
   extra?: React.ReactNode;
   className?: string;
-}> = ({ lead, mode, onNavigate, extra, className = '' }) => (
+}> = ({ lead, mode, modeFrom, onNavigate, extra, className = '' }) => (
   <div className={`flex flex-wrap items-center gap-x-2 gap-y-3 ${className}`}>
     <div className="flex items-center gap-2.5 min-w-0 mr-auto">{lead}</div>
     {extra}
-    <div className="md:order-last">
+    <div className="flex items-center gap-1.5 md:order-last">
+      <AskButton onNavigate={onNavigate} className="lg:hidden" />
       <NotificationCenter onNavigate={onNavigate} />
+      <AccountMenu onNavigate={onNavigate} className="lg:hidden" />
     </div>
-    {mode && <ModeSwitch mode={mode} onNavigate={onNavigate} className="basis-full md:basis-auto" />}
+    {mode && (
+      <ModeSwitch
+        mode={mode}
+        onNavigate={onNavigate}
+        className={modeFrom === 'lg' ? 'hidden lg:flex' : 'basis-full md:basis-auto'}
+      />
+    )}
   </div>
 );
 

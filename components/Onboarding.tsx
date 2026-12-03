@@ -249,7 +249,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
       case 'month':
         return {
           title: 'Plan your month',
-          lead: 'A savings goal, a budget or two, and when your pay comes. Change any of it later in Flow.',
+          lead: 'A savings goal, a budget or two, and when your pay comes. Change any of it later in Vault → Goals.',
           body: (
             <div className="space-y-5">
               <div>

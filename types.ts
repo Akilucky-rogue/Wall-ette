@@ -141,8 +141,13 @@ export enum AppScreen {
   PULSE_CATEGORIES = 'PULSE_CATEGORIES',
   PULSE_RECURRING = 'PULSE_RECURRING',
   PULSE_HEALTH = 'PULSE_HEALTH',
-  INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Flow
-  MONEY_MOVED = 'MONEY_MOVED', // payee rules: what counts as spending
+  // Vault's views: Flow (HISTORY, the entries), Review (MONEY_MOVED), Story
+  // (INCOME_INSIGHTS) and Goals. Until the 3 Dec 2026 review: Entries, Flow
+  // (Story and Goals together) and Money moved.
+  INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Story: the month told, income and spending
+  GOALS = 'GOALS', // Goals: the savings goal and budgets
+  MONEY_MOVED = 'MONEY_MOVED', // Review: what payments were; payee rules
+  ASK = 'ASK', // Ask Wall·ette: coming soon
   BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Accounts (banks and Cash)
   PAYMENT_APPS = 'PAYMENT_APPS', // Self → Your data → Payments from your apps (Android)
   IMPORT = 'IMPORT',

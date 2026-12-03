@@ -229,10 +229,10 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
                 {Object.keys(budgets).length === 0 && (
                   <button
                     type="button"
-                    onClick={() => { close(); onNavigate(AppScreen.INCOME_INSIGHTS); }}
+                    onClick={() => { close(); onNavigate(AppScreen.GOALS); }}
                     className="mt-4 text-[12px] font-semibold text-sage hover:underline"
                   >
-                    Set budgets in Flow
+                    Set budgets in Goals
                   </button>
                 )}
               </div>

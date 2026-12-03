@@ -29,7 +29,7 @@ const open = (id: ChecklistId, onNavigate: Navigate) => {
   switch (id) {
     case 'accounts': case 'cash': onNavigate(AppScreen.BANK_ACCOUNTS); return;
     case 'entries': onNavigate(AppScreen.IMPORT); return;
-    case 'month': openAt('goals'); onNavigate(AppScreen.INCOME_INSIGHTS); return;
+    case 'month': onNavigate(AppScreen.GOALS); return;
     case 'lock': onNavigate(AppScreen.SELF_ACCOUNT); return;
     case 'twoFactor': openAt('twoFactor'); onNavigate(AppScreen.SELF_ACCOUNT); return;
     case 'hub': onNavigate(AppScreen.HUB); return;

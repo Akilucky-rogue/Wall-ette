@@ -1,8 +1,8 @@
 # The 3 December 2026 review
 
 The owner's review of 1.13.0 (27), and how each point was handled. Everything
-here ships to Android, iPhone and the web together; the version stays 1.13.0
-until the owner names the next one (the next upload needs versionCode 28).
+here ships to Android, iPhone and the web together, as **1.14.0 (28)** (the
+owner's choice, 3 Dec 2026; release notes in `services/releaseNotes.ts`).
 
 ## Decisions (the owner's answers)
 

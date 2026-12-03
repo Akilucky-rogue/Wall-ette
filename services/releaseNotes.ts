@@ -39,6 +39,29 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 28,
+    version: '1.14.0',
+    items: [
+      // Android: Play's notes fit 500 characters, so its lines are shorter.
+      { text: 'Split is now Splitz: itemised bills, monthly costs, reminders to settle up, and a summary to export.', only: ['android'] },
+      { text: 'Vault: Flow, Review (was Money moved), Story and Goals.', only: ['android'] },
+      { text: 'Categories by Income, Expense and Transfer, A to Z, with search.', only: ['android'] },
+      { text: 'Ask Wall·ette (coming soon), the bell and your account menu are at the top.', only: ['android'] },
+      { text: 'Fingerprint unlock is offered as soon as the app opens. Home leads with your accounts.', only: ['android'] },
+      { text: 'Shops are told apart from people, and small payees filed in one tap.', only: ['android'] },
+      { text: 'Split is now Splitz, with a fresh look: itemised bills shared by who had what, costs that repeat every month, reminders to settle up, and a summary to export as a spreadsheet or PDF.', only: ['ios', 'web'] },
+      { text: 'Vault puts Flow (your entries), Review (was Money moved), Story and Goals side by side.', only: ['ios', 'web'] },
+      { text: 'Pick categories under Income, Expense and Transfer, A to Z, with search; Review takes any category.', only: ['ios', 'web'] },
+      { text: 'Ask Wall·ette (coming soon), the bell and your account menu are at the top; the bottom bar is Home, Vault, Pulse and Splitz.', only: ['ios'] },
+      { text: 'On a phone, Ask Wall·ette (coming soon), the bell and your account menu are at the top.', only: ['web'] },
+      { text: 'Face ID or Touch ID is offered as soon as Wall·ette opens locked.', only: ['ios'] },
+      { text: 'Home leads with your accounts, then Quick services and Recent.', only: ['ios', 'web'] },
+      { text: 'Shops are told apart from people, and small payees can be filed in one tap.', only: ['ios', 'web'] },
+      { text: 'Screens no longer get cut off on the right after typing in a field.', only: ['ios'] },
+      { text: "On a computer, New entry takes a typed amount and Enter, and Family, Shared and Review use the screen's width.", only: ['web'] },
+    ],
+  },
+  {
     versionCode: 27,
     version: '1.13.0',
     items: [

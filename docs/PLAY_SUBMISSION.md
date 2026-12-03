@@ -223,6 +223,29 @@ Release notes: services/releaseNotes.ts 1.13.0 (Android's 479 of 500
 characters). The iPhone's longer notes go in TestFlight's What to Test, and
 later in the App Store's What's New.
 
+## 5i. 1.14.0: the 3 December review (Splitz, Review, under-18s)
+
+versionCode 28, versionName 1.14.0 (docs/PLAN_REVIEW_3DEC.md). Splitz keeps
+each group's monthly costs (`hubGroups/{g}/repeats`) and reminders to settle
+up (`hubGroups/{g}/nudges`), and an itemised bill keeps its lines on the
+expense. Sign-up records that the person confirmed they're 18 or over
+(`users/{uid}.ageConfirmed`); taking a wallet handed over records it too, and
+a child's hand-over link records the parent's consent (off until the
+under-18 terms are live). What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Messages → "Other in-app messages" | Already declared (1.13.0). Also Splitz reminders: who reminded whom in a group, the amount and when, shown to that person in Splitz and the bell; deleted once they've settled up. |
+| Financial info → "Other financial info" | Already declared. Also a group's monthly costs (what, how much, which day, who pays, how it's split) and an itemised bill's lines (each item, its price and who had it). |
+| Personal info → "Other info" | **New: Collected**, required · Account management; Fraud prevention, security, and compliance · Not shared. That the person confirmed they're 18 or over when signing up or taking a wallet; once the under-18 terms are live, that a child's account was opened with their parent's or guardian's consent, and whose. No date of birth or ID. |
+| Shared? | Still **no**. |
+| Deletion | Unchanged. Deleting a group deletes its monthly costs and reminders; a taken child's hand-over link (the consent record) goes with the child's account. |
+| Permissions | None new. |
+
+Release notes: services/releaseNotes.ts 1.14.0 (Android's lines, under 500
+characters). The iPhone's longer notes go in TestFlight's What to Test, and
+later in the App Store's What's New.
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

@@ -44,6 +44,8 @@ export interface FamilyMemberDoc {
   managedBy?: string;
   share: Share;
   shareFrom: string;
+  /** 1.15.0: their net worth is in the household's (Vault › Family). */
+  worth?: boolean;
   joinedAt: string;
   updatedAt?: string;
 }

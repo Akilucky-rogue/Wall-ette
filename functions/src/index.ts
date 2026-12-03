@@ -81,7 +81,7 @@ import {
 } from './shared.js';
 import {
   handoverState, handsOver, HANDOVER_REFUSALS, keptAfterMakerLeaves, linkKind, peekOf, rekeyedMonths, reusableHandover,
-  spentHandovers, takenPreferences, walletEmpty,
+  spentHandovers, takenLedger, takenPreferences, walletEmpty,
   type HandoverDoc,
 } from './handover.js';
 
@@ -933,12 +933,14 @@ export const familyRemove = onCall(async request => {
 
 /**
  * Deleting the account deletes the profiles it manages, wallets and all (from
- * 1.9.0), and its bank set-ups (from 1.10.0; the app deletes them first, this
- * catches any left).
+ * 1.9.0), its bank set-ups (from 1.10.0) and its wallet's settings (from
+ * 1.15.0: the preferences and the ledger's). The app deletes them first; this
+ * catches any left.
  */
 export const forgetProfiles = onDocumentDeleted('users/{uid}', async event => {
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/profiles`));
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/bankProfiles`));
+  await db.recursiveDelete(db.collection(`users/${event.params.uid}/settings`));
 });
 
 /**
@@ -1417,6 +1419,10 @@ export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, 
     const walletPrefs = (await from.collection('settings').doc('preferences').get()).data() ?? {};
     const myPrefs = (await mine.collection('settings').doc('preferences').get()).data() ?? {};
     await mine.collection('settings').doc('preferences').set(takenPreferences(walletPrefs, myPrefs, invite.name, at));
+    // 1.15.0: the ledger's settings move with the wallet (functions/src/handover.ts takenLedger).
+    const ledger = takenLedger((await from.collection('settings').doc('ledger').get()).data());
+    if (ledger) await mine.collection('settings').doc('ledger').set(ledger);
+    else await mine.collection('settings').doc('ledger').delete();
     await ref.update({ copied: true });
   }
 
@@ -1431,7 +1437,7 @@ export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, 
     const batch = db.batch();
     if (mineAlready.empty) {
       const m = member.data() as FamilyMemberDoc;
-      batch.set(f.ref.collection('members').doc(uid), { name: m.name, role: 'member', share: m.share, shareFrom: m.shareFrom, joinedAt: at.toISOString(), updatedAt: at.toISOString() });
+      batch.set(f.ref.collection('members').doc(uid), { name: m.name, role: 'member', share: m.share, shareFrom: m.shareFrom, ...(m.worth ? { worth: true } : {}), joinedAt: at.toISOString(), updatedAt: at.toISOString() });
       batch.update(f.ref, { memberUids: FieldValue.arrayUnion(uid), updatedAt: at.toISOString() });
       for (const r of rekeyedMonths(months.docs.map(d => ({ id: d.id, data: d.data() })), uid)) batch.set(f.ref.collection('months').doc(r.id), r.data);
     }

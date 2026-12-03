@@ -3,25 +3,30 @@ import { tick } from '../../utils/haptics';
 
 /**
  * A pill of choices with a white thumb that slides to the one picked: Home's
- * Personal | Family | Shared, and Vault's Flow | Review | Story | Goals
- * (from the 3 Dec 2026 review). Each choice is often a screen of its own, so
- * the pill on the new screen starts its thumb where the last one left it
+ * Personal | Family | Shared, and Vault's Entries | Cash flow | Budget | Net
+ * worth | Review (1.15.0). Each choice is often a screen of its own, so the
+ * pill on the new screen starts its thumb where the last one left it
  * (remembered per `group`) and slides it over, and the switch reads as one
- * control. With reduced motion it simply sits on the choice.
+ * control. With reduced motion it simply sits on the choice. A pill with
+ * more choices than a phone's width holds (`scroll`) scrolls sideways, kept
+ * where it was and with the choice in view.
  */
 export interface PillChoice<K extends string> {
   key: K;
   label: string;
+  /** A count beside the label (Vault's Review: questions waiting); none at zero. */
+  badge?: number;
 }
 
 const lastPicked = new Map<string, number>();
+const lastScroll = new Map<string, number>();
 
 const reduceMotion = (): boolean => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 
 export function PillSwitch<K extends string>({
-  group, choices, value, onPick, label, kind = 'tabs', className = '', itemClassName = '',
+  group, choices, value, onPick, label, kind = 'tabs', scroll = false, className = '', itemClassName = '',
 }: {
   /** Pills of the same group share where the thumb was. */
   group: string;
@@ -32,6 +37,8 @@ export function PillSwitch<K extends string>({
   label: string;
   /** Tabs (views of one place) or a radio group (whose money). */
   kind?: 'tabs' | 'radio';
+  /** Scrolls sideways when the choices are wider than the pill; each keeps its natural width. */
+  scroll?: boolean;
   className?: string;
   /** Sizes for each choice; the defaults suit a phone. */
   itemClassName?: string;
@@ -47,6 +54,15 @@ export function PillSwitch<K extends string>({
   };
 
   useLayoutEffect(() => {
+    // A scrolling pill opens where the last one was, then brings the choice into view.
+    const el = wrap.current, item = items.current[index];
+    if (scroll && el && item) {
+      el.scrollLeft = lastScroll.get(group) ?? 0;
+      const left = item.offsetLeft - 4, right = item.offsetLeft + item.offsetWidth + 4;
+      if (left < el.scrollLeft) el.scrollLeft = left;
+      else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
+      lastScroll.set(group, el.scrollLeft);
+    }
     const to = place(index);
     if (!to) return;
     const was = lastPicked.get(group);
@@ -82,7 +98,8 @@ export function PillSwitch<K extends string>({
       ref={wrap}
       role={tabs ? 'tablist' : 'radiogroup'}
       aria-label={label}
-      className={`relative flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 ${className}`}
+      onScroll={scroll ? e => { lastScroll.set(group, e.currentTarget.scrollLeft); } : undefined}
+      className={`relative flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 ${scroll ? 'overflow-x-auto no-scrollbar' : ''} ${className}`}
     >
       {thumb && (
         <span
@@ -105,11 +122,18 @@ export function PillSwitch<K extends string>({
             role={tabs ? 'tab' : 'radio'}
             {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })}
             onClick={() => { if (!on) { tick(); onPick(c.key); } }}
-            className={`relative z-[1] flex-1 px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-colors ${
+            style={scroll ? { flex: '1 0 auto' } : undefined}
+            className={`relative z-[1] ${scroll ? '' : 'flex-1 '}px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-colors ${
               on ? 'text-premium-charcoal' : 'text-muted-taupe hover:text-premium-charcoal'
             } ${!thumb && on ? 'bg-white shadow-soft' : ''} ${itemClassName || 'text-[13px] min-h-[36px]'}`}
           >
             {c.label}
+            {!!c.badge && (
+              <span className="ml-1.5 inline-block align-[1px] min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold leading-[18px] text-center tabular-nums">
+                <span aria-hidden="true">{c.badge > 99 ? '99+' : c.badge}</span>
+                <span className="sr-only">, {c.badge} waiting</span>
+              </span>
+            )}
           </button>
         );
       })}

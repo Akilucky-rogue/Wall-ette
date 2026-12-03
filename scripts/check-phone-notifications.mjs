@@ -108,18 +108,29 @@ const list = [
     out('2026-11-05', 6500, 'Groceries', 'C'),
     out('2026-11-20', 2340, 'Shopping', 'D'),
   ];
-  const alerts = P.currentAlerts({ counted: month, budgets: { Dining: 5000, Groceries: 8000 }, dailyLimit: 1500, now, money });
-  eq('alerts: the bell\'s budget and limit notes', alerts.map(a => a.key), ['budget:Dining:2026-11:over', 'budget:Groceries:2026-11:near', 'limit:2026-11-20']);
+  // A group's limit against the ledger's spending (Vault › Budget, 1.15.0).
+  const FOOD = 'group:Food & Everyday Living', SHOP = 'group:Shopping & Lifestyle';
+  const budgetLines = [
+    { key: FOOD, label: 'Food & Everyday Living', limit: 5000, actual: 6200 },
+    { key: SHOP, label: 'Shopping & Lifestyle', limit: 8000, actual: 7300 },
+  ];
+  const alerts = P.currentAlerts({ counted: month, budgetLines, dailyLimit: 1500, now, money });
+  eq('alerts: the bell\'s budget and limit notes', alerts.map(a => a.key), [`budget:${FOOD}:2026-11:over`, `budget:${SHOP}:2026-11:near`, 'limit:2026-11-20']);
   eq('alerts: shown now', alerts.map(a => a.at), [null, null, null]);
-  eq('alerts: a budget opens Vault\'s Goals', [alerts[0].screen, alerts[0].section], ['GOALS', undefined]);
+  eq('alerts: a budget opens Vault\'s Budget', [alerts[0].screen, alerts[0].section], ['GOALS', undefined]);
   eq('alerts: the limit opens Pulse', alerts[2].screen, 'ANALYSIS');
-  eq('alerts: title', alerts[0].title, 'Dining is over budget');
+  eq('alerts: title', alerts[0].title, 'Food & Everyday Living is over budget');
+  // 1.15.0: Alerts' reminders and review nudges reach the phone too.
+  const atm = { id: 'atm', date: '2026-11-12', type: 'EXPENSE', amount: 6000, category: 'Cash Withdrawal', merchant: 'ATW/NFS', account: 'hdfc-bank:1234' };
+  const more = P.currentAlerts({ counted: [], budgetLines: [], dailyLimit: 0, now, money, transactions: [atm], accounts: {}, review: { questions: 2, payees: 2, stillToSort: 900, waiting: 0 } });
+  eq('alerts: count your cash and Review\'s questions', more.map(a => [a.key.replace(/:\d{4}-\d{2}(-\d{2})?$/, ''), a.screen, a.section]),
+    [['cash-count:new', 'BANK_ACCOUNTS', 'cash'], ['review', 'MONEY_MOVED', undefined]]);
 
   const t0 = now.getTime();
-  let shown = P.markShown({}, ['budget:Dining:2026-11:over'], t0);
-  eq('alerts: each shown once', P.newAlerts(alerts, shown).map(a => a.key), ['budget:Groceries:2026-11:near', 'limit:2026-11-20']);
+  let shown = P.markShown({}, [`budget:${FOOD}:2026-11:over`], t0);
+  eq('alerts: each shown once', P.newAlerts(alerts, shown).map(a => a.key), [`budget:${SHOP}:2026-11:near`, 'limit:2026-11-20']);
   shown = P.markShown(shown, ['limit:2026-11-20'], t0 + 1000);
-  eq('alerts: first time kept', shown['budget:Dining:2026-11:over'], t0);
+  eq('alerts: first time kept', shown[`budget:${FOOD}:2026-11:over`], t0);
   const later = P.markShown(shown, [], t0 + 61 * 24 * 60 * 60 * 1000);
   eq('alerts: records older than two months dropped', Object.keys(later), []);
 }

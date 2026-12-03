@@ -1,22 +1,32 @@
 /**
  * Import a statement: its state and what each step does (from 1.10.0 in a
- * file of its own; components/ImportStatement.tsx and the steps in this
+ * file of its own; components/data/ImportStatement.tsx and the steps in this
  * folder show it). Reading the file with the built-in readers or your own
  * bank's set-up (useBankSetup.ts, from 1.13.0), the review's balance check
  * and categories, and the import.
  */
-import { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Transaction, TransactionType } from '../../types';
-import { parseStatementPdf, StatementLockedError, UnknownPdfError } from '../../services/idfcParser';
+import { OtherDocumentFound, parseStatementPdf, StatementLockedError, UnknownPdfError } from '../../services/idfcParser';
+import { isLoanKey, planLenderDocument, type LenderPlan } from '../../services/documents/applyLender';
+import { planCas, type CasPlan } from '../../services/documents/applyCas';
+import { planAis, type AisPlan } from '../../services/documents/applyAis';
+import { aisChanges, casChanges, lenderChanges, type OtherDocument } from '../../services/documents/changes';
+
+/** What a document read at Import does to this wallet, by its kind. */
+export type DocumentPlan = { kind: 'lender'; plan: LenderPlan } | { kind: 'cas'; plan: CasPlan } | { kind: 'ais'; plan: AisPlan };
 import IDFCBankParser, { NoTableError, isCsvFile } from '../../services/IDFCBankParser';
 import { useAuth } from '../../context/AuthContext';
 import { useBankSetup } from './useBankSetup';
-import { accountView, bridgeAdjustment, findDuplicates, fromExcel, importTally, mergeImport, staleAdjustments, suggestLegacy, tallyTone as tallyToneOf, toTransactions, unreadableRows, type StatementAccount, type StatementRow, type WalletLedger } from '../../services/statementImport';
-import { accountChoices, accountKey, accountLabel } from '../../services/accounts';
+import { accountView, bridgeAdjustment, findDuplicates, fromExcel, importTally, mergeImport, staleAdjustments, statementKey, suggestLegacy, tallyTone as tallyToneOf, toTransactions, unreadableRows, type StatementAccount, type StatementRow, type WalletLedger } from '../../services/statementImport';
+import { accountChoices, accountLabel } from '../../services/accounts';
 import { useWallet } from '../../context/WalletContext';
 import { log } from '../../utils/log';
 import { useBackHandler } from '../../utils/backStack';
-import { reviewPayees, shownCategory, TO_REVIEW } from '../../services/review';
+import { reviewPayees } from '../../services/review';
+import { isUnsorted } from '../../services/ledger/wallet';
+import { fieldLabel } from '../../services/ledger/fields';
+import { categoryOfField } from '../../services/ledger/legacy';
 import { type ImportReceipt } from '../../services/importReceipt';
 import { capturedRows, carryOver, isCaptured } from '../../services/captured';
 import { useLimits } from '../../services/plan';
@@ -30,11 +40,24 @@ export function useImport() {
   const {
       importTransactions, transactions: existingTransactions, storedTransactions,
       unassignedOpening, openingBalanceAsOf, accounts, formatAmount,
-      flowOf, importReceipts, saveImportReceipt,
+      flowOf, bookingOf, book, importReceipts, saveImportReceipt, ledgerSettings, applyDocument,
   } = useWallet();
+  // What a row shows as its category: its field's name, or "To review" while unsorted (1.15.0).
+  const categoryOf = useCallback((t: Transaction): string => {
+      const b = bookingOf(t);
+      if (!b) return t.category;
+      if (isUnsorted(b.field)) return 'To review';
+      const f = book.chart.get(b.field);
+      return f ? fieldLabel(f) : t.category;
+  }, [bookingOf, book]);
+  // A row Review will ask about: one the ledger can't book yet (Unsorted).
+  const isToReview = useCallback((t: Transaction) => {
+      const b = bookingOf(t);
+      return !!b && isUnsorted(b.field);
+  }, [bookingOf]);
   // An account as the wallet names it (its name, if it has one).
-  const labelOf = (a: { bank: string; last4: string }): string => {
-    const known = accounts[accountKey(a.bank, a.last4)];
+  const labelOf = (a: { bank: string; last4: string; kind?: 'card' }): string => {
+    const known = accounts[statementKey(a)];
     return known ? accountLabel(known) : accountLabel(a);
   };
   // Bank accounts a statement without a number could be from.
@@ -45,8 +68,28 @@ export function useImport() {
   const limits = useLimits(accounts);
 
   // Stages: IDLE (choose a file), PROCESSING (reading it), REVIEW (the rows),
-  // DONE (the receipt, and the payments to review)
-  const [stage, setStage] = useState<'IDLE' | 'PROCESSING' | 'SETUP' | 'REVIEW' | 'DONE'>('IDLE');
+  // DONE (the receipt, and the payments to review); DOCUMENT (from 1.15.0) a
+  // lender's statement or certificate: what it gives the books, to apply.
+  const [stage, setStage] = useState<'IDLE' | 'PROCESSING' | 'SETUP' | 'REVIEW' | 'DONE' | 'DOCUMENT'>('IDLE');
+  const [document, setDocument] = useState<OtherDocument | null>(null);
+  const [documentApplied, setDocumentApplied] = useState<DocumentPlan | null>(null);
+  // What the document does to this wallet: the EMIs it splits, what's owed, a certificate's year; a CAS's values.
+  const documentPlan = useMemo((): DocumentPlan | null => {
+      if (document?.kind === 'cas') return { kind: 'cas', plan: planCas(document.doc, ledgerSettings.holdings) };
+      if (document?.kind === 'ais') return { kind: 'ais', plan: planAis(document.doc, book.postings) };
+      if (document?.kind !== 'lender') return null;
+      const loans = new Map<string, { key: string; label?: string }>();
+      for (const a of book.accounts.values()) if (isLoanKey(a.key)) loans.set(a.key, { key: a.key, ...(a.label ? { label: a.label } : {}) });
+      for (const l of ledgerSettings.loans) loans.set(l.account, { key: l.account, ...(l.label ? { label: l.label } : {}) });
+      const plan = planLenderDocument(document.doc, { entries: existingTransactions, booked: book.entries, loans: [...loans.values()] });
+      return plan ? { kind: 'lender', plan } : null;
+  }, [document, book, ledgerSettings.loans, ledgerSettings.holdings, existingTransactions]);
+  const applyReadDocument = () => {
+      if (!documentPlan || documentApplied) return;
+      applyDocument(documentPlan.kind === 'cas' ? casChanges(documentPlan.plan) : documentPlan.kind === 'ais' ? aisChanges(documentPlan.plan) : lenderChanges(documentPlan.plan));
+      setDocumentApplied(documentPlan);
+      window.scrollTo(0, 0);
+  };
   // The five steps the person sees (ImportSteps): the format, then the
   // statement (IDLE), the balance check and the categories (REVIEW, each with
   // its own status), then the summary (DONE).
@@ -80,7 +123,7 @@ export function useImport() {
   // The account the statement is from (its bank and the last four digits of
   // its number), when it shows the number. Each account keeps its own
   // opening balance, so a wallet with several tallies each one.
-  const [statementAccount, setStatementAccount] = useState<{ bank: string; last4: string } | null>(null);
+  const [statementAccount, setStatementAccount] = useState<{ bank: string; last4: string; kind?: 'card' } | null>(null);
   // The statement didn't show its account number: Review asks which account it's from.
   const [noAccountRead, setNoAccountRead] = useState(false);
   // Whether the opening balance the wallet kept from before 1.5.9 is this
@@ -195,7 +238,7 @@ export function useImport() {
   // 1.5.9 it marks as the account's. Worked out with the import's own merge.
   const accountPlan = useMemo(() => {
     if (!account || !reviewSummary) return null;
-    const key = accountKey(account.bank, account.last4);
+    const key = statementKey(account);
     const r = mergeImport(wallet, [], { opening: parsedOpeningBalance, statementStart: reviewSummary.minDate, account, rowIds });
     return { known: wallet.accounts?.[key] ?? null, next: r.account?.anchor ?? null, marks: r.retagged.length };
   }, [account, reviewSummary, wallet, parsedOpeningBalance, rowIds]);
@@ -204,7 +247,8 @@ export function useImport() {
   const nothingToAdd = selectedIds.size === 0;
   // Essential: a statement of a second bank account isn't taken; rows older
   // than its 12 months are taken, read-only (planRules.ts editable).
-  const secondAccount = limits.access === 'essential' && !takesAccount(limits, statementAccount ? accountKey(statementAccount.bank, statementAccount.last4) : null);
+  // A card isn't a bank account: Essential's one account is a bank's.
+  const secondAccount = limits.access === 'essential' && statementAccount?.kind !== 'card' && !takesAccount(limits, statementAccount ? statementKey(statementAccount) : null);
   const olderRows = limits.access === 'essential'
     ? extractedData.filter(t => selectedIds.has(t.id) && t.date.slice(0, 10) < limits.from).length
     : 0;
@@ -225,10 +269,10 @@ export function useImport() {
   // The two statuses of a review, kept apart: does the statement add up
   // (the balance check), and what's still to name (the categories). The
   // words are in reviewText.ts.
-  const balanceStatus = balanceStatusOf(tallyTone);
+  const balanceStatus = balanceStatusOf(tallyTone, statementAccount?.kind === 'card');
   const toNameCount = useMemo(
-    () => extractedData.filter(t => selectedIds.has(t.id) && t.type === TransactionType.EXPENSE && shownCategory(t, flowOf(t)) === TO_REVIEW).length,
-    [extractedData, selectedIds, flowOf],
+    () => extractedData.filter(t => selectedIds.has(t.id) && t.type === TransactionType.EXPENSE && isToReview(t)).length,
+    [extractedData, selectedIds, isToReview],
   );
   const categoryStatus = categoryStatusOf(toNameCount);
 
@@ -257,7 +301,9 @@ export function useImport() {
     setEditingTx({
       id: tx.id,
       merchant: tx.merchant || '',
-      category: tx.category,
+      category: categoryOf(tx),
+      field: bookingOf(tx)?.field ?? '',
+      fieldPicked: false,
       amount: tx.amount,
       type: tx.type,
       date: tx.date,
@@ -269,7 +315,13 @@ export function useImport() {
     if (!editingTx) return;
     setExtractedData(prev => prev.map(t => 
       t.id === editingTx.id 
-        ? { ...t, merchant: editingTx.merchant, category: editingTx.category, amount: editingTx.amount, type: editingTx.type, date: editingTx.date }
+        ? {
+            ...t, merchant: editingTx.merchant, amount: editingTx.amount, type: editingTx.type, date: editingTx.date,
+            // A field picked here is saved with the old name that counts the same way, for earlier versions.
+            ...(editingTx.fieldPicked && editingTx.field
+              ? { field: editingTx.field, category: categoryOfField(editingTx.field, editingTx.type === TransactionType.EXPENSE) }
+              : {}),
+          }
         : t
     ));
     setEditingTx(null);
@@ -356,7 +408,9 @@ export function useImport() {
         const bank = result.header.bankName;
         const known = bank && bank !== 'Generic (auto-detected)' ? bank : null;
         setSource({ bank: known, format: 'PDF' });
-        setStatementAccount(known && result.header.accountLast4 ? { bank: known, last4: result.header.accountLast4 } : null);
+        setStatementAccount(known && result.header.accountLast4
+            ? { bank: known, last4: result.header.accountLast4, ...(result.header.kind === 'card' ? { kind: 'card' as const } : {}) }
+            : null);
         setNoAccountRead(!(known && result.header.accountLast4));
         await stageForReview(result.transactions,
             bank === 'Generic (auto-detected)'
@@ -368,6 +422,16 @@ export function useImport() {
             setLocked({ base64, wrong: err.wrong });
             setError(null);
             setStage('IDLE');
+            return;
+        }
+        if (err instanceof OtherDocumentFound) {
+            // A lender's statement or certificate: evidence for the books, not entries to add.
+            setLocked(null);
+            setPdfPassword('');
+            setSource({ bank: err.document.kind === 'lender' ? err.document.doc.lender : err.document.kind === 'cas' ? err.document.doc.source : 'AIS', format: 'PDF' });
+            setDocument(err.document);
+            setDocumentApplied(null);
+            setStage('DOCUMENT');
             return;
         }
         if (err instanceof UnknownPdfError) {
@@ -567,13 +631,13 @@ export function useImport() {
 
       // The receipt: what this import did, kept with the account's settings.
       const toReview = toImport
-        .filter(t => t.type === TransactionType.EXPENSE && shownCategory(t, flowOf(t)) === TO_REVIEW)
+        .filter(t => t.type === TransactionType.EXPENSE && isToReview(t))
         .reduce((sum, t) => sum + t.amount, 0);
       const done: ImportReceipt = {
           id: `receipt-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`,
           at: new Date().toISOString(),
           bank: source.bank,
-          ...(statementAccount ? { last4: statementAccount.last4 } : {}),
+          ...(statementAccount ? { last4: statementAccount.last4, ...(statementAccount.kind === 'card' ? { kind: 'card' as const } : {}) } : {}),
           format: source.format,
           from: reviewSummary.minDate.slice(0, 10),
           to: reviewSummary.maxDate.slice(0, 10),
@@ -600,6 +664,8 @@ export function useImport() {
 
   const handleDiscard = () => {
       bank.clear();
+      setDocument(null);
+      setDocumentApplied(null);
       setReceipt(null);
       setImportedIds(new Set());
       setUnreadable(0);
@@ -619,6 +685,7 @@ export function useImport() {
     accountNote,
     accountPlan,
     accounts,
+    applyReadDocument,
     balanceStatus,
     bankChoices,
     bridgeGap,
@@ -630,8 +697,12 @@ export function useImport() {
     chooseFormat,
     confirmImport,
     currentPage,
+    document,
+    documentApplied,
+    documentPlan,
     duplicateIds,
     editingTx,
+    categoryOf,
     error,
     extractedData,
     fileInputRef,

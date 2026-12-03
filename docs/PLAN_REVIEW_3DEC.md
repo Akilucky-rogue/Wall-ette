@@ -20,16 +20,16 @@ owner's choice, 3 Dec 2026; release notes in `services/releaseNotes.ts`).
 |---|---|
 | iPhone screens cut off on the right | Safari zoomed into 15px fields; `maximum-scale=1` on iPhones only (index.html) |
 | Money Moved is now Review | VaultTabs, MoneyMoved, copy across the app |
-| Vault: Flow, Review, Story, Goals in a pill | `components/VaultTabs.tsx`, `components/ui/PillSwitch.tsx` |
-| Face ID / fingerprint offered first when locked | `components/SecurityLock.tsx`, `utils/biometric.ts` (asks once the app is in front, and on each return) |
+| Vault: Flow, Review, Story, Goals in a pill | `components/vault/VaultTabs.tsx`, `components/ui/PillSwitch.tsx` |
+| Face ID / fingerprint offered first when locked | `components/app/SecurityLock.tsx`, `utils/biometric.ts` (asks once the app is in front, and on each return) |
 | Split is Splitz | `utils/platform.ts` `SPLIT_NAME` |
-| Categories under Income, Expense, Transfer, A to Z, with search | `components/CategoryPicker.tsx`, `types.ts` `categoriesByHead` |
-| Any category in Review | `components/MoneyMoved.tsx`, `components/ReviewPayees.tsx` |
-| Ask Wall·ette beside the bell, Coming soon page | `components/AskWallette.tsx` |
-| Pulse has the pill, the bell and Ask Wall·ette | `components/SpendAnalysis.tsx` |
-| New entry fits a computer and a phone | `components/NewEntry.tsx` (typed amount and Enter on 1024px and up; keypad on phones) |
-| Home: cards, Quick services, Recent, then the rest | `components/Dashboard.tsx` |
-| Account menu beside the bell | `components/AccountMenu.tsx`, `components/HomeBar.tsx` |
+| Categories under Income, Expense, Transfer, A to Z, with search | `components/home/CategoryPicker.tsx`, `types.ts` `categoriesByHead` |
+| Any category in Review | `components/vault/MoneyMoved.tsx`, `components/vault/ReviewPayees.tsx` |
+| Ask Wall·ette beside the bell, Coming soon page | `components/home/AskWallette.tsx` |
+| Pulse has the pill, the bell and Ask Wall·ette | `components/pulse/SpendAnalysis.tsx` |
+| New entry fits a computer and a phone | `components/home/NewEntry.tsx` (typed amount and Enter on 1024px and up; keypad on phones) |
+| Home: cards, Quick services, Recent, then the rest | `components/home/Dashboard.tsx` |
+| Account menu beside the bell | `components/account/AccountMenu.tsx`, `components/home/HomeBar.tsx` |
 | Statement accuracy: shops told from people | `services/merchantHints.ts`, `services/review.ts` (small payees grouped, filed in one tap) |
 | The web app fits the screen | Family and Shared centred; Review in two columns on computers; page height follows a phone browser's toolbars (`100dvh`) |
 

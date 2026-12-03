@@ -222,7 +222,7 @@ export function useBankSetup(host: SetupHost) {
       case 'saved': return `read with your ${name} set-up, kept for its next statements.`;
       case 'queued': return `read with your ${name} set-up. It's kept once you're back online.`;
       case 'failed': return "read with this set-up. It couldn't be kept, so the next statement asks again.";
-      case 'full': return `read with this set-up. You keep ${BANK_PROFILE_LIMITS.profiles} already: delete one in Your data to keep this one.`;
+      case 'full': return `read with this set-up. You keep ${BANK_PROFILE_LIMITS.profiles} already: delete one from Banks you've set up, under Import's choices, to keep this one.`;
       default: return 'read with this set-up, not kept.';
     }
   };

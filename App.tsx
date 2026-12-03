@@ -1,23 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore, Suspense } from 'react';
 
-import SecurityLock from './components/SecurityLock';
-import AndroidInstallBanner from './components/AndroidInstallBanner';
-import AppUpdates from './components/AppUpdates';
-import CloudSaveBanner from './components/CloudSaveBanner';
-import PhoneNotifications from './components/PhoneNotifications';
-import PaymentIntake from './components/PaymentIntake';
-import PlanGate from './components/PlanGate';
-import PlansHost from './components/PlansHost';
-import SetupHost from './components/SetupHost';
-import FamilyShareHost from './components/FamilyShareHost';
-import SharedHost from './components/SharedHost';
+import SecurityLock from './components/app/SecurityLock';
+import AndroidInstallBanner from './components/app/AndroidInstallBanner';
+import AppUpdates from './components/app/AppUpdates';
+import CloudSaveBanner from './components/app/CloudSaveBanner';
+import PhoneNotifications from './components/app/PhoneNotifications';
+import PaymentIntake from './components/data/PaymentIntake';
+import PlanGate from './components/account/PlanGate';
+import PlansHost from './components/account/PlansHost';
+import SetupHost from './components/app/SetupHost';
 import { FamilyProvider } from './context/FamilyContext';
 import { SharedProvider } from './context/SharedContext';
 import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
-import Auth, { AuthType } from './components/Auth';
-import Dashboard from './components/Dashboard';
-import Navigation from './components/Navigation';
-import SplashScreen, { SplashVariant } from './components/SplashScreen';
+import type { AuthType } from './components/app/Auth';
+import Dashboard from './components/home/Dashboard';
+import Navigation from './components/app/Navigation';
+import SplashScreen, { SplashVariant } from './components/app/SplashScreen';
 import { setSignOutHandler } from './utils/signOut';
 import { AppScreen } from './types';
 import { WalletProvider } from './context/WalletContext';
@@ -36,7 +34,6 @@ import {
 } from './services/familyInvites';
 import { onPendingShare, pendingShare, setPendingShare, sharedCodeFrom, takeShareFromAddress } from './services/shareInvites';
 import { handoverCodeFrom, setPendingHandover, takeHandoverFromAddress } from './services/handover';
-import { HandoverHost } from './components/HandoverSheets';
 import { incomingStatement, onIncomingStatement, setIncomingStatement, statementFromUrl } from './services/incomingStatement';
 import { onStatementFile, takeStatementFile } from './services/paymentAlertsBridge';
 import { markTiming } from './utils/timing';
@@ -44,27 +41,39 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
 // Lazy Load Non-Critical Screens
-const TransactionHistory = React.lazy(() => import('./components/TransactionHistory'));
-const NewEntry = React.lazy(() => import('./components/NewEntry'));
-const SpendAnalysis = React.lazy(() => import('./components/SpendAnalysis'));
-const IncomeInsights = React.lazy(() => import('./components/IncomeInsights'));
-const AskWallette = React.lazy(() => import('./components/AskWallette'));
-const MoneyMoved = React.lazy(() => import('./components/MoneyMoved'));
-const BankAccounts = React.lazy(() => import('./components/BankAccounts'));
-const PaymentsFromApps = React.lazy(() => import('./components/PaymentsFromApps'));
-const YourPlan = React.lazy(() => import('./components/YourPlan'));
-const ImportStatement = React.lazy(() => import('./components/ImportStatement'));
-const ExportReports = React.lazy(() => import('./components/ExportReports'));
-const Rewind = React.lazy(() => import('./components/Rewind'));
-const LeftToSpend = React.lazy(() => import('./components/LeftToSpend'));
-const Books = React.lazy(() => import('./components/Books'));
-const Profile = React.lazy(() => import('./components/Profile'));
+// Loaded once needed, so phones parse less at start (1.15.0): sign-in (only when signed out), and
+// the hosts that keep the family's and shares' copies and take a handed-over wallet, which work in the background.
+const Auth = React.lazy(() => import('./components/app/Auth'));
+const FamilyShareHost = React.lazy(() => import('./components/app/FamilyShareHost'));
+const SharedHost = React.lazy(() => import('./components/app/SharedHost'));
+const HandoverHost = React.lazy(() => import('./components/account/HandoverSheets').then(m => ({ default: m.HandoverHost })));
+const TransactionHistory = React.lazy(() => import('./components/vault/TransactionHistory'));
+const NewEntry = React.lazy(() => import('./components/home/NewEntry'));
+const SpendAnalysis = React.lazy(() => import('./components/pulse/SpendAnalysis'));
+const IncomeInsights = React.lazy(() => import('./components/pulse/IncomeInsights'));
+const AskWallette = React.lazy(() => import('./components/home/AskWallette'));
+const MoneyMoved = React.lazy(() => import('./components/vault/MoneyMoved'));
+const CashFlow = React.lazy(() => import('./components/vault/CashFlow'));
+const Budget = React.lazy(() => import('./components/vault/Budget'));
+const NetWorth = React.lazy(() => import('./components/vault/NetWorth'));
+const BankAccounts = React.lazy(() => import('./components/home/BankAccounts'));
+const PaymentsFromApps = React.lazy(() => import('./components/data/PaymentsFromApps'));
+const YourPlan = React.lazy(() => import('./components/account/YourPlan'));
+const ImportStatement = React.lazy(() => import('./components/data/ImportStatement'));
+// What Import keeps open without a plan (PlanGate's `after`), loaded with it.
+const PaymentsOption = React.lazy(() => import('./components/import/PaymentsOption'));
+const BankSetups = React.lazy(() => import('./components/data/BankSetups'));
+const ExportReports = React.lazy(() => import('./components/data/ExportReports'));
+const Rewind = React.lazy(() => import('./components/home/Rewind'));
+const LeftToSpend = React.lazy(() => import('./components/home/LeftToSpend'));
+const Books = React.lazy(() => import('./components/vault/Books'));
+const Profile = React.lazy(() => import('./components/account/Profile'));
 const Hub = React.lazy(() => import('./components/hub/Hub'));
 const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
 const SharedPage = React.lazy(() => import('./components/shared/SharedPage'));
 const SharedView = React.lazy(() => import('./components/shared/SharedView'));
-const Calculators = React.lazy(() => import('./components/Calculators'));
-const Resources = React.lazy(() => import('./components/Resources'));
+const Calculators = React.lazy(() => import('./components/home/Calculators'));
+const Resources = React.lazy(() => import('./components/account/Resources'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -91,14 +100,16 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.PULSE_HEALTH]: AppScreen.ANALYSIS,
   [AppScreen.SELF_ACCOUNT]: AppScreen.SELF,
   [AppScreen.SELF_ALERTS]: AppScreen.SELF,
-  [AppScreen.SELF_DATA]: AppScreen.SELF,
   [AppScreen.SELF_APPEARANCE]: AppScreen.SELF,
   [AppScreen.SELF_ABOUT]: AppScreen.SELF,
-  // Review, Story and Goals are Vault's other views; Back returns to
-  // whichever screen opened them (AppContent's backOf), Vault by default.
-  // Ask Wall-ette returns to the screen it was opened from too.
-  [AppScreen.BANK_ACCOUNTS]: AppScreen.SELF_DATA,
-  [AppScreen.PAYMENT_APPS]: AppScreen.SELF_DATA,
+  // Cash flow, Budget, Net worth and Review are Vault's other views; Back
+  // returns to whichever screen opened them (AppContent's backOf), Vault by
+  // default. Ask Wall-ette returns to the screen it was opened from too.
+  // Story is one of Pulse's pages from 1.15.0.
+  [AppScreen.INCOME_INSIGHTS]: AppScreen.ANALYSIS,
+  // Account lists Accounts under Your data, and Import lists Payments from your apps (1.15.0).
+  [AppScreen.BANK_ACCOUNTS]: AppScreen.SELF,
+  [AppScreen.PAYMENT_APPS]: AppScreen.IMPORT,
   [AppScreen.SELF_PLAN]: AppScreen.SELF,
   [AppScreen.SELF_RESOURCES]: AppScreen.SELF,
   [AppScreen.SELF_RESOURCE]: AppScreen.SELF_RESOURCES,
@@ -118,10 +129,10 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
 // slide in from the right, going back slides in from the left, and tabs rise
 // a little into place.
 const HOME_MODES: ReadonlySet<AppScreen> = new Set([AppScreen.DASHBOARD, AppScreen.FAMILY, AppScreen.SHARED]);
-// Vault's views (3 Dec 2026 review): Flow (the entries), Review, Story and Goals.
-const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.MONEY_MOVED, AppScreen.INCOME_INSIGHTS, AppScreen.GOALS]);
-// Vault's views other than Flow, which can be opened from elsewhere too.
-const VAULT_OTHERS: ReadonlySet<AppScreen> = new Set([AppScreen.MONEY_MOVED, AppScreen.INCOME_INSIGHTS, AppScreen.GOALS]);
+// Vault's views (1.15.0): Entries, Cash flow, Budget (GOALS), Net worth and Review.
+const VAULT_VIEWS: ReadonlySet<AppScreen> = new Set([AppScreen.HISTORY, AppScreen.CASH_FLOW, AppScreen.GOALS, AppScreen.NET_WORTH, AppScreen.MONEY_MOVED]);
+// Vault's views other than Entries, which can be opened from elsewhere too.
+const VAULT_OTHERS: ReadonlySet<AppScreen> = new Set([AppScreen.CASH_FLOW, AppScreen.GOALS, AppScreen.NET_WORTH, AppScreen.MONEY_MOVED]);
 
 function motionFor(prev: AppScreen, next: AppScreen, backOf: (screen: AppScreen) => AppScreen | undefined): string {
   if (prev === next) return '';
@@ -184,7 +195,6 @@ function AppContent() {
   useEffect(() => { shownScreenRef.current = currentScreen; }, [currentScreen]);
   const [showSplash, setShowSplash] = useState(!QUIET_START && !IS_WEB);
   const [splashVariant, setSplashVariant] = useState<SplashVariant>('launch');
-  const [authSplashPending, setAuthSplashPending] = useState<AuthType | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   // Signed in during this run (a new install or a fresh login) rather than
@@ -474,14 +484,12 @@ function AppContent() {
     // into the session lock on top of it.
     setIsLocked(false);
     setSignedInThisRun(true);
-    setAuthSplashPending(type);
     setSplashVariant(type);
     setShowSplash(true);
   };
 
   const handleSplashComplete = () => {
     setShowSplash(false);
-    setAuthSplashPending(null);
     // If logging out, actually sign out after splash completes. That can take
     // a few seconds (unsynced changes get a chance to reach the cloud first)
     // and usually ends in a reload; the spinner covers it.
@@ -532,10 +540,12 @@ function AppContent() {
               About Wall·ette
             </a>
           )}
-          <Auth
-            onAuthSuccess={handleAuthSuccess}
-            notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
-          />
+          <Suspense fallback={<div className="min-h-page bg-zen-bg" />}>
+            <Auth
+              onAuthSuccess={handleAuthSuccess}
+              notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
+            />
+          </Suspense>
           <AndroidInstallBanner />
         </>
       );
@@ -580,9 +590,13 @@ function AppContent() {
       case AppScreen.PULSE_HEALTH:
         return <SpendAnalysis onNavigate={handleNavigate} page="health" />;
       case AppScreen.INCOME_INSIGHTS:
-        return <IncomeInsights onNavigate={handleNavigate} view="story" />;
+        return <IncomeInsights onNavigate={handleNavigate} />;
+      case AppScreen.CASH_FLOW:
+        return <CashFlow onNavigate={handleNavigate} />;
       case AppScreen.GOALS:
-        return <IncomeInsights onNavigate={handleNavigate} view="goals" />;
+        return <Budget onNavigate={handleNavigate} />;
+      case AppScreen.NET_WORTH:
+        return <NetWorth onNavigate={handleNavigate} />;
       case AppScreen.ASK:
         return <AskWallette onBack={() => handleNavigate(askFromRef.current)} />;
       case AppScreen.MONEY_MOVED:
@@ -593,7 +607,7 @@ function AppContent() {
         return <PaymentsFromApps onNavigate={handleNavigate} />;
       case AppScreen.IMPORT:
         return (
-          <PlanGate adds="import" title="Import a statement" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>
+          <PlanGate adds="import" title="Import a statement" back={AppScreen.DASHBOARD} onNavigate={handleNavigate} after={<Suspense fallback={null}><PaymentsOption onNavigate={handleNavigate} /><BankSetups className="mt-8" /></Suspense>}>
             <ImportStatement onNavigate={handleNavigate} />
           </PlanGate>
         );
@@ -617,8 +631,6 @@ function AppContent() {
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="account" />;
       case AppScreen.SELF_ALERTS:
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="alerts" />;
-      case AppScreen.SELF_DATA:
-        return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="data" />;
       case AppScreen.SELF_APPEARANCE:
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="appearance" />;
       case AppScreen.SELF_ABOUT:
@@ -644,7 +656,7 @@ function AppContent() {
         onTouchEnd={onTouchEnd}
       >
         {/* Wide screens leave room for the navigation rail on the left
-            (components/Navigation.tsx); phones and tablets use the dock. */}
+            (components/app/Navigation.tsx); phones and tablets use the dock. */}
         <div className="lg:pl-[240px]">
           <Suspense fallback={<LoadingFallback />}>
             {/* Keyed by screen, so each change plays its entrance: a page slides
@@ -666,12 +678,14 @@ function AppContent() {
       <PlansHost />
       {/* Set-up for a new member's empty wallet (from 1.8.0) */}
       <SetupHost onNavigate={handleNavigate} />
-      {/* What this member shares with their family (from 1.9.0) */}
-      <FamilyShareHost />
-      {/* What this account shares with others: their copies, from this device */}
-      <SharedHost />
-      {/* A wallet someone kept for this person, handed over by link (from 1.13.0) */}
-      <HandoverHost onNavigate={handleNavigate} />
+      <Suspense fallback={null}>
+        {/* What this member shares with their family (from 1.9.0) */}
+        <FamilyShareHost />
+        {/* What this account shares with others: their copies, from this device */}
+        <SharedHost />
+        {/* A wallet someone kept for this person, handed over by link (from 1.13.0) */}
+        <HandoverHost onNavigate={handleNavigate} />
+      </Suspense>
       </SharedProvider>
      </FamilyProvider>
     </WalletProvider>

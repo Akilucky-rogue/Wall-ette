@@ -197,19 +197,19 @@ services/geminiService.ts   # AI model integration
 
 ### Components
 ```
-components/Dashboard.tsx           # Main home screen
-components/TransactionHistory.tsx  # Transaction list
-components/NewEntry.tsx            # Add transaction form
-components/SpendAnalysis.tsx       # Analytics view
-components/IncomeInsights.tsx      # Income analysis
+components/home/Dashboard.tsx           # Main home screen
+components/vault/TransactionHistory.tsx  # Transaction list
+components/home/NewEntry.tsx            # Add transaction form
+components/pulse/SpendAnalysis.tsx       # Analytics view
+components/pulse/IncomeInsights.tsx      # Income analysis
 components/CategorySplit.tsx       # Category breakdown
-components/ImportStatement.tsx     # Bank statement import
-components/Profile.tsx             # User settings
-components/Navigation.tsx          # App navigation
-components/Auth.tsx                # Login/signup
-components/SecurityLock.tsx        # Session lock screen
-components/CurrencySelector.tsx    # Currency selection
-components/ExportReports.tsx       # Export functionality
+components/data/ImportStatement.tsx     # Bank statement import
+components/account/Profile.tsx             # User settings
+components/app/Navigation.tsx          # App navigation
+components/app/Auth.tsx                # Login/signup
+components/app/SecurityLock.tsx        # Session lock screen
+components/account/CurrencySelector.tsx    # Currency selection
+components/data/ExportReports.tsx       # Export functionality
 components/IgnoreRules.tsx         # Transaction filtering
 ```
 

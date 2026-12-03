@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import HomeBar from '../HomeBar';
+import HomeBar from '../home/HomeBar';
 import type { AppScreen } from '../../types';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';
 import Garden from '../ui/Garden';
 import { Avatar } from '../hub/common';
-import { ProfilesSheet } from '../ProfilesSheet';
+import { ProfilesSheet } from '../account/ProfilesSheet';
 import { useProfiles } from '../../context/ProfilesContext';
 import { useAuth } from '../../context/AuthContext';
 import { useFamily } from '../../context/FamilyContext';

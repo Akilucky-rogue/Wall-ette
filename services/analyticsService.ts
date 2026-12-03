@@ -296,7 +296,7 @@ export interface IncomeAnalysis {
 export const analyzeIncome = (
   transactions: Transaction[],
   now: Date = new Date(),
-  isPay: (t: Transaction) => boolean | null = t => (t.category === 'Salary' ? true : null)
+  isPay: (t: Transaction) => boolean | null = t => (t.category === 'Salary & Wages' || t.category === 'Salary' ? true : null)
 ): IncomeAnalysis => {
   const nowKey = monthKey(now);
   const windowStartKey = nowKey - 11;

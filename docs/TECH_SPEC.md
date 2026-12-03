@@ -35,8 +35,11 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
 
 ### 2.1 App shell & navigation
 - **Single-shell state machine** — `App.tsx` switches screens via an `AppScreen` enum; no router
-  library. Every screen is a `React.lazy` chunk, so the initial bundle stays lean
-  (largest lazy chunks: ImportStatement ~412 kB incl. parsers, pdf.js ~404 kB, SpendAnalysis ~47 kB).
+  library. Every screen but Home is a `React.lazy` chunk, and from 1.15.0 so are sign-in
+  (loaded only when signed out) and the hosts that work in the background (the family's and
+  shares' copies, a handed-over wallet), so the initial bundle stays lean (1.15.0: main
+  ~730 kB, Firebase ~517 kB; largest lazy chunks: ImportStatement ~501 kB incl. parsers and
+  readers, pdf.js ~459 kB, Hub ~77 kB).
 - **Product page (web only)** — visitors who aren't signed in see `components/Landing.tsx`
   (hero demo in `components/landing/StatementDemo.tsx`, screenshots in `public/landing/`, all
   sample data). "Sign in" sets `#signin` and shows the Auth screen, so Back returns to the page;
@@ -56,17 +59,25 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   links to its own pages, `PULSE_TRENDS`, `PULSE_CATEGORIES`, `PULSE_RECURRING` and
   `PULSE_HEALTH` (Insights; the same component with `page` set); they share the month through
   `components/pulseView.ts`, a small `useSyncExternalStore` store. Everything Pulse shows comes
-  from one pure analysis, `services/pulseAnalysis.ts` (§5, Pulse), drawn by `components/charts/`. Self is a hub (who you are, sign out) with `SELF_ACCOUNT`, `SELF_ALERTS`, `SELF_DATA`,
-  `SELF_APPEARANCE` and `SELF_ABOUT` (`Profile` with `page` set). Money moved sat under Your
-  data until 1.13.0; it is now a view of Vault (Entries | Flow | Money moved,
-  `components/VaultTabs.tsx`). Resources (1.13.0, `components/Resources.tsx`): `SELF_RESOURCES` lists the
+  from one pure analysis, `services/pulseAnalysis.ts` (§5, Pulse), drawn by `components/charts/`. Account (was Self) is a hub (who you are, sign out) with `SELF_ACCOUNT`, `SELF_ALERTS`,
+  `SELF_APPEARANCE` and `SELF_ABOUT` (`Profile` with `page` set). From 1.15.0 its links are
+  grouped as Your data (Accounts, Import, Export and reports, Restore from a backup),
+  Settings (Account and security, Alerts, Appearance, Membership), Help (Resources, About)
+  and a Danger zone (Clear all history, typed DELETE first; Delete account), drawn by
+  `components/account/AccountLinks.tsx`; the top bar's Account menu shows the first three.
+  `SELF_DATA` is gone: Payments from your apps and the banks set up are Import's
+  (`components/import/PaymentsOption.tsx`, `components/data/BankSetups.tsx`) and stay open
+  under Import's plan lock; budgets, the savings goal and the daily limit are Vault › Budget's.
+  Vault (1.15.0, `components/vault/VaultTabs.tsx`) is Entries · Cash flow · Budget · Net
+  worth · Review, one month shared by all (§5, The ledger); Story is one of Pulse's pages. Resources (1.13.0, `components/account/Resources.tsx`): `SELF_RESOURCES` lists the
   website's guides but its calculators (those are Home → Calculate), and `SELF_RESOURCE` shows
   the one chosen (`chooseResource` in `services/resources.ts`): a bank's statement steps with
   Import, the payment codes or money terms with a search, or the monthly budget sheet saved
   through `utils/exportFile.ts`. The steps, terms and sheet are the website's
   (`site/src/components/resources/catalog.ts`), kept the same by `scripts/check-resources.mjs`. Home opens `LEFT_TO_SPEND` (§5); the 12-month balance chart moved from Home to
-  Flow's Story (`components/BalanceTrend.tsx`, ending at the story's month).
-  `components/Navigation.tsx` lists the screens each tab owns, so a page keeps its tab lit. The screen container is keyed by screen and plays a
+  Story (`components/home/BalanceTrend.tsx`, ending at the story's month; Story is Pulse's
+  from 1.15.0).
+  `components/app/Navigation.tsx` lists the screens each tab owns, so a page keeps its tab lit. The screen container is keyed by screen and plays a
   motion-safe entrance: deeper pages slide in from the right, Back slides the other way, tabs
   rise into place (`motionFor` in `App.tsx`; tailwind `page-in`, `page-back`, `tab-in`).
 - **Splash & lock flow** — cold start on native boots into `SecurityLock` (biometric prompt)
@@ -204,7 +215,7 @@ Plain React context — no Redux/Zustand.
 
 | Service | Use |
 |---|---|
-| **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. Two-factor sign-in with an authenticator app (TOTP) is on from 1.8.0: TOTP switched on in Identity Platform's MFA settings (29 Nov 2026, 5 adjacent intervals; SMS stays off in the app), set up from Self → Account (`components/TwoFactorSheet.tsx`, `services/mfa.ts`: a verified email and a recent sign-in first, then a QR code or the key, then a code). No backup codes: someone who loses their authenticator app writes from the account's email and the owner removes the factor (`scripts/mfa-admin.mjs`). The Auth emulator doesn't do TOTP. |
+| **Authentication** | Email/password sign-in (Identity Platform). Email enumeration protection is **off** (20 Nov 2026), so Forgot Password can say when no account uses an address; sign-up already revealed that. Password policy, enforced by Firebase: 8+ characters with upper and lower case, a number and a symbol, for new passwords only (existing ones still sign in). Reset emails come from `noreply@wall-e-7a113.firebaseapp.com` through Firebase's own page. Two-factor sign-in with an authenticator app (TOTP) is on from 1.8.0: TOTP switched on in Identity Platform's MFA settings (29 Nov 2026, 5 adjacent intervals; SMS stays off in the app), set up from Self → Account (`components/account/TwoFactorSheet.tsx`, `services/mfa.ts`: a verified email and a recent sign-in first, then a QR code or the key, then a code). No backup codes: someone who loses their authenticator app writes from the account's email and the owner removes the factor (`scripts/mfa-admin.mjs`). The Auth emulator doesn't do TOTP. |
 | **Firestore** | Per-user data under `users/{uid}` (entries, settings, security log, consent record; from 1.9.0 the wallets of profiles you manage, `users/{uid}/profiles/{pid}`, laid out the same way; from 1.10.0 bank set-ups, `users/{uid}/bankProfiles/{id}`: how to read a bank's statements that Wall-ette can't read yet, layout only). Shared: Hub's (Splitz's) `hubGroups/` (1.7.0; from the 3 Dec 2026 review each group also has `repeats/`, costs it shares every month, and `nudges/`, reminders to settle up: docs/PLAN_REVIEW_3DEC.md) and from 1.9.0 `families/{id}` with `members/` and `months/` (what each member shares; see Family below; from 1.10.0 the family document's `budgets`, category → paise, set by its owner); from 1.13.0 `shares/{id}` with `data/` (the copy its owner's device writes) and `questions/`, and the owner's `users/{uid}/shareLog` and `shareKeys` (see Shared below); from 1.13.0 too a business profile's `invoices/` and `handovers/{code}` (see Profiles you manage below). From 1.6.0 a wallet's entries live in one document per month, `months/{YYYY-MM}` (see "Entries stored by month" in §5); up to 1.5.9 each entry was its own document in `transactions`. `persistentLocalCache` gives offline-first behavior with automatic sync. |
 | **Security rules** | `firestore.rules` — strict per-UID isolation; a user can only read/write their own subtree. Month documents must have a month id and only an `entries` map; once a wallet's settings say `entriesIn: 'moving'` or `'months'`, nothing can be added to or changed in its old `transactions` (read and delete stay open for the move). `firestore.indexes.json` leaves `months.entries` unindexed. Security log entries can be created and deleted by their owner (so account deletion erases them) but never edited. Families (1.9.0): members read the family; each account changes only its own member and its profiles' (name, share, first month) and writes only their months, at the level and from the month chosen; joining, removing, leaving and invites are the server's (`scripts/check-family-rules.mjs`, `check-profile-rules.mjs`). Shares (1.13.0): made, changed, opened and ended by the server only; the copy written by its owner only, at the share's level and within its months, in shape; read by its owner and, until its end, the one person who opened its link, who asks questions the owner answers; the owner's record and account keys read by the owner only (`scripts/check-shared-rules.mjs`). Profiles (1.13.0): a type's details only (`profileShape`); a business's invoices in shape (`invoiceShape`); hand-over links read by the account that made them, written by the server only. One shared read-only document, `config/app` (signed-in `get` only, edited in the console), holds app switches such as `androidMinVersionCode`, `plansLive` and, from the 3 Dec 2026 review, `childAccounts` (a parent can hand a child's wallet over to the child's own account). |
 | **Hosting** | Serves `dist/` as an SPA (`** → /index.html` rewrite). The self-hosted APK at `/downloads/wall-ette.apk` was removed on 19 Nov 2026. |
@@ -327,7 +338,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
     narration, then one narration containing the other (or a wallet entry with no payee). Rows
     whose references differ never match, so same-day payments of the same amount to different
     payees aren't swapped;
-  - Vault's duplicate cleaner (`components/DuplicateEntries.tsx`) groups imported rows by the
+  - Vault's duplicate cleaner (`components/vault/DuplicateEntries.tsx`) groups imported rows by the
     same key and never removes rows with stable ids (they're all real); typed entries are left
     alone. Tests and a before/after replay over real statements: `scripts/check-duplicates.mjs`;
   - opening-balance anchoring to the earliest statement (`openingBalanceAsOf`); a statement's
@@ -379,8 +390,8 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   are recurring charges expected from today to the end of the period (up to 7 days late still
   counts; weekly and fortnightly ones repeat). When this month's pay day has passed with no pay
   (a pay up to 5 days early counts), it covers today only. Checked by
-  `scripts/check-left-to-spend.mjs`; shown on Home (`components/LeftToSpendCard.tsx`) and on its
-  own page (`components/LeftToSpend.tsx`).
+  `scripts/check-left-to-spend.mjs`; shown on Home (`components/home/LeftToSpendCard.tsx`) and on its
+  own page (`components/home/LeftToSpend.tsx`).
 - **Pulse** (`services/pulseAnalysis.ts`, from 1.5.6) — one pure analysis of a month that every
   Pulse page, the hub's wallet and the statement report draw from: six months of money in and
   out; spending added up day by day; bills (fixed-cost categories, and payees that charge on a
@@ -413,7 +424,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   has (same id) are skipped and nothing is deleted. Every row is rebuilt field by field from
   the file, so only an entry's own fields come back; ids must be usable as Firestore document
   ids, and malformed rows or repeated ids are counted and left out. A sheet
-  (`components/RestoreBackupSheet.tsx`) says what will happen before anything is written:
+  (`components/data/RestoreBackupSheet.tsx`) says what will happen before anything is written:
   entries to add, entries already there, rows left out, and the settings, which are restored
   only when ticked (ticked by default for an empty wallet). Entries go in through
   `importTransactions`, settings through `restoreSettings` (budgets, goal and limit in the
@@ -426,7 +437,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   A rule that counts may carry a category (`PayeeRule.category`: a landlord's payments as Rent),
   which its payments show under. Nothing stored changes: an Edit saved without changing the
   category keeps the stored one (`categoryToStore`). After each import, and in Money moved, the
-  review (`components/ReviewPayees.tsx`) lists the payees still to review with a guess from the
+  review (`components/vault/ReviewPayees.tsx`) lists the payees still to review with a guess from the
   name (investment, rent or maintenance, software, family); a tap saves the rule. While
   payments to review are a quarter or more of a month's spending, Pulse doesn't compare that
   month with the one before (`PulseResult.review`). Checked by `check-spend` and `check-pulse`.
@@ -492,6 +503,64 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   sorted as your own account whose other side isn't in Wall·ette, by payee, with Import);
   and Matched (`matchedPairs`: transfers between your accounts and reversals, both sides and
   the bank reference). `scripts/check-reconcile.mjs`.
+- **The ledger** (1.15.0, `services/ledger/`; the owner's booking framework, docs: "Plan 1.15
+  ledger and reports") — every entry is booked as balanced postings (`bookWallet` in
+  `wallet.ts` → `WalletBook`: accounts, postings, events, entries and the chart; `engine.ts`
+  checks Dr = Cr and the invariants) from the framework's templates (`templates.ts`: Inflow,
+  Outflow, Transfer, Adjustments) and accounts (Asset, Liability, Clearing). Categories are
+  its fields (`fields.ts`; 1.14's names read as fields through `legacy.ts`, and people's own
+  fields sit under a group, `ownFields.ts`). Unsorted money waits in Clearing (Unsorted
+  Inflow/Outflow, neither income nor spending) and the reports say Provisional; a refund
+  reduces its category; a card's spending books at the swipe and its bill is a transfer; an
+  EMI waits in Clearing: Loan Payments for the lender's split (after 45 days the schedule's,
+  Estimated); income is booked gross, its TDS a tax credit. What the person decides is one
+  document per wallet, `settings/ledger` (`ledgerSettings.ts`): clearings (Review's answers
+  and matches), cash counts, values (Update values), the budget plan, the months' close log,
+  loans' and deposits' terms, a lender's years, a CAS's holdings and the TDS typed or read for
+  a year; a backup carries it, and a hand-over moves it with the wallet. Checked by
+  `check-ledger` (the framework's 36 Booking Examples first) and `check-ledger-wallet`
+  (balances to the paisa and the net worth bridge on 300 random wallets).
+- **Vault's reports** (1.15.0, `services/ledger/reports.ts`, `budget.ts`, `statements.ts`;
+  `components/vault/`) — one month for Entries, Cash flow, Budget, Net worth and Review.
+  `cashFlow`: money in and spending by line, where the surplus went, and whether the closing
+  ties to the bank statements (`statementTies`). `netWorth` and `worthBridge`: opening +
+  surplus + realised and unrealised gains + opening adjustments = closing, each line with how
+  it's known (statement, estimate, at prices) and its day; `assetMix`. `budgetReport`: the
+  plan's groups (fixed ones Paid or Due), category limits, alerts at 90% and over the pace,
+  suggestions (`planFromBudgets` reads 1.14's budgets). `monthState`: Closed when every
+  account's statements reach the month's end (Reopen is logged), Reopened, Revised. Printed
+  Cash Flow, Budget and Net Worth statements (`components/vault/printStatement.ts`: a print
+  tab on the web, a file to share on phones). `check-report`, `check-cashflow`.
+- **Documents** (1.15.0, `services/documents/`) — read on the device at Import, only their
+  numbers kept: card statements (HDFC Bank, ICICI Bank, SBI Card, Axis Bank; the card is an
+  account and its bill pairs with the bank's payment), lenders' statements and interest
+  certificates (HDFC Bank, SBI, ICICI Bank, LIC HFL, others read the same way; each row splits
+  the EMI it matches), CAS (CAMS and KFintech; NSDL; CDSL; each kind of holding valued as a
+  whole on its day, its units kept for prices) and the AIS (the year's TDS by kind). Built
+  from public layouts and checked on made-up copies (`check-documents`).
+- **Prices** (1.15.0, `services/prices/`) — fetched on each phone once a day, never saved to
+  the cloud: AMFI's NAVAll and BSE's daily file (whole-market files, nothing about what's held),
+  and for a fund's 13 months of month-end NAVs `mf.captnemo.in`, by ISIN, about once a month
+  (`historyWanted`). The web, which can't read AMFI's or BSE's files, asks `mf.captnemo.in`
+  for each fund once a day and leaves shares at the CAS's value. Data saver fetches no
+  whole-market file. What a CAS's units gained or lost since its day books as unrealised
+  gains (Estimated, never cash flow). `check-prices`.
+- **Family and Shared in Vault** (1.15.0, `components/vault/vaultScope.ts`, `household.ts`,
+  `services/ledger/snapshots.ts`) — Vault's top bar: Personal | Family | Shared (only those
+  there are). Cash flow, Budget and Net worth then show the household's or a sharer's
+  statements, read only; Entries and Review stay each person's own (`OwnOnly`). For a share
+  of every account the owner's device writes each month's `s_YYYY-MM` (`monthStatements`: net
+  worth; from Summary up, cash flow and budget) and, at Every entry, each financial year's
+  `tx_YYYY` (`ledgerTaxPack`). Each family member's month carries `st` (`memberStatements`:
+  cash flow, spending by budget line, Family Support to and from the household, and net
+  worth only when the member's `worth` switch is on); `householdMonth` adds them up with
+  moves between members taken out. The rules check both shapes.
+- **Tax pack and Books from the ledger** (1.15.0, `services/ledger/taxYear.ts`,
+  `yearBooks.ts`) — `ledgerTaxPack`: income gross, TDS by kind with its source (the AIS, typed
+  for the year in Update values › TDS for a year, or on the entry), home loan interest and
+  principal apart, gains on what was sold, deductions by field. A business's or an HUF's
+  money to or from its owner's own account is Capital Introduced or Drawings, and Books'
+  figures (`ledgerYearBooks`) and an HUF's tax pack read from the ledger.
 - **Feature screens** — Pulse (a hub and pages: Trends, Categories, Recurring with price rises,
   Insights, with "Ask Wall-ette" marked coming soon), Category Split (interactive SVG donut with merchant drill-down), Income
   Insights (Flow), Left to spend, Rewind (lifetime timeline) with exportable "Wall·ette
@@ -500,7 +569,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   signing out (which clears this device's copy, `services/session.ts`), the entries come from
   the cloud: a few seconds for thousands of them. `walletLoaded` (WalletContext) is false until
   the first snapshot with entries in it, or the server's answer; until then Home and Vault show
-  "Getting your wallet" (`components/WalletArriving.tsx`), never "Start your wallet" or an
+  "Getting your wallet" (`components/app/WalletArriving.tsx`), never "Start your wallet" or an
   empty Vault. After signing in, `WalletProvider` mounts under the welcome splash and stays
   mounted into the app, so the entries start arriving two seconds sooner. User Timing marks
   (`utils/timing.ts`: `signin:done`, `wallet:listen`, `wallet:arrived`, `wallet:shown`) time
@@ -524,7 +593,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   the Firestore emulator: the rules, whole-entry saves, two devices, the move to the paisa) and
   in Chrome against the emulators: a 2,700-entry wallet moved and shown in about 2 s, then on a
   new device in 0.3 s (3.1 s before), or 0.9 s (10.7 s before) at a quarter of the CPU.
-- **Bank accounts** (1.6.0, `components/BankAccounts.tsx`, Self → Your data) — each account
+- **Bank accounts** (1.6.0, `components/home/BankAccounts.tsx`, Self → Your data) — each account
   Wall-ette has read a statement from (`accounts` in settings, from 1.5.9) with its balance:
   its opening balance plus its entries (`services/accounts.ts` `accountSummaries`). Rows
   imported before 1.5.9 count in the account that took over the opening balance from then,
@@ -533,7 +602,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Vault filtered to it (`utils/vaultAccount.ts`); Vault's filters offer every account once
   entries are in more than one place. Checked by `check-accounts`.
 - **Accounts and Cash** (1.8.0, the same screen, now "Accounts") — accounts are added by hand
-  too (`components/AccountSheets.tsx`: bank, last four digits, a name, what it holds today;
+  too (`components/home/AccountSheets.tsx`: bank, last four digits, a name, what it holds today;
   the first seven banks named as their statement readers name them, so a later statement
   joins the account), named, archived (kept, out of pickers and Home) or removed while empty.
   Cash is an account (`cash` in `accounts`, `added`, `counted`): from the day it's counted,
@@ -555,7 +624,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   `notPaired`. The name you give Wall-ette is `profileName` in settings. Essential holds one
   bank account; Cash is on every plan. Checked by `check-accounts`, `check-own-transfers`,
   `check-spend` and `check-notifications`.
-- **Set-up** (1.8.0, `components/Onboarding.tsx`, `components/SetupHost.tsx`,
+- **Set-up** (1.8.0, `components/app/Onboarding.tsx`, `components/app/SetupHost.tsx`,
   `services/onboarding.ts`) — a new member's empty wallet gets eight short steps after the
   account is created: Welcome (what stays private), You (a name, `profileName`, and the
   currency shown), Your money (bank accounts and Cash, the sheets from Accounts), Bring it in
@@ -570,14 +639,14 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   record gets the steps; a wallet with entries, accounts, budgets, a goal or rules and no
   record is a member from before 1.8.0, recorded as `existing`. The record is `onboarding:
   { version, done, at, existing?, listDismissed? }` in settings, so it shows once per account
-  on any device. Home then shows Getting started (`components/GettingStarted.tsx`: accounts,
+  on any device. Home then shows Getting started (`components/home/GettingStarted.tsx`: accounts,
   entries, the month, the lock where the phone can, two-factor, Hub, the family), or New in Wall·ette for
   existing members (name your accounts, Cash, two-factor, from 1.9.0 the family); each item is done when the wallet
   shows it, and the card goes when all are done or on Hide. Your name is also in Self →
   Account and security. Checked by `check-onboarding` and `check-left-to-spend`, and against
   the emulators (a new account gets the steps; a member from before, also on a new device,
   never does).
-- **Account cards** (1.9.0, `components/AccountCards.tsx`) — with more than one account,
+- **Account cards** (1.9.0, `components/home/AccountCards.tsx`) — with more than one account,
   Home's wallet is a stack: all accounts on top, each account and Cash behind it (their
   edges show at the right, smaller), each in its own deep shade (from the account's key,
   so it follows the account, never its place; Cash khaki; the first card the theme's).
@@ -590,7 +659,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Vault on it, and the period switch is shared. The strip of account chips is gone. One account keeps the one card.
 - **Family** (1.9.0, Home's third mode: Personal · Family · Hub; `components/family/`,
   `context/FamilyContext.tsx`, `services/familyStore.ts`, `services/familyShare.ts`,
-  `components/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10
+  `components/app/FamilyShareHost.tsx`, docs/PLAN_1.9.0.md) — one family per account, up to 10
   accounts, started by its owner, joined with a link (`/app/family/<CODE>`, 14 days, reused
   while a week is left). Each member chooses what the family sees (Nothing, monthly totals,
   every entry) and from which month (this one, 3 or 12 back). `FamilyShareHost` writes the
@@ -605,7 +674,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   `check-family-rules`, `check-family-share` and the emulator runs.
 - **Shared** (from 1.13.0, Home's third mode: Personal · Family · Shared; `components/shared/`,
   `context/SharedContext.tsx`, `services/shareTypes.ts`, `services/shareStore.ts`,
-  `services/sharedCopy.ts`, `services/shareInvites.ts`, `components/SharedHost.tsx`,
+  `services/sharedCopy.ts`, `services/shareInvites.ts`, `components/app/SharedHost.tsx`,
   `functions/src/shared.ts`; docs: Plan Shared, profiles and money terms §3) — letting someone
   (a CA, an adviser, family) see part of your money, read-only. Up to 3 shares an account
   (waiting or opened). The owner chooses who it's for, how much they see (Balances, Summary,
@@ -654,7 +723,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   300 random wallets in `check-shared-copy`). Checked by `check-shared`, `check-shared-copy`,
   `check-shared-rules`, `check-shared-server`, `check-tax-pack` and `check-app-links`.
 - **Profiles you manage** (1.9.0, `context/ProfilesContext.tsx`, `services/profileStore.ts`,
-  `components/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
+  `components/account/ProfilesSheet.tsx`) — up to 5 wallets inside the account for family who don't
   sign in (`users/{uid}/profiles/{pid}`: `name`, and `settings/preferences` and `months/` as a
   wallet). `WalletProvider` takes the profile and is mounted again on a switch (Home's chip;
   kept on the device as `activeProfile_<uid>`); the month store takes the wallet's path; the
@@ -670,7 +739,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   chosen) or an HUF's (`karta`); the rules (`profileShape`) take each type's details only.
   Whose wallet picks the type first (`ProfileEditor`), shows each one's line and opens its
   details, where the type can change; only family members' join the household. A business's
-  or an HUF's wallet has Books on Home in place of Left to spend (`components/Books.tsx`,
+  or an HUF's wallet has Books on Home in place of Left to spend (`components/vault/Books.tsx`,
   `services/books.ts`): by financial year, on a cash basis, a business's profit and loss
   (receipts by category, other income, expenses less refunds; GST, TDS and income tax paid
   kept out as taxes), cash flow (from the work, investments, capital introduced, drawings,
@@ -688,10 +757,10 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   (`moved: 'owner'`), and "my account" money in a business is the owner's unless it's a move
   inside it (`sharedCopy.ts natureIn`, nature `owner` in Shared too). A business that bills
   clients keeps invoices (`users/{uid}/profiles/{pid}/invoices/{id}`, `services/invoices.ts`,
-  `invoiceStore.ts`, `components/Invoices.tsx`; the rules' `invoiceShape`): owed and late,
+  `invoiceStore.ts`, `components/data/Invoices.tsx`; the rules' `invoiceShape`): owed and late,
   paid by an entry suggested by amount and client or by hand, cancelled, as CSV. A family
   member's profile can be handed over to their own account (`services/handover.ts`,
-  `components/HandoverSheets.tsx`, `functions/src/handover.ts`): a link
+  `components/account/HandoverSheets.tsx`, `functions/src/handover.ts`): a link
   `/app/handover/<CODE>` (14 days, one person; `handovers/{code}`, server-written, read by
   the account that made it) taken by an account whose own wallet is empty moves the wallet's
   months and settings to it (`takenPreferences`: the wallet's own settings, the account's
@@ -720,7 +789,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   every other notification is dropped unread, and the manifest asks Android 12+ for alerting
   and silent notifications only. `PaymentAlertsPlugin` ("PaymentAlerts") gives the app their
   status, the access screen, the notices and shared text; `services/paymentAlertsBridge.ts`
-  wraps it (nothing on the web). `components/PaymentIntake.tsx` runs while the app is open and
+  wraps it (nothing on the web). `components/data/PaymentIntake.tsx` runs while the app is open and
   unlocked, on start and on each kept notice: `services/paymentAlerts.ts` reads each one
   (payment-app phrases, or the bank-alert reader from `feature/sms-capture`) and
   `services/captured.ts` `planIntake` adds sure ones (Undo for 8 s), keeps the rest for "Add
@@ -775,11 +844,11 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   build on every push to `main`, an upload to TestFlight when a push to `beta` raises versionCode, and on demand a signed archive (`scripts/ios-signing.py`
   sets manual signing on the app target only) uploaded to App Store Connect with the API key.
   `PrivacyInfo.xcprivacy` declares UserDefaults and file timestamps, no tracking.
-- **Importing in five steps** (1.6.0, `components/ImportStatement.tsx`) — Format (PDF or
+- **Importing in five steps** (1.6.0, `components/data/ImportStatement.tsx`) — Format (PDF or
   Excel; picking one opens the file picker for it), Statement, Balance check, Categories,
   Summary, with a step bar. The balance check's status and the categories' status are shown
   apart, and both are labelled on the receipt. From 1.10.0 the screen is in parts:
-  `components/ImportStatement.tsx` lays out the steps, `components/import/useImport.ts` holds
+  `components/data/ImportStatement.tsx` lays out the steps, `components/import/useImport.ts` holds
   the state and what each step does, and each step's screen has its own file in
   `components/import/` (`ChooseStatement`, `ReviewBalance`, `ReviewCategories`, `EditRow`,
   `ReviewFooter`, `ImportSummary`; shared pieces in `parts.tsx`; your own bank's set-up in
@@ -795,7 +864,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   rest. Payees are grouped by the name shown (`byLabel` with `prettyMerchant`), so one payee's
   NEFT and RTGS narrations are one stream, and the Other category joins the pool, so no name
   appears twice (`scripts/check-spend.mjs`).
-- **Notifications** (from 1.5.6) — the bell on Home (`components/NotificationCenter.tsx`).
+- **Notifications** (from 1.5.6) — the bell on Home (`components/home/NotificationCenter.tsx`).
   `services/notifications.ts` builds them on the device from data the app already has:
   failed unlock attempts from the security log (`services/securityLog.ts` reads the latest 30;
   a wrong password followed within 5 minutes by an unlock is a typo and left out), categories
@@ -811,7 +880,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   answers don't change. Checked by `scripts/check-notifications.mjs`.
 - **Phone notifications** (from 1.5.6, Android, off until switched on in Self → Alerts and
   limits) — `services/phoneNotifications.ts` plans them, `services/phoneNotifier.ts` posts
-  them, `components/PhoneNotifications.tsx` re-plans 2.5 s after the wallet changes. Bills: a
+  them, `components/app/PhoneNotifications.tsx` re-plans 2.5 s after the wallet changes. Bills: a
   reminder at 18:00 the evening before a recurring charge is due (09:00 that day once the
   evening has passed), for the next 7 days, at most 8; each re-plan replaces the waiting ones,
   so a paid or stopped bill loses its reminder. Alerts: the bell's budget and daily-limit notes,
@@ -841,7 +910,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
 | Invite links (App Links, from 1.8.0) | `https://wall-ette.com/app/join/<CODE>` opens the app straight away when it's installed: an `android:autoVerify="true"` intent filter for that path, and `android/assetlinks.json` served at `wall-ette.com/.well-known/assetlinks.json` (`scripts/build-hosting.mjs` copies it; firebase.json no longer leaves out dot folders) naming `com.wallette.app` with the SHA-256 of Play's app signing keys (three: the key is "Quantum-ready") and the upload key, and `com.wallette.app.test` with the PC's debug key (read from Firebase's Android app and the debug keystore, 29 Nov 2026). From 1.9.0 the same filter takes `https://wall-ette.com/app/family/<CODE>`, a family link (`services/familyInvites.ts` `familyCodeFrom`). The `wallette://join/` filter stays for older links; Capacitor's `appUrlOpen` hands a Hub link to `services/hubInvites.ts` and a family link to the family page. A new signing key means a new fingerprint here and a hosting deploy. Checked by `scripts/check-app-links.mjs`; on a phone, `adb shell pm get-app-links com.wallette.app`. **iPhone (from 1.13.0, Universal Links):** `App.entitlements` asks for `applinks:wall-ette.com`, and `ios/apple-app-site-association` (served at `/.well-known/apple-app-site-association` as JSON, copied by `build-hosting.mjs`) names `2FX9LY64Z7.com.wallette.app` for `/app/join/*` and `/app/family/*` only; the same `appUrlOpen` path reads them. The upload run checks the profile allows Associated Domains and the file's team is `APPLE_TEAM_ID` (docs/IOS.md) |
 | Phone notifications | `@capacitor/local-notifications` (from 1.5.6): one channel, "Bills and budgets" (importance default, private on the lock screen), the status-bar icon `res/drawable/ic_stat_wallette.xml`. Inexact alarms only (`isExactNotification: false`); the manifest removes the plugin's `SCHEDULE_EXACT_ALARM`, so Android never shows the "Alarms & reminders" screen. `POST_NOTIFICATIONS` is asked for when the switch in Self → Alerts and limits is turned on |
 | Versioning | versionCode 22 · versionName 1.9.0 (1.5.9, versionCode 17, never went to Play), set only in `android/app/build.gradle`; `vite.config.ts` reads both into `__APP_VERSION__`/`__APP_BUILD__` for the web code (and stops the build if they're missing) |
-| Updates | Google Play in-app updates (`services/appUpdates.ts`; rules in `services/appUpdatePolicy.ts`), checked each time the main screen appears and when the app comes back to the front after 15 minutes. **From 1.10.0 every update Play offers is required:** Google's full-screen update, a blocking "Time to update" screen if the user backs out (the store page when the full-screen update can't start), and a restart before use once one has downloaded. It only blocks when Play actually offers an update, so offline phones, a staged rollout and copies not from Play fail open. Builds up to 1.9.0 still go by `config/app.androidMinVersionCode` (or in-app update priority 4+), so raising it is how they're made to update; 1.10.0 no longer reads it. Each check records what Play answered (`finding`: latest, available, downloading, ready, not-from-play, not-allowed, unavailable), which Account → About's **Check for updates** shows. While the app is closed, `UpdateCheckJob.java` (a persisted JobScheduler job, every 12 hours with a connection) asks Play itself and posts "Update Wall-ette" once per new versionCode, opening the Play page; it takes it back once nothing is newer. Debug and test builds can fake Play's answer (`--ei fakeUpdate <code>` on `am start`, then `cmd jobscheduler run -f <package> 7310`). Notification permission (Android 13+) is asked once, after "What's new" (`components/NotifyAskSheet.tsx`), and Account → Alerts → App updates asks on request. The web app compares its build id (`__WEB_BUILD__`) with `/app/version.json` (written by `vite.config.ts`, served `no-cache`) at start, on focus and every 30 minutes, and covers a tab from before a deploy with a Reload screen (`services/webVersion.ts`). "What's new" (`services/releaseNotes.ts`) shows once after an update, never on a new install. **iPhone (from 1.13.0):** no in-app updates, so `checkAppStore()` asks Apple's lookup (native `CapacitorHttp`, `country=in`) which version the App Store lists; a newer one gets the same blocking screen, whose button opens the App Store page (the id from the lookup), unless it needs a later iOS than the phone has (`planAppStore`; the iOS version comes from the user agent, which WebKit freezes at 18.6+ from iOS 26, so a minimum above that never blocks). Findings add `not-on-store` (TestFlight before the App Store release) and `needs-newer-ios`. iPhones get no update notifications (the App Store updates apps itself), so neither the notification ask nor Alerts → App updates shows there. Checklist: `docs/PLAY_SUBMISSION.md` §9; tests: `scripts/check-app-updates.mjs`, harness `update-check.cjs` |
+| Updates | Google Play in-app updates (`services/appUpdates.ts`; rules in `services/appUpdatePolicy.ts`), checked each time the main screen appears and when the app comes back to the front after 15 minutes. **From 1.10.0 every update Play offers is required:** Google's full-screen update, a blocking "Time to update" screen if the user backs out (the store page when the full-screen update can't start), and a restart before use once one has downloaded. It only blocks when Play actually offers an update, so offline phones, a staged rollout and copies not from Play fail open. Builds up to 1.9.0 still go by `config/app.androidMinVersionCode` (or in-app update priority 4+), so raising it is how they're made to update; 1.10.0 no longer reads it. Each check records what Play answered (`finding`: latest, available, downloading, ready, not-from-play, not-allowed, unavailable), which Account → About's **Check for updates** shows. While the app is closed, `UpdateCheckJob.java` (a persisted JobScheduler job, every 12 hours with a connection) asks Play itself and posts "Update Wall-ette" once per new versionCode, opening the Play page; it takes it back once nothing is newer. Debug and test builds can fake Play's answer (`--ei fakeUpdate <code>` on `am start`, then `cmd jobscheduler run -f <package> 7310`). Notification permission (Android 13+) is asked once, after "What's new" (`components/app/NotifyAskSheet.tsx`), and Account → Alerts → App updates asks on request. The web app compares its build id (`__WEB_BUILD__`) with `/app/version.json` (written by `vite.config.ts`, served `no-cache`) at start, on focus and every 30 minutes, and covers a tab from before a deploy with a Reload screen (`services/webVersion.ts`). "What's new" (`services/releaseNotes.ts`) shows once after an update, never on a new install. **iPhone (from 1.13.0):** no in-app updates, so `checkAppStore()` asks Apple's lookup (native `CapacitorHttp`, `country=in`) which version the App Store lists; a newer one gets the same blocking screen, whose button opens the App Store page (the id from the lookup), unless it needs a later iOS than the phone has (`planAppStore`; the iOS version comes from the user agent, which WebKit freezes at 18.6+ from iOS 26, so a minimum above that never blocks). Findings add `not-on-store` (TestFlight before the App Store release) and `needs-newer-ios`. iPhones get no update notifications (the App Store updates apps itself), so neither the notification ask nor Alerts → App updates shows there. Checklist: `docs/PLAY_SUBMISSION.md` §9; tests: `scripts/check-app-updates.mjs`, harness `update-check.cjs` |
 
 **iOS (parked):** `npm run ios` + `patch-ios.ps1` prepare the Xcode project; a manual-trigger
 GitHub Actions workflow (`ios-build.yml`) produces an unsigned IPA on free macOS runners for
@@ -895,15 +964,19 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
 ```
 /
 ├── App.tsx                # Shell: screen switch, gestures, lock, back handling
-├── components/            # Screens + UI (lazy-loaded)
-├── context/               # AuthContext, WalletContext
-├── services/              # firebase, parsers (idfcParser, bankPdfLayouts, IDFCBankParser), analytics, insights, mfa
+├── components/            # Screens + UI by area (1.15.0): account, app, data, home, pulse, vault,
+│                          #   family, hub, import, review, shared, ui, charts
+├── context/               # AuthContext, WalletContext, Profiles, Family, Shared
+├── services/              # firebase, parsers, analytics, stores; ledger/ (books and reports),
+│                          #   documents/ (card, lender, CAS and AIS readers), prices/
+├── functions/             # Cloud Functions (plans, Hub, family, shares, hand-overs)
+├── site/                  # wall-ette.com (the website); scripts/build-hosting.mjs adds the web app at /app
 ├── utils/                 # theme engine, biometric, exportFile, log, currencyUtils
 ├── public/                # favicon, terms.html, privacy.html (deployed statics)
 ├── android/               # Capacitor Android project (signing via key.properties / upload.properties)
-├── ios/                   # Capacitor iOS project (parked)
-├── .github/workflows/     # ios-build.yml (manual, unsigned IPA)
-├── scripts/               # Dev tools: parser debugging, icon generation
+├── ios/                   # Capacitor iOS project (from 1.11; docs/IOS.md)
+├── .github/workflows/     # ios-build.yml (check builds on main; TestFlight uploads from beta)
+├── scripts/               # check-*.mjs (the checks), build and admin tools
 ├── docs/                  # Living docs (this file) + docs/archive/ for historical reports
 ├── private/               # NEVER committed: statements, keystore, old builds
 └── ship.ps1               # Old release pipeline, retired for now (§7)

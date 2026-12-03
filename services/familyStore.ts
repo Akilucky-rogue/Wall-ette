@@ -16,6 +16,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { asFamilyBudgets } from './familyBudgets';
+import type { MemberStatements } from './ledger/snapshots';
 
 /** As the rules and the server have them (functions/src/family.ts). */
 export const LIMITS = { members: 10, memberName: 40, familyName: 60, categories: 60, entries: 3000, monthsBack: 12 } as const;
@@ -44,6 +45,8 @@ export interface FamilyMember {
   share: Share;
   /** The first month shared, YYYY-MM. */
   shareFrom: string;
+  /** From 1.15.0: their net worth is in the household's (Vault › Family), off by default. */
+  worth?: boolean;
   joinedAt: string;
   updatedAt?: string;
 }
@@ -75,6 +78,13 @@ export interface FamilyMonth {
   household: number;
   byCategory: Record<string, number>;
   entries?: FamilyEntry[];
+  /**
+   * From 1.15.0: the month's cash flow and spending by budget line from the
+   * member's ledger, what moved between them and the household, and (with
+   * their family net worth switch on) their net worth (services/ledger/
+   * snapshots.ts), for Vault › Family.
+   */
+  st?: MemberStatements;
   updatedAt: string;
 }
 
@@ -144,7 +154,7 @@ export const updateMe = (
   db: Firestore,
   familyId: string,
   uid: string,
-  changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom'>>,
+  changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom' | 'worth'>>,
 ): Promise<void> => updateMember(db, familyId, uid, changes);
 
 /** Your member, or a profile's you manage (its key). */
@@ -152,9 +162,9 @@ export async function updateMember(
   db: Firestore,
   familyId: string,
   memberId: string,
-  changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom'>>,
+  changes: Partial<Pick<FamilyMember, 'name' | 'share' | 'shareFrom' | 'worth'>>,
 ): Promise<void> {
-  const next: Record<string, string> = { updatedAt: stamp() };
+  const next: Record<string, string | boolean> = { updatedAt: stamp() };
   if (changes.name !== undefined) {
     const name = cut(changes.name, LIMITS.memberName);
     if (!name) throw new Error('Add your name.');
@@ -162,6 +172,7 @@ export async function updateMember(
   }
   if (changes.share !== undefined) next.share = changes.share;
   if (changes.shareFrom !== undefined) next.shareFrom = changes.shareFrom;
+  if (changes.worth !== undefined) next.worth = changes.worth;
   await updateDoc(doc(familyDoc(db, familyId), 'members', memberId), next);
 }
 
@@ -185,7 +196,7 @@ export async function myMonthDocs(db: Firestore, familyId: string, uid: string):
  * the months before their first month, and the entries when it's totals now.
  * Works from any device and whichever wallet is open, so sharing less never
  * waits; sharing more waits for the member's own wallet to be open, which
- * writes the months (components/FamilyShareHost.tsx).
+ * writes the months (components/app/FamilyShareHost.tsx).
  */
 export async function trimShared(db: Firestore, familyId: string, member: string, share: Share, shareFrom: string): Promise<void> {
   for (const m of await myMonthDocs(db, familyId, member)) {
@@ -260,6 +271,21 @@ export function listenMembers(
 }
 
 /** What the members share of one month (YYYY-MM). */
+/** Every member's months from `from` (YYYY-MM) on, for Vault › Family's statements and their trend. */
+export function listenMonthsFrom(
+  db: Firestore,
+  familyId: string,
+  from: string,
+  onMonths: (months: FamilyMonth[]) => void,
+  onError?: (e: Error) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(familyDoc(db, familyId), 'months'), where('month', '>=', from)),
+    snap => onMonths(snap.docs.map(d => d.data() as FamilyMonth)),
+    e => onError?.(e),
+  );
+}
+
 export function listenMonth(
   db: Firestore,
   familyId: string,

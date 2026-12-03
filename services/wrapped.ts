@@ -1,6 +1,6 @@
 /**
  * Wall·ette Wrapped: one year of a wallet, as the story in Rewind and the
- * card it shares (components/WrappedStory.tsx, utils/wrappedCard.ts).
+ * card it shares (components/home/WrappedStory.tsx, utils/wrappedCard.ts).
  *
  * Money figures come from `counted` (entries with money moved left out, under
  * the category each reads as), so Wrapped agrees with Pulse and Home. The

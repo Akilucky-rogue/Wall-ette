@@ -27,7 +27,7 @@ export async function listBankProfiles(db: Firestore, uid: string): Promise<Bank
   return snap.docs.map(d => asBankProfile(d.id, d.data())).filter((p): p is BankProfile => p !== null).sort(latestFirst);
 }
 
-/** The same, kept up to date (Your data's list). */
+/** The same, kept up to date (Import's list). */
 export function listenBankProfiles(
   db: Firestore,
   uid: string,

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppScreen } from '../../types';
-import ReviewPayees from '../ReviewPayees';
+import ReviewPayees from '../vault/ReviewPayees';
 import { ReceiptCard, ImportSteps } from './parts';
 import type { ImportModel } from './useImport';
 
@@ -18,11 +18,19 @@ const ImportSummary: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen) 
             <section aria-labelledby="review-title">
                 <h3 id="review-title" className="font-display text-[20px] font-bold text-premium-charcoal px-1">What were these payments?</h3>
                 <p className="text-muted-taupe text-[13px] leading-relaxed mt-1 mb-4 px-1">
-                    {toReviewAfter.length === 1 ? 'One payee' : `${toReviewAfter.length} payees`} in this statement {toReviewAfter.length === 1 ? 'is a transfer' : 'are transfers'} Wall-ette can't name. They count as spending until you say what they were; your answer covers every payment to that payee, now and in later statements.
+                    {toReviewAfter.length === 1 ? 'One payee' : `${toReviewAfter.length} payees`} in this statement {toReviewAfter.length === 1 ? 'is a transfer' : 'are transfers'} Wall-ette can't name. Until you say what they were, they wait apart, neither spending nor income; your answer covers every payment to that payee, now and in later statements.
                 </p>
                 <ReviewPayees onlyIds={importedIds} first={5} />
             </section>
         )}
+        {/* Credits from payees nothing goes to (1.15.0): neither income nor spending until sorted */}
+        <ReviewPayees
+            direction="in"
+            onlyIds={importedIds}
+            first={5}
+            title="Money in to sort"
+            note="Credits from payees Wall-ette can't name. One answer covers every credit from the payee."
+        />
 
         <div className="flex gap-3">
             <button

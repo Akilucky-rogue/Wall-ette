@@ -202,6 +202,9 @@ export function categorizeNarration(description: string, type: RowDirection): Ca
   return 'Other';
 }
 
+/** The category of the shop, app or biller a narration names (services/brands.ts), or null. */
+export const brandCategory = (narration: string): string | null => brandOfNarration(narration)?.category ?? null;
+
 /**
  * The shop, app or biller a narration names (services/brands.ts). A
  * narration of one field is a name on its own (a payment app's "Blue Tokai

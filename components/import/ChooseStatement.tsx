@@ -3,8 +3,15 @@ import { AppScreen } from '../../types';
 import { Mascot } from '../ui/Brand';
 import { ReceiptCard, ImportSteps } from './parts';
 import type { ImportModel } from './useImport';
+import PaymentsOption from './PaymentsOption';
+import BankSetups from '../data/BankSetups';
 
-/** The first two steps: the format, then the statement (with a locked PDF's password, and what earlier imports did). */
+/**
+ * The first two steps: the format, then the statement (with a locked PDF's
+ * password, and what earlier imports did). The formats come with Payments
+ * from your apps and, once there is one, the banks set up for statements
+ * Wall-ette can't read yet (both Account › Your data's until 1.15.0).
+ */
 const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen) => void }> = ({ m, onNavigate }) => {
   const { chooseFormat, error, fileInputRef, format, formatAmount, handleDropAreaClick, handleFileSelect, importReceipts, locked, pdfPassword, reimportHint, setFormat, setPdfPassword, unlockPdf } = m;
   return (
@@ -36,7 +43,7 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
                 </p>
                 <div className="space-y-3 mb-2">
                     {([
-                        ['PDF', 'picture_as_pdf', 'PDF statement', "The one your bank emails or lets you download. Password-locked PDFs are fine. A bank Wall·ette doesn't know yet is set up once."],
+                        ['PDF', 'picture_as_pdf', 'PDF statement', "The one your bank emails or lets you download, a credit card's, a loan's statement or interest certificate, or your CAS. Password-locked PDFs are fine. A bank Wall·ette doesn't know yet is set up once."],
                         ['Excel', 'table_view', 'Excel or CSV statement', "An .xlsx, .xls or .csv file from your net banking. A bank Wall·ette doesn't know yet is set up once."],
                     ] as const).map(([f, icon, title, sub]) => (
                         <button
@@ -54,6 +61,7 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
                             <span className="material-symbols-outlined text-[20px] text-muted-taupe" aria-hidden="true">chevron_right</span>
                         </button>
                     ))}
+                    <PaymentsOption onNavigate={onNavigate} />
                 </div>
             </>
         ) : (
@@ -103,8 +111,8 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
                 </p>
                 <p className="text-muted-taupe text-xs mt-1 leading-relaxed">
                     {locked.wrong
-                        ? "That password didn't open it. The email the statement came with usually says what to use, often your customer ID or date of birth."
-                        : 'Enter the password your bank set for it. Wall-ette uses it only to open this file and never saves it.'}
+                        ? "That password didn't open it. The email the statement came with usually says what to use, often your customer ID or date of birth; a CAS's is usually your PAN."
+                        : 'Enter the password it came with. Wall-ette uses it only to open this file and never saves it.'}
                 </p>
                 <div className="flex gap-2 mt-3">
                     <input
@@ -157,6 +165,8 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
                 </div>
             </section>
         )}
+
+        {!format && <BankSetups className="mt-8" />}
     </>
   );
 };

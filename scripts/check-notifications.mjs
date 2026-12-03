@@ -5,7 +5,8 @@
  * Builds the bell's notifications from made-up wallets and checks that:
  *   - failed unlock attempts are reported, but not a wrong password fixed a
  *     moment later, nor old ones; a wrong code reads as a code
- *   - budgets nearly used and over budget, and today's limit, use this
+ *   - budgets nearly used (90%) and over budget (a group's limit against
+ *     the ledger's spending, from 1.15.0), and today's limit, use this
  *     month's spending; a budget going over after nearing is news again
  *   - entries imported twice (removed in Vault) and price rises still
  *     being charged (Pulse → Recurring) are found
@@ -70,7 +71,7 @@ const base = (over = {}) => ({
   now: NOW,
   transactions: [],
   counted: [],
-  budgets: {},
+  budgetLines: [],
   dailyLimit: 0,
   savingsGoal: 0,
   unlocks: [],
@@ -125,23 +126,31 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
     out('2026-11-20', 1640, 'Shopping', 'UPI/DR/6/SHOE SHOP/x/y'),
     out('2026-11-20', 700, 'Coffee', 'UPI/DR/7/BEAN BAR/x/y'),
   ];
-  const budgets = { Dining: 5000, Groceries: 8000, Travel: 3000, Books: 0 };
-  const got = build_({ transactions: list, budgets, dailyLimit: 1500 });
+  // From 1.15.0 a budget is a group's limit, against what the ledger says was spent (Vault › Budget).
+  const FOOD = 'group:Food & Everyday Living', SHOP = 'group:Shopping & Lifestyle';
+  const budgetLines = [
+    { key: FOOD, label: 'Food & Everyday Living', limit: 5000, actual: 6200 },
+    { key: SHOP, label: 'Shopping & Lifestyle', limit: 8000, actual: 7300 },
+    { key: 'group:Transport & Travel', label: 'Transport & Travel', limit: 3000, actual: 1000 },
+    { key: 'group:Healthcare', label: 'Healthcare', limit: 8000, actual: 6500 },
+    { key: 'group:Housing & Utilities', label: 'Housing & Utilities', limit: 25000, actual: 25000, fixed: true },
+  ];
+  const got = build_({ transactions: list, budgetLines, dailyLimit: 1500 });
   const b = byPrefix(got, 'budget:');
-  eq('budgets: over, then nearly used', ids(b), ['budget:Dining:2026-11:over', 'budget:Groceries:2026-11:near']);
-  eq('budgets: over title', b[0]?.title, 'Dining is over budget');
+  eq('budgets: over, then nearly used (90%); a fixed item never alerts', ids(b), [`budget:${FOOD}:2026-11:over`, `budget:${SHOP}:2026-11:near`]);
+  eq('budgets: over title', b[0]?.title, 'Food & Everyday Living is over budget');
   eq('budgets: over body', b[0]?.body, '₹6,200 spent in November against a ₹5,000 budget, ₹1,200 over.');
-  eq('budgets: near title', b[1]?.title, 'Groceries budget 81% used');
-  eq('budgets: near body', b[1]?.body, '₹6,500 of ₹8,000 spent, with 10 days left in November.');
-  eq('budgets: open Vault\'s Goals', b[0]?.action, { kind: 'screen', screen: 'GOALS' });
+  eq('budgets: near title', b[1]?.title, 'Shopping & Lifestyle budget 91% used');
+  eq('budgets: near body', b[1]?.body, '₹7,300 of ₹8,000 spent, with 10 days left in November.');
+  eq('budgets: open Vault\'s Budget', b[0]?.action, { kind: 'screen', screen: 'GOALS' });
   const limit = byPrefix(got, 'limit:');
   eq('limit: over today', ids(limit), ['limit:2026-11-20']);
   eq('limit: body', limit[0]?.body, '₹2,340 spent today, ₹840 more than your ₹1,500 daily limit.');
   eq('limit: under the limit says nothing', ids(byPrefix(build_({ transactions: list, dailyLimit: 5000 }), 'limit:')), []);
   eq('order: over budget before over the limit before nearly used', ids(got).filter(id => /^(budget|limit)/.test(id)),
-    ['budget:Dining:2026-11:over', 'limit:2026-11-20', 'budget:Groceries:2026-11:near']);
+    [`budget:${FOOD}:2026-11:over`, 'limit:2026-11-20', `budget:${SHOP}:2026-11:near`]);
 
-  const lastDay = build_({ transactions: [out('2026-11-30', 900, 'Dining', 'x')], budgets: { Dining: 1000 }, now: new Date(2026, 10, 30, 12) });
+  const lastDay = build_({ transactions: [out('2026-11-30', 900, 'Dining', 'x')], budgetLines: [{ key: FOOD, label: 'Food & Everyday Living', limit: 1000, actual: 900 }], now: new Date(2026, 10, 30, 12) });
   eq('budgets: on the last day', lastDay[0]?.body, '₹900 of ₹1,000 spent, on the last day of November.');
 }
 
@@ -306,6 +315,32 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('cash: counting starts it over', note({ transactions: [spentInCash], accounts: cash('2026-09-01', '2026-11-10') }).length, 0);
   const later = N.buildNotifications(base({ now: new Date(2026, 11, 2, 9, 0), transactions: [spentInCash], counted: [spentInCash], accounts: cash('2026-10-01') }));
   ok('cash: a new reminder each month it isn\'t counted', byPrefix(later, 'cash-count:')[0]?.id !== n?.id);
+
+  // 1.15.0, Cash for everyone: someone who hasn't counted it yet but takes out cash is reminded, once a month.
+  const atm = { ...out('2026-11-12', 6000, 'Cash Withdrawal', 'ATW/NFS/MUMBAI'), account: 'hdfc-bank:1234' };
+  const oldAtm = { ...out('2026-09-12', 6000, 'Cash Withdrawal', 'ATW/NFS/MUMBAI'), account: 'hdfc-bank:1234' };
+  const [first] = note({ transactions: [atm] });
+  ok('cash for everyone: a withdrawal in the last month and Cash never counted, a reminder', first && first.title === 'Count your cash' && /took out ₹6,000 in cash/.test(first.body));
+  eq('cash for everyone: … that opens Accounts on Cash', first?.action, { kind: 'screen', screen: 'BANK_ACCOUNTS', section: 'cash' });
+  eq('cash for everyone: none without a recent withdrawal', note({ transactions: [oldAtm, spentInCash] }).length, 0);
+  const december = N.buildNotifications(base({ now: new Date(2026, 11, 5, 9, 0), transactions: [atm] }));
+  ok('cash for everyone: a new reminder the next month', byPrefix(december, 'cash-count:')[0]?.id !== first?.id);
+  eq('cash for everyone: once counted, the monthly count reminder takes over', note({ transactions: [atm], accounts: cash('2026-11-15') }).length, 0);
+}
+
+// ── Review's questions (1.15.0) ────────────────────────────────────────────
+{
+  const note = review => byPrefix(build_({ review }), 'review:');
+  eq('review: nothing waiting, no note', note({ questions: 0, payees: 0, stillToSort: 0, waiting: 0 }).length, 0);
+  eq('review: no summary, no note', note(undefined).length, 0);
+  const [n] = note({ questions: 4, payees: 3, stillToSort: 4200, waiting: 1 });
+  eq('review: the questions and what they hold', [n?.title, n?.body],
+    ['4 questions waiting in Review', '3 payees to sort, 1 one-time question and 1 entry awaiting evidence, ₹4,200 in all. Reports stay Provisional until they\'re answered.']);
+  eq('review: … that opens Review', n?.action, { kind: 'screen', screen: 'MONEY_MOVED' });
+  eq('review: evidence alone', note({ questions: 0, payees: 0, stillToSort: 0, waiting: 2 })[0]?.title, '2 awaiting evidence in Review');
+  const sameWeek = byPrefix(N.buildNotifications(base({ now: new Date(2026, 10, 22, 9, 0), review: { questions: 1, payees: 1, stillToSort: 100, waiting: 0 } })), 'review:')[0];
+  const nextWeek = byPrefix(N.buildNotifications(base({ now: new Date(2026, 10, 23, 9, 0), review: { questions: 1, payees: 1, stillToSort: 100, waiting: 0 } })), 'review:')[0];
+  eq('review: one note a week (Monday to Sunday)', [n?.id, sameWeek?.id, nextWeek?.id], ['review:2026-11-16', 'review:2026-11-16', 'review:2026-11-23']);
 }
 
 // ── Shared: questions and answers ──────────────────────────────────────────
@@ -347,8 +382,8 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
 {
   ok('whenSaid: another day', N.whenSaid(new Date(2026, 10, 12, 18, 40), NOW) === 'on 12 Nov at 18:40');
   const many = Array.from({ length: 30 }, (_, i) => out('2026-11-10', 100 + i, `Cat${i}`, `M${i}`));
-  const budgets = Object.fromEntries(many.map(t => [t.category, 50]));
-  eq('limit: at most 20', build_({ transactions: many, budgets }).length, 20);
+  const budgetLines = many.map(t => ({ key: `group:${t.category}`, label: t.category, limit: 50, actual: t.amount }));
+  eq('limit: at most 20', build_({ transactions: many, budgetLines }).length, 20);
 }
 
 console.log(`${checks - failures}/${checks} notification checks passed`);

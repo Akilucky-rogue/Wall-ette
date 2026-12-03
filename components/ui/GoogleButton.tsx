@@ -1,5 +1,3 @@
-import React from 'react';
-
 /**
  * Google's sign-in button, in Google's colours (styles.css `.google-btn`:
  * white with a grey border in light themes, near-black in dark ones) and with

@@ -22,9 +22,8 @@
  *     as family
  *   - small payees: up to ₹1,000 in all, in three payments or fewer, money
  *     out only
- *   - the categories offered by group: Income, Expense and Transfer, each A
- *     to Z, every category in exactly one, Uncategorized in none, capital and
- *     drawings only for a business, an older name kept in its group
+ *   - the old names' groups (1.15.0's picker offers the framework's fields,
+ *     checked in check-ledger-wallet.mjs)
  *
  * Usage (after `npm ci`):
  *   node scripts/check-merchant-hints.mjs
@@ -46,7 +45,7 @@ await build({
       `export * from ${JSON.stringify(join(root, 'services', 'merchantHints.ts'))};`,
       `export { shownCategory, suggestChoice, TO_REVIEW } from ${JSON.stringify(join(root, 'services', 'review.ts'))};`,
       `export { flowClassifier } from ${JSON.stringify(join(root, 'services', 'spend.ts'))};`,
-      `export { CATEGORIES, categoriesByHead, categoryHead } from ${JSON.stringify(join(root, 'types.ts'))};`,
+      `export { categoryHead } from ${JSON.stringify(join(root, 'types.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -131,22 +130,9 @@ eq('not small: more than ₹1,000', M.isSmallPayee({ out: 1000.5, in: 0, count: 
 eq('not small: four payments', M.isSmallPayee({ out: 400, in: 0, count: 4 }), false);
 eq('not small: money came back', M.isSmallPayee({ out: 400, in: 50, count: 2 }), false);
 
-// ── The categories by group ─────────────────────────────────────────────────
-const by = M.categoriesByHead(false);
-const biz = M.categoriesByHead(true);
-const az = list => [...list].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
-for (const head of ['income', 'expense', 'transfer']) {
-  eq(`${head}: A to Z`, by[head], az(by[head]));
-  eq(`${head} (business): A to Z`, biz[head], az(biz[head]));
-}
-const all = [...by.income, ...by.expense, ...by.transfer];
-eq('every category in exactly one group (no Uncategorized, no capital or drawings)', az(all), az(M.CATEGORIES.filter(c => c !== 'Uncategorized' && c !== 'Capital introduced' && c !== 'Drawings')));
-eq('a business has capital and drawings, under Transfer', ['Capital introduced', 'Drawings'].map(c => biz.transfer.includes(c)), [true, true]);
-eq('income has salary and refunds', ['Salary', 'Refunds'].map(c => by.income.includes(c)), [true, true]);
+// ── The old names' groups (1.15.0: the picker offers fields, checked in check-ledger-wallet.mjs) ──
 eq('an EMI and a card bill are expenses', ['Loan & EMI', 'Credit Card'].map(M.categoryHead), ['expense', 'expense']);
 eq('investments, cash and own accounts are transfers', ['Investment', 'Redemption proceeds', 'Cash Withdrawal', 'Transfer In', 'Adjustment'].map(M.categoryHead), ['transfer', 'transfer', 'transfer', 'transfer', 'transfer']);
-eq('an older name kept, as an expense', M.categoriesByHead(false, 'Taxi').expense.includes('Taxi'), true);
-eq('To review is never offered', M.categoriesByHead(false, 'To review').expense.includes('To review'), false);
 
 console.log(`${checks - failures}/${checks} merchant hint checks passed`);
 if (failures) process.exit(1);

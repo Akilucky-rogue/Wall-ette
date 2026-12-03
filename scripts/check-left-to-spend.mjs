@@ -165,6 +165,11 @@ const rent = d => out(d, 22000, 'Rent', 'IMPS/P2A/512000000005/SUNRISE HOMES/ICI
   const seen = [salary('2026-09-01'), salary('2026-10-01'), salary('2026-11-01'), out('2026-11-03', 500, 'Dining', 'x')];
   eq('a confirmed pay wins over the day given', leftToSpend({ transactions: seen, flowOf, savingsGoal: 0, payDay: 25, now: NOW }).basis, 'pay');
   eq('no pay day: the calendar month', leftToSpend({ transactions: list.slice(1).concat(inc('2026-11-01', 100, 'Transfer In', 'x')), flowOf, savingsGoal: 0, payDay: null, now: NOW }).basis, 'month');
+  // 1.15.0: a setting in Vault › Budget, the calendar month or from pay day.
+  const asMonth = leftToSpend({ transactions: seen, flowOf, savingsGoal: 0, payDay: 25, from: 'month', now: NOW });
+  eq('counting by the month: a confirmed pay and a pay day both left aside', [asMonth.basis, asMonth.from, asMonth.until], ['month', '2026-11-01', '2026-12-01']);
+  eq('counting by the month: only this month\'s money in', asMonth.cameIn, seen.filter(t => t.type === 'INCOME' && t.date >= '2026-11-01').reduce((x, t) => x + t.amount, 0));
+  eq('counting from pay day: as before', leftToSpend({ transactions: seen, flowOf, savingsGoal: 0, payDay: 25, from: 'payday', now: NOW }).basis, 'pay');
 }
 
 // ── Loans and cards (1.13.0): borrowing isn't pay; repaying has left the account ──

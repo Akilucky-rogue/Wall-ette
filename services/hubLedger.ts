@@ -93,6 +93,33 @@ export function withHub(entries: readonly Transaction[], hub: ReadonlyMap<string
 }
 
 /**
+ * For the ledger (1.15.0, services/ledger/wallet.ts): the entries with
+ * links to deleted Hub items taken off, and your share of each payment split
+ * with friends (rupees, by entry id), worked out as withHub does. Entries
+ * with no link come through as they are (the same objects).
+ */
+export function liveLinks(entries: readonly Transaction[], hub: ReadonlyMap<string, HubView>, uid: string | null): { entries: Transaction[]; shares: Map<string, number> } {
+  const shares = new Map<string, number>();
+  if (!entries.some(t => t.hub)) return { entries: entries as Transaction[], shares };
+  const out: Transaction[] = [];
+  for (const t of entries) {
+    if (!t.hub) { out.push(t); continue; }
+    const link = linkState(t, hub);
+    if (link.state === 'gone') {
+      const { hub: _gone, ...plain } = t;
+      out.push(plain);
+      continue;
+    }
+    out.push(t);
+    if (t.hub.kind !== 'expense' || t.type !== TransactionType.EXPENSE) continue;
+    const live = link.state === 'live' && uid ? shareOf(link.group, link.item, uid) : null;
+    const share = live ?? t.hub.share;
+    if (share !== undefined && Number.isFinite(share) && share >= 0 && share < t.amount) shares.set(t.id, round2(share));
+  }
+  return { entries: out, shares };
+}
+
+/**
  * Your shares of the expenses friends paid, as entries that count as
  * spending (never saved, never in the balance). Only groups you're in, and
  * expenses that still count.

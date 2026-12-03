@@ -26,7 +26,9 @@
  * services/onboarding.ts only, so
  * scripts/check-restore.mjs can test it in Node.
  */
-import { TransactionType, toStoredRule, type PayeeKind, type PayeeRule, type Transaction } from '../types';
+import { TransactionType, toStoredRule, type EntryParts, type PayeeKind, type PayeeRule, type Transaction } from '../types';
+import { asOwnFields, type OwnField } from './ledger/ownFields';
+import { asLedgerSettings, type LedgerSettings } from './ledger/ledgerSettings';
 import { type AccountAnchor, type AccountAnchors, asAccountAnchors, CASH_KEY } from './accounts';
 import { cleanPayDay } from './onboarding';
 
@@ -53,6 +55,13 @@ export interface BackupSettings {
   profileName?: string;
   /** The day of the month their pay comes, 1–31 (from 1.8.0). */
   payDay?: number;
+  /** Fields added under a group (from 1.15.0, services/ledger/ownFields.ts). */
+  ownFields?: OwnField[];
+  /**
+   * The ledger's settings (from 1.15.0, services/ledger/ledgerSettings.ts):
+   * clearings, counts, values set, the budget plan and the months' log.
+   */
+  ledger?: LedgerSettings;
 }
 
 export interface WalletBackup {
@@ -78,6 +87,8 @@ export interface WalletForBackup {
   notPaired?: readonly string[];
   profileName?: string;
   payDay?: number | null;
+  ownFields?: readonly OwnField[];
+  ledger?: LedgerSettings;
 }
 
 export function buildBackup(wallet: WalletForBackup, now: Date = new Date()): WalletBackup {
@@ -102,6 +113,8 @@ export function buildBackup(wallet: WalletForBackup, now: Date = new Date()): Wa
       ...(wallet.notPaired && wallet.notPaired.length > 0 ? { notPaired: [...wallet.notPaired] } : {}),
       ...(wallet.profileName ? { profileName: wallet.profileName } : {}),
       ...(wallet.payDay ? { payDay: wallet.payDay } : {}),
+      ...(wallet.ownFields && wallet.ownFields.length > 0 ? { ownFields: wallet.ownFields.map(o => ({ ...o })) } : {}),
+      ...(wallet.ledger && ledgerHasAny(wallet.ledger) ? { ledger: JSON.parse(JSON.stringify(wallet.ledger)) as LedgerSettings } : {}),
     },
   };
 }
@@ -162,6 +175,11 @@ const HUB_ID = /^[A-Za-z0-9]{1,40}$/;
 /** Far above any real entry; guards against nonsense, not against big spenders. */
 const MAX_AMOUNT = 1e12;
 
+/** A field's code ('OUT-002', 'U-…') and a ledger account's key (1.15.0). */
+const FIELD_CODE = /^(IN|OUT|TR|ADJ|X|B|U)-[A-Za-z0-9]{1,8}$/;
+const LEDGER_KEY = /^(liquid|asset|liability|clearing):[A-Za-z0-9:_-]{1,120}$/;
+const PART_KEYS = ['own', 'tds', 'gain', 'carrying', 'fees', 'income', 'accrued', 'duty'] as const;
+
 const text = (v: unknown, max: number): string | undefined =>
   typeof v === 'string' ? v.slice(0, max) : undefined;
 
@@ -191,6 +209,17 @@ export function asEntry(raw: unknown): Transaction | null {
   if (typeof raw.account === 'string' && (ACCOUNT_KEY.test(raw.account) || raw.account === CASH_KEY)) entry.account = raw.account;
   // The app it was read from ("gpay"), or "share" (from 1.6.0).
   if (typeof raw.via === 'string' && VIA.test(raw.via)) entry.via = raw.via;
+  // From 1.15.0: the field chosen for it, its parts, and the account on the other side.
+  if (typeof raw.field === 'string' && FIELD_CODE.test(raw.field)) entry.field = raw.field;
+  if (typeof raw.counter === 'string' && LEDGER_KEY.test(raw.counter)) entry.counter = raw.counter;
+  if (isObject(raw.parts)) {
+    const parts: EntryParts = {};
+    for (const k of PART_KEYS) {
+      const v = raw.parts[k];
+      if (isFiniteNumber(v) && Math.abs(v) <= MAX_AMOUNT) parts[k] = v;
+    }
+    if (Object.keys(parts).length > 0) entry.parts = parts;
+  }
 
   // Linked to Hub (from 1.7.0): the group and item, and your share of a split payment.
   if (isObject(raw.hub)) {
@@ -244,7 +273,17 @@ function readSettings(raw: unknown, version: number, legacyOpening: unknown): Ba
         ? r.category : undefined;
       // A Loan rule is saved as "ignore" marked as a loan (types.ts toStoredRule).
       const kind = r.kind === 'ignore' && r.as === 'loan' ? 'loan' : r.kind as PayeeKind;
-      rules.push(category ? { id: r.id, match, kind: 'counts', category } : { id: r.id, match, kind });
+      // From 1.15.0: the fields its payments book to, and the account on the other side.
+      const code = (v: unknown) => (typeof v === 'string' && /^(IN|OUT|TR|ADJ|X|B|U)-[A-Za-z0-9]{1,8}$/.test(v) ? v : undefined);
+      const key = typeof r.account === 'string' && /^(liquid|asset|liability|clearing):[A-Za-z0-9:_-]{1,120}$/.test(r.account) ? r.account : undefined;
+      const label = key && typeof r.accountLabel === 'string' ? r.accountLabel.trim().slice(0, 40) : '';
+      const fields = {
+        ...(code(r.out) ? { out: code(r.out) } : {}),
+        ...(code(r.in) ? { in: code(r.in) } : {}),
+        ...(key ? { account: key } : {}),
+        ...(label ? { accountLabel: label } : {}),
+      };
+      rules.push(category ? { id: r.id, match, kind: 'counts', category, ...fields } : { id: r.id, match, kind, ...fields });
     }
     if (rules.length > 0) s.payeeRules = rules;
   }
@@ -258,13 +297,25 @@ function readSettings(raw: unknown, version: number, legacyOpening: unknown): Ba
   }
   const payDay = cleanPayDay(raw.payDay);
   if (payDay) s.payDay = payDay;
+  const own = asOwnFields(raw.ownFields);
+  if (own.length > 0) s.ownFields = own;
+  if (isObject(raw.ledger)) {
+    const ledger = asLedgerSettings(raw.ledger);
+    if (ledgerHasAny(ledger)) s.ledger = ledger;
+  }
   return s;
 }
+
+/** The ledger's settings hold anything worth keeping. */
+export const ledgerHasAny = (l: LedgerSettings): boolean =>
+  l.clearings.length > 0 || l.counts.length > 0 || l.valuations.length > 0 || l.months.length > 0
+  || Object.keys(l.budget.lines).length > 0 || Object.keys(l.budget.fields).length > 0
+  || l.loans.length > 0 || l.deposits.length > 0 || l.loanYears.length > 0 || l.holdings.length > 0 || l.tds.length > 0;
 
 export function hasSettings(s: BackupSettings): boolean {
   return (s.openingBalance !== undefined && (s.openingBalance !== 0 || !!s.openingBalanceAsOf))
     || !!s.accounts || !!s.budgets || !!s.savingsGoal || !!s.dailyLimit || !!s.payeeRules
-    || !!s.notPaired || !!s.profileName || !!s.payDay;
+    || !!s.notPaired || !!s.profileName || !!s.payDay || !!s.ownFields || !!s.ledger;
 }
 
 /** Reads a backup file's text. `limit` is for tests. */

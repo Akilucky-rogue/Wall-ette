@@ -10,7 +10,7 @@ import { useAuth } from './AuthContext';
  * Shared (docs: "Plan Shared, profiles and money terms" §3): the shares this
  * account made and the ones opened for it, listened to once for Home's
  * Shared mode, the bell, Vault and the device's copy writer
- * (components/SharedHost.tsx).
+ * (components/app/SharedHost.tsx).
  */
 interface SharedState {
   /** The shares this account made, oldest first. */

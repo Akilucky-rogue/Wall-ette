@@ -37,7 +37,8 @@ export interface ReportInput {
   /** The currency amounts are shown in ('INR', 'USD', …). */
   currency: string;
   openingBalance: number;
-  budgets?: Record<string, number>;
+  /** Each month's budget lines over their limit (Vault › Budget), by YYYY-MM. */
+  overBudget?: ReadonlyMap<string, readonly { label: string; limit: number; actual: number }[]>;
 }
 
 export interface ReportMonth { key: string; label: string; cameIn: number; spent: number; kept: number; keptPct: number | null }
@@ -75,7 +76,7 @@ const monthLabel = (k: string, long = false) =>
 const dayLabel = (d: string) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The report's figures. */
-export function reportData({ transactions, isMoved, period, now = new Date(), openingBalance, budgets = {}, money }: ReportInput): ReportData {
+export function reportData({ transactions, isMoved, period, now = new Date(), openingBalance, overBudget, money }: ReportInput): ReportData {
   const todayKey = monthKey(now);
   const startKey = period === 'MONTH' ? todayKey
     : period === 'QUARTER' ? monthKey(new Date(now.getFullYear(), now.getMonth() - 2, 1))
@@ -101,7 +102,7 @@ export function reportData({ transactions, isMoved, period, now = new Date(), op
   let bills = 0, everyday = 0, oneOffs = 0;
   let latest: ReturnType<typeof analyzePulse> | null = null;
   for (let d = parseDay(`${startKey}-01`); monthKey(d) <= todayKey; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-    const r = analyzePulse({ counted, month: d, now, money, budgets });
+    const r = analyzePulse({ counted, month: d, now, money, overBudget: overBudget?.get(monthKey(d)) ?? [] });
     months.push({ key: r.key, label: monthLabel(r.key), cameIn: r.cameIn, spent: r.spent, kept: r.kept, keptPct: r.keptPct });
     bills += r.split.bills; everyday += r.split.everyday; oneOffs += r.split.oneOffs;
     latest = r;

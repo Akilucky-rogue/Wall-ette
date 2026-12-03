@@ -12,7 +12,7 @@ Your core infrastructure is **100% complete**. Now let's add the remaining featu
 **Status**: Method exists in WalletContext, needs UI implementation
 
 **Step-by-step**:
-1. Open [components/TransactionHistory.tsx](components/TransactionHistory.tsx)
+1. Open [components/vault/TransactionHistory.tsx](components/vault/TransactionHistory.tsx)
 2. Add state for editing:
 ```typescript
 const [editingId, setEditingId] = useState<string | null>(null);

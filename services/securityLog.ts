@@ -1,6 +1,6 @@
 /**
  * Reads the security log: one entry per lock-screen attempt, written by
- * components/SecurityLock.tsx (time, method, success). The bell on Home uses
+ * components/app/SecurityLock.tsx (time, method, success). The bell on Home uses
  * the recent ones to tell you about failed unlock attempts. Only the owner
  * can read their log (firestore.rules), and account deletion erases it.
  */

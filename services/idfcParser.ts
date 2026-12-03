@@ -11,6 +11,12 @@ import { detectBank, parseBankStatement, type BankRow } from './bankPdfLayouts';
 import { headerLast4 } from './accounts';
 import { monthNumber, plainAmount, rowDay } from './statementValues';
 import { ImportProblem } from './importErrors';
+import { readCardStatement, cardRowField, type CardStatement } from './documents/cardStatement';
+import { isLenderPaper, readLenderDocument } from './documents/lenderStatement';
+import { readCas } from './documents/casStatement';
+import { readAis } from './documents/aisStatement';
+import type { OtherDocument } from './documents/changes';
+import { categoryOfField } from './ledger/legacy';
 
 type TransactionNature = 
     | 'CONSUMPTION'
@@ -37,6 +43,8 @@ type IncomeSource =
 
 interface RawTransaction {
     date: string;
+    /** The field the reader knows it books to (from 1.15.0: card payments, fees and interest). */
+    field?: string;
     merchant: string;
     amount: number;
     type: "INCOME" | "EXPENSE";
@@ -52,6 +60,8 @@ interface RawTransaction {
 
 interface StatementHeader {
     bankName?: string;
+    /** A credit card's statement (from 1.15.0): bankName is its issuer, accountLast4 the card's. */
+    kind?: 'card';
     accountNumber?: string;
     /** The account number's last four digits (services/accounts.ts), when printed. */
     accountLast4?: string | null;
@@ -103,6 +113,18 @@ export class UnknownPdfError extends Error {
     ) {
         super("This PDF is from a bank Wall·ette can't read yet.");
         this.name = 'UnknownPdfError';
+    }
+}
+
+/**
+ * A document that isn't a statement of entries (from 1.15.0): a lender's
+ * statement or interest certificate, a CAS or the AIS. Import shows what
+ * it gives the books instead of rows to add.
+ */
+export class OtherDocumentFound extends Error {
+    constructor(readonly document: OtherDocument) {
+        super('This is a document, not a statement of entries.');
+        this.name = 'OtherDocumentFound';
     }
 }
 
@@ -483,10 +505,8 @@ function classifyTransaction(description: string, isCredit: boolean): {
     type: 'INCOME' | 'EXPENSE';
     incomeSource?: IncomeSource;
 } {
-    const desc = description.toUpperCase();
-    
     // Check each rule
-    for (const [key, rule] of Object.entries(CATEGORY_RULES)) {
+    for (const rule of Object.values(CATEGORY_RULES)) {
         if (rule.pattern.test(description)) {
             // Extract merchant - use extractMerchant if available, otherwise use default logic
             const merchant = ('extractMerchant' in rule && typeof rule.extractMerchant === 'function')
@@ -896,6 +916,41 @@ function parseGenericTransactionLines(text: string, openingBalance: number): Raw
     return transactions;
 }
 
+/** A card statement as Import reads a statement: the card as the account, what's owed below zero. */
+function cardParsed(card: CardStatement): ParsedStatement {
+    const debits = card.rows.filter(r => !r.credit).reduce((s, r) => s + r.amount, 0);
+    const credits = card.rows.filter(r => r.credit).reduce((s, r) => s + r.amount, 0);
+    return {
+        header: {
+            bankName: card.issuer,
+            accountLast4: card.last4,
+            kind: 'card',
+            statementPeriod: { from: card.from, to: card.to },
+            openingBalance: -card.previous,
+            closingBalance: -card.totalDue,
+            // The previous balance follows from the total due and the rows when it isn't printed.
+            openingKnown: card.previousKnown || card.totalKnown,
+            closingKnown: card.totalKnown,
+            totalDebit: Math.round(debits * 100) / 100,
+            totalCredit: Math.round(credits * 100) / 100,
+        },
+        transactions: card.rows.map(r => {
+            const field = cardRowField(r);
+            return {
+                date: r.date,
+                merchant: r.description.substring(0, 100),
+                amount: r.amount,
+                type: r.credit ? 'INCOME' : 'EXPENSE',
+                category: field ? categoryOfField(field, !r.credit) : categorizeNarration(cleanNarration(r.description), r.credit ? 'income' : 'expense'),
+                note: r.description,
+                ...(field ? { field } : {}),
+            } as RawTransaction;
+        }),
+        validationPassed: card.adds,
+        errors: card.adds ? [] : ["The card's rows don't add up to its total due."],
+    };
+}
+
 // ═══════════════════════════════════════════════════════════════
 // MAIN PARSER FUNCTION
 // ═══════════════════════════════════════════════════════════════
@@ -915,6 +970,25 @@ export async function parseStatementPdf(base64Data: string, password?: string): 
                 "Download the statement from your bank's app or net banking as a PDF or Excel file, and import that."
             );
         }
+
+        // A credit card's statement (from 1.15.0): HDFC Bank, ICICI Bank, SBI
+        // Card, Axis Bank. What's owed is a balance below zero, so the
+        // previous balance and the rows add up to the total due as a bank's
+        // opening and rows add up to its closing.
+        const card = readCardStatement(text);
+        if (card) return cardParsed(card);
+
+        // A lender's statement or interest certificate (from 1.15.0): evidence for the EMIs, not entries.
+        const lender = isLenderPaper(text) ? readLenderDocument(text) : null;
+        if (lender) throw new OtherDocumentFound({ kind: 'lender', doc: lender });
+
+        // A Consolidated Account Statement (CAMS and KFintech, NSDL, CDSL): what investments are worth.
+        const cas = readCas(text);
+        if (cas) throw new OtherDocumentFound({ kind: 'cas', doc: cas });
+
+        // The Annual Information Statement: the year's TDS by kind of income.
+        const ais = readAis(text);
+        if (ais) throw new OtherDocumentFound({ kind: 'ais', doc: ais });
 
         // Kotak, Saraswat, Union Bank, SBI: their own table layouts, with
         // every row checked against the running balance.
@@ -995,7 +1069,7 @@ export async function parseStatementPdf(base64Data: string, password?: string): 
     } catch (error) {
         // A locked PDF is expected: Import asks for its password.
         // An unknown bank's is expected too: Import sets it up.
-        if (!(error instanceof StatementLockedError) && !(error instanceof UnknownPdfError)) log.error('Statement PDF parser error'); // no payload — may contain statement content
+        if (!(error instanceof StatementLockedError) && !(error instanceof UnknownPdfError) && !(error instanceof OtherDocumentFound)) log.error('Statement PDF parser error'); // no payload — may contain statement content
         throw error;
     }
 }

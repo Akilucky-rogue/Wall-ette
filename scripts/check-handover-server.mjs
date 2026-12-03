@@ -127,6 +127,8 @@ await put('users/asha/profiles/riya/settings/preferences', {
   accounts: { 'sbi:1234': { bank: 'SBI', last4: '1234', opening: 500 }, cash: { bank: 'Cash', opening: 0 } },
   budgets: { Dining: 2000 }, payeeRules: [{ id: 'r1', match: 'canteen', kind: 'counts', category: 'Dining' }], payDay: 5,
 });
+// 1.15.0: the wallet's ledger settings and own categories move with it.
+await put('users/asha/profiles/riya/settings/ledger', { clearings: [{ id: 'c1', entries: ['2026-10-e0'], by: 'estimate', date: '2026-10-05', parts: [] }], budget: { lines: { 'group:Food & Everyday Living': { limit: 2000 } }, fields: {} } });
 await put('users/asha/profiles/riya/months/2026-09', { entries: entries(3, '2026-09') });
 await put('users/asha/profiles/riya/months/2026-10', { entries: entries(4, '2026-10') });
 await put('users/asha/profiles/riya/months/2026-11', { entries: {} });
@@ -178,6 +180,7 @@ eq('the account with entries is refused', await call('handoverAccept', 'busy', {
 eq('and nothing moved', [(await get(`handovers/${h1.code}`)).usedBy ?? null, !!(await get('users/asha/profiles/riya'))], [null, true]);
 eq('nor can its manager take it', await call('handoverAccept', 'asha', { code: h1.code }), { ok: false, message: R.own });
 await put('users/riyaNew/settings/preferences', { mfaEnabled: true, hubShares: false, currency: 'USD', dailyLimit: 9 });
+await put('users/riyaNew/settings/ledger', { counts: [{ account: 'cash', date: '2026-11-01', amount: 1 }] });
 const taken = await call('handoverAccept', 'riyaNew', { code: h1.code, over18: true });
 eq('taken', taken, { ok: true, name: 'Riya', months: 3 });
 eq('her age as she confirmed it', (await get('users/riyaNew')).ageConfirmed, 'adult');
@@ -187,6 +190,8 @@ const prefs = await get('users/riyaNew/settings/preferences');
 eq('the wallet\'s settings, hers kept', [prefs.currency, prefs.payDay, prefs.budgets, Object.keys(prefs.accounts).sort(), prefs.payeeRules.length, prefs.entriesIn, prefs.mfaEnabled, prefs.hubShares, 'dailyLimit' in prefs],
   ['INR', 5, { Dining: 2000 }, ['cash', 'sbi:1234'], 1, 'months', true, false, false]);
 eq('set up, with the profile\'s name as hers', [prefs.onboarding.done, prefs.profileName], [true, 'Riya']);
+const ledger = await get('users/riyaNew/settings/ledger');
+eq('the wallet\'s ledger settings in place of hers', [ledger.clearings?.length, ledger.budget?.lines?.['group:Food & Everyday Living']?.limit, 'counts' in ledger], [1, 2000, false]);
 eq('the family: she\'s in it in the profile\'s place', [(await get('families/fam1')).memberUids, await get('families/fam1/members/asha~riya')], [['asha', 'riyaNew'], null]);
 const riyaMember = await get('families/fam1/members/riyaNew');
 eq('sharing as the profile did', [riyaMember.role, riyaMember.name, riyaMember.share, riyaMember.shareFrom], ['member', 'Riya', 'entries', '2026-09']);

@@ -256,6 +256,39 @@ at sign-up. **Data safety: no change**: §5i's "Other info" already covers the
 parent's consent. Target audience stays 18 and over (the Children row in
 §5e). Release notes: services/releaseNotes.ts 1.14.1.
 
+## 5k. 1.15.0: the ledger and Vault's reports
+
+versionCode 30, versionName 1.15.0 (the owner's go for the number). Every
+entry is booked in one set of books, and Vault shows Entries, Cash flow,
+Budget, Net worth and Review. Import reads card statements, lenders'
+statements and interest certificates, a CAS and the AIS (on the device; only
+the numbers are kept). What the person decides is kept per wallet in
+`settings/ledger`. What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Financial info → "Other financial info" | Already declared. Also what the books keep: answers in Review, cash counts, the values of things owned and owed, loans' and deposits' terms, a loan's balance and EMI splits and a certificate's year, a CAS's holdings (each fund's or security's name, ISIN, units, price and value), the year's TDS by kind (typed, or read from the AIS) and the budget plan; a card statement's rows are entries. Files are read on the device and not kept, and no PAN, folio, demat or client number is read (the privacy policy's "Statements are processed on your device", from 1.15.0). |
+| Shared copies | A share of every account also carries each month's statements (net worth; from Summary up, cash flow and budget) and, at Every entry, the year's tax pack; a family member's month carries their cash flow and budget lines, and their net worth only if they turn it on. Still **not sharing** in Play's sense: the person starts it and expects it (5e, 5h). |
+| Price lookups | **New request, no new answer.** The Android and iPhone apps download AMFI's and BSE's whole-market price files (nothing about the person goes with them) and ask `mf.captnemo.in` for a fund's past NAVs by its ISIN, about once a month; the web asks it once a day for each fund. Only the fund's public ISIN is sent, with no account, name or user ID, so it's anonymous data, which Play doesn't count as sharing. The privacy policy names it (Services we use; Requests to other services). The cautious alternative is to mark "Other financial info" as Shared, for App functionality; that would show "Shares data" on the listing. |
+| Shared? | Still **no**, with the price lookups as above. |
+| Deletion | Unchanged URL. In the app the path is now **Account → Delete account** (the Danger zone at the end of Account; it was under Account and security). Update the path wherever the reviewer notes give it (Play: App access; App Store Connect: App Review notes). Deleting the account deletes `settings/ledger` with the rest. |
+| Permissions | None new: no change to the manifest. The price files come over the internet like the rest. |
+| Financial features | Unchanged: record-keeping. Prices and the tax pack are shown for the person's own records; no advice, trading, payments or lending. |
+
+Release notes: services/releaseNotes.ts 1.15.0, written when the version is
+set (Android's lines, 484 of 500 characters, are in the project doc
+"Release 1.15.0"). The iPhone's longer notes go in TestFlight's What to
+Test, and later in the App Store's What's New.
+
+Deploy before the apps go out (the owner's go each, 2 Dec rule):
+`npx firebase-tools deploy --only firestore:rules,functions --project
+wall-e-7a113`. The rules take shares' `s_YYYY-MM` and `tx_YYYY` documents and
+a family month's `st` and a member's `worth`; the functions copy
+`settings/ledger` and a wallet's own categories on a hand-over and keep
+`worth` when a member's key changes. 1.14 apps keep working with both.
+Then `npm run deploy` (the web app and the privacy policy, dated 4 December
+2026: price lookups, and the new paths).
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

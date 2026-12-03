@@ -117,10 +117,10 @@
 - `currencyUtils.ts` - Currency conversion
 
 ### Components
-- `components/Dashboard.tsx` - Main screen
-- `components/TransactionHistory.tsx` - Transaction list
-- `components/NewEntry.tsx` - Add transaction form
-- `components/SpendAnalysis.tsx` - Analytics
+- `components/home/Dashboard.tsx` - Main screen
+- `components/vault/TransactionHistory.tsx` - Transaction list
+- `components/home/NewEntry.tsx` - Add transaction form
+- `components/pulse/SpendAnalysis.tsx` - Analytics
 
 ---
 

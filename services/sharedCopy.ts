@@ -1,7 +1,7 @@
 /**
  * What a share shows (docs: "Plan Shared, profiles and money terms" §3): the
  * copy the owner's own device writes for the person they chose, cut to the
- * share's level, accounts and months (components/SharedHost.tsx writes it;
+ * share's level, accounts and months (components/app/SharedHost.tsx writes it;
  * firestore.rules refuse anything outside the level and months).
  *
  *   Balances     each account's balance now, by name (never its number), the
@@ -31,6 +31,8 @@ import { prettyMerchant } from './analyticsService';
 import { accountSummaries, entryAccount, legacyAccount, CASH_KEY, OTHER_ENTRIES, type AccountAnchors } from './accounts';
 import type { InsidePairs } from './cashflow';
 import type { FlowInfo } from './spend';
+import type { MonthStatements } from './ledger/snapshots';
+import type { TaxPack } from './taxPack';
 import {
   LIMITS, type CopyDoc, type Level, type Nature, type Period, type ShareBalances, type ShareEntriesPart, type ShareEntry,
   type ShareMonth, type ShareWallet,
@@ -80,18 +82,23 @@ export const fyStart = (month: string): string => {
  * 1.13.0) money to or from "My own account" that isn't a move between two of
  * the business's own accounts is the owner's: capital introduced or drawings.
  */
-export function natureIn(t: Pick<Transaction, 'id' | 'category'>, info: FlowInfo, pairs: InsidePairs, business: boolean): Nature {
+export function natureIn(t: Pick<Transaction, 'id' | 'category' | 'type'>, info: FlowInfo, pairs: InsidePairs, business: boolean): Nature {
   if (business && info.moved === 'mine' && !pairs.other.has(t.id)) return 'owner';
   return natureOf(t, info);
 }
 
-/** What an entry was (docs: Plan, §1), from how the wallet counts it. */
-export function natureOf(t: Pick<Transaction, 'category'>, info: FlowInfo): Nature {
+/**
+ * What an entry was (docs: Plan, §1), from how the wallet counts it. From
+ * 1.15.0 a refund is money in that makes spending smaller (the ledger's
+ * contra), never income; "Refunds" is how versions before it named one.
+ */
+export function natureOf(t: Pick<Transaction, 'category' | 'type'>, info: FlowInfo): Nature {
   if (info.flow === 'income') return t.category === 'Refunds' ? 'refund' : 'income';
-  if (info.flow === 'spend') return 'spending';
+  if (info.flow === 'spend') return t.type === TransactionType.INCOME ? 'refund' : 'spending';
   switch (info.moved) {
     case 'mine': return 'own';
     case 'family': return 'family';
+    case 'lent': return 'family';
     case 'investment': return 'investment';
     case 'loan': return 'loan';
     case 'hub': return 'friends';
@@ -168,7 +175,21 @@ export interface CopyInput {
   business?: boolean;
   /** A business's or an HUF's wallet (from 1.13.0), written on the balances so the person sees its Books. */
   wallet?: ShareWallet;
+  /**
+   * From 1.15.0, for a share of every account: a month's statements from the
+   * ledger at the share's level (services/ledger/snapshots.ts); null for a
+   * month with nothing to say.
+   */
+  statements?: (month: string, level: Level) => MonthStatements | null;
+  /**
+   * From 1.15.0, at Every entry for a share of every account: a financial
+   * year's tax pack from the ledger, over the year's months the share holds.
+   */
+  taxPack?: (fyStart: string, months: readonly string[]) => TaxPack | null;
 }
+
+/** Plain data for Firestore: no undefined anywhere (it refuses them), numbers that aren't finite as null. */
+const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** A wallet's kind as the copy carries it: only what Books need. */
 export function shareWallet(w: ShareWallet | undefined): ShareWallet | undefined {
@@ -280,6 +301,20 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
   };
   if (wallet) balances.wallet = wallet;
   out.set('balances', balances);
+
+  // ── Statements (1.15.0): only for a share of every account, as the ledger is the whole wallet's ──
+  if (i.share.allAccounts && i.statements) {
+    for (const month of months) {
+      const st = i.statements(month, i.share.level);
+      if (st) out.set(`s_${month}`, { kind: 'statements', month, st: plain(st), updatedAt: i.updatedAt });
+    }
+  }
+  if (i.share.allAccounts && i.taxPack && i.share.level === 'entries') {
+    for (const fy of [...new Set(months.map(fyStart))]) {
+      const pack = i.taxPack(fy, months.filter(m => fyStart(m) === fy));
+      if (pack) out.set(`tx_${fy.slice(0, 4)}`, { kind: 'tax', fy, pack: plain(pack), updatedAt: i.updatedAt });
+    }
+  }
   if (i.share.level === 'balances') return out;
 
   // ── Months ──
@@ -384,8 +419,8 @@ export const copySignature = (d: CopyDoc): string => {
  * wanted any more.
  */
 export function copyPlan(want: ReadonlyMap<string, CopyDoc>, have: ReadonlyMap<string, string>): { write: string[]; remove: string[] } {
-  // A month's entries before its summary (which says how many parts it has), the balances last.
-  const rank = (id: string): number => (id.startsWith('e_') ? 0 : id.startsWith('m_') ? 1 : 2);
+  // A month's entries before its summary (which says how many parts it has), the balances after them, the statements last.
+  const rank = (id: string): number => (id.startsWith('e_') ? 0 : id.startsWith('m_') ? 1 : id === 'balances' ? 2 : 3);
   const write = [...want.entries()]
     .filter(([id, d]) => have.get(id) !== copySignature(d))
     .map(([id]) => id)

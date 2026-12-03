@@ -113,11 +113,6 @@ interface Line { y: number; items: PdfItem[]; text: string; page: number }
 const moneyOn = (line: Line, fromX = 0): number[] =>
   line.items.filter(it => it.x >= fromX).map(it => readMoney(it.text)).filter(Boolean).map(m => signed(m!));
 
-const dmy = (re: RegExp) => (text: string): string | null => {
-  const m = re.exec(text);
-  return m ? isoDate(m[1], m[2], m[3]) : null;
-};
-
 const LAYOUTS: Layout[] = [
   {
     bank: 'kotak',

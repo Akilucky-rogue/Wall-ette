@@ -143,7 +143,19 @@ export const handsOver = (profile: { type?: unknown } | undefined): boolean => !
 export const WALLET_FIELDS = [
   'currency', 'payeeRules', 'importReceipts', 'dailyLimit', 'budgets', 'savingsGoal', 'openingBalance',
   'openingBalanceAsOf', 'accounts', 'notPaired', 'payDay',
+  // 1.15.0: the wallet's own categories (its fields under a group).
+  'ownFields',
 ] as const;
+
+/**
+ * From 1.15.0 the wallet's ledger settings move with it too (settings/ledger:
+ * what money awaiting evidence turned out to be, cash counts, values set,
+ * loans' and deposits' terms, interest certificates, holdings, TDS, the
+ * budget plan and the months' log), in place of any the account had: its
+ * wallet is empty, and these describe the wallet's entries.
+ */
+export const takenLedger = (wallet: Record<string, unknown> | undefined): Record<string, unknown> | null =>
+  wallet && Object.keys(wallet).length ? { ...wallet } : null;
 
 /**
  * The settings the account taking the wallet ends up with: its own, with the

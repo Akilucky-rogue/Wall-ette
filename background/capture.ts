@@ -4,7 +4,7 @@
  * When a payment notification is kept and the app isn't in front,
  * CaptureRunner.java loads capture.html in a hidden WebView on the app's own
  * origin, so this page has the signed-in session and the phone's storage the
- * app uses. It does what the open app does (components/PaymentIntake.tsx;
+ * app uses. It does what the open app does (components/data/PaymentIntake.tsx;
  * keep the two in step): reads the payments the phone kept, adds the sure
  * ones, keeps the rest for "Add this?", and hands back what happened for the
  * phone's notifications. Their buttons come back here: Undo, Add and Not a

@@ -7,12 +7,13 @@
  *     or that morning (09:00) when the evening has passed, for charges due in
  *     the next week. Planned again whenever the data changes, so a bill that
  *     has been paid, or has stopped, loses its reminder.
- *   - Alerts: the bell's budget and daily-limit notes (services/notifications.ts),
- *     each shown once, when it first appears. Switching phone notifications on
+ *   - Alerts: the bell's budget and daily-limit notes, its count-your-cash
+ *     reminder and Review's weekly nudge (services/notifications.ts), each
+ *     shown once, when it first appears. Switching phone notifications on
  *     counts the ones already there as shown, so turning it on doesn't bring a
  *     burst of old news.
  *
- * Off until switched on in Self → Alerts and limits. The switch and the
+ * Off until switched on in Account › Alerts. The switch and the
  * record of what was shown stay on this device under keys ending in `_<uid>`,
  * which sign-out removes (services/session.ts).
  *
@@ -20,7 +21,7 @@
  */
 import { AppScreen, Transaction } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant } from './analyticsService';
-import { budgetAlerts, type AppNotification } from './notifications';
+import { budgetAlerts, reminderAlerts, type AppNotification, type BudgetLine, type NotificationInput } from './notifications';
 import { addDays, localDay, parseDay } from '../utils/dates';
 import type { ScreenSection } from '../utils/screenSection';
 
@@ -98,17 +99,23 @@ export function billReminders(counted: Transaction[], now: Date, money: (n: numb
     .slice(0, MAX_BILLS);
 }
 
-export interface AlertInput {
+export interface AlertInput extends Partial<Pick<NotificationInput, 'transactions' | 'accounts' | 'cashMoves' | 'review'>> {
   counted: Transaction[];
-  budgets: Record<string, number>;
+  /** This month's budget lines (Vault › Budget). */
+  budgetLines: readonly BudgetLine[];
   dailyLimit: number;
   now: Date;
   money: (n: number) => string;
 }
 
-/** The bell's budget and daily-limit notes, as phone notifications. */
+/**
+ * The bell's budget and daily-limit notes, and (from 1.15.0, Alerts' budget
+ * alerts, reminders and review nudges) its count-your-cash reminder and
+ * Review's weekly nudge, as phone notifications.
+ */
 export function currentAlerts(input: AlertInput): PhoneNote[] {
-  return budgetAlerts(input).map((n: AppNotification) => ({
+  const reminders = reminderAlerts({ ...input, transactions: input.transactions ?? [] });
+  return [...budgetAlerts(input), ...reminders].map((n: AppNotification) => ({
     key: n.id,
     id: notificationNumber(n.id),
     kind: 'alert' as const,

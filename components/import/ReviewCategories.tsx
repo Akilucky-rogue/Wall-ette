@@ -91,7 +91,7 @@ const ReviewCategories: React.FC<{ m: ImportModel }> = ({ m }) => {
                     <div className="min-w-0">
                         <p className="text-premium-charcoal font-semibold text-[14px] truncate">{t.merchant}</p>
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] bg-gray-100 text-muted-taupe px-2 py-0.5 rounded-full uppercase tracking-wide">{t.category}</span>
+                            <span className="text-[10px] bg-gray-100 text-muted-taupe px-2 py-0.5 rounded-full uppercase tracking-wide">{m.categoryOf(t)}</span>
                             <span className="text-[10px] text-muted-taupe">{t.date}</span>
                         </div>
                     </div>

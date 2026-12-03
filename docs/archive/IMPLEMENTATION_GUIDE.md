@@ -18,7 +18,7 @@
 
 ### TASK 1: Add Edit Functionality to TransactionHistory Component (30 min)
 
-**File:** `components/TransactionHistory.tsx`
+**File:** `components/vault/TransactionHistory.tsx`
 
 **What to add:**
 1. Add `editTransaction` from useWallet hook
@@ -38,7 +38,7 @@
 
 ### TASK 2: Add Search/Filter Feature (30 min)
 
-**File:** `components/TransactionHistory.tsx` (already has partial filters)
+**File:** `components/vault/TransactionHistory.tsx` (already has partial filters)
 
 **What to add:**
 1. Search by transaction note/merchant
@@ -59,7 +59,7 @@ const searchedTransactions = filteredTransactions.filter(t =>
 
 ### TASK 3: Improve Input Validation (20 min)
 
-**File:** `components/NewEntry.tsx`
+**File:** `components/home/NewEntry.tsx`
 
 **What to add:**
 1. Amount validation (> 0)
@@ -263,7 +263,7 @@ When complete:
 
 **Right now, implement Task 1: Edit Transaction Feature**
 
-1. Open `components/TransactionHistory.tsx`
+1. Open `components/vault/TransactionHistory.tsx`
 2. Add the edit state (3 lines)
 3. Add edit button to each transaction
 4. Add inline edit form

@@ -13,7 +13,7 @@
 import { Transaction, TransactionType } from '../types';
 import { addDays, byNewest } from '../utils/dates';
 import { narrationFields } from './narration';
-import { type AccountAnchor, type AccountAnchors, accountKey, totalOpening } from './accounts';
+import { type AccountAnchor, type AccountAnchors, accountKey, cardKey, totalOpening } from './accounts';
 import { ImportProblem } from './importErrors';
 
 /** A row as the statement parsers return it. */
@@ -24,6 +24,8 @@ export interface StatementRow {
   type?: string;
   category?: string;
   note?: string;
+  /** The field the reader knows it books to (from 1.15.0: a card statement's payments, fees and interest). */
+  field?: string;
 }
 
 /** The fields a transaction key is made from. */
@@ -142,6 +144,7 @@ export async function toTransactions(rows: readonly StatementRow[]): Promise<Tra
       type: t.type === 'INCOME' ? TransactionType.INCOME : TransactionType.EXPENSE,
       category: t.category?.trim() || 'Uncategorized',
       note: t.note?.trim() || '',
+      ...(t.field ? { field: t.field } : {}),
     });
   }
   const seen = new Map<string, number>();
@@ -295,6 +298,8 @@ export interface WalletLedger {
 export interface StatementAccount {
   bank: string;
   last4: string;
+  /** A credit card's statement (from 1.15.0): `bank` is the card's issuer, `last4` the card number's. */
+  kind?: 'card';
   /**
    * For an account the wallet doesn't know yet, in a wallet that still has
    * an opening balance from before accounts: whether that balance and the
@@ -324,6 +329,10 @@ export interface MergeResult {
 
 /** The wallet still has an opening balance from before accounts. */
 const hasUnassigned = (w: WalletLedger): boolean => w.openingBalance !== 0 || w.openingBalanceAsOf !== null;
+
+/** A statement's account's key in the wallet: a bank account's, or (from 1.15.0) a card's. */
+export const statementKey = (a: Pick<StatementAccount, 'bank' | 'last4' | 'kind'>): string =>
+  a.kind === 'card' ? cardKey(a.bank, a.last4) : accountKey(a.bank, a.last4);
 
 /** A statement being imported: every row read from it, and its first and last day. */
 export interface StatementRows {
@@ -355,9 +364,10 @@ export function accountView(wallet: WalletLedger, account: StatementAccount | un
       openingBalanceAsOf: wallet.openingBalanceAsOf,
     };
   }
-  const key = accountKey(account.bank, account.last4);
+  const key = statementKey(account);
   const known = wallet.accounts?.[key];
-  const adopts = !known && hasUnassigned(wallet) && account.legacy !== 'separate';
+  // A card never takes over the opening balance from before accounts: that was a bank's.
+  const adopts = !known && hasUnassigned(wallet) && account.legacy !== 'separate' && account.kind !== 'card';
   const old = known ? !!known.legacy : adopts;
   // The day its opening balance is from: entries from before 1.5.9 dated
   // earlier aren't its own (that balance already counts them).
@@ -404,7 +414,7 @@ export function accountView(wallet: WalletLedger, account: StatementAccount | un
  */
 export function suggestLegacy(args: {
   wallet: WalletLedger;
-  account: Pick<StatementAccount, 'bank' | 'last4'>;
+  account: Pick<StatementAccount, 'bank' | 'last4' | 'kind'>;
   /** Every row read from the statement. */
   rows: readonly Transaction[];
   minDate: string;
@@ -413,7 +423,7 @@ export function suggestLegacy(args: {
   closing?: number;
 }): 'same' | 'separate' | null {
   const { wallet, account, rows, minDate, maxDate, opening, closing } = args;
-  if (wallet.accounts?.[accountKey(account.bank, account.last4)] || !hasUnassigned(wallet)) return null;
+  if (account.kind === 'card' || wallet.accounts?.[statementKey(account)] || !hasUnassigned(wallet)) return null;
   const old = wallet.transactions.filter(t => !t.account && !t.createdAt);
   const start = minDate.slice(0, 10);
   const end = maxDate.slice(0, 10);
@@ -467,7 +477,7 @@ export function mergeImport(
   } = {},
 ): MergeResult {
   const remove = new Set(options.removeIds ?? []);
-  const key = options.account ? accountKey(options.account.bank, options.account.last4) : null;
+  const key = options.account ? statementKey(options.account) : null;
   const statementRows = new Set([...(options.rowIds ?? []), ...incoming.map(t => t.id)]);
   const retagged: Transaction[] = [];
   const base = wallet.transactions.filter(t => !remove.has(t.id)).map(t => {
@@ -491,9 +501,10 @@ export function mergeImport(
   const known = statementOpening !== undefined && Number.isFinite(statementOpening);
   if (options.account && key) {
     const { bank, last4 } = options.account;
+    const card = options.account.kind === 'card' ? { kind: 'card' as const } : {};
     let anchor: AccountAnchor | null = wallet.accounts?.[key] ? { ...wallet.accounts[key] } : null;
     let changed = false;
-    if (!anchor && hasUnassigned(wallet) && options.account.legacy !== 'separate') {
+    if (!anchor && hasUnassigned(wallet) && options.account.legacy !== 'separate' && !card.kind) {
       // This account takes over the opening balance from before accounts.
       anchor = { bank, last4, opening: wallet.openingBalance, asOf: wallet.openingBalanceAsOf, legacy: true };
       opening = { balance: 0, asOf: null };
@@ -501,7 +512,7 @@ export function mergeImport(
     }
     if (known) {
       if (!anchor) {
-        anchor = { bank, last4, opening: statementOpening, asOf: statementStart ?? null };
+        anchor = { bank, last4, opening: statementOpening, asOf: statementStart ?? null, ...card };
         changed = true;
       } else {
         const own = base.filter(t => t.account === key || (anchor!.legacy && !t.account && !t.createdAt));

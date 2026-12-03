@@ -31,6 +31,7 @@
  * No React, no Firebase: scripts/check-pulse.mjs runs it in Node.
  */
 import { AppScreen, Category, Transaction, TransactionType } from '../types';
+import { field, fieldLabel } from './ledger/fields';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant } from './analyticsService';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { tidyName } from '../utils/names';
@@ -116,7 +117,11 @@ export interface PulseInput {
   now?: Date;
   /** An amount in INR as the app shows it, whole units. */
   money: (n: number) => string;
-  budgets?: Record<string, number>;
+  /**
+   * The month's budget lines over their limit (Vault › Budget's groups,
+   * from 1.15.0), for the insight on the biggest.
+   */
+  overBudget?: readonly { label: string; limit: number; actual: number }[];
   /** Its words: a business's wallet says receipts, expenses and profit (from 1.13.0). */
   words?: PulseWords;
 }
@@ -313,19 +318,33 @@ export function wholeShares(values: number[]): number[] {
 const ONE_OFF_MEDIANS = 3;
 /** … and at least this much. */
 const ONE_OFF_MIN = 2000;
-/** Fixed costs: these categories are bills whether or not they repeat yet. */
-const BILL_LIST: readonly Category[] = [
+/**
+ * Fixed costs (from 1.15.0, fields of the booking framework, by the name an
+ * entry shows): bills whether or not they repeat yet. Names from before 1.15
+ * stay for entries an earlier version shares.
+ */
+const BILL_FIELDS = [
+  'OUT-005', 'OUT-006', 'OUT-008', 'OUT-009', 'OUT-010', 'OUT-011', 'OUT-012', 'OUT-013', 'OUT-014', 'OUT-025', 'OUT-026',
+  'OUT-028', 'OUT-029', 'OUT-030', 'OUT-031', 'OUT-033', 'OUT-034', 'OUT-040', 'OUT-041', 'OUT-047', 'OUT-080', 'OUT-081',
+  'OUT-082', 'OUT-083', 'OUT-084', 'OUT-085', 'OUT-086',
+];
+/** Day-to-day spending: never a bill, even at the same place every month. */
+const EVERYDAY_FIELDS = [
+  'OUT-001', 'OUT-002', 'OUT-003', 'OUT-004', 'OUT-015', 'OUT-016', 'OUT-017', 'OUT-019', 'X-SHOP', 'OUT-036', 'OUT-039',
+  'OUT-037', 'OUT-023', 'OUT-035', 'X-CASH', 'X-WALT',
+];
+const OLD_BILLS: readonly Category[] = [
   'Rent', 'Utilities', 'Electricity', 'Water', 'Gas', 'Phone & Internet', 'Insurance', 'Loan & EMI',
   'Credit Card', 'Bills', 'Subscriptions', 'Streaming', 'Music', 'Gym', 'Courses', 'Education',
 ];
-/** Day-to-day spending: never a bill, even at the same place every month. */
-const EVERYDAY_LIST: readonly Category[] = [
+const OLD_EVERYDAY: readonly Category[] = [
   'Groceries', 'Dining', 'Food Delivery', 'Coffee', 'Transport', 'Fuel', 'Parking', 'Taxi & Cab', 'Metro', 'Train',
   'Shopping', 'Online Shopping', 'Clothing', 'Entertainment', 'Movies', 'Games', 'Personal Care', 'Beauty', 'Pharmacy',
   'Pets', 'Cash Withdrawal',
 ];
-const BILL_CATEGORIES: ReadonlySet<string> = new Set(BILL_LIST);
-const EVERYDAY_CATEGORIES: ReadonlySet<string> = new Set(EVERYDAY_LIST);
+const names = (codes: readonly string[]): string[] => codes.map(c => fieldLabel(field(c)));
+const BILL_CATEGORIES: ReadonlySet<string> = new Set<string>([...names(BILL_FIELDS), ...OLD_BILLS]);
+const EVERYDAY_CATEGORIES: ReadonlySet<string> = new Set<string>([...names(EVERYDAY_FIELDS), ...OLD_EVERYDAY]);
 /** A payee that charges on a schedule is a bill unless its category is everyday spending. */
 const isBill = (category: string, repeats: boolean): boolean =>
   BILL_CATEGORIES.has(category) || (repeats && !EVERYDAY_CATEGORIES.has(category));
@@ -341,7 +360,7 @@ const BEHIND_DAYS = 3;
 const LATE_BILL_DAYS = 7;
 const STEP_DAYS: Record<string, number> = { WEEKLY: 7, BIWEEKLY: 14 };
 
-export function analyzePulse({ counted, month, now = new Date(), money, budgets = {}, words: w = PULSE_WORDS.personal }: PulseInput): PulseResult {
+export function analyzePulse({ counted, month, now = new Date(), money, overBudget = [], words: w = PULSE_WORDS.personal }: PulseInput): PulseResult {
   const key = keyOf(month.getFullYear(), month.getMonth());
   const idx = monthIndex(key);
   const prevKey = keyFromIndex(idx - 1);
@@ -633,18 +652,17 @@ export function analyzePulse({ counted, month, now = new Date(), money, budgets 
     });
   }
 
-  // Over budget (the biggest)
-  const over = Object.entries(budgets)
-    .filter(([, b]) => b > 0)
-    .map(([cat, b]) => ({ cat, b, used: nowCats.get(cat) ?? 0 }))
-    .filter(r => r.used > r.b)
+  // Over budget (the biggest), by group (Vault › Budget, from 1.15.0)
+  const over = overBudget
+    .filter(r => r.limit > 0 && r.actual > r.limit)
+    .map(r => ({ cat: r.label, b: r.limit, used: r.actual }))
     .sort((a, b) => (b.used - b.b) - (a.used - a.b));
   if (over[0]) {
     const r = over[0];
     watch.push({
       id: `budget:${r.cat}`, icon: 'error', tone: 'watch', weight: r.used - r.b,
       title: `${r.cat} is ${money(r.used - r.b)} over budget`,
-      detail: `${money(r.used)} ${w.spent} against a ${money(r.b)} budget${over.length > 1 ? `; ${over.length - 1} more ${over.length === 2 ? 'category is' : 'categories are'} over too` : ''}.`,
+      detail: `${money(r.used)} ${w.spent} against a ${money(r.b)} budget${over.length > 1 ? `; ${over.length - 1} more ${over.length === 2 ? 'group is' : 'groups are'} over too` : ''}.`,
       action: { screen: AppScreen.GOALS, label: 'See budgets' },
     });
   }

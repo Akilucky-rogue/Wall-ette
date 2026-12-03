@@ -70,7 +70,10 @@ eq('settings: the wallet\'s, the account\'s own kept, set up, by month, the prof
 eq('the account\'s own name and finished set-up stay', (({ profileName, onboarding }) => ({ profileName, onboarding }))(H.takenPreferences(wallet, { profileName: 'Riya Rao', onboarding: { version: 1, done: true, at: 'x' } }, 'Riya', NOW)),
   { profileName: 'Riya Rao', onboarding: { version: 1, done: true, at: 'x' } });
 eq('a blank name is no name', H.takenPreferences({}, { profileName: '  ' }, 'Riya', NOW).profileName, 'Riya');
-eq('the wallet fields', [...H.WALLET_FIELDS], ['currency', 'payeeRules', 'importReceipts', 'dailyLimit', 'budgets', 'savingsGoal', 'openingBalance', 'openingBalanceAsOf', 'accounts', 'notPaired', 'payDay']);
+eq('the wallet fields', [...H.WALLET_FIELDS], ['currency', 'payeeRules', 'importReceipts', 'dailyLimit', 'budgets', 'savingsGoal', 'openingBalance', 'openingBalanceAsOf', 'accounts', 'notPaired', 'payDay', 'ownFields']);
+// 1.15.0: the wallet's ledger settings move with it, whole; none leaves the account with none.
+eq('the ledger settings move whole', H.takenLedger({ clearings: [{ id: 'c1' }], budget: { lines: {} } }), { clearings: [{ id: 'c1' }], budget: { lines: {} } });
+eq('no ledger settings: none', [H.takenLedger(undefined), H.takenLedger({})], [null, null]);
 
 eq('empty wallets', [H.walletEmpty([], 0), H.walletEmpty([0, 0], 0), H.walletEmpty([0, 1], 0), H.walletEmpty([], 1)], [true, true, false, false]);
 

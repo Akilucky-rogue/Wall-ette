@@ -278,8 +278,10 @@ eq('rail: from the first field', ['UPI/DR/1/X', 'NEFT/2/Y', 'MB/IMPS/3/Z', 'POS 
 
   eq('guesses', ['BLUECHIP MUTUAL FUND', 'ZERODHA BROKING LTD', 'SUNRISE CHS', 'Green Park Co-op Housing Society', 'GITHUB INC', 'OPENAI LLC', 'Mr. ANITA SHARMA', 'KABIR S', 'KAVYA TRADERS', 'ACME FOODS PVT LTD', 'X'].map(suggestChoice),
     ['investment', 'investment', 'rent', 'rent', 'software', 'software', 'family', 'family', null, null, null]);
-  eq('the review offers seven answers (Loan or card from 1.13.0), rules first-class', REVIEW_CHOICES.map(c => [c.id, c.kind, c.category ?? null]),
-    [['investment', 'investment', null], ['rent', 'counts', 'Rent'], ['software', 'counts', 'Software'], ['family', 'family', null], ['mine', 'mine', null], ['loan', 'loan', null], ['spend', 'counts', 'Other']]);
+  // 1.15.0: the owner's design (Groceries, Household, Family, My account, Investment, Loan or card), each with its fields.
+  eq('the review offers six answers, with the fields they book to', REVIEW_CHOICES.map(c => [c.id, c.kind, c.category ?? null, c.out ?? null, c.in ?? null]),
+    [['groceries', 'counts', 'Groceries', 'OUT-001', null], ['household', 'counts', 'Groceries', 'OUT-004', null], ['family', 'family', null, 'OUT-043', 'IN-017'],
+     ['mine', 'mine', null, 'TR-001', 'TR-001'], ['investment', 'investment', null, null, null], ['loan', 'loan', null, null, null]]);
   const review = reviewPayees(shown, none);
   eq('review: payees with money out, largest first, with guesses', review.map(p => [p.name, p.out, p.in, p.suggestion]),
     [['BLUECHIP MUTUAL FUND', 150000, 0, 'investment'], ['SUNRISE CHS', 18000, 500, 'rent']]);

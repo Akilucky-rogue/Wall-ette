@@ -47,12 +47,13 @@ function reversedReference(t: Transaction): string | null {
  * Each payment and the reversal that cancels it, both ways: the payment's id
  * to the reversal's and the reversal's to the payment's (from 1.13.0, so
  * Home can leave a pair out only when both sides fall in its period, and
- * Money moved can show them side by side).
+ * Money moved can show them side by side). Entries in `refused` (a match
+ * undone in Review, 1.15.0) never pair.
  */
-export function reversalPartners(list: readonly Transaction[]): Map<string, string> {
+export function reversalPartners(list: readonly Transaction[], refused: ReadonlySet<string> = new Set()): Map<string, string> {
   const paymentsByRef = new Map<string, Transaction[]>();
   for (const t of list) {
-    if (t.type !== TransactionType.EXPENSE) continue;
+    if (t.type !== TransactionType.EXPENSE || refused.has(t.id)) continue;
     const ref = referenceOf(t);
     if (!ref) continue;
     const same = paymentsByRef.get(ref);
@@ -61,7 +62,7 @@ export function reversalPartners(list: readonly Transaction[]): Map<string, stri
   const partners = new Map<string, string>();
   if (paymentsByRef.size === 0) return partners;
   for (const t of list) {
-    if (t.type !== TransactionType.INCOME) continue;
+    if (t.type !== TransactionType.INCOME || refused.has(t.id)) continue;
     if (!SAYS_REVERSED.test(`${t.merchant ?? ''} ${t.note ?? ''}`)) continue;
     const ref = reversedReference(t);
     if (!ref) continue;

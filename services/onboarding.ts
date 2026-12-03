@@ -118,12 +118,12 @@ export function checklist(input: ChecklistInput): { title: string; items: Checkl
   const items: ChecklistItem[] = r.existing
     ? [
         { id: 'accounts', title: 'Name your accounts', detail: 'Add a bank account by hand, give one a name, or archive an old one.', done: input.namedAccount },
-        { id: 'cash', title: 'Track your cash', detail: 'Add Cash, and withdrawals stop counting as spending.', done: input.hasCash },
+        { id: 'cash', title: 'Count your cash', detail: "Count what's in your wallet, and withdrawals stop counting as spending.", done: input.hasCash },
         { id: 'twoFactor', title: 'Turn on two-factor sign-in', detail: 'A code from an authenticator app when you sign in.', done: input.twoFactorOn },
         { id: 'family', title: 'See your family’s money together', detail: 'Start a family, or open the link you were sent. Each of you chooses what to share.', done: input.inFamily },
       ]
     : [
-        { id: 'accounts', title: 'Add your accounts', detail: 'Your bank accounts, and Cash if you use it.', done: input.bankAccounts > 0 || input.hasCash },
+        { id: 'accounts', title: 'Add your accounts', detail: 'Your bank accounts, and count your cash if you use it.', done: input.bankAccounts > 0 || input.hasCash },
         { id: 'entries', title: 'Bring in your money', detail: 'Import a statement, or add an entry.', done: input.entries > 0 },
         { id: 'month', title: 'Plan your month', detail: 'A savings goal, or a budget or two.', done: input.budgets > 0 || input.savingsGoal > 0 },
         ...(input.canLock ? [{ id: 'lock' as const, title: 'Lock the app', detail: 'Open it with your fingerprint or face.', done: input.lockOn }] : []),
@@ -154,8 +154,18 @@ export function startingName(saved: string, displayName: string | null | undefin
   return words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').slice(0, 40);
 }
 
-/** Categories offered for a first budget, most used first. */
-export const BUDGET_STARTERS: readonly string[] = ['Groceries', 'Dining', 'Food Delivery', 'Shopping', 'Taxi & Cab', 'Fuel', 'Entertainment', 'Personal Care'];
+/**
+ * Groups offered for a first budget, most used first (from 1.15.0 budgets
+ * are by group: Vault › Budget's lines; Family Support has its own).
+ */
+export const BUDGET_STARTERS: readonly { key: string; label: string }[] = [
+  { key: 'group:Food & Everyday Living', label: 'Food & Everyday Living' },
+  { key: 'group:Shopping & Lifestyle', label: 'Shopping & Lifestyle' },
+  { key: 'group:Transport & Travel', label: 'Transport & Travel' },
+  { key: 'group:Housing & Utilities', label: 'Housing & Utilities' },
+  { key: 'line:OUT-043', label: 'Family Support' },
+  { key: 'group:Healthcare', label: 'Healthcare' },
+];
 
 /** A pay day from what was typed or chosen: 1 to 31, or null. */
 export function cleanPayDay(value: unknown): number | null {

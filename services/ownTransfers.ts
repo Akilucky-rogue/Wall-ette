@@ -78,7 +78,8 @@ export function ownTransferPairs(
   ownerName?: string,
 ): Map<string, string> {
   const pairs = new Map<string, string>();
-  const banks = new Set(Object.keys(anchors).filter(k => k !== CASH));
+  // Banks only: Cash has its own side of withdrawals, and cards pair with their bills (cardPaymentPairs).
+  const banks = new Set(Object.keys(anchors).filter(k => k !== CASH && !k.startsWith('card:')));
   if (banks.size < 2) return pairs;
 
   const usable = (t: Transaction) =>
@@ -147,6 +148,70 @@ export function ownTransferPairs(
     if (open.length !== 1) continue;
     const c = open[0];
     if ((debitsFor.get(c.t.id) ?? 0) === 1 && likely(d, c)) pair(d, c);
+  }
+  return pairs;
+}
+
+// ── A card's bill and the card's payment row (from 1.15.0) ─────────────────
+
+/** A bank row that reads as paying a credit card's bill. */
+const PAYS_A_CARD = /CREDIT\s*CARD|\bCC\s*(?:PAY|BILL)|CARD\s*(?:PAY|BILL|DUES)|\bCRED\b|CHEQ|BILLDESK|\bBBPS\b|SBI\s*CARD|CARDS?\s*SERVICES/i;
+/** A card row that reads as a payment into the card. */
+const PAID_IN = /PAYMENT|THANK\s*YOU|\bBBPS\b|AUTO\s*(?:PAY|DEBIT)|NEFT|IMPS|NET\s*BANKING|\bUPI\b/i;
+
+/**
+ * A card's bill paid from a bank account and the payment the card's own
+ * statement shows: the same money, so they pair and the bill is booked once
+ * (the bank's row: Bank to Credit Card), and neither waits for evidence.
+ * They pair for the same amount to the paisa, the card's row no more than a
+ * day before or five days after the bank's (cards take a day or two to show
+ * a payment):
+ *   - sure: the bank's narration names the card's last four digits;
+ *   - likely: the bank's row reads as a card payment (or was said to be
+ *     one) and the card's as a payment in, and neither could be another's.
+ * Each entry pairs once; `refused` never pair.
+ */
+export function cardPaymentPairs(
+  entries: readonly Transaction[],
+  anchors: AccountAnchors,
+  refused: ReadonlySet<string> = new Set(),
+): Map<string, string> {
+  const pairs = new Map<string, string>();
+  const cards = new Set(Object.keys(anchors).filter(k => k.startsWith('card:')));
+  if (!cards.size) return pairs;
+  const banks = new Set(Object.keys(anchors).filter(k => k !== CASH && !cards.has(k)));
+  const usable = (t: Transaction) => !!t.account && !t.cashOf && !t.hub && !t.hubPart && !refused.has(t.id) && typeof t.date === 'string' && t.amount > 0;
+  const bills: Side[] = [];
+  const paid = new Map<number, Side[]>();
+  for (const t of entries) {
+    if (!usable(t)) continue;
+    const side = { t, cents: paise(t.amount), day: dayNumber(t.date) };
+    if (String(t.type) === 'EXPENSE' && (banks.has(t.account!) || (!anchors[t.account!] && t.account !== CASH && !cards.has(t.account!)))) {
+      bills.push(side);
+    } else if (String(t.type) === 'INCOME' && cards.has(t.account!) && (t.field === 'TR-010' || PAID_IN.test(t.merchant ?? ''))) {
+      const list = paid.get(side.cents);
+      if (list) list.push(side); else paid.set(side.cents, [side]);
+    }
+  }
+  if (!bills.length || !paid.size) return pairs;
+  const names = (bill: Side, card: Side) => namesLast4(bill.t.merchant ?? '', anchors[card.t.account!]?.last4 ?? '');
+  const reads = (bill: Side) => bill.t.field === 'TR-010' || bill.t.category === 'Credit Card' || PAYS_A_CARD.test(bill.t.merchant ?? '');
+  const candidates = (bill: Side) => (paid.get(bill.cents) ?? []).filter(c => c.day - bill.day >= -1 && c.day - bill.day <= 5);
+  const near = (bill: Side) => (a: Side, b: Side) => Math.abs(a.day - bill.day) - Math.abs(b.day - bill.day) || (a.t.id < b.t.id ? -1 : 1);
+  const ordered = [...bills].sort((a, b) => a.day - b.day || (a.t.id < b.t.id ? -1 : 1));
+  const taken = new Set<string>();
+  const pair = (a: Side, b: Side) => { pairs.set(a.t.id, b.t.id); pairs.set(b.t.id, a.t.id); taken.add(a.t.id); taken.add(b.t.id); };
+  for (const bill of ordered) {
+    const c = candidates(bill).filter(x => !taken.has(x.t.id) && names(bill, x)).sort(near(bill))[0];
+    if (c) pair(bill, c);
+  }
+  // Likely: a bill that reads as one, with one payment in it could be, which no other bill could be.
+  const billsFor = new Map<string, number>();
+  for (const bill of ordered) if (!taken.has(bill.t.id) && reads(bill)) for (const c of candidates(bill)) billsFor.set(c.t.id, (billsFor.get(c.t.id) ?? 0) + 1);
+  for (const bill of ordered) {
+    if (taken.has(bill.t.id) || !reads(bill)) continue;
+    const open = candidates(bill).filter(x => !taken.has(x.t.id));
+    if (open.length === 1 && billsFor.get(open[0].t.id) === 1) pair(bill, open[0]);
   }
   return pairs;
 }

@@ -1,13 +1,15 @@
 import React from 'react';
 import { TransactionType } from '../../types';
 import { accountKey } from '../../services/accounts';
-import PlanLock from '../PlanLock';
+import PlanLock from '../account/PlanLock';
 import { showDay, StatusLine } from './parts';
 import type { ImportModel } from './useImport';
 
 /** The review, first: whether the statement adds up, its account, and what importing it does to your balance. */
 const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
   const { account, accountNote, accounts, balanceStatus, bankChoices, bridgeGap, changeSetup, duplicateIds, extractedData, formatAmount, handleDiscard, labelOf, legacy, legacySuggestion, noAccountRead, olderRows, openingBalanceAsOf, ownBank, parsedClosingBalance, parsedOpeningBalance, parserUsed, replaces, reviewSummary, secondAccount, selectedIds, setBridgeGap, setLegacyChoice, setSelectedIds, setShowDuplicateInfo, setStatementAccount, setupLine, showDuplicateInfo, statementAccount, tally, tallyMessage, tallyTone, unassignedOpening, unreadable } = m;
+  // A credit card's statement (1.15.0): what's owed is a balance below zero, shown as owed.
+  const isCard = statementAccount?.kind === 'card';
   return (
     <>
     <div className="flex items-start justify-between gap-3 mb-4">
@@ -135,7 +137,7 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
     {statementAccount && (
         <div className="mb-4 p-4 rounded-2xl bg-white/70 border border-sage/20 animate-slide-up">
             <p className="text-[13px] font-semibold text-premium-charcoal flex items-center gap-2">
-                <span className="material-symbols-outlined text-sage text-[18px]" aria-hidden="true">account_balance</span>
+                <span className="material-symbols-outlined text-sage text-[18px]" aria-hidden="true">{isCard ? 'credit_card' : 'account_balance'}</span>
                 {labelOf(statementAccount)}
             </p>
             {!legacySuggestion && <p className="text-[12px] text-muted-taupe mt-1 leading-relaxed">{accountNote()}</p>}
@@ -170,7 +172,7 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
         </div>
     )}
 
-    {/* Balance tally — statement closing vs wallet after import */}
+    {/* Balance tally — statement closing vs wallet after import (a card's: what's owed, 1.15.0) */}
     {tally && (
         <div className={`mb-4 p-4 rounded-2xl border animate-slide-up ${
             tallyTone === 'ok' ? 'bg-sage-light/30 border-sage/20'
@@ -187,19 +189,21 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
             </div>
             <div className="flex items-center justify-between gap-3">
                 <div>
-                    <p className="text-[10px] text-muted-taupe uppercase tracking-wider">Statement closing</p>
-                    <p className="text-[15px] font-semibold text-premium-charcoal tabular-nums">{formatAmount(tally.closing)}</p>
+                    <p className="text-[10px] text-muted-taupe uppercase tracking-wider">{isCard ? 'Total due' : 'Statement closing'}</p>
+                    <p className="text-[15px] font-semibold text-premium-charcoal tabular-nums">{formatAmount(isCard ? -tally.closing : tally.closing)}</p>
                 </div>
                 <span className="material-symbols-outlined text-muted-taupe/40 text-[18px]">arrow_forward</span>
                 <div className="text-right">
                     <p className="text-[10px] text-muted-taupe uppercase tracking-wider">
-                        {account
+                        {isCard
+                            ? (tally.hasNewer ? `Owed on ${showDay(tally.endDate)}` : 'Owed after import')
+                            : account
                             ? (tally.hasNewer ? `This account on ${showDay(tally.endDate)}` : 'This account after import')
                             : (tally.hasNewer ? `Wallet on ${showDay(tally.endDate)}` : 'Wallet after import')}
                     </p>
                     <p className={`text-[15px] font-semibold tabular-nums ${
                         tallyTone === 'ok' ? 'text-sage' : tallyTone === 'note' ? 'text-premium-charcoal' : 'caution-ink'
-                    }`}>{formatAmount(tally.projected)}</p>
+                    }`}>{formatAmount(isCard ? -tally.projected : tally.projected)}</p>
                 </div>
             </div>
             <p className={`text-[10px] mt-3 leading-relaxed ${
@@ -218,7 +222,9 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
                         className="mt-0.5 w-4 h-4 accent-[var(--sage)] shrink-0"
                     />
                     <span className="text-[10px] leading-relaxed text-premium-charcoal">
-                        {account
+                        {isCard
+                            ? <><b>Can't get that statement?</b> Add one adjustment of {formatAmount(Math.abs(tally.gap.amount))} so what's owed on this card matches its statement.</>
+                            : account
                             ? <><b>Can't get that statement?</b> Add one {tally.gap.amount >= 0 ? 'income' : 'expense'} adjustment of {formatAmount(Math.abs(tally.gap.amount))} so this account's balance matches the bank.</>
                             : <><b>Tracking only this account, and can't get that statement?</b> Add one {tally.gap.amount >= 0 ? 'income' : 'expense'} adjustment of {formatAmount(Math.abs(tally.gap.amount))} so your balance matches the bank. Leave this off if your wallet also holds other accounts or cash.</>}
                     </span>
@@ -231,11 +237,12 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
     <div className="mb-4 p-4 rounded-2xl bg-white/70 border border-black/[0.04]">
             {reviewSummary && (
                 <div className="text-[12px] text-muted-taupe space-y-1">
-                    <p>💰 Income: {formatAmount(reviewSummary.incomeSum)}</p>
-                    <p>💸 Expense: {formatAmount(reviewSummary.expenseSum)}</p>
+                    <p>💰 {isCard ? 'Paid into the card' : 'Income'}: {formatAmount(reviewSummary.incomeSum)}</p>
+                    <p>💸 {isCard ? 'Spent on the card' : 'Expense'}: {formatAmount(reviewSummary.expenseSum)}</p>
                     <p>📅 Covers: {showDay(reviewSummary.minDate)} to {showDay(reviewSummary.maxDate)}</p>
-                    {parsedOpeningBalance !== undefined && (
-                        <p>🏦 Opens {formatAmount(parsedOpeningBalance)}{parsedClosingBalance !== undefined ? ` → closes ${formatAmount(parsedClosingBalance)}` : ''}</p>
+                    {parsedOpeningBalance !== undefined && (isCard
+                        ? <p>💳 Owed before {formatAmount(-parsedOpeningBalance)}{parsedClosingBalance !== undefined ? ` → total due ${formatAmount(-parsedClosingBalance)}` : ''}</p>
+                        : <p>🏦 Opens {formatAmount(parsedOpeningBalance)}{parsedClosingBalance !== undefined ? ` → closes ${formatAmount(parsedClosingBalance)}` : ''}</p>
                     )}
                     {duplicateIds.size > 0 && (
                         <p className="text-blue-500">🔄 Duplicates: {duplicateIds.size} (auto-skipped)</p>

@@ -151,7 +151,7 @@ const CASH = 'cash';
  */
 export function essentialAccount(accounts: Readonly<Record<string, { asOf: string | null }>>): string | null {
   let best: { key: string; asOf: string } | null = null;
-  const keys = Object.keys(accounts).filter(k => k !== CASH);
+  const keys = Object.keys(accounts).filter(k => k !== CASH && !k.startsWith('card:'));
   for (const key of keys) {
     const asOf = accounts[key].asOf ?? '9999-12-31';
     if (!best || asOf < best.asOf) best = { key, asOf };
@@ -177,12 +177,13 @@ export function editable(l: Limits, entry: { date: string; account: string }, ot
   if (l.access === 'open' || l.access === 'plus') return true;
   if (l.access === 'none') return false;
   if (entry.date.slice(0, 10) < l.from) return false;
-  return entry.account === other || entry.account === CASH || l.account === null || entry.account === l.account;
+  // Cash and (from 1.15.0) cards are on every plan: Essential's one account is a bank's.
+  return entry.account === other || entry.account === CASH || entry.account.startsWith('card:') || l.account === null || entry.account === l.account;
 }
 
 /** Whether Essential takes a statement of this account: its own, or the first. */
 export const takesAccount = (l: Limits, key: string | null): boolean =>
-  l.access !== 'essential' || key === null || key === CASH || l.account === null || key === l.account;
+  l.access !== 'essential' || key === null || key === CASH || key.startsWith('card:') || l.account === null || key === l.account;
 
 // ── Moving between plans ─────────────────────────────────────────────────────
 

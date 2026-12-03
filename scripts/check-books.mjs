@@ -40,7 +40,6 @@ writeFileSync(entry, [
   `export { flowClassifier } from ${JSON.stringify(join(root, 'services', 'spend.ts'))};`,
   `export { insidePairs } from ${JSON.stringify(join(root, 'services', 'cashflow.ts'))};`,
   `export { buildCopy, natureIn } from ${JSON.stringify(join(root, 'services', 'sharedCopy.ts'))};`,
-  `export { CATEGORIES, BUSINESS_CATEGORIES, categoryList, categoryOptions } from ${JSON.stringify(join(root, 'types.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'books.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
@@ -55,13 +54,7 @@ const eq = (label, actual, expected) => {
 };
 
 // ── Categories ──
-{
-  const list = B.categoryList(true);
-  eq('a business sees its own categories first', list.slice(0, B.BUSINESS_CATEGORIES.length), [...B.BUSINESS_CATEGORIES]);
-  eq('and every other one after, once', [list.length, new Set(list).size], [B.CATEGORIES.length, B.CATEGORIES.length]);
-  eq('a personal wallet keeps the one list', B.categoryList(false), B.CATEGORIES);
-  eq('editing keeps an unknown category on top', B.categoryOptions('Tuition fees', true).slice(0, 2), ['Tuition fees', 'Sales']);
-}
+// From 1.15.0 a business's categories are its fields in the picker (scripts/check-ledger-wallet.mjs).
 
 // ── How entries count ──
 const e = (id, amount, type, date, extra = {}) => ({ id, amount, type, date, category: 'Other', merchant: id, ...extra });

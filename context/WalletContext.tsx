@@ -3,19 +3,36 @@ import { Transaction, TransactionType, CurrencyCode, PayeeKind, PayeeRule, CATEG
 import app, { auth, db, firestoreRestBase } from '../services/firebase';
 import { collection, query, onSnapshot, doc, setDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch, getDocs, orderBy, DocumentReference, deleteField } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
+import { useProfiles } from './ProfilesContext';
 import { FALLBACK_RATES, getCurrencyFormatter, getCompactCurrencyFormatter, getWholeCurrencyFormatter, isCurrencyCode } from '../utils/currencyUtils';
 import { byNewest, fromTimestamp, isDay, localDay } from '../utils/dates';
-import { FlowInfo, flowClassifier, matchText, MIN_MATCH } from '../services/spend';
+import { FlowInfo, matchText, MIN_MATCH } from '../services/spend';
 import { sendToCloud, setCloudOwner } from '../services/cloudSaves';
 import { log } from '../utils/log';
 import { markTiming } from '../utils/timing';
 import { mergeImport, type StatementAccount } from '../services/statementImport';
-import { type AccountAnchor, asAccountAnchors, cashMoves as cashSideOf, cashSince, cleanAccountName, totalOpening } from '../services/accounts';
-import { ownTransferPairs } from '../services/ownTransfers';
+import { type AccountAnchor, CASH_KEY, accountKey, asAccountAnchors, cardKey, cashAnchor, onCard, cashMoves as cashSideOf, cleanAccountName, countSides, entryAccount, legacyAccount, totalOpening } from '../services/accounts';
+import { balances } from '../services/ledger/engine';
+import { cardPaymentPairs, ownTransferPairs } from '../services/ownTransfers';
 import { asOnboarding, cleanPayDay, type OnboardingRecord } from '../services/onboarding';
 import { reversalPartners } from '../services/reversals';
-import { categoryToStore, shownCategory, withShownCategories } from '../services/review';
-import { hubById, hubShares, withHub } from '../services/hubLedger';
+import { hubById, hubShares, liveLinks, withHub } from '../services/hubLedger';
+import { bookWallet, type EntryBooking, type WalletBook } from '../services/ledger/wallet';
+import { countWallet } from '../services/ledger/counting';
+import { asOwnFields, chartWith, newOwnCode, type OwnField } from '../services/ledger/ownFields';
+import { categoryOfField } from '../services/ledger/legacy';
+import type { Clearing } from '../services/ledger/clearings';
+import type { LedgerSettings, Valuation } from '../services/ledger/ledgerSettings';
+import { withDocument, type DocumentChanges } from '../services/documents/changes';
+import { withHoldings } from '../services/ledger/holdings';
+import { pastValues, priceMoves, type PriceBook } from '../services/prices/priceBook';
+import { loadPrices, refreshPrices, savePrices } from '../services/prices/fetchPrices';
+import type { DepositTerms, LoanTerms } from '../services/ledger/terms';
+import type { TdsKind } from '../services/ledger/tds';
+import { marksToKeep, planFromBudgets, statementReach, type BudgetPlan, type MonthMark } from '../services/ledger/budget';
+import { lastMonths } from '../services/ledger/reports';
+import type { CashCount } from '../services/ledger/wallet';
+import { useLedgerSettings } from './useLedgerSettings';
 import { useHub } from '../components/hub/useHub';
 import { asImportReceipts, withReceipt, type ImportReceipt } from '../services/importReceipt';
 import type { BackupSettings } from '../services/backup';
@@ -84,6 +101,33 @@ const PAYEE_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 
 // Payee rules as saved (Firestore or this device); anything malformed is dropped.
 // A rule's category, kept only on a rule that counts and only when it's a list name.
 const RULE_CATEGORIES = new Set<string>(CATEGORIES);
+// A rule's fields (1.15.0): a field's code ('OUT-002', 'U-…') and a ledger account's key, kept only when they look like one.
+const FIELD_CODE = /^(IN|OUT|TR|ADJ|X|B|U)-[A-Za-z0-9]{1,8}$/;
+const ACCOUNT_KEY = /^(liquid|asset|liability|clearing):[A-Za-z0-9:_-]{1,120}$/;
+
+/** What a rule's answer sets: its type, its category for older versions, and from 1.15 its fields and account. */
+export interface RuleAnswer {
+  match: string;
+  kind: PayeeKind;
+  category?: string;
+  out?: string;
+  in?: string;
+  account?: string;
+  accountLabel?: string;
+}
+
+/** A rule with this answer: everything the answer says replaces what the rule said before. */
+const answered = (rule: Pick<PayeeRule, 'id' | 'match'>, a: Omit<RuleAnswer, 'match'>): PayeeRule => {
+  const out: PayeeRule = { id: rule.id, match: rule.match, kind: a.kind };
+  if (a.kind === 'counts' && a.category && RULE_CATEGORIES.has(a.category)) out.category = a.category;
+  if (a.out && FIELD_CODE.test(a.out)) out.out = a.out;
+  if (a.in && FIELD_CODE.test(a.in)) out.in = a.in;
+  if (a.account && ACCOUNT_KEY.test(a.account)) out.account = a.account;
+  const label = a.accountLabel?.replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (out.account && label) out.accountLabel = label;
+  return out;
+};
+
 const asPayeeRules = (raw: unknown): PayeeRule[] =>
   Array.isArray(raw)
     ? raw
@@ -93,8 +137,7 @@ const asPayeeRules = (raw: unknown): PayeeRule[] =>
         .map(saved => {
           // A Loan rule is saved as "ignore" for earlier versions (toStoredRule).
           const r = fromStoredRule(saved);
-          const { category, ...rule } = r;
-          return r.kind === 'counts' && typeof category === 'string' && RULE_CATEGORIES.has(category) ? { ...rule, category } : rule;
+          return answered(r, r);
         })
     : [];
 
@@ -125,6 +168,54 @@ interface WalletContextType {
   payeeRules: PayeeRule[];
   /** How a transaction counts: spending, income or money moved (never two). */
   flowOf: (t: Transaction) => FlowInfo;
+  /**
+   * The wallet on the ledger (from 1.15.0, services/ledger): every entry's
+   * event and postings, each account's, the problems found. Cash flow,
+   * Budget and Net worth read it; flowOf and counted come from it.
+   */
+  book: WalletBook;
+  /** An entry's booking: its field, status and why (for an entry the wallet doesn't hold, worked out on its own). */
+  bookingOf: (t: Transaction) => EntryBooking | undefined;
+  /** Fields the person added under a group (services/ledger/ownFields.ts). */
+  ownFields: OwnField[];
+  saveOwnFields: (list: OwnField[]) => void;
+  /** Adds a field of your own under a group; its code, or null when the name is taken. */
+  addOwnField: (group: string, name: string) => string | null;
+  /** The ledger's settings: clearings, counts of Cash and wallets (services/ledger/ledgerSettings.ts). */
+  ledgerSettings: LedgerSettings;
+  /** Saves what money awaiting evidence turned out to be, replacing a clearing with the same id. */
+  saveClearing: (c: Clearing) => void;
+  removeClearing: (id: string) => void;
+  /** Sets what something owned was worth, or what's owed, on a day (Net worth's Update values). */
+  saveValuation: (v: Valuation) => void;
+  /** A year's TDS of a kind, typed (a Form 16's or 16A's): replaces what was typed before for it; 0 takes it out. The AIS's, once read, counts instead. */
+  saveTypedTds: (year: string, kind: TdsKind, tds: number) => void;
+  removeValuation: (id: string) => void;
+  /** What a document read at Import gives the books (services/documents/changes.ts), saved together. */
+  applyDocument: (c: DocumentChanges) => void;
+  /** A loan's terms (EMIs split by its schedule after 45 days), or a deposit's (its interest; its maturity split); null takes them away. */
+  saveLoanTerms: (account: string, t: LoanTerms | null) => void;
+  saveDepositTerms: (account: string, t: DepositTerms | null) => void;
+  /** The budget plan by group (from 1.15.0; 1.14's budgets by category are carried into it once). */
+  budgetPlan: BudgetPlan;
+  saveBudgetPlan: (plan: BudgetPlan) => void;
+  /** Months closed, reopened, and their numbers when they closed. */
+  monthMarks: MonthMark[];
+  saveMonthMark: (mark: MonthMark) => void;
+  /** The ledger's settings have been read from the cloud (or there's none). */
+  ledgerLoaded: boolean;
+  /** How far each account's statements reach (YYYY-MM-DD), by account key: a month closes when all reach its end. */
+  statementsReach: ReadonlyMap<string, string>;
+  /** Saves a count of Cash (or a wallet): what's gone since books as spending, not itemised. */
+  saveCount: (c: CashCount) => void;
+  /**
+   * Counts Cash (from 1.15.0, Cash for everyone): what's in hand today. The
+   * first count adds Cash (what was in hand is its opening); each later one
+   * is kept with the ledger, which books what's gone as cash spending.
+   */
+  countCash: (amount: number) => void;
+  /** The ledger's balance of each account now, in paise, by ledger key ('liquid:cash', 'liability:card:…'). */
+  held: ReadonlyMap<string, number>;
   /**
    * The transactions that count as spending or income; money moved is left
    * out. Of a payment split in Hub only your share is here, and your shares
@@ -185,8 +276,8 @@ interface WalletContextType {
   removeAccount: (key: string) => void;
   /**
    * The Cash side of each withdrawal and cash deposit after the day Cash was counted
-   * (services/accounts.ts cashMoves): worked out, never saved. In the
-   * balance, Cash's balance and `ledger`.
+   * (services/accounts.ts cashMoves), and what each count found (countSides):
+   * worked out, never saved. In the balance, Cash's balance and `ledger`.
    */
   cashMoves: Transaction[];
   /** Transfers between your own accounts, paired (services/ownTransfers.ts): each id to its other half's. */
@@ -246,8 +337,8 @@ interface WalletContextType {
    * Adds a rule, or changes the rule with the same match. A rule that counts
    * may name the category its payments show under.
    */
-  savePayeeRule: (match: string, kind: PayeeKind, category?: string) => void;
-  savePayeeRules: (list: readonly { match: string; kind: PayeeKind; category?: string }[]) => void;
+  savePayeeRule: (match: string, kind: PayeeKind, category?: string, fields?: Omit<RuleAnswer, 'match' | 'kind' | 'category'>) => void;
+  savePayeeRules: (list: readonly RuleAnswer[]) => void;
   deletePayeeRule: (id: string) => void;
   getBalance: () => number;
   getMonthlyIncome: () => number;
@@ -342,6 +433,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   // apps, the old one-document-per-entry layout.
   const wallet = user ? (profileId ? `users/${user.uid}/profiles/${profileId}` : user.uid) : null;
   const preferencesPath = wallet ? `${walletPath(wallet)}/settings/preferences` : null;
+  const settingsFolder = wallet ? `${walletPath(wallet)}/settings` : null;
   // Cache keys end in the uid, so signing out clears a profile's too (services/session.ts).
   const cacheTag = profileId ? `~${profileId}` : '';
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -368,6 +460,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   const [onboarding, setOnboardingState] = useState<OnboardingRecord | null>(null);
   const [onboardingKnown, setOnboardingKnown] = useState(false);
   const [payDay, setPayDayState] = useState<number | null>(null);
+  const [ownFields, setOwnFieldsState] = useState<OwnField[]>([]);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   // Backend ready state to handle cases where DB doesn't exist
@@ -811,6 +904,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
               setOnboardingState(null);
               setOnboardingKnown(false);
               setPayDayState(null);
+              setOwnFieldsState([]);
           } else {
                const localCurrency = loadFromLocal('currency');
                if (localCurrency) setCurrencyState(localCurrency);
@@ -844,6 +938,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
                setOnboardingState(asOnboarding(loadFromLocal('onboarding')));
                setOnboardingKnown(true);
                setPayDayState(cleanPayDay(loadFromLocal('payDay')));
+               setOwnFieldsState(asOwnFields(loadFromLocal('ownFields')));
           }
           return;
       }
@@ -946,6 +1041,11 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
                       setSavingsGoalState(data.savingsGoal || 0);
                       saveToLocal('savingsGoal', data.savingsGoal || 0);
                   }
+                  if (data.ownFields !== undefined) {
+                      const own = asOwnFields(data.ownFields);
+                      setOwnFieldsState(own);
+                      saveToLocal('ownFields', own);
+                  }
               } else if (isOnlineRef.current) {
                   setDoc(settingsRef, {
                       currency: 'INR',
@@ -964,6 +1064,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
               setOnboardingState(asOnboarding(loadFromLocal('onboarding')));
               setOnboardingKnown(true);
               setPayDayState(cleanPayDay(loadFromLocal('payDay')));
+              setOwnFieldsState(asOwnFields(loadFromLocal('ownFields')));
 
               setPayeeRules(asPayeeRules(loadFromLocal('payeeRules')));
               setImportReceipts(asImportReceipts(loadFromLocal('importReceipts')));
@@ -1122,7 +1223,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       saveSetting('accounts', { accounts: { [key]: { ...clean, ...gone } } });
   }, [saveToLocal, saveSetting]);
 
-  const removeAccount = useCallback((key: string) => {
+  const dropAccount = useCallback((key: string) => {
       const { [key]: _gone, ...rest } = accountsRef.current;
       accountsRef.current = rest;
       setAccountsState(rest);
@@ -1162,6 +1263,27 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       saveSetting('payDay', { payDay: value ?? deleteField() });
   }, [saveToLocal, saveSetting]);
 
+  // Fields added under a group (1.15.0): the whole list, checked as it's read back.
+  const ownRef = useRef<OwnField[]>([]);
+  useEffect(() => { ownRef.current = ownFields; }, [ownFields]);
+  const saveOwnFields = useCallback((list: OwnField[]) => {
+      const clean = asOwnFields(list);
+      ownRef.current = clean;
+      setOwnFieldsState(clean);
+      saveToLocal('ownFields', clean);
+      saveSetting('ownFields', { ownFields: clean });
+  }, [saveToLocal, saveSetting]);
+  const addOwnField = useCallback((group: string, name: string): string | null => {
+      const clean = name.replace(/\s+/g, ' ').trim();
+      const taken = [...chartWith(ownRef.current).values()].some(f => f.name.toLowerCase() === clean.toLowerCase());
+      if (!clean || taken) return null;
+      const code = newOwnCode(ownRef.current.map(o => o.code));
+      const next = [...ownRef.current, { code, name: clean, group }];
+      if (asOwnFields(next).length !== next.length) return null;
+      saveOwnFields(next);
+      return code;
+  }, [saveOwnFields]);
+
   // Every account's opening plus the one from before accounts.
   const walletOpening = useMemo(() => totalOpening(openingBalance, accounts), [openingBalance, accounts]);
 
@@ -1169,35 +1291,170 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   // One classifier per rule set. counted leaves money moved out, so totals,
   // charts and insights see only real spending and income.
   // A payment and its reversal (same bank reference and amount) cancel out.
-  const reversedPairs = useMemo(() => reversalPartners(transactions), [transactions]);
-  const reversed = useMemo(() => new Set(reversedPairs.keys()), [reversedPairs]);
+  // Matches undone in Review (refusePair) never pair again: a transfer
+  // between your own accounts, or a payment and its reversal.
+  const refused = useMemo(() => new Set(notPaired), [notPaired]);
+  const reversedPairs = useMemo(() => reversalPartners(transactions, refused), [transactions, refused]);
   // Cash (from 1.8.0): from the day Cash was counted, withdrawals and
   // deposits move money to and from it; transfers between your own accounts
   // pair up, except those the person said aren't.
-  const cashFrom = useMemo(() => cashSince(accounts), [accounts]);
-  const refused = useMemo(() => new Set(notPaired), [notPaired]);
-  const ownPairs = useMemo(() => ownTransferPairs(transactions, accounts, refused, profileName), [transactions, accounts, refused, profileName]);
-  const flowOf = useMemo(() => flowClassifier(payeeRules, reversed, { cashSince: cashFrom, ownPairs }), [payeeRules, reversed, cashFrom, ownPairs]);
-  const cashSide = useMemo(() => cashSideOf(transactions, accounts), [transactions, accounts]);
-  // Every screen sees each entry under the category it reads as: a transfer
-  // nobody has sorted is "To review", a sorted payee's under its category.
-  const shown = useMemo(() => withShownCategories(transactions, flowOf), [transactions, flowOf]);
+  // Transfers between your bank accounts, and (1.15.0) each card bill with the payment its card's statement shows.
+  const ownPairs = useMemo(() => {
+      const pairs = ownTransferPairs(transactions, accounts, refused, profileName);
+      const own = new Set(pairs.keys());
+      for (const [a, b] of cardPaymentPairs(transactions, accounts, refused)) if (!own.has(a) && !own.has(b)) pairs.set(a, b);
+      return pairs;
+  }, [transactions, accounts, refused, profileName]);
+  // Cash for everyone (1.15.0): every withdrawal moves money into Cash.
   // Hub (from 1.7.0): payments split with friends count your share; your
   // shares of what they paid count too (services/hubLedger.ts).
   const hub = useHub(user?.uid);
   const hubViews = useMemo(() => hubById(hub.groups), [hub.groups]);
-  const ledger = useMemo(() => {
-      const withSplits = withHub(shown, hubViews, user?.uid ?? null, hubSharesOn);
-      return cashSide.length ? [...withSplits, ...cashSide].sort(byNewest) : withSplits;
-  }, [shown, hubViews, user, hubSharesOn, cashSide]);
   const owedShares = useMemo(() => {
     const list = hubSharesOn && user && !profileId ? hubShares(hub.groups, user.uid) : NO_SHARES;
     return list.length ? list : NO_SHARES;
   }, [hubSharesOn, hub.groups, user]);
-  const counted = useMemo(() => {
-    const kept = ledger.filter(t => flowOf(t).flow !== 'moved');
-    return owedShares.length ? [...kept, ...owedShares].sort(byNewest) : kept;
-  }, [ledger, flowOf, owedShares]);
+
+  // ── The ledger (1.15.0) ───────────────────────────────────────────────────
+  // Every entry booked to its field (services/ledger/wallet.ts); spending,
+  // income and money moved, and every screen's totals, come from its
+  // postings (services/ledger/counting.ts), so Home, Pulse and the reports
+  // agree to the paisa.
+  const linked = useMemo(() => liveLinks(transactions, hubViews, user?.uid ?? null), [transactions, hubViews, user]);
+  // Clearings and counts (services/ledger/ledgerSettings.ts), in a document of their own.
+  const { ledger: ledgerSettings, saveLedger, loaded: ledgerLoaded } = useLedgerSettings(user?.uid ?? null, settingsFolder, cacheTag, isBackendReady);
+  const saveClearing = useCallback((c: Clearing) => saveLedger(s => ({ ...s, clearings: [...s.clearings.filter(x => x.id !== c.id), c] })), [saveLedger]);
+  const removeClearing = useCallback((id: string) => saveLedger(s => ({ ...s, clearings: s.clearings.filter(x => x.id !== id) })), [saveLedger]);
+  const saveCount = useCallback((c: CashCount) => saveLedger(s => ({ ...s, counts: [...s.counts.filter(x => !(x.account === c.account && x.date === c.date)), c] })), [saveLedger]);
+  // Taking Cash out takes its counts with it, so withdrawals are spending again.
+  const removeAccount = useCallback((key: string) => {
+      dropAccount(key);
+      if (key === CASH_KEY && ledgerSettings.counts.some(c => c.account === CASH_KEY)) {
+          saveLedger(s => ({ ...s, counts: s.counts.filter(c => c.account !== CASH_KEY) }));
+      }
+  }, [dropAccount, ledgerSettings.counts, saveLedger]);
+  // Count your cash: the first count adds Cash; later ones are the ledger's, and the bell's reminder starts over.
+  const countCash = useCallback((amount: number) => {
+      const day = localDay();
+      const rupees = Math.round(amount * 100) / 100;
+      const anchor = accountsRef.current[CASH_KEY];
+      if (!anchor) { saveAccount(CASH_KEY, { ...cashAnchor(rupees, day), counted: day }); return; }
+      saveCount({ account: CASH_KEY, date: day, amount: rupees });
+      saveAccount(CASH_KEY, { ...anchor, archived: false, counted: day });
+  }, [saveCount, saveAccount]);
+  // Values set for what's owned and owed (Net worth's Update values): one per account and day.
+  const saveValuation = useCallback((v: Valuation) => saveLedger(s => ({ ...s, valuations: [...s.valuations.filter(x => x.id !== v.id && !(x.account === v.account && x.date === v.date)), v] })), [saveLedger]);
+  const saveTypedTds = useCallback((year: string, kind: TdsKind, tds: number) => saveLedger(s => ({
+    ...s,
+    tds: [
+      ...s.tds.filter(t => !(t.year === year && t.kind === kind && t.source === 'typed')),
+      ...(tds > 0 ? [{ id: `typed-${year}-${kind}`, year, kind, tds: Math.round(tds * 100) / 100, source: 'typed' as const }] : []),
+    ],
+  })), [saveLedger]);
+  const removeValuation = useCallback((id: string) => saveLedger(s => ({ ...s, valuations: s.valuations.filter(x => x.id !== id) })), [saveLedger]);
+  // A loan's or a deposit's terms, one each (services/ledger/terms.ts): null takes them away.
+  const saveLoanTerms = useCallback((account: string, t: LoanTerms | null) => saveLedger(s => ({ ...s, loans: [...s.loans.filter(x => x.account !== account), ...(t ? [t] : [])] })), [saveLedger]);
+  const saveDepositTerms = useCallback((account: string, t: DepositTerms | null) => saveLedger(s => ({ ...s, deposits: [...s.deposits.filter(x => x.account !== account), ...(t ? [t] : [])] })), [saveLedger]);
+  // The budget plan by group (Vault › Budget, services/ledger/budget.ts) and the months' log.
+  const saveBudgetPlan = useCallback((plan: BudgetPlan) => saveLedger(s => ({ ...s, budget: { ...plan, carried: true } })), [saveLedger]);
+  const saveMonthMark = useCallback((mark: MonthMark) => saveLedger(s => ({ ...s, months: [...s.months.filter(m => m.month !== mark.month), mark] })), [saveLedger]);
+  // 1.14's budgets by category carried into the plan once, after both the cloud's preferences and ledger are read.
+  useEffect(() => {
+      if (!ledgerLoaded || !onboardingKnown) return;
+      const plan = ledgerSettings.budget;
+      if (plan.carried || Object.keys(plan.lines).length > 0) return;
+      if (!Object.values(budgets).some(v => v > 0)) return;
+      saveLedger(s => (s.budget.carried || Object.keys(s.budget.lines).length > 0 ? s : { ...s, budget: planFromBudgets(budgets) }));
+  }, [ledgerLoaded, onboardingKnown, ledgerSettings.budget, budgets, saveLedger]);
+  // Today, for what has waited 45 days and a deposit's interest so far (the day it is when the wallet is booked).
+  const bookedOn = localDay();
+  // Prices on this device (services/prices, from 1.15.0): fetched at most once a day for what a CAS listed;
+  // what its units gained or lost since, and past months at their prices. Worked out here, never saved.
+  const uid = user?.uid ?? null;
+  const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPrices(uid).book);
+  useEffect(() => { setPriceBook(loadPrices(uid).book); }, [uid]);
+  useEffect(() => {
+      if (!uid || !isOnline || !ledgerLoaded || ledgerSettings.holdings.length === 0) return;
+      let gone = false;
+      void refreshPrices(ledgerSettings.holdings, loadPrices(uid), localDay()).then(next => {
+          if (!next || gone) return;
+          savePrices(uid, next);
+          setPriceBook(next.book);
+      });
+      return () => { gone = true; };
+  }, [uid, isOnline, ledgerLoaded, ledgerSettings.holdings]);
+  const moves = useMemo(() => priceMoves(ledgerSettings.holdings, priceBook, bookedOn), [ledgerSettings.holdings, priceBook, bookedOn]);
+  const past = useMemo(() => pastValues(ledgerSettings.holdings, priceBook, bookedOn, ledgerSettings.valuations), [ledgerSettings.holdings, ledgerSettings.valuations, priceBook, bookedOn]);
+  // A business's wallet (3 Dec 2026: "on the ledger with business fields"): its owner's money is capital and drawings.
+  const { activeProfile } = useProfiles();
+  const business = !!profileId && activeProfile?.id === profileId && activeProfile.type === 'business';
+  const ledgerInput = useMemo(() => ({
+      rules: payeeRules, anchors: accounts, unassignedOpening: openingBalance, unassignedAsOf: openingBalanceAsOf, business,
+      own: ownFields, clearings: ledgerSettings.clearings, counts: ledgerSettings.counts, valuations: [...ledgerSettings.valuations, ...past],
+      loans: ledgerSettings.loans, deposits: ledgerSettings.deposits, loanYears: ledgerSettings.loanYears, tds: ledgerSettings.tds, today: bookedOn,
+      priceMoves: moves,
+  }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, past, moves]);
+  const book = useMemo(() => bookWallet({
+      ...ledgerInput, entries: linked.entries, ownPairs, reversedPairs, splitz: { shares: linked.shares, owed: owedShares },
+  }), [ledgerInput, linked, ownPairs, reversedPairs, owedShares]);
+  // Cash's side of what the ledger books as Bank to Cash or Cash to Bank, and what each count of Cash
+  // found: so balances added up from entries agree with the ledger's (services/accounts.ts cashMoves, countSides).
+  const cashSide = useMemo(() => {
+      const moves = cashSideOf(transactions, accounts, t => {
+          const field = book.entries.get(t.id)?.field;
+          return field === 'TR-002' ? 'in' : field === 'TR-003' ? 'out' : null;
+      });
+      const found = countSides([...transactions, ...moves], accounts, ledgerSettings.counts.filter(c => c.account === CASH_KEY));
+      return found.length ? [...moves, ...found] : moves;
+  }, [transactions, accounts, book, ledgerSettings.counts]);
+  // An entry the wallet doesn't hold (an import's rows before they're added), booked on its own.
+  const single = useCallback((t: Transaction) => {
+      const wb = bookWallet({ rules: payeeRules, anchors: accounts, own: ownFields, entries: [t] });
+      return { wb, counting: countWallet(wb, [t]) };
+  }, [payeeRules, accounts, ownFields]);
+  const counting = useMemo(() => countWallet(book, linked.entries, owedShares, t => single(t).counting.flowOf(t)), [book, linked, owedShares, single]);
+  const flowOf = counting.flowOf;
+  const bookingOf = useCallback((t: Transaction): EntryBooking | undefined => {
+      const known = book.entries.get(t.id);
+      return known ?? single(t).wb.entries.get(t.id);
+  }, [book, single]);
+  // Every screen sees each entry under its field's name ("To review" while unsorted).
+  const shown = counting.shown;
+  const ledger = useMemo(() => {
+      const withSplits = withHub(shown, hubViews, user?.uid ?? null, hubSharesOn);
+      return cashSide.length ? [...withSplits, ...cashSide].sort(byNewest) : withSplits;
+  }, [shown, hubViews, user, hubSharesOn, cashSide]);
+  const counted = counting.counted;
+  // Each account's ledger balance now (Accounts, Net worth's accounts), in paise.
+  const held = useMemo(() => balances(book.postings), [book]);
+
+  // How far each account's statements reach (the last day of its newest statement, or its newest entry):
+  // a month is closed once every account's reach its end (services/ledger/budget.ts).
+  const statementsReach = useMemo(() => {
+      const legacy = legacyAccount(accounts);
+      const newest = new Map<string, string>();
+      for (const t of transactions) {
+          const key = entryAccount(t, legacy);
+          const day = t.date.slice(0, 10);
+          if ((newest.get(key) ?? '') < day) newest.set(key, day);
+      }
+      const statements = importReceipts
+          .filter(r => r.bank && r.last4)
+          .map(r => ({ account: r.kind === 'card' ? cardKey(r.bank!, r.last4!) : accountKey(r.bank!, r.last4!), to: r.to }));
+      return statementReach(Object.entries(accounts).map(([key, a]) => ({ key, archived: a.archived, added: a.added })), statements, newest);
+  }, [transactions, accounts, importReceipts]);
+  // A month's numbers are kept the first time it closes, so a change after that shows as Revised.
+  useEffect(() => {
+      if (!ledgerLoaded || !walletLoaded || transactions.length === 0) return;
+      const timer = setTimeout(() => {
+          let newest = '';
+          for (const t of transactions) if (t.date > newest) newest = t.date;
+          const keep = marksToKeep(book, lastMonths(newest.slice(0, 7), 13), statementsReach, ledgerSettings.months, new Date().toISOString());
+          if (keep.length === 0) return;
+          saveLedger(s => ({ ...s, months: [...s.months.filter(m => !keep.some(k => k.month === m.month)), ...keep] }));
+      }, 2500);
+      return () => clearTimeout(timer);
+  }, [ledgerLoaded, walletLoaded, transactions, book, statementsReach, ledgerSettings.months, saveLedger]);
 
   // ── Aggregates ────────────────────────────────────────────────────────────
   // Recomputed only when data changes (audit Phase 2.3). The balance counts
@@ -1208,7 +1465,8 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
     const monthKey = dayKey.slice(0, 7);
 
     let net = 0;
-    for (const t of transactions) net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
+    // A card's entries are what's owed on it (1.15.0), not money in your accounts.
+    for (const t of transactions) if (!onCard(t)) net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
     // Cash's side of withdrawals: the money is still yours, in your wallet.
     for (const t of cashSide) net += t.type === TransactionType.INCOME ? t.amount : -t.amount;
 
@@ -1286,11 +1544,21 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       return false;
     }
 
-    // The Edit dialog starts from the category the entry shows ("To review",
-    // a payee's category); saved unchanged, the stored one stays.
-    const changes = updates.category === undefined ? updates
-      : { ...updates, category: categoryToStore(transaction, shownCategory(transaction, flowOf(transaction)), updates.category) };
+    // A field chosen (1.15.0) is saved with the old name that counts the same
+    // way, for earlier versions. A category sent back unchanged from what the
+    // entry shows (its field's name, "To review") keeps the stored one.
+    const shownNow = counting.shown.find(t => t.id === id)?.category;
+    let changes: Partial<Transaction> = updates;
+    if (updates.field) {
+      const type = updates.type ?? transaction.type;
+      changes = { ...updates, category: categoryOfField(updates.field, type === TransactionType.EXPENSE) };
+    } else if (updates.category !== undefined && updates.category === shownNow) {
+      const { category: _same, ...rest } = updates;
+      changes = rest;
+    }
     const updatedTx = { ...transaction, ...changes, id: transaction.id };
+    // A field taken off (null) goes back to reading the category.
+    if (updates.field === null || (updates as { field?: unknown }).field === '') delete updatedTx.field;
     const newTxs = current.map(t => t.id === id ? updatedTx : t);
     if (updatedTx.date !== transaction.date) newTxs.sort(byNewest);
     listRef.current = newTxs;
@@ -1301,7 +1569,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
     // only this device had, still works.
     if (user) void saveEntries(user.uid, `tx:${id}`, [updatedTx]);
     return true;
-  }, [persistTransactions, user, flowOf, saveEntries]);
+  }, [persistTransactions, user, counting, saveEntries]);
 
   const deleteTransaction = useCallback((id: string) => {
     const gone = listRef.current.find(t => t.id === id) ?? { id, date: '' };
@@ -1467,39 +1735,43 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
     saveSetting('payeeRules', { payeeRules: stored });
   }, [saveToLocal, saveSetting]);
 
-  const savePayeeRule = useCallback((match: string, kind: PayeeKind, category?: string) => {
-    const key = matchText(match);
-    if (key.length < MIN_MATCH) return;
-    const same = payeeRules.find(r => matchText(r.match) === key);
-    const id = `rule-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
-    const withCategory = (rule: PayeeRule): PayeeRule => {
-      const { category: _old, ...rest } = rule;
-      return kind === 'counts' && category && RULE_CATEGORIES.has(category) ? { ...rest, kind, category } : { ...rest, kind };
-    };
-    persistPayeeRules(same
-        ? payeeRules.map(r => (r === same ? withCategory(r) : r))
-        : [...payeeRules, withCategory({ id, match: match.trim(), kind })]);
-  }, [payeeRules, persistPayeeRules]);
-
   /**
    * Several payees at once, in one save (Review's "Small payments", from the
-   * 3 Dec 2026 review): each as savePayeeRule would, the last word winning.
+   * 3 Dec 2026 review): each answer replaces what its payee's rule said, the
+   * last word winning.
    */
-  const savePayeeRules = useCallback((list: readonly { match: string; kind: PayeeKind; category?: string }[]) => {
+  const savePayeeRules = useCallback((list: readonly RuleAnswer[]) => {
     let next = payeeRules;
-    for (const { match, kind, category } of list) {
-      const key = matchText(match);
+    for (const a of list) {
+      const key = matchText(a.match);
       if (key.length < MIN_MATCH) continue;
       const same = next.find(r => matchText(r.match) === key);
       const id = `rule-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
-      const withCategory = (rule: PayeeRule): PayeeRule => {
-        const { category: _old, ...rest } = rule;
-        return kind === 'counts' && category && RULE_CATEGORIES.has(category) ? { ...rest, kind, category } : { ...rest, kind };
-      };
-      next = same ? next.map(r => (r === same ? withCategory(r) : r)) : [...next, withCategory({ id, match: match.trim(), kind })];
+      next = same ? next.map(r => (r === same ? answered(r, a) : r)) : [...next, answered({ id, match: a.match.trim() }, a)];
     }
     if (next !== payeeRules) persistPayeeRules(next);
   }, [payeeRules, persistPayeeRules]);
+
+  /**
+   * Adds a rule, or changes the rule with the same match. `fields` (1.15.0):
+   * the fields its payments book to, and the account on the other side.
+   */
+  const savePayeeRule = useCallback((match: string, kind: PayeeKind, category?: string, fields?: Omit<RuleAnswer, 'match' | 'kind' | 'category'>) => {
+    savePayeeRules([{ match, kind, category, ...fields }]);
+  }, [savePayeeRules]);
+
+  // What a document read at Import gives the books (services/documents/changes.ts).
+  const applyDocument = useCallback((c: DocumentChanges) => {
+    saveLedger(s => withDocument(s, c));
+    // A loan known only by its payee, now the kind the lender's paper says: the payee's rule names it.
+    const m = c.moveLoan;
+    if (!m) return;
+    const r = payeeRules.find(x => (m.rule.id ? x.id === m.rule.id : matchText(x.match) === matchText(m.rule.match)));
+    savePayeeRules([{
+      match: r?.match ?? m.rule.match, kind: 'loan', ...(r?.category ? { category: r.category } : {}),
+      out: r?.out ?? 'OUT-071', in: r?.in ?? 'IN-036', account: m.to, accountLabel: m.label,
+    }]);
+  }, [saveLedger, payeeRules, savePayeeRules]);
 
   const deletePayeeRule = useCallback((id: string) => {
     persistPayeeRules(payeeRules.filter(r => r.id !== id));
@@ -1526,6 +1798,30 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
     }
     if (s.profileName && !profileName) setProfileName(s.profileName);
     if (s.payDay && !payDay) setPayDay(s.payDay);
+    // Fields of your own (1.15.0): the backup's, added to these where the code and name are new.
+    // The ledger's settings (1.15.0): clearings, counts and values added beside the wallet's own; the budget
+    // plan only into a wallet with none; the months' log for months it doesn't have.
+    if (s.ledger) {
+      const from = s.ledger;
+      saveLedger(cur => ({
+        clearings: [...cur.clearings, ...from.clearings.filter(c => !cur.clearings.some(x => x.id === c.id))],
+        counts: [...cur.counts, ...from.counts.filter(c => !cur.counts.some(x => x.account === c.account && x.date === c.date))],
+        valuations: [...cur.valuations, ...from.valuations.filter(v => !cur.valuations.some(x => x.id === v.id || (x.account === v.account && x.date === v.date)))],
+        budget: Object.keys(cur.budget.lines).length > 0 ? cur.budget : from.budget,
+        months: [...cur.months, ...from.months.filter(m => !cur.months.some(x => x.month === m.month))],
+        loans: [...cur.loans, ...from.loans.filter(l => !cur.loans.some(x => x.account === l.account))],
+        deposits: [...cur.deposits, ...from.deposits.filter(d => !cur.deposits.some(x => x.account === d.account))],
+        loanYears: [...cur.loanYears, ...from.loanYears.filter(y => !cur.loanYears.some(x => x.account === y.account && x.year === y.year))],
+        holdings: withHoldings(cur.holdings, from.holdings),
+        tds: [...cur.tds, ...from.tds.filter(t => !cur.tds.some(x => x.year === t.year && x.kind === t.kind && x.source === t.source))],
+      }));
+    }
+    if (s.ownFields && s.ownFields.length > 0) {
+      const codes = new Set(ownRef.current.map(o => o.code));
+      const names = new Set(ownRef.current.map(o => o.name.toLowerCase()));
+      const extra = s.ownFields.filter(o => !codes.has(o.code) && !names.has(o.name.toLowerCase()));
+      if (extra.length > 0) saveOwnFields([...ownRef.current, ...extra]);
+    }
     if (s.payeeRules && s.payeeRules.length > 0) {
       const matches = new Set(payeeRules.map(r => matchText(r.match)));
       const ids = new Set(payeeRules.map(r => r.id));
@@ -1536,13 +1832,11 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
         matches.add(key);
         const id = ids.has(r.id) ? `rule-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${extra.length}`}` : r.id;
         ids.add(id);
-        extra.push(r.kind === 'counts' && r.category && RULE_CATEGORIES.has(r.category)
-          ? { id, match: r.match, kind: r.kind, category: r.category }
-          : { id, match: r.match, kind: r.kind });
+        extra.push(answered({ id, match: r.match }, r));
       }
       if (extra.length > 0) persistPayeeRules([...payeeRules, ...extra]);
     }
-  }, [budgets, payeeRules, profileName, payDay, setOpeningBalance, setAccountAnchor, setSavingsGoal, setDailyLimit, setProfileName, setPayDay, saveToLocal, saveSetting, persistPayeeRules]);
+  }, [budgets, payeeRules, profileName, payDay, setOpeningBalance, setAccountAnchor, setSavingsGoal, setDailyLimit, setProfileName, setPayDay, saveToLocal, saveSetting, persistPayeeRules, saveOwnFields, saveLedger]);
 
   // Memoized provider value (audit Phase 2.1) — consumers no longer re-render
   // from identity churn alone.
@@ -1554,6 +1848,29 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       currency,
       payeeRules,
       flowOf,
+      book,
+      bookingOf,
+      ownFields,
+      saveOwnFields,
+      addOwnField,
+      ledgerSettings,
+      saveClearing,
+      removeClearing,
+      saveValuation,
+      saveTypedTds,
+      removeValuation,
+      applyDocument,
+      saveLoanTerms,
+      saveDepositTerms,
+      budgetPlan: ledgerSettings.budget,
+      saveBudgetPlan,
+      monthMarks: ledgerSettings.months,
+      saveMonthMark,
+      ledgerLoaded,
+      statementsReach,
+      saveCount,
+      countCash,
+      held,
       counted,
       ledger,
       hubSharesOn,
@@ -1619,7 +1936,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       refresh,
       lastLoginTime
   }), [
-      shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, counted, ledger, hubSharesOn, setHubSharesOn, dailyLimit, mfaEnabled, isOnline,
+      shown, transactions, importReceipts, saveImportReceipt, currency, payeeRules, flowOf, book, bookingOf, ownFields, saveOwnFields, addOwnField, ledgerSettings, saveClearing, removeClearing, saveValuation, saveTypedTds, removeValuation, applyDocument, saveLoanTerms, saveDepositTerms, saveBudgetPlan, saveMonthMark, ledgerLoaded, statementsReach, saveCount, countCash, held, counted, ledger, hubSharesOn, setHubSharesOn, dailyLimit, mfaEnabled, isOnline,
       isBackendReady, walletLoaded, openingBalance, walletOpening, openingBalanceAsOf, accounts, budgets, savingsGoal,
       saveAccount, removeAccount, cashSide, ownPairs, reversedPairs, refusePair, notPaired, profileName, setProfileName,
       onboarding, onboardingKnown, saveOnboarding, payDay, setPayDay,

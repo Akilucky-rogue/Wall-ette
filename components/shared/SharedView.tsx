@@ -10,8 +10,8 @@ import { booksCsv, fyName, sharedBookEntries, yearBooks } from '../../services/b
 import { presumptive, presumptiveRows } from '../../services/presumptive';
 import { coverText, taxPack, taxPackCsv, taxYears, yearCover, yearText } from '../../services/taxPack';
 import type { ShareWallet } from '../../services/shareTypes';
-import { TaxPackLines } from '../TaxPackView';
-import { BooksBody } from '../Books';
+import { TaxPackLines } from '../vault/TaxPackView';
+import { BooksBody } from '../vault/Books';
 import {
   askQuestion, LIMITS, listenCopy, NATURE_NAMES, type CopyDoc, type Nature, type Share, type ShareBalances,
   type ShareEntry, type ShareMonth,
@@ -393,9 +393,15 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; busin
   const years = useMemo(() => taxYears(months), [months]);
   const [fy, setFy] = useState<string | null>(null);
   const shownFy = fy && years.includes(fy) ? fy : years[0] ?? null;
+  // From 1.15.0 the owner's device writes the year's pack from their ledger (gross income,
+  // TDS, the lender's split of EMIs); before, it's found from the entries shared.
+  const fromLedger = useMemo(() => {
+    const d = shownFy ? docs.get(`tx_${shownFy.slice(0, 4)}`) : undefined;
+    return d && d.kind === 'tax' ? d.pack : null;
+  }, [docs, shownFy]);
   const pack = useMemo(
-    () => (shownFy ? taxPack(months.flatMap(m => monthEntries(docs, m)), shownFy, months) : null),
-    [docs, months, shownFy],
+    () => fromLedger ?? (shownFy ? taxPack(months.flatMap(m => monthEntries(docs, m)), shownFy, months) : null),
+    [fromLedger, docs, months, shownFy],
   );
   const [note, setNote] = useState<string | null>(null);
   if (!pack) return <Card><p className="text-[14px] text-muted-taupe">No months here yet, so no tax pack.</p></Card>;
@@ -427,7 +433,9 @@ const TaxTab: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; busin
           Possible items for a CA to check. {coverText(pack, indiaDay())}{share.allAccounts ? '' : ` From ${share.accountNames.join(', ')} only.`}
         </p>
         <p className="text-[12px] text-muted-taupe">
-          Found from {share.ownerName}'s categories and payees, so check each one. Not tax advice: {pack.act === '1961' ? 'Form 16' : 'Form 130'}, the AIS and your judgement decide.
+          {fromLedger
+            ? `From ${share.ownerName}'s books: income before tax deducted, TDS by kind, and home loan interest as the lender split it. Check each one. Not tax advice:`
+            : `Found from ${share.ownerName}'s categories and payees, so check each one. Not tax advice:`} {pack.act === '1961' ? 'Form 16' : 'Form 130'}, the AIS and your judgement decide.
           {pack.act === '2025' ? ' Section numbers are the Income-tax Act, 2025\'s, with the 1961 Act\'s in brackets.' : ''}
         </p>
         {business && <p className="text-[12px] text-muted-taupe">The business's presumptive income is in Books.</p>}

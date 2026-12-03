@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { TransactionType, categoryHead } from '../../types';
-import CategoryPicker from '../CategoryPicker';
+import { TransactionType } from '../../types';
+import CategoryPicker from '../home/CategoryPicker';
 import { categoryIcon } from '../../utils/categoryIcon';
 import type { ImportModel } from './useImport';
 import { useProfiles } from '../../context/ProfilesContext';
+import { useWallet } from '../../context/WalletContext';
+import { fieldLabel } from '../../services/ledger/fields';
 
 /** Changing one row before it's imported: payee, amount, direction, category and day. */
 const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
@@ -11,6 +13,7 @@ const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
   // A business's wallet offers its own categories first (from 1.13.0).
   const business = useProfiles().activeProfile?.type === 'business';
   const { cancelEdit, editingTx, saveEdit, setEditingTx } = m;
+  const { book, ownFields, addOwnField } = useWallet();
   if (!editingTx) return null;
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end justify-center z-[100]" onClick={cancelEdit}>
@@ -93,10 +96,16 @@ const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
                 </button>
                 {picker && (
                     <CategoryPicker
-                        value={editingTx.category}
+                        value={editingTx.field}
                         business={business}
-                        start={categoryHead(editingTx.category)}
-                        onPick={cat => { setEditingTx({ ...editingTx, category: cat }); setPicker(false); }}
+                        out={editingTx.type === TransactionType.EXPENSE}
+                        own={ownFields}
+                        onAddOwn={addOwnField}
+                        onPick={code => {
+                            const f = book.chart.get(code);
+                            setEditingTx({ ...editingTx, field: code, fieldPicked: true, category: f ? fieldLabel(f) : editingTx.category });
+                            setPicker(false);
+                        }}
                         onClose={() => setPicker(false)}
                     />
                 )}

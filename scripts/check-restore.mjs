@@ -305,6 +305,33 @@ console.log('Cash, names and refused pairs');
   ok('a wallet without them writes neither', !('notPaired' in none.settings) && !('profileName' in none.settings));
 }
 
+// ── The ledger's settings (1.15.0) ──────────────────────────────────────────
+console.log("The ledger's settings");
+{
+  const w = wallet(5);
+  w.ledger = {
+    clearings: [{ id: 'c1', entries: ['entry-1'], by: 'evidence', date: '2026-11-05', parts: [{ key: 'liability:homeLoan:hdfc', amount: 12000 }, { key: 'expense:OUT-080', amount: 3000 }], note: "Lender's statement" }],
+    counts: [{ account: 'cash', date: '2026-11-30', amount: 1500 }],
+    valuations: [{ id: 'v1', account: 'asset:owned:property:flat', label: 'Flat', value: 12000000, date: '2026-04-01', basis: 'estimate' }],
+    budget: { lines: { 'group:Food & Everyday Living': { limit: 12000 }, 'line:OUT-043': { limit: 15000, fixed: true } }, fields: { 'OUT-001': 8000 }, carried: true },
+    months: [{ month: '2026-10', closedAt: '2026-11-02T10:00:00.000Z', snapshot: { at: '2026-11-02T10:00:00.000Z', moneyIn: 85000, spending: 60000, netWorth: 1000 } }],
+    loans: [{ id: 'l1', account: 'liability:homeLoan:sample-bank', label: 'Home loan', principal: 4000000, rate: 8.5, months: 240, firstEmi: '2024-05-05' }],
+    deposits: [{ id: 'd1', account: 'asset:holding:bankFd:sample-fd', principal: 100000, rate: 7.1, start: '2026-01-10', maturity: '2027-01-10' }],
+    // From the readers (1.15.0): a lender's interest certificate's year, a CA's holdings (none here), the year's TDS.
+    loanYears: [{ id: 'y1', account: 'liability:homeLoan:sample-bank', label: 'Home loan', year: '2025-26', interest: 150000, principal: 90000 }],
+    holdings: [],
+    tds: [{ id: 't1', year: '2025-26', kind: 'salary', tds: 24000, source: 'typed' }],
+  };
+  const r = B.readBackup(JSON.stringify(B.buildBackup(w)));
+  ok('reads', r.ok);
+  // Compared key by key, whatever order the keys were written in.
+  const canon = v => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v);
+  eq('clearings, counts, values, the budget plan, the months, loans\' and deposits\' terms, certificates\' years and TDS come back', canon(r.backup.settings.ledger), canon(w.ledger));
+  const bad = B.readBackup(JSON.stringify({ app: 'Wall-ette', version: 3, transactions: [], settings: { ledger: { budget: { lines: { 'bad key': { limit: 5 } } }, valuations: [{ id: 'x', account: 'liquid:cash', value: 1, date: '2026-11-01' }] } } }));
+  eq('nothing usable in it: no ledger to restore', bad.ok ? bad.backup.settings.ledger : 'empty', 'empty');
+  ok('a wallet without them writes none', !('ledger' in B.buildBackup(wallet(1)).settings));
+}
+
 // ── Size ─────────────────────────────────────────────────────────────────────
 console.log('Size');
 {

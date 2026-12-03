@@ -44,6 +44,13 @@ export function accountNote(args: {
   if (!account || !plan) return '';
   const { known, next } = plan;
   const when = (asOf: string | null) => (asOf ? ` on ${f.day(asOf)}` : '');
+  // A card (1.15.0): what was owed before its statement, not an opening balance; it isn't in your balance.
+  if (account.kind === 'card') {
+    const owed = (n: number) => (n <= 0 ? `${f.money(-n)} owed` : `${f.money(n)} of yours on it`);
+    if (next && !known) return `New in your wallet: ${owed(next.opening)}${when(next.asOf)}, before this statement. What's owed on a card isn't in your balance; Accounts lists it with your cards.`;
+    if (next) return `This statement starts before any other from this card, so what was owed before it becomes ${owed(next.opening)}${when(next.asOf)}.`;
+    return known ? 'Already in your wallet.' : "New in your wallet. This statement doesn't show what was owed before it.";
+  }
   const noOpening = "This statement doesn't show the balance it started with, so your balance counts only its entries.";
   // The answer to whose the opening balance from before 1.5.9 is.
   if (asked && legacy === 'same') {
@@ -66,7 +73,12 @@ export function accountNote(args: {
 export type TallyTone = 'ok' | 'note' | 'off';
 
 /** The balance check's status line, from the card's tone (statementImport.ts tallyTone). */
-export function balanceStatus(tone: TallyTone | null): { tone: 'ok' | 'info' | 'warn' | 'muted'; text: string } {
+export function balanceStatus(tone: TallyTone | null, card = false): { tone: 'ok' | 'info' | 'warn' | 'muted'; text: string } {
+  if (card) {
+    return tone === 'ok' || tone === 'note' ? { tone: 'ok', text: "adds up to the card's total due." }
+      : tone === 'off' ? { tone: 'warn', text: "doesn't match the card's total due yet." }
+      : { tone: 'muted', text: 'this statement shows no total due to check against.' };
+  }
   return tone === 'ok' ? { tone: 'ok', text: "matches the bank's closing balance." }
     : tone === 'note' ? { tone: 'info', text: 'the statement adds up row for row. Your wallet also holds other accounts, so its balance differs.' }
     : tone === 'off' ? { tone: 'warn', text: "doesn't match the bank's closing balance yet." }
@@ -98,8 +110,24 @@ export function tallyMessage(args: {
   legacy: 'same' | 'separate' | null;
   format: ReviewFormat;
 }): string {
-  const { tally, tone, bridged, account, label, statementChecks, opening, legacy, format: f } = args;
+  const { tally, tone, account, label, format: f } = args;
   if (!tally) return '';
+  // A card's statement (1.15.0): its total due, not a bank's balance; it isn't in your wallet's balance.
+  if (account?.kind === 'card') {
+    if (tone === 'ok' || tone === 'note') {
+      return `✓ ${label(account)} adds up to its statement's total due${tally.hasNewer ? ` as of ${f.day(tally.endDate)}` : ''}. Owed after import: ${f.money(Math.max(0, -tally.projected))}${tally.projected > 0 ? ` (${f.money(tally.projected)} of yours on it)` : ''}.`;
+    }
+    return bankMessage(args)
+      .replace(/the bank's closing balance/g, "the card's total due")
+      .replace(/with the bank/g, 'with its statement')
+      .replace(/the bank opened this statement at/g, 'the statement opened at');
+  }
+  return bankMessage(args);
+}
+
+function bankMessage(args: Parameters<typeof tallyMessage>[0]): string {
+  const { tally: t, tone, bridged, account, label, statementChecks, opening, legacy, format: f } = args;
+  const tally = t!;
   const amount = (n: number) => f.money(Math.abs(n));
   const st = tally.statement;
   if (tone === 'ok') {

@@ -22,6 +22,8 @@ export interface ImportReceipt {
   bank: string | null;
   /** The account number's last four digits, when the statement shows them (from 1.5.9). */
   last4?: string;
+  /** A credit card's statement (from 1.15.0): bank and last4 are the card's issuer and number. */
+  kind?: 'card';
   /** CSV from 1.10.0. */
   format: 'PDF' | 'Excel' | 'CSV';
   /** The statement's first and last day, YYYY-MM-DD. */
@@ -92,6 +94,7 @@ export function asImportReceipts(raw: unknown): ImportReceipt[] {
     if (money(x.difference)) receipt.difference = x.difference;
     if (money(x.toReview) && x.toReview > 0) receipt.toReview = x.toReview;
     if (typeof x.last4 === 'string' && /^\d{4}$/.test(x.last4)) receipt.last4 = x.last4;
+    if (x.kind === 'card') receipt.kind = 'card';
     if (money(x.opening)) receipt.opening = x.opening;
     if (count(x.marked) && x.marked > 0) receipt.marked = x.marked;
     if (count(x.fromApps) && x.fromApps > 0) receipt.fromApps = x.fromApps;
@@ -118,7 +121,8 @@ export function receiptLines(r: ImportReceipt, money?: (inr: number) => string):
   if (r.bridged) lines.push('A balance adjustment bridges a gap with no statement');
   if (r.opening !== undefined) {
     const amount = money ? money(r.opening) : `₹${r.opening.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    lines.push(`This account's opening balance is now ${amount}`);
+    if (r.kind === 'card') lines.push(r.opening <= 0 ? `Owed on this card before its first statement here: ${money ? money(-r.opening) : amount.replace('-', '')}` : `Yours on this card before its first statement here: ${amount}`);
+    else lines.push(`This account's opening balance is now ${amount}`);
   }
   if (r.marked) lines.push(`${plural(r.marked, 'entry', 'entries')} from earlier imports now belong to this account`);
   if (r.fromApps) lines.push(`${plural(r.fromApps, 'payment')} read from your apps now ${r.fromApps === 1 ? 'comes' : 'come'} from this statement`);

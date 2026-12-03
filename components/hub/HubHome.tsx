@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { TopBarRow } from '../HomeBar';
+import { TopBarRow } from '../home/HomeBar';
 import { SPLIT_NAME } from '../../utils/platform';
 import { AppScreen } from '../../types';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';

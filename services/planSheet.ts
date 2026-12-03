@@ -1,11 +1,11 @@
 /**
- * The one plans sheet (components/PlansSheet.tsx), opened from any lock or
- * from Self → Your plan, and shown by components/PlansHost.tsx at the top of
+ * The one plans sheet (components/account/PlansSheet.tsx), opened from any lock or
+ * from Self → Your plan, and shown by components/account/PlansHost.tsx at the top of
  * the app so it outlives the lock that opened it: choosing a plan opens the
  * page underneath, and the sheet stays to say so.
  */
 import { useSyncExternalStore } from 'react';
-import type { LockReason } from '../components/PlanLock';
+import type { LockReason } from '../components/account/PlanLock';
 
 let open: { reason: LockReason | null } | null = null;
 const subscribers = new Set<() => void>();

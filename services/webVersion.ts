@@ -2,7 +2,7 @@
  * The web app after a deploy (from 1.10.0). A tab opened before it keeps
  * running the old code, so it asks the server which build is out: the
  * version.json that vite.config.ts writes next to the app. When that isn't
- * this build, components/AppUpdates.tsx covers the app until a reload. The
+ * this build, components/app/AppUpdates.tsx covers the app until a reload. The
  * dev server has no version.json, so nothing happens there.
  */
 

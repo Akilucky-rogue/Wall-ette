@@ -179,7 +179,7 @@ Time: 2 hours
 
 ### STEP 1: Edit Transaction (Try This First!)
 
-**Where:** `components/TransactionHistory.tsx`
+**Where:** `components/vault/TransactionHistory.tsx`
 
 **Add to component:**
 ```typescript
@@ -352,8 +352,8 @@ WEEK 3:
 
 ### Code Files
 - `context/WalletContext.tsx` - State management
-- `components/TransactionHistory.tsx` - Transaction list
-- `components/NewEntry.tsx` - Form validation
+- `components/vault/TransactionHistory.tsx` - Transaction list
+- `components/home/NewEntry.tsx` - Form validation
 - `services/firebase.ts` - Firebase config
 
 ### External Resources

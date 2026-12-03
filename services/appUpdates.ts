@@ -3,7 +3,7 @@
  * on iPhone.
  *
  * checkForUpdate() runs whenever the main screen appears, at start-up and
- * after every unlock (components/AppUpdates.tsx), and again when the app
+ * after every unlock (components/app/AppUpdates.tsx), and again when the app
  * comes back to the front after a while (checkIfDue).
  *
  * Android (builds installed from Play):

@@ -1,5 +1,6 @@
 import { Transaction, TransactionType } from '../types';
 import { toBase } from './currencyUtils';
+import { categoryOfField } from '../services/ledger/legacy';
 
 /**
  * New entry's keypad: the amount typed so far, as text, after one more key.
@@ -54,7 +55,8 @@ export interface EntryForm {
   /** The currency shown ('INR', 'USD', …). */
   currency: string;
   type: TransactionType;
-  category: string;
+  /** The field picked (from 1.15.0, services/ledger/fields.ts), or '' for none: Review asks. */
+  field: string;
   merchant: string;
   note: string;
   /** The day picked, 'YYYY-MM-DD'. */
@@ -77,7 +79,8 @@ export function entryFromForm(form: EntryForm, id: string, now: Date): Transacti
     id,
     amount,
     type: form.type,
-    category: form.category || 'Uncategorized',
+    // The field, with the old name that counts the same way for earlier versions.
+    ...(form.field ? { field: form.field, category: categoryOfField(form.field, form.type === TransactionType.EXPENSE) } : { category: 'Uncategorized' }),
     date: form.day,
     createdAt: now.toISOString(),
     note: form.note,

@@ -11,7 +11,7 @@
  * - at "every entry": each entry's day, payee (as Vault shows it), category,
  *   amount and kind. Never notes, accounts or narrations.
  *
- * Written by the member's own device (components/FamilyShareHost.tsx), only
+ * Written by the member's own device (components/app/FamilyShareHost.tsx), only
  * from the month they chose and at the level they chose; firestore.rules
  * refuses anything else.
  */

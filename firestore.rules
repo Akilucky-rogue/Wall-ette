@@ -467,7 +467,8 @@ service cloud.firestore {
       return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
     }
     function familyMemberShape(d) {
-      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'joinedAt', 'updatedAt', 'managedBy'])
+      return d.keys().hasOnly(['name', 'role', 'share', 'shareFrom', 'worth', 'joinedAt', 'updatedAt', 'managedBy'])
+          && d.get('worth', false) is bool
           && hubText(d.name, 40)
           && d.role in ['owner', 'member', 'profile']
           && (d.role == 'profile') == ('managedBy' in d)
@@ -480,8 +481,14 @@ service cloud.firestore {
     function familyPaise(v) {
       return v is int && v >= 0 && v <= 100000000000;
     }
+    // From 1.15.0 a month may carry st: its statements from the member's
+    // ledger for Vault › Family (cash flow, spending by budget line, what
+    // moved within the household; net worth only with their switch on).
     function familyMonthShape(d) {
-      return d.keys().hasOnly(['member', 'month', 'level', 'spent', 'in', 'family', 'household', 'byCategory', 'entries', 'updatedAt'])
+      return d.keys().hasOnly(['member', 'month', 'level', 'spent', 'in', 'family', 'household', 'byCategory', 'entries', 'st', 'updatedAt'])
+          && (!('st' in d) || (d.st is map
+              && d.st.keys().hasOnly(['month', 'asOf', 'status', 'cf', 'actuals', 'toHousehold', 'fromHousehold', 'waits', 'nw', 'bridge'])
+              && d.st.month == d.month && d.st.cf is map))
           && familyMonthKey(d.month)
           && d.level in ['totals', 'entries']
           && familyPaise(d.get('spent', -1)) && familyPaise(d.get('in', -1))
@@ -501,7 +508,8 @@ service cloud.firestore {
     function familyMayShare(familyId, d) {
       let m = get(/databases/$(database)/documents/families/$(familyId)/members/$(d.member)).data;
       return m.share == d.level && d.month >= m.shareFrom
-          && (d.member == request.auth.uid || m.get('managedBy', '') == request.auth.uid);
+          && (d.member == request.auth.uid || m.get('managedBy', '') == request.auth.uid)
+          && (!('st' in d) || !('nw' in d.st) || m.get('worth', false) == true);
     }
     match /families/{familyId} {
       allow get: if request.auth != null && request.auth.uid in resource.data.memberUids;
@@ -539,7 +547,7 @@ service cloud.firestore {
                       && (memberId == request.auth.uid
                           || (familyProfileOfMine(memberId) && resource.data.get('managedBy', '') == request.auth.uid))
                       && familyMemberShape(request.resource.data)
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'share', 'shareFrom', 'updatedAt']);
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'share', 'shareFrom', 'worth', 'updatedAt']);
       }
 
       match /months/{monthId} {
@@ -568,7 +576,9 @@ service cloud.firestore {
     // be skipped; its owner and the one person who opened its link read it.
     // data/ is the copy the owner's device writes (services/sharedCopy.ts):
     // balances, m_YYYY-MM (a month's summary) and e_YYYY-MM_N (its entries,
-    // in parts), only at the share's level and within its months. The viewer
+    // in parts), only at the share's level and within its months; from
+    // 1.15.0 also s_YYYY-MM (a month's statements) and tx_YYYY (a year's
+    // tax pack) for a share of every account. The viewer
     // reads it until the share's end (until), and asks about an entry in
     // questions/, which the owner answers. Nobody else reads any of it.
     // shareInvites falls to the deny-by-default rule: server only.
@@ -588,13 +598,22 @@ service cloud.firestore {
     }
     // Whether a document of the copy fits the share: the balances always;
     // a month's summary from Summary up; its entries at Every entry; months
-    // within the share's.
+    // within the share's. From 1.15.0, for a share of every account only
+    // (the ledger is the whole wallet's): a month's statements at any level
+    // (s_YYYY-MM: net worth; from Summary up, cash flow and budget too), and
+    // at Every entry a financial year's tax pack (tx_YYYY, the year from
+    // April) for a year the share's months reach.
     function shareDocFits(share, docId) {
       return docId == 'balances'
           || (share.level != 'balances' && docId.matches('^m_[0-9]{4}-(0[1-9]|1[0-2])$')
               && shareMonthIn(share, docId.split('_')[1]))
           || (share.level == 'entries' && docId.matches('^e_[0-9]{4}-(0[1-9]|1[0-2])_[0-9]{1,2}$')
-              && shareMonthIn(share, docId.split('_')[1]));
+              && shareMonthIn(share, docId.split('_')[1]))
+          || (share.get('allAccounts', false) == true && docId.matches('^s_[0-9]{4}-(0[1-9]|1[0-2])$')
+              && shareMonthIn(share, docId.split('_')[1]))
+          || (share.get('allAccounts', false) == true && share.level == 'entries' && docId.matches('^tx_20[0-9]{2}$')
+              && share.from <= string(int(docId.split('_')[1]) + 1) + '-03'
+              && (!('to' in share) || share.to >= docId.split('_')[1] + '-04'));
     }
     // Whole paise, up to ₹1,000 crore either way.
     function sharePaise(v) {
@@ -633,6 +652,15 @@ service cloud.firestore {
           && d.keys().hasOnly(['kind', 'month', 'part', 'entries', 'updatedAt'])
           && d.kind == 'entries' && d.month == docId.split('_')[1] && d.part == int(docId.split('_')[2])
           && d.entries is list && d.entries.size() <= 2000)
+        || (docId.matches('^s_.*')
+          && d.keys().hasOnly(['kind', 'month', 'st', 'updatedAt'])
+          && d.kind == 'statements' && d.month == docId.split('_')[1]
+          && d.st is map && d.st.keys().hasOnly(['month', 'asOf', 'running', 'status', 'nw', 'bridge', 'waits', 'cf', 'ties', 'budget'])
+          && d.st.month == d.month && d.st.nw is map)
+        || (docId.matches('^tx_.*')
+          && d.keys().hasOnly(['kind', 'fy', 'pack', 'updatedAt'])
+          && d.kind == 'tax' && d.fy == docId.split('_')[1] + '-04'
+          && d.pack is map && d.pack.lines is list && d.pack.lines.size() <= 40)
       );
     }
     function shareQuestionShape(d) {

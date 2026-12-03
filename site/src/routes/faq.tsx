@@ -14,7 +14,7 @@ const GROUPS: { title: string; items: FaqItem[] }[] = [{"title": "Getting starte
 // Help that lived in the footer (dark-mode review, 1.10.0): here, with the other answers.
 GROUPS.push({ title: "Your data and help", items: [
   { q: "How do you keep my data private?", a: "Your statement file is opened on your device and isn't uploaded; only the transactions are saved, to your own account, which database rules wall off from every other account. The privacy policy says what is stored and where.", link: { label: "How we keep data private", to: "/privacy", hash: "how-we-protect" } },
-  { q: "How do I delete my data or my account?", a: "In the app: Account → Account and security → Delete account and all data. Your transactions, settings and account are removed at once. If you can't use the app, email us from your registered address; email requests are completed within 30 days.", link: { label: "Delete my data", to: "/data-deletion" } },
+  { q: "How do I delete my data or my account?", a: "In the app: Account → Delete account (before version 1.15.0, Account → Account and security → Delete account and all data). Your transactions, settings and account are removed at once. If you can't use the app, email us from your registered address; email requests are completed within 30 days.", link: { label: "Delete my data", to: "/data-deletion" } },
   { q: "How do I raise a complaint?", a: "Write to the grievance officer with what happened and what you would like done. Grievances are acknowledged within 48 hours and resolved within 30 days.", link: { label: "Grievance officer", to: "/grievance" } },
 ] });
 const FAQ = GROUPS.flatMap((group) => group.items);

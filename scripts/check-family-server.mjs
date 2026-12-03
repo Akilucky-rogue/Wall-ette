@@ -14,7 +14,7 @@
  *   - deleting an account (forgetFamily) is leaving
  *   - profiles: taken out by their account or the owner, never by another
  *     member; leaving takes yours with you; deleting an account deletes its
- *     profiles and its bank set-ups (forgetProfiles); a deleted profile leaves its family
+ *     profiles, its bank set-ups and its settings (forgetProfiles); a deleted profile leaves its family
  *     (forgetProfileInFamily)
  *
  * Usage (from the repo):
@@ -220,9 +220,12 @@ await put('users/userJ/profiles/p1', { name: 'P1' });
 await put('users/userJ/profiles/p1/months/2026-11', { entries: { e1: { amount: 1 } } });
 await put('users/userJ/profiles/p1/settings/preferences', { currency: 'INR' });
 await put('users/userJ/bankProfiles/b1', { v: 1, name: 'My bank' });
+await put('users/userJ/settings/preferences', { currency: 'INR' });
+await put('users/userJ/settings/ledger', { counts: [], valuations: [{ id: 'v1', account: 'asset:property', value: 1, date: '2026-11-30', basis: 'estimate' }] });
 await fns.forgetProfiles.run({ params: { uid: 'userJ' }, data: undefined });
 eq('deleting an account deletes its profiles, wallets and all', [await ids('users/userJ/profiles'), await ids('users/userJ/profiles/p1/months'), await get('users/userJ/profiles/p1/settings/preferences')], [[], [], null]);
 eq('… and its bank set-ups', await ids('users/userJ/bankProfiles'), []);
+eq('… and its wallet\'s settings, the ledger\'s too (1.15.0)', await ids('users/userJ/settings'), []);
 await put('families/fam4/members/userI~amma', profile('userI', 'Amma'));
 await put('families/fam4/members/userI~appa', profile('userI', 'Appa'));
 for (const m of ['userI~amma', 'userI~appa']) await put(`families/fam4/months/${m}_2026-11`, month(m, '2026-11'));

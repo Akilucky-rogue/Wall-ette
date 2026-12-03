@@ -96,13 +96,14 @@ eq('an unknown one: none', app.chosenResource(), undefined);
 
 // Reaching it in the app
 const read = f => readFileSync(join(root, f), 'utf8');
-const types = read('types.ts'), appTsx = read('App.tsx'), nav = read('components/Navigation.tsx'), profile = read('components/Profile.tsx');
+const types = read('types.ts'), appTsx = read('App.tsx'), nav = read('components/app/Navigation.tsx'), links = read('components/account/AccountLinks.tsx');
 ok('screens: SELF_RESOURCES and SELF_RESOURCE', /SELF_RESOURCES = 'SELF_RESOURCES'/.test(types) && /SELF_RESOURCE = 'SELF_RESOURCE'/.test(types));
 ok('Back: the list goes to Account', /\[AppScreen\.SELF_RESOURCES\]: AppScreen\.SELF,/.test(appTsx));
 ok('Back: a guide goes to the list', /\[AppScreen\.SELF_RESOURCE\]: AppScreen\.SELF_RESOURCES,/.test(appTsx));
 ok('App shows both', /case AppScreen\.SELF_RESOURCES:\s*\n\s*return <Resources /.test(appTsx) && /case AppScreen\.SELF_RESOURCE:\s*\n\s*return <Resources [^>]*page="guide"/.test(appTsx));
 ok('the Account tab stays lit on both', /AppScreen\.SELF_RESOURCES, AppScreen\.SELF_RESOURCE\]/.test(nav));
-ok('Account lists Resources', /screen: AppScreen\.SELF_RESOURCES, title: 'Resources'/.test(profile));
+// From 1.15.0 under Help, on Account's page and in its menu (components/account/AccountLinks.tsx).
+ok('Account lists Resources', /title: 'Resources'[^\n]*open\(AppScreen\.SELF_RESOURCES\)/.test(links));
 
 console.log(`resources: ${checks - failures}/${checks} checks passed`);
 process.exit(failures ? 1 : 0);

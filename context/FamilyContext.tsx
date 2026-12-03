@@ -7,7 +7,7 @@ import { useAuth } from './AuthContext';
 /**
  * This account's family (from 1.9.0, docs/PLAN_1.9.0.md): the family, its
  * members and yours among them, listened to once for the family page, Home's
- * switch and the device's share writer (components/FamilyShareHost.tsx).
+ * switch and the device's share writer (components/app/FamilyShareHost.tsx).
  */
 interface FamilyState {
   family: Family | null;

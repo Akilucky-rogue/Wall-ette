@@ -82,44 +82,90 @@ export const categoryToStore = (stored: Transaction, shown: string, category: st
 
 // ── The review: what each payee was ─────────────────────────────────────────
 
-export type ReviewChoiceId = 'investment' | 'rent' | 'software' | 'family' | 'mine' | 'loan' | 'spend' | 'purchases' | 'staff';
+export type ReviewChoiceId = 'groceries' | 'household' | 'family' | 'mine' | 'investment' | 'loan' | 'rent' | 'software' | 'spend' | 'purchases' | 'staff';
 
 export interface ReviewChoice {
   id: ReviewChoiceId;
   label: string;
   icon: string;
-  /** The rule a tap saves for the payee. */
+  /** The payee type a tap saves, for versions before 1.15 too. */
   kind: PayeeKind;
-  /** For a payee that counts: the category its payments show under. */
+  /** For a payee that counts: the old name its payments show under in versions before 1.15. */
   category?: string;
+  /** From 1.15.0: the fields its money out and in book to (services/ledger/fields.ts). */
+  out?: string;
+  in?: string;
 }
 
-/** The answers the review offers, in the order shown. */
+/**
+ * The answers the review offers, in the order shown (the owner's design, 3
+ * Dec 2026): the everyday ones a small payment mostly is, then what a payee
+ * can be rather than a category. "Other category…" opens the picker.
+ * Family is Family Support (the owner's decision 1; a loan to them is a
+ * change away), and Loan or card becomes one or the other by the payee's name.
+ */
 export const REVIEW_CHOICES: readonly ReviewChoice[] = [
+  { id: 'groceries', label: 'Groceries', icon: 'local_grocery_store', kind: 'counts', category: 'Groceries', out: 'OUT-001' },
+  { id: 'household', label: 'Household', icon: 'cleaning_services', kind: 'counts', category: 'Groceries', out: 'OUT-004' },
+  { id: 'family', label: 'Family', icon: 'diversity_3', kind: 'family', out: 'OUT-043', in: 'IN-017' },
+  { id: 'mine', label: 'My account', icon: 'account_balance', kind: 'mine', out: 'TR-001', in: 'TR-001' },
   { id: 'investment', label: 'Investment', icon: 'trending_up', kind: 'investment' },
-  { id: 'rent', label: 'Rent or maintenance', icon: 'home', kind: 'counts', category: 'Rent' },
-  { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software' },
-  { id: 'family', label: 'Family', icon: 'diversity_3', kind: 'family' },
-  { id: 'mine', label: 'My own account', icon: 'account_balance', kind: 'mine' },
   { id: 'loan', label: 'Loan or card', icon: 'credit_card', kind: 'loan' },
-  { id: 'spend', label: 'Other spending', icon: 'payments', kind: 'counts', category: 'Other' },
+];
+
+/** Answers offered first when they're the guess from the name (and not among the others). */
+export const GUESS_CHOICES: readonly ReviewChoice[] = [
+  { id: 'rent', label: 'Rent or maintenance', icon: 'home', kind: 'counts', category: 'Rent', out: 'OUT-005' },
+  { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software', out: 'OUT-086' },
 ];
 
 /**
  * A business's answers (from 1.13.0): what it buys, its staff, and its
- * owner where the others have "My own account" (capital and drawings,
- * services/books.ts); no family.
+ * owner where the others have "My account" (capital and drawings); no
+ * family.
  */
 export const BUSINESS_REVIEW_CHOICES: readonly ReviewChoice[] = [
-  { id: 'purchases', label: 'Purchases', icon: 'inventory_2', kind: 'counts', category: 'Purchases' },
-  { id: 'staff', label: 'Salaries & wages', icon: 'badge', kind: 'counts', category: 'Salaries & wages' },
-  { id: 'rent', label: 'Rent', icon: 'home', kind: 'counts', category: 'Rent' },
-  { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software' },
+  { id: 'purchases', label: 'Purchases', icon: 'inventory_2', kind: 'counts', category: 'Purchases', out: 'B-PUR' },
+  { id: 'staff', label: 'Salaries & wages', icon: 'badge', kind: 'counts', category: 'Salaries & wages', out: 'B-WAG' },
+  { id: 'rent', label: 'Rent', icon: 'home', kind: 'counts', category: 'Rent', out: 'OUT-005' },
+  { id: 'software', label: 'Software', icon: 'terminal', kind: 'counts', category: 'Software', out: 'OUT-086' },
   { id: 'investment', label: 'Investment', icon: 'trending_up', kind: 'investment' },
-  { id: 'mine', label: 'The owner', icon: 'person', kind: 'mine' },
+  { id: 'mine', label: 'The owner', icon: 'person', kind: 'mine', out: 'B-DRW', in: 'B-CAP' },
   { id: 'loan', label: 'Loan or card', icon: 'credit_card', kind: 'loan' },
-  { id: 'spend', label: 'Other expense', icon: 'payments', kind: 'counts', category: 'Other' },
 ];
+
+// A card issuer rather than a lender: a card bill, not an EMI.
+const CARD_WORDS = /\bcards?\b|\bcc\b|credit ?card|\bcred\b|cred club|amex|american express|onecard|\buni card|\bslice\b|sbi ?card|hdfc ?cc|card ?(bill|dues?|payment)/;
+
+/** Is a lender's or card issuer's payee a card (its bills are transfers to the card) rather than a loan? */
+export const looksLikeCard = (name: string): boolean => CARD_WORDS.test(name.toLowerCase());
+
+/**
+ * The rule a choice saves for a payee: its type and old name for earlier
+ * versions, and from 1.15 its fields and account. Loan or card is a loan
+ * (EMIs wait in Clearing for the lender's split; money from it is borrowing,
+ * on a loan of its own) or a card (its bills move money to the card, or to
+ * Card Bills until the card's statement is in), by `asCard` or the name.
+ */
+export function ruleOfChoice(choice: ReviewChoice, name: string, asCard?: boolean): RuleSave {
+  const base: RuleSave = { match: name, kind: choice.kind, ...(choice.category ? { category: choice.category } : {}), ...(choice.out ? { out: choice.out } : {}), ...(choice.in ? { in: choice.in } : {}) };
+  if (choice.id !== 'loan') return base;
+  if (asCard ?? looksLikeCard(name)) return { match: name, kind: 'loan', out: 'TR-010', in: 'TR-010' };
+  const who = name.replace(/\s+/g, ' ').trim();
+  const slug = who.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+  return { match: name, kind: 'loan', out: 'OUT-071', in: 'IN-036', account: `liability:otherLoan:${slug}`, accountLabel: who.slice(0, 40) };
+}
+
+/** A rule as the wallet saves it (WalletContext savePayeeRules). */
+export interface RuleSave {
+  match: string;
+  kind: PayeeKind;
+  category?: string;
+  out?: string;
+  in?: string;
+  account?: string;
+  accountLabel?: string;
+}
 
 const INVESTMENT_WORDS = /mutual ?fund|\bmf\b|\bamc\b|\bsip\b|securities|broking|brokers?|capital market|invest|wealth|\bnps\b|\bppf\b|demat|clearing|stock ?exchange|\bnse\b|\bbse\b|asset management/;
 // Lenders and card issuers (from 1.13.0): EMIs, loan accounts, card bills.
@@ -170,9 +216,11 @@ export function reviewPayees(
     .map(p => ({ ...p, suggestion: suggestChoice(p.name, p) }));
 }
 
-// Every payment to a payee that has at least one payment among `ids`, so a
-// payee's totals cover all its payments, not only this import's.
-function transactionsOfPayeesIn(transactions: readonly Transaction[], ids: ReadonlySet<string>): Transaction[] {
+/**
+ * Every payment to a payee that has at least one payment among `ids`, so a
+ * payee's totals cover all its payments, not only this import's.
+ */
+export function transactionsOfPayeesIn(transactions: readonly Transaction[], ids: ReadonlySet<string>): Transaction[] {
   const keys = new Set<string>();
   for (const t of transactions) {
     if (!ids.has(t.id)) continue;

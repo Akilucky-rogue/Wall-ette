@@ -51,6 +51,14 @@ const near = (label, actual, expected, tol = 0.005) => {
 };
 
 const money = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
+// From 1.15.0 Pulse is handed the month's budget lines (Vault › Budget works them out from the
+// ledger); here each line is the month's spending on one made-up category against its limit.
+const overOf = (txs, when, limits) => {
+  const key = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}`;
+  return Object.entries(limits).map(([label, limit]) => ({
+    label, limit, actual: txs.filter(t => t.type === 'EXPENSE' && t.category === label && t.date.slice(0, 7) === key).reduce((x, t) => x + t.amount, 0),
+  }));
+};
 let seq = 0;
 const tx = (date, type, amount, category, merchant) => ({ id: `t${++seq}`, date, type, amount, category, merchant, note: '' });
 const out = (date, amount, category, merchant) => tx(date, 'EXPENSE', amount, category, merchant);
@@ -74,7 +82,7 @@ for (const d of ['07', '14']) list.push(out(`2026-11-${d}`, 1800, 'Groceries', '
 list.push(out('2026-11-19', 250, 'Coffee', 'UPI/DR/BLUE TOKAI'));
 
 const NOW = new Date(2026, 10, 20, 12, 0); // Fri 20 Nov 2026; 1 Nov is a Sunday
-const r = P.analyzePulse({ counted: list, month: NOW, now: NOW, money, budgets: { Dining: 5000 } });
+const r = P.analyzePulse({ counted: list, month: NOW, now: NOW, money, overBudget: overOf(list, NOW, { Dining: 5000 }) });
 
 // Figures. November: 22,000 + 6,200 + 1,000 + 45,000 + 3,600 + 250.
 const novSpent = 78050;
@@ -143,7 +151,7 @@ eq('actions open screens', [by('pace').action.screen, by('budget:').action.scree
 // Read on 30 November: the newest entry (19th) is 11 days old, so the month
 // is read up to the 19th. Everyday 11,050 / 19 days × 11 days = 6,397.37.
 const NOW2 = new Date(2026, 10, 30, 12, 0);
-const late = P.analyzePulse({ counted: list, month: NOW2, now: NOW2, money, budgets: { Dining: 5000 } });
+const late = P.analyzePulse({ counted: list, month: NOW2, now: NOW2, money, overBudget: overOf(list, NOW2, { Dining: 5000 }) });
 eq('behind: read up to the newest entry', [late.pace.through, late.pace.today, late.pace.behind], [19, 30, true]);
 eq('behind: same-day comparison on the 19th', late.compare, { kind: 'sameDay', day: 19, now: novSpent, before: 32000, change: 144 });
 near('behind: everyday to come', late.pace.projection.everydayToCome, 11050 / 19 * 11);
@@ -163,7 +171,7 @@ const empty = P.analyzePulse({ counted: [], month: NOW, now: NOW, money });
 
 // A business's words (from 1.13.0) on the worked example: receipts, expenses and profit.
 {
-  const b = P.analyzePulse({ counted: list, month: new Date(2026, 9, 1), now: NOW, money, budgets: { Dining: 3000 }, words: P.PULSE_WORDS.business });
+  const b = P.analyzePulse({ counted: list, month: new Date(2026, 9, 1), now: NOW, money, overBudget: overOf(list, new Date(2026, 9, 1), { Dining: 3000 }), words: P.PULSE_WORDS.business });
   const t = Object.fromEntries(b.insights.map(i => [i.id.split(':')[0], i]));
   eq('business: what was kept is a profit on receipts', t.kept?.title, `A profit of ${P.keptShare(b.kept, b.cameIn)} on receipts`);
   eq('business: fixed costs, not bills', t.bills?.title, `Fixed costs take ${b.split.shares[0]}% of expenses`);
@@ -215,9 +223,10 @@ for (let run = 0; run < 300; run++) {
     }
     if (rand() < 0.8) txs.push(out(`2026-${pad(m + 1)}-${pad(Math.min(last, Math.max(from, 3)))}`, 18000, 'Rent', 'IMPS/P2A/LANDLORD'));
   }
-  const budgets = rand() < 0.5 ? { Dining: 2000, Groceries: 5000 } : {};
+  const limits = rand() < 0.5 ? { Dining: 2000, Groceries: 5000 } : {};
   for (const monthDate of [today, new Date(2026, 9, 1), new Date(2026, 8, 1)]) {
-    const res = P.analyzePulse({ counted: txs, month: monthDate, now: today, money, budgets });
+    const overBudget = overOf(txs, monthDate, limits);
+    const res = P.analyzePulse({ counted: txs, month: monthDate, now: today, money, overBudget });
     const tag = `run ${run} ${res.key}`;
     const mine = txs.filter(t => t.date.slice(0, 7) === res.key);
     const spent = mine.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + t.amount, 0);
@@ -245,7 +254,7 @@ for (let run = 0; run < 300; run++) {
     if (res.pace.projected !== null) eq(`${tag} projection at least what's spent`, res.pace.projected >= Math.round(res.pace.now[through - 1]) - 1, true);
     eq(`${tag} unique insights`, new Set(res.insights.map(i => i.id)).size, res.insights.length);
     // A business's words (from 1.13.0): the same figures and findings, none of a person's words.
-    const biz = P.analyzePulse({ counted: txs, month: monthDate, now: today, money, budgets, words: P.PULSE_WORDS.business });
+    const biz = P.analyzePulse({ counted: txs, month: monthDate, now: today, money, overBudget, words: P.PULSE_WORDS.business });
     eq(`${tag} business: the same findings`, biz.insights.map(i => `${i.id}:${i.tone}`), res.insights.map(i => `${i.id}:${i.tone}`));
     const personal = biz.insights.map(i => `${i.title} ${i.detail}`).filter(t => /\bspending\b|\bincome\b|\bYou\b|\bYour\b|\byour\b|came in|everyday|\bBills\b/i.test(t));
     eq(`${tag} business: no person's words`, personal, []);
@@ -284,7 +293,7 @@ for (let run = 0; run < 300; run++) {
 // mostly money that wasn't spent, so the months aren't compared.
 {
   const swamp = [...list, out('2026-11-10', 150000, 'To review', 'NEFT/N3120001/BLUECHIP MUTUAL FUND/HDFC0000123')];
-  const rv = P.analyzePulse({ counted: swamp, month: NOW, now: NOW, money, budgets: { Dining: 5000 } });
+  const rv = P.analyzePulse({ counted: swamp, month: NOW, now: NOW, money, overBudget: overOf(swamp, NOW, { Dining: 5000 }) });
   eq('review: set while a quarter or more of the month is to review', rv.review, { amount: 150000, prevAmount: 0 });
   eq('… no comparison with October', rv.compare, null);
   eq('… no "on course … more than October" finding', rv.insights.some(i => i.id === 'pace' || i.id === 'change'), false);
@@ -292,7 +301,7 @@ for (let run = 0; run < 300; run++) {
   eq('… its title', rv.insights[0].title, "₹1,50,000 of November's spending is still to review");
   eq('… spending still counts it', Math.round(rv.spent - r.spent), 150000);
   const small = [...list, out('2026-11-10', 999, 'To review', 'UPI/DR/612300000009/KAVYA TRADERS/UTIB/kavya@axis/UPI')];
-  const rs = P.analyzePulse({ counted: small, month: NOW, now: NOW, money, budgets: { Dining: 5000 } });
+  const rs = P.analyzePulse({ counted: small, month: NOW, now: NOW, money, overBudget: overOf(small, NOW, { Dining: 5000 }) });
   eq('a small payment to review changes nothing', [rs.review, rs.compare !== null], [null, r.compare !== null]);
   const dec = P.analyzePulse({ counted: swamp, month: new Date(2026, 11, 1), now: new Date(2026, 11, 20, 12), money });
   eq('the month after: the month before is swamped, so no comparison either', [dec.review?.prevAmount, dec.compare], [150000, null]);

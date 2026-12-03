@@ -1,6 +1,6 @@
 /**
  * The words for payments from your apps, shared by the open app
- * (components/PaymentIntake.tsx) and the phone's notifications while it's
+ * (components/data/PaymentIntake.tsx) and the phone's notifications while it's
  * closed (background/capture.ts, from 1.10.0): why a payment is asked
  * about, and the notification for payments added or to check.
  */

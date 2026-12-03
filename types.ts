@@ -57,6 +57,47 @@ export interface Transaction {
    * id this is. Money moved, in the Cash account.
    */
   cashOf?: string;
+  /**
+   * Never saved (from 1.15.0): set on what a count of Cash found
+   * (services/accounts.ts countSides), the ledger event's id. Cash spending,
+   * not itemised, or more in hand than logged; changed by counting again.
+   */
+  countOf?: string;
+  /**
+   * The field it's booked to, when one was chosen (from 1.15.0): a code
+   * from the booking framework's chart ('OUT-002', services/ledger/fields.ts)
+   * or one of the person's own ('U-…'). Without one, 1.15 reads the field
+   * from `category` (services/ledger/legacy.ts). `category` keeps the
+   * nearest name from before 1.15 for the versions before it.
+   */
+  field?: string;
+  /** Parts of the payment booked to different lines (from 1.15.0), in rupees. */
+  parts?: EntryParts;
+  /**
+   * The account on the other side when the field leaves it open (from
+   * 1.15.0): which loan, holding, card or own account (a ledger account key,
+   * services/ledger/accounts.ts).
+   */
+  counter?: string;
+}
+
+/** Parts of one payment that book to different lines (1.15.0), in rupees. */
+export interface EntryParts {
+  /** Your own share of a payment made for others too (Recoverable Shared Expense). */
+  own?: number;
+  /** TDS taken from income: the income is booked gross, the TDS to Tax Credit Receivable. */
+  tds?: number;
+  /** A sale's realised gain (negative: a loss), or what the units sold had cost. */
+  gain?: number;
+  carrying?: number;
+  /** Charges added to a purchase or taken from a sale. */
+  fees?: number;
+  /** A sale's income part: accrued interest, a distribution, a tax refund's interest. */
+  income?: number;
+  /** Interest accrued on a bond bought. */
+  accrued?: number;
+  /** Stamp duty and registration on a property. */
+  duty?: number;
 }
 
 export interface HubLink {
@@ -100,6 +141,17 @@ export interface PayeeRule {
   category?: string;
   /** Only in a saved rule: what a rule saved as "ignore" really is (toStoredRule). */
   as?: 'loan';
+  /**
+   * From 1.15.0: the fields its payments book to, money out and money in
+   * (services/ledger/fields.ts codes, or the person's own). They decide
+   * over `kind` and `category`, which stay for earlier versions.
+   */
+  out?: string;
+  in?: string;
+  /** The account on the other side (a loan, a card, a holding, an own account): a ledger account key. */
+  account?: string;
+  /** That account's name, as the person gave it ("HDFC home loan"). */
+  accountLabel?: string;
 }
 
 /**
@@ -141,22 +193,23 @@ export enum AppScreen {
   PULSE_CATEGORIES = 'PULSE_CATEGORIES',
   PULSE_RECURRING = 'PULSE_RECURRING',
   PULSE_HEALTH = 'PULSE_HEALTH',
-  // Vault's views: Flow (HISTORY, the entries), Review (MONEY_MOVED), Story
-  // (INCOME_INSIGHTS) and Goals. Until the 3 Dec 2026 review: Entries, Flow
-  // (Story and Goals together) and Money moved.
-  INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Story: the month told, income and spending
-  GOALS = 'GOALS', // Goals: the savings goal and budgets
+  // Vault's views from 1.15.0: Entries (HISTORY), Cash flow, Budget (GOALS),
+  // Net worth and Review (MONEY_MOVED). Story is one of Pulse's pages.
+  // Until 1.15.0: Entries, Review, Story and Goals.
+  INCOME_INSIGHTS = 'INCOME_INSIGHTS', // Pulse › Story: the month told, income and spending
+  CASH_FLOW = 'CASH_FLOW', // Vault › Cash flow: money in, spending, and where the surplus went
+  GOALS = 'GOALS', // Vault › Budget: limits by group, the savings goal, Left to spend (Goals until 1.15.0)
+  NET_WORTH = 'NET_WORTH', // Vault › Net worth: what you own and owe, and how it changed
   MONEY_MOVED = 'MONEY_MOVED', // Review: what payments were; payee rules
   ASK = 'ASK', // Ask Wall·ette: coming soon
-  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Self → Your data → Accounts (banks and Cash)
-  PAYMENT_APPS = 'PAYMENT_APPS', // Self → Your data → Payments from your apps (Android)
+  BANK_ACCOUNTS = 'BANK_ACCOUNTS', // Account › Your data › Accounts (banks, cards, cash, wallets, holdings, loans)
+  PAYMENT_APPS = 'PAYMENT_APPS', // Import › Payments from your apps (Android; Your data's own page until 1.15.0)
   IMPORT = 'IMPORT',
   EXPORT = 'EXPORT',
   REWIND = 'REWIND', // Time Machine + Wrapped
   SELF = 'SELF', // Profile
   SELF_ACCOUNT = 'SELF_ACCOUNT', // Account and security
-  SELF_ALERTS = 'SELF_ALERTS', // Alerts and limits
-  SELF_DATA = 'SELF_DATA', // Your data
+  SELF_ALERTS = 'SELF_ALERTS', // Alerts: phone notifications and app updates (limits are Vault › Budget's from 1.15.0)
   SELF_APPEARANCE = 'SELF_APPEARANCE',
   SELF_ABOUT = 'SELF_ABOUT',
   SELF_PLAN = 'SELF_PLAN', // Self → Your plan (once paid plans are on)
@@ -166,8 +219,11 @@ export enum AppScreen {
   BOOKS = 'BOOKS', // A business's or an HUF's books by financial year (1.13.0)
 }
 
-// The one category list: statement parsers (services/categorize.ts), New
-// Entry, the Edit dialogs and budgets all use these names (audit M10).
+// The category names before 1.15 (audit M10). From 1.15.0 an entry books to
+// a field of the booking framework (services/ledger/fields.ts); these names
+// are still what statement parsers file rows under (services/categorize.ts)
+// and what `category` keeps for earlier versions. services/ledger/legacy.ts
+// reads each as its field.
 export const CATEGORIES = [
   'Groceries', 'Dining', 'Food Delivery', 'Coffee',
   'Transport', 'Fuel', 'Parking', 'Taxi & Cab', 'Metro', 'Train', 'Flights',
@@ -205,20 +261,10 @@ export const BUSINESS_CATEGORIES = [
 export const OWNER_CATEGORIES: ReadonlySet<string> = new Set(['Capital introduced', 'Drawings']);
 
 /**
- * The three groups a category is chosen from (3 Dec 2026 review): what came
- * in as income, what went out as spending, and money that only moved
- * (between your accounts, to and from cash and investments, the owner's).
- * They follow how Wall-ette counts each one by default (services/spend.ts):
- * a loan's EMI and a card bill count as spending until the lender is sorted,
- * so they're expenses here; a refund is money in, so it's with income.
+ * Before 1.15, which group a category was chosen from: income, an expense,
+ * or money that only moved. Names off the list are expenses.
  */
 export type CategoryHead = 'income' | 'expense' | 'transfer';
-
-export const CATEGORY_HEADS: readonly { head: CategoryHead; label: string }[] = [
-  { head: 'income', label: 'Income' },
-  { head: 'expense', label: 'Expense' },
-  { head: 'transfer', label: 'Transfer' },
-];
 
 const INCOME_HEAD: ReadonlySet<string> = new Set([
   'Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend', 'Investment Returns', 'Rental Income', 'Refunds',
@@ -229,39 +275,10 @@ const TRANSFER_HEAD: ReadonlySet<string> = new Set([
   'Capital introduced', 'Drawings',
 ]);
 
-/** Which group a category is chosen from. Names off the list are expenses. */
 export function categoryHead(category: string): CategoryHead {
   if (INCOME_HEAD.has(category)) return 'income';
   if (TRANSFER_HEAD.has(category)) return 'transfer';
   return 'expense';
-}
-
-/**
- * The categories to choose from, by group, each A to Z. "Uncategorized" isn't
- * offered (it's what's left when nothing was chosen), and a business's
- * capital and drawings only in a business's wallet. A current value off the
- * list (an older name) is kept, in its group.
- */
-export function categoriesByHead(business = false, current?: string): Record<CategoryHead, string[]> {
-  const out: Record<CategoryHead, string[]> = { income: [], expense: [], transfer: [] };
-  const seen = new Set<string>();
-  const add = (c: string) => { if (!seen.has(c)) { seen.add(c); out[categoryHead(c)].push(c); } };
-  for (const c of CATEGORIES) {
-    if (c === 'Uncategorized') continue;
-    if (!business && OWNER_CATEGORIES.has(c)) continue;
-    add(c);
-  }
-  if (current && current !== 'To review') add(current);
-  const az = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
-  out.income.sort(az); out.expense.sort(az); out.transfer.sort(az);
-  return out;
-}
-
-/** Categories in the order a wallet offers them: a business's own first in a business's wallet. */
-export function categoryList(business = false): readonly string[] {
-  if (!business) return CATEGORIES;
-  const own = new Set<string>(BUSINESS_CATEGORIES);
-  return [...BUSINESS_CATEGORIES, ...CATEGORIES.filter(c => !own.has(c))];
 }
 
 export type Category = typeof CATEGORIES[number];
@@ -285,12 +302,6 @@ export function canonicalCategory(category: string, type: TransactionType): stri
   if (category === 'Transfer') return type === TransactionType.INCOME ? 'Transfer In' : 'Transfer Out';
   if (category === 'Investment' && type === TransactionType.INCOME) return 'Investment Returns';
   return LEGACY_CATEGORIES[category] ?? category;
-}
-
-/** Edit dropdown options: the list (a business's own first in one), plus the current value if it isn't on it. */
-export function categoryOptions(current: string, business = false): readonly string[] {
-  const list = categoryList(business);
-  return current && !list.includes(current) ? [current, ...list] : list;
 }
 
 /** An ISO 4217 code ('INR', 'USD', 'AED', …). Stored amounts are always INR. */

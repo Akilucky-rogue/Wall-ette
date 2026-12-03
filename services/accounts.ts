@@ -44,6 +44,14 @@ export interface AccountAnchor {
   added?: boolean;
   /** Cash: the day its cash was last counted (YYYY-MM-DD), for the bell's reminder. */
   counted?: string;
+  /**
+   * A credit card (from 1.15.0), from its statement: `bank` is its issuer,
+   * `last4` the card number's, and `opening` what it held before its first
+   * statement here (below zero while money is owed). Its entries are what
+   * was spent on it and paid into it; what's owed is a liability, so it
+   * isn't in the balance on Home.
+   */
+  kind?: 'card';
 }
 
 export type AccountAnchors = Readonly<Record<string, AccountAnchor>>;
@@ -52,12 +60,21 @@ export type AccountAnchors = Readonly<Record<string, AccountAnchor>>;
 export const accountKey = (bank: string, last4: string): string =>
   `${bank.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}:${last4}`;
 
-/** "HDFC Bank ••1234" (or "Cash"): what the bank and number say. */
-export const accountPlainLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'>): string =>
-  a.last4 ? `${a.bank} ••${a.last4}` : a.bank;
+/** A credit card's key (from 1.15.0): its issuer and the card number's last four digits, apart from accounts'. */
+export const cardKey = (issuer: string, last4: string): string => `card:${accountKey(issuer, last4)}`;
+
+/** A credit card's key, not a bank account's or Cash's. */
+export const isCardKey = (key: string | null | undefined): boolean => !!key && key.startsWith('card:');
+
+/** An entry on a credit card (from 1.15.0): not money in your accounts. */
+export const onCard = (t: Pick<Transaction, 'account'>): boolean => isCardKey(t.account);
+
+/** "HDFC Bank ••1234" (or "Cash", or "HDFC Bank card ••1234"): what the bank and number say. */
+export const accountPlainLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { kind?: 'card' }): string =>
+  a.last4 ? `${a.bank}${a.kind === 'card' ? ' card' : ''} ••${a.last4}` : a.bank;
 
 /** Its name if it has one, else "HDFC Bank ••1234" (or "Cash"). */
-export const accountLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string }): string =>
+export const accountLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string; kind?: 'card' }): string =>
   a.name?.trim() || accountPlainLabel(a);
 
 // Short names for chips and rows, where "Equitas Small Finance Bank ••5678"
@@ -73,9 +90,9 @@ const SHORT_BANK: Record<string, string> = {
 export const shortBank = (bank: string): string =>
   SHORT_BANK[bank] ?? (bank.replace(/\s+bank(\s+(ltd\.?|limited))?$/i, '').trim() || bank);
 
-/** Its name if it has one, else "Equitas ••5678" (or "Cash"): for chips and rows. */
-export const accountShortLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string }): string =>
-  a.name?.trim() || (a.last4 ? `${shortBank(a.bank)} ••${a.last4}` : a.bank);
+/** Its name if it has one, else "Equitas ••5678" (or "Cash", or "HDFC card ••1234"): for chips and rows. */
+export const accountShortLabel = (a: Pick<AccountAnchor, 'bank' | 'last4'> & { name?: string; kind?: 'card' }): string =>
+  a.name?.trim() || (a.last4 ? `${shortBank(a.bank)}${a.kind === 'card' ? ' card' : ''} ••${a.last4}` : a.bank);
 
 /** Cash, as an account: what was in hand on `asOf`. */
 export const cashAnchor = (opening: number, asOf: string): AccountAnchor =>
@@ -101,9 +118,9 @@ export function accountLast4(text: string): string | null {
 const HEADER_CHARS = 4000;
 export const headerLast4 = (text: string): string | null => accountLast4(text.slice(0, HEADER_CHARS));
 
-/** The wallet's opening balance: the one from before accounts, plus each account's. */
+/** The wallet's opening balance: the one from before accounts, plus each account's (cards' are what was owed, apart). */
 export const totalOpening = (unassigned: number, accounts: AccountAnchors | undefined): number =>
-  (Math.round(unassigned * 100) + Object.values(accounts ?? {}).reduce((s, a) => s + Math.round(a.opening * 100), 0)) / 100;
+  (Math.round(unassigned * 100) + Object.values(accounts ?? {}).reduce((s, a) => s + (a.kind === 'card' ? 0 : Math.round(a.opening * 100)), 0)) / 100;
 
 /** A name as saved: trimmed, at most ACCOUNT_NAME_MAX characters, or none. */
 export const cleanAccountName = (name: unknown): string | undefined => {
@@ -134,6 +151,11 @@ export function asAccountAnchors(raw: unknown): Record<string, AccountAnchor> {
     }
     if (typeof a.bank !== 'string' || !a.bank.trim() || a.bank.length > 60) continue;
     if (typeof a.last4 !== 'string' || !/^\d{4}$/.test(a.last4)) continue;
+    if (isCardKey(key)) {
+      if (key !== cardKey(a.bank, a.last4)) continue;
+      out[key] = { bank: a.bank.trim(), last4: a.last4, opening: Math.round(a.opening * 100) / 100, asOf, kind: 'card', ...extras };
+      continue;
+    }
     if (key !== accountKey(a.bank, a.last4)) continue;
     out[key] = {
       bank: a.bank.trim(), last4: a.last4, opening: Math.round(a.opening * 100) / 100, asOf,
@@ -182,14 +204,25 @@ export const hasCashSide = (t: CashRow, since: string | null): boolean =>
  * with it. Money moved, so the wallet's balance is every bank and Cash
  * together and a withdrawal isn't spending; what's spent from Cash is.
  */
-export function cashMoves(entries: readonly Transaction[], anchors: AccountAnchors): Transaction[] {
+export function cashMoves(
+  entries: readonly Transaction[],
+  anchors: AccountAnchors,
+  /**
+   * Which entries move cash, and which way (from 1.15.0, the ledger says:
+   * WalletContext passes each entry's booked field, Bank to Cash or Cash to
+   * Bank): 'in' to Cash, 'out' of it, null for neither. By default, the
+   * category says (Cash Withdrawal, Cash Deposit).
+   */
+  moves?: (t: Transaction) => 'in' | 'out' | null,
+): Transaction[] {
   const since = cashSince(anchors);
   if (!since) return [];
   const out: Transaction[] = [];
   for (const t of entries) {
-    if (!hasCashSide(t, since)) continue;
+    const way = moves ? (t.account === CASH_KEY || t.cashOf ? null : moves(t)) : null;
+    if (moves ? !way || t.date.slice(0, 10) <= since : !hasCashSide(t, since)) continue;
     const bank = t.account && anchors[t.account] ? accountLabel(anchors[t.account]) : 'your bank';
-    const withdrawn = isWithdrawal(t);
+    const withdrawn = moves ? way === 'in' : isWithdrawal(t);
     out.push({
       id: `cash-${t.id}`,
       amount: t.amount,
@@ -199,6 +232,69 @@ export function cashMoves(entries: readonly Transaction[], anchors: AccountAncho
       account: CASH_KEY,
       merchant: withdrawn ? `From ${bank}` : `Into ${bank}`,
       cashOf: t.id,
+    });
+  }
+  return out;
+}
+
+/** Cash counted on a day (from 1.15.0, kept with the ledger's settings): what was in hand, in rupees. */
+export interface CashCountDay {
+  date: string;
+  amount: number;
+}
+
+/** What a count found: the ledger's names for it (services/ledger/fields.ts X-CASH and ADJ-001). */
+export const COUNT_GONE = 'Cash Spending (not itemised)';
+export const COUNT_FOUND = 'Opening Balance';
+
+/**
+ * What each count of Cash found (from 1.15.0): an entry in Cash (never
+ * saved) for the difference between what was counted and what Cash's entries
+ * add up to by that day's end, so balances added up from entries (Home,
+ * Accounts, Vault) agree with the ledger's, which books it as cash spending,
+ * not itemised, or, when there's more in hand than logged, an opening
+ * (services/ledger/wallet.ts). Cash's account holds the first count; a later
+ * count the same day replaces it. `entries`: every entry and Cash's side of
+ * withdrawals (cashMoves).
+ */
+export function countSides(entries: readonly Transaction[], anchors: AccountAnchors, counts: readonly CashCountDay[]): Transaction[] {
+  const anchor = anchors[CASH_KEY];
+  if (!anchor) return [];
+  const byDay = new Map<string, number>();
+  const added = anchor.asOf?.slice(0, 10) ?? null;
+  if (added) byDay.set(added, Math.round(anchor.opening * 100));
+  // A count from before the day Cash was added isn't one (as the ledger reads it).
+  for (const c of counts) {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(c.date) || !Number.isFinite(c.amount) || (added && c.date.slice(0, 10) < added)) continue;
+    byDay.set(c.date.slice(0, 10), Math.round(c.amount * 100));
+  }
+  if (byDay.size === 0) return [];
+  const days = [...byDay.keys()].sort();
+  const legacy = legacyAccount(anchors);
+  const inCash = entries
+    .filter(t => entryAccount(t, legacy) === CASH_KEY)
+    .map(t => ({ day: t.date.slice(0, 10), paise: (String(t.type) === 'INCOME' ? 1 : -1) * Math.round(t.amount * 100) }))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const out: Transaction[] = [];
+  let held = Math.round(anchor.opening * 100);
+  let i = 0;
+  for (const day of days) {
+    while (i < inCash.length && inCash[i].day <= day) held += inCash[i++].paise;
+    const diff = byDay.get(day)! - held;
+    if (!diff) continue;
+    held += diff;
+    // The day Cash was added, its opening already holds what was in hand: what the entries before it say is
+    // part of that opening (neither spending nor income). Later, what's gone is cash spending, as the ledger books it.
+    const opening = day === added;
+    out.push({
+      id: `count-${day}`,
+      amount: Math.abs(diff) / 100,
+      type: (diff < 0 ? 'EXPENSE' : 'INCOME') as Transaction['type'],
+      category: diff < 0 && !opening ? COUNT_GONE : COUNT_FOUND,
+      merchant: 'Cash count',
+      date: day,
+      account: CASH_KEY,
+      countOf: opening ? `opening:${CASH_KEY}` : `count:${CASH_KEY}:${day}`,
     });
   }
   return out;
@@ -267,10 +363,13 @@ export function accountSummaries(
     if (!s) { s = { paise: 0, entries: 0, latest: null }; sums.set(key, s); }
     return s;
   };
-  for (const [key, a] of Object.entries(anchors)) at(key).paise += Math.round(a.opening * 100);
+  // Cards (1.15.0) aren't money in your accounts: Accounts lists them with what's owed (services/ledger/places.ts).
+  for (const [key, a] of Object.entries(anchors)) if (!isCardKey(key)) at(key).paise += Math.round(a.opening * 100);
   at(OTHER_ENTRIES).paise += Math.round(unassignedOpening * 100);
   for (const t of transactions) {
-    const s = at(entryAccount(t, legacy));
+    const key = entryAccount(t, legacy);
+    if (isCardKey(key)) continue;
+    const s = at(key);
     s.paise += (String(t.type) === 'INCOME' ? 1 : -1) * Math.round(t.amount * 100);
     s.entries++;
     const day = typeof t.date === 'string' ? t.date.slice(0, 10) : '';
@@ -389,13 +488,16 @@ export interface AccountChoice {
 /** The accounts an entry can be in: banks (A to Z), then Cash; archived ones left out unless `keep` is one. */
 export function accountChoices(anchors: AccountAnchors, keep?: string | null): AccountChoice[] {
   const list = Object.entries(anchors)
-    .filter(([key, a]) => !a.archived || key === keep)
+    .filter(([key, a]) => (!a.archived || key === keep) && !isCardKey(key))
     .map(([key, a]) => ({ key, label: accountLabel(a), short: accountShortLabel(a), cash: key === CASH_KEY }));
   return list.sort((a, b) => Number(a.cash) - Number(b.cash) || a.label.localeCompare(b.label));
 }
 
-/** The bank accounts (Cash left out). */
-export const bankKeys = (anchors: AccountAnchors): string[] => Object.keys(anchors).filter(k => k !== CASH_KEY);
+/** The bank accounts (Cash and cards left out). */
+export const bankKeys = (anchors: AccountAnchors): string[] => Object.keys(anchors).filter(k => k !== CASH_KEY && !isCardKey(k));
+
+/** The credit cards (from 1.15.0). */
+export const cardKeys = (anchors: AccountAnchors): string[] => Object.keys(anchors).filter(isCardKey);
 
 /**
  * The bank account whose number ends in these digits (a payment alert's
@@ -406,6 +508,6 @@ export function accountByDigits(anchors: AccountAnchors, digits: string): string
   const d = digits.replace(/\D/g, '');
   if (d.length < 3) return undefined;
   const hits = Object.entries(anchors).filter(([key, a]) =>
-    key !== CASH_KEY && !a.archived && a.last4 && (d.length >= 4 ? d.slice(-4) === a.last4 : a.last4.endsWith(d)));
+    key !== CASH_KEY && !isCardKey(key) && !a.archived && a.last4 && (d.length >= 4 ? d.slice(-4) === a.last4 : a.last4.endsWith(d)));
   return hits.length === 1 ? hits[0][0] : undefined;
 }

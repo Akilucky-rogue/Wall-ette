@@ -7,6 +7,8 @@
  */
 
 import type { BusinessDoes, BusinessForm } from './profileTypes';
+import type { MonthStatements } from './ledger/snapshots';
+import type { TaxPack } from './taxPack';
 
 /** As the server and the rules have them (functions/src/shared.ts, firestore.rules). */
 export const LIMITS = {
@@ -139,7 +141,31 @@ export interface ShareEntriesPart {
   updatedAt: string;
 }
 
-export type CopyDoc = ShareBalances | ShareMonth | ShareEntriesPart;
+/**
+ * From 1.15.0, for a share of every account: a month's statements from the
+ * owner's ledger (net worth; from Summary up, cash flow and budget), as
+ * Vault shows them (services/ledger/snapshots.ts). Doc s_YYYY-MM.
+ */
+export interface ShareStatements {
+  kind: 'statements';
+  month: string;
+  st: MonthStatements;
+  updatedAt: string;
+}
+
+/**
+ * From 1.15.0, at Every entry for a share of every account: a financial
+ * year's tax pack from the owner's ledger (services/ledger/taxYear.ts):
+ * fields, TDS and the lender's certificates. Doc tx_YYYY (April's year).
+ */
+export interface ShareTaxPack {
+  kind: 'tax';
+  fy: string;
+  pack: TaxPack;
+  updatedAt: string;
+}
+
+export type CopyDoc = ShareBalances | ShareMonth | ShareEntriesPart | ShareStatements | ShareTaxPack;
 
 export interface ShareQuestion {
   id: string;

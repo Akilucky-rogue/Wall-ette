@@ -132,10 +132,13 @@ for (const [rate, saved] of [[1, 1234.5], [0.0108, 925.9259259], [1.71, 584.795]
 // ── The entry saved ────────────────────────────────────────────────────────
 // What New entry hands the wallet when Save is pressed (entryFromForm).
 const NOW = new Date('2026-11-24T06:56:00+05:30');
-const form = (over) => ({ typed: '0.00', rate: 1, currency: 'INR', type: 'EXPENSE', category: '', merchant: '', note: '', day: '2026-11-24', ...over });
+const form = (over) => ({ typed: '0.00', rate: 1, currency: 'INR', type: 'EXPENSE', field: '', merchant: '', note: '', day: '2026-11-24', ...over });
 const saved = (over) => E.entryFromForm(form(over), 'txn-test', NOW);
-eq('entry: rupees typed are the rupees saved', saved({ typed: '1234.56', category: 'Food', merchant: ' Swiggy ' }),
-  { id: 'txn-test', amount: 1234.56, type: 'EXPENSE', category: 'Food', date: '2026-11-24', createdAt: '2026-11-24T01:26:00.000Z', note: '', merchant: 'Swiggy' });
+// From 1.15.0 New entry saves a field, with the old name that counts the same way for earlier versions.
+eq('entry: rupees typed are the rupees saved', saved({ typed: '1234.56', field: 'OUT-003', merchant: ' Swiggy ' }),
+  { id: 'txn-test', amount: 1234.56, type: 'EXPENSE', field: 'OUT-003', category: 'Food Delivery', date: '2026-11-24', createdAt: '2026-11-24T01:26:00.000Z', note: '', merchant: 'Swiggy' });
+eq('entry: no field picked is Uncategorized, for Review', saved({ typed: '10' }).category, 'Uncategorized');
+eq('entry: money in saves its income name', [saved({ typed: '10', type: 'INCOME', field: 'IN-001' }).field, saved({ typed: '10', type: 'INCOME', field: 'IN-001' }).category], ['IN-001', 'Salary']);
 eq('entry: nothing typed saves nothing', [saved({ typed: '0.00' }), saved({ typed: '0.' })], [null, null]);
 eq('entry: a payee from the note, else Unknown Merchant', [saved({ typed: '5', note: 'Chai' }).merchant, saved({ typed: '5' }).merchant], ['Chai', 'Unknown Merchant']);
 eq('entry: income without a payee', [saved({ typed: '5', type: 'INCOME' }).merchant, saved({ typed: '5', type: 'INCOME' }).category], ['Income Source', 'Uncategorized']);

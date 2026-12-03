@@ -174,6 +174,17 @@ await refused('his month under another name', F.setDoc(F.doc(R, 'families', id, 
 await refused('under another month', F.setDoc(F.doc(R, 'families', id, 'months', `${ravi}_2026-11`), month(ravi, '2026-10', 'entries')));
 await refused('less than nothing spent', S.writeMonth(R, id, ravi, month(ravi, '2026-10', 'entries', { spent: -1 })));
 await refused('part of a paisa', S.writeMonth(R, id, ravi, month(ravi, '2026-10', 'entries', { spent: 10.5 })));
+// 1.15.0: a month's statements for Vault › Family, net worth only with the member's switch on.
+const st = (m, extra = {}) => ({ month: m, asOf: `${m}-28`, status: { covered: true, closed: true, reopened: false, revised: false },
+  cf: { from: `${m}-01`, to: `${m}-28`, surplus: 0 }, actuals: { lines: [], total: 0 }, toHousehold: 0, fromHousehold: 0,
+  waits: { unsorted: { count: 0, amount: 0, outCount: 0, inCount: 0 }, waiting: {}, count: 0, amount: 0 }, ...extra });
+await allowed('Asha shares her month with its statements', S.writeMonth(A, id, asha, month(asha, '2026-11', 'totals', { st: st('2026-11') })));
+await refused('statements naming another month', S.writeMonth(A, id, asha, month(asha, '2026-11', 'totals', { st: st('2026-10') })));
+await refused('statements with another part', S.writeMonth(A, id, asha, month(asha, '2026-11', 'totals', { st: st('2026-11', { entries: [] }) })));
+await refused('net worth without her switch', S.writeMonth(A, id, asha, month(asha, '2026-11', 'totals', { st: st('2026-11', { nw: { total: 0 } }) })));
+await allowed('Asha turns her family net worth switch on', S.updateMe(A, id, asha, { worth: true }));
+await allowed('then her net worth goes with it', S.writeMonth(A, id, asha, month(asha, '2026-11', 'totals', { st: st('2026-11', { nw: { total: 0 }, bridge: { holds: true } }) })));
+await refused('Ravi turns Asha\'s switch off', S.updateMe(R, id, asha, { worth: false }));
 await refused('entries with totals', S.writeMonth(A, id, asha, { ...month(asha, '2026-11'), entries: [] }));
 await refused('other fields', S.writeMonth(R, id, ravi, month(ravi, '2026-10', 'entries', { notes: 'x' })));
 await refused('61 categories', S.writeMonth(R, id, ravi, month(ravi, '2026-10', 'entries', { byCategory: Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`c${i}`, 1])) })));

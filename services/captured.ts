@@ -11,7 +11,7 @@
  *     from the same app moments before, is asked about, not added;
  *   - a statement row for a payment read from an app takes the entry's
  *     place on import, keeping its category and note (services/statementImport.ts
- *     users: components/ImportStatement.tsx).
+ *     users: components/data/ImportStatement.tsx).
  *
  * No React or Firebase imports, so the check scripts run it in Node.
  */

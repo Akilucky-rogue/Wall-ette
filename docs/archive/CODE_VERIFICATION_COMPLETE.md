@@ -232,7 +232,7 @@ const formatAmount = (amountInBase: number): string => {
 
 #### Status: ✅ FULLY IMPLEMENTED
 
-**Code Location**: `components/NewEntry.tsx`
+**Code Location**: `components/home/NewEntry.tsx`
 
 **Features**:
 - ✅ **Date Selection Modal**
@@ -279,7 +279,7 @@ const [showDatePicker, setShowDatePicker] = useState(false);
 
 #### Status: ✅ FULLY IMPLEMENTED
 
-**Code Location**: `components/TransactionHistory.tsx`
+**Code Location**: `components/vault/TransactionHistory.tsx`
 
 **Features**:
 - ✅ **Transaction Type Filter**
@@ -336,7 +336,7 @@ const filteredTransactions = useMemo(() => {
 
 #### Status: ✅ FULLY IMPLEMENTED
 
-**Code Location**: `components/Dashboard.tsx` + Analytics components
+**Code Location**: `components/home/Dashboard.tsx` + Analytics components
 
 **Features**:
 - ✅ **Dashboard Overview**
@@ -542,7 +542,7 @@ useEffect(() => {
 
 #### Status: ✅ IMPLEMENTED
 
-**Code Location**: `components/SecurityLock.tsx`
+**Code Location**: `components/app/SecurityLock.tsx`
 
 **Features**:
 - ✅ **Inactivity Lock**

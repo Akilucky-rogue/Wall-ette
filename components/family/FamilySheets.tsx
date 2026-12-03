@@ -474,6 +474,26 @@ export const FamilySettingsSheet: React.FC<{
           <input id={`${id}-me`} value={memberName} onChange={e => setMemberName(e.target.value)} maxLength={LIMITS.memberName} className={fieldClass} />
         </div>
         <ShareChoice share={share} back={back} onShare={setShare} onBack={b => { setBack(b); setBackChosen(true); }} />
+        {/* 1.15.0: the owner's "Family net worth: its own switch per member, off by default". */}
+        {me.share !== 'none' && (
+          <label className="flex items-start justify-between gap-3 cursor-pointer">
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-premium-charcoal">Your net worth in the household's</span>
+              <span className="block text-[12px] text-muted-taupe leading-snug">Vault › Family adds what you own and owe to the household's net worth. Off unless you turn it on.</span>
+            </span>
+            <span className="relative inline-flex items-center shrink-0 mt-0.5">
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={!!me.worth}
+                disabled={busy}
+                onChange={() => run(() => updateMe(db, family.id, me.uid, { worth: !me.worth }), me.worth ? "Your net worth is out of the household's." : "Your net worth is in the household's.")}
+                aria-label="Your net worth in the household's"
+              />
+              <span className="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-sage after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white" />
+            </span>
+          </label>
+        )}
         {changed && (
           <button onClick={saveMe} disabled={busy || !memberName.trim()} className={primaryButton}>
             Save

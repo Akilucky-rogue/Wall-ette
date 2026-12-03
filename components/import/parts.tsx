@@ -1,4 +1,4 @@
-// Import's small pieces, shared by its steps (components/ImportStatement.tsx).
+// Import's small pieces, shared by its steps (components/data/ImportStatement.tsx).
 
 import React from 'react';
 import { Transaction, TransactionType } from '../../types';
@@ -21,7 +21,13 @@ export const rowName = (t: Transaction) =>
  * the rows read and what became of them, and how the balance check read.
  */
 export const ReceiptCard: React.FC<{ receipt: ImportReceipt; money: (n: number) => string; heading?: string; showWhen?: boolean }> = ({ receipt: r, money, heading, showWhen }) => {
-  const check = r.check === 'ok'
+  // A card's statement (1.15.0): what's owed, its total due.
+  const card = r.kind === 'card';
+  const check = card && (r.check === 'ok' || r.check === 'note')
+    ? { icon: 'check_circle', cls: 'text-sage', text: `Adds up to the card's total due${r.closing !== undefined ? ` of ${money(Math.max(0, -r.closing))}` : ''} on ${showDay(r.to)}.` }
+    : card && r.check === 'off'
+      ? { icon: 'error', cls: 'text-rose', text: `Off by ${money(Math.abs(r.difference ?? 0))} against the card's total due on ${showDay(r.to)}.` }
+    : r.check === 'ok'
     ? { icon: 'check_circle', cls: 'text-sage', text: `Matches the bank's closing balance${r.closing !== undefined ? ` of ${money(r.closing)}` : ''} on ${showDay(r.to)}.` }
     : r.check === 'note'
       ? { icon: 'info', cls: 'text-ocean', text: "The statement adds up row for row. Your wallet also holds other accounts or entries, so its balance can't equal this closing balance." }
@@ -33,7 +39,7 @@ export const ReceiptCard: React.FC<{ receipt: ImportReceipt; money: (n: number) 
     <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02]">
       {heading && <p className="font-display text-[20px] font-bold text-premium-charcoal mb-0.5">{heading}</p>}
       <p className="text-[12px] text-muted-taupe">
-        {r.bank ?? 'Statement'}{r.last4 ? ` ••${r.last4}` : ''} {r.format} · {showDay(r.from)} to {showDay(r.to)}
+        {r.bank ?? 'Statement'}{card ? ' card' : ''}{r.last4 ? ` ••${r.last4}` : ''} {r.format} · {showDay(r.from)} to {showDay(r.to)}
       </p>
       <ul className="mt-3 space-y-1 text-[13px] text-premium-charcoal leading-snug">
         {receiptLines(r, money).map(line => <li key={line}>{line}</li>)}
@@ -87,6 +93,9 @@ export interface EditingTransaction {
     id: string;
     merchant: string;
     category: string;
+    /** The field it books to now (1.15.0), and whether it was picked here. */
+    field: string;
+    fieldPicked: boolean;
     amount: number;
     type: TransactionType;
     date: string;

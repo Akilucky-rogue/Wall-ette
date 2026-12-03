@@ -189,6 +189,27 @@ await refused('a document that isn\'t one of the copy\'s', S.writeCopyDoc(A, 's1
 await refused('a month that doesn\'t exist', S.writeCopyDoc(A, 's1', 'm_2026-13', monthDoc('2026-13')));
 await refused('a part beyond 99', S.writeCopyDoc(A, 's1', 'e_2026-11_100', entriesDoc('2026-11', 100)));
 
+// From 1.15.0: a month's statements and a year's tax pack, for a share of every account.
+const st = { month: '2026-11', asOf: '2026-11-30', running: false, status: { covered: true, closed: true, reopened: false, revised: false },
+  nw: { asOf: '2026-11-30', assets: { total: 25000, lines: [] }, liabilities: { total: 0, lines: [] }, awaiting: 0, total: 25000, provisional: false },
+  bridge: { from: '2026-11-01', to: '2026-11-30', opening: 0, surplus: 0, realised: 0, unrealised: 0, added: 0, closing: 25000, holds: true },
+  waits: { unsorted: { count: 0, amount: 0, outCount: 0, inCount: 0 }, waiting: {}, count: 0, amount: 0 } };
+const stDoc = (m, extra = {}) => ({ kind: 'statements', month: m, st: { ...st, month: m, ...extra }, updatedAt: new Date().toISOString() });
+const txDoc = fy => ({ kind: 'tax', fy, pack: { fy, act: '2025', year: 'Tax year 2026–27', covered: null, full: false, lines: [] }, updatedAt: new Date().toISOString() });
+await allowed('a month\'s statements on a share of every account', S.writeCopyDoc(A, 's1', 's_2026-11', stDoc('2026-11')));
+await allowed('statements on a Summary share of every account', S.writeCopyDoc(A, 's2', 's_2026-03', stDoc('2026-03')));
+await refused('statements on a share of some accounts', S.writeCopyDoc(A, 's3', 's_2026-11', stDoc('2026-11')));
+await refused('statements before the share\'s first month', S.writeCopyDoc(A, 's1', 's_2025-12', stDoc('2025-12')));
+await refused('statements with another part', S.writeCopyDoc(A, 's1', 's_2026-11', stDoc('2026-11', { accounts: ['liquid:hdfc-1234'] })));
+await refused('statements naming another month', S.writeCopyDoc(A, 's1', 's_2026-10', stDoc('2026-11')));
+await allowed('a year\'s tax pack at Every entry', S.writeCopyDoc(A, 's1', 'tx_2026', txDoc('2026-04')));
+await allowed('the year its first months fall in', S.writeCopyDoc(A, 's1', 'tx_2025', txDoc('2025-04')));
+await refused('a year before the share\'s months', S.writeCopyDoc(A, 's1', 'tx_2024', txDoc('2024-04')));
+await refused('a tax pack on a Summary share', S.writeCopyDoc(A, 's2', 'tx_2025', txDoc('2025-04')));
+await refused('a tax pack for another year', S.writeCopyDoc(A, 's1', 'tx_2026', txDoc('2025-04')));
+// (Three more documents in s1's copy than copy1 holds: s_2026-11, tx_2026 and tx_2025.)
+const added = 3;
+
 // Out of shape.
 await refused('balances with another field', S.writeCopyDoc(A, 's1', 'balances', { ...balances, accountNumbers: ['50100123456789'] }));
 await refused('balances in rupees, not whole paise', S.writeCopyDoc(A, 's1', 'balances', { ...balances, total: 1234.5 }));
@@ -233,12 +254,12 @@ await refused('the copy of a share that doesn\'t exist', S.writeCopyDoc(A, 'nope
 
 // Reading it.
 const got = await allowed('Ravi reads the copy he was given', first(S.listenCopy, R, 's1'));
-eq('Ravi sees what Asha wrote', [got?.size, got?.get('m_2026-11')?.income, got?.get('balances')?.accounts?.[0]?.n], [copy1.size, nov.income, 'Salary']);
+eq('Ravi sees what Asha wrote', [got?.size, got?.get('m_2026-11')?.income, got?.get('balances')?.accounts?.[0]?.n, got?.get('s_2026-11')?.kind], [copy1.size + added, nov.income, 'Salary', 'statements']);
 await refused('Ravi reads a copy after its end', first(S.listenCopy, R, 's2'));
 await allowed('Asha reads it after its end', first(S.listenCopy, A, 's2'));
 await refused('Meera reads the copy', first(S.listenCopy, M, 's1'));
 await refused('Ravi reads a copy not opened by him', F.getDoc(F.doc(R, 'shares', 's3', 'data', 'balances')));
-eq('the owner\'s device reads its copy', (await allowed('Asha reads her copy', S.copyDocs(A, 's1')))?.size, copy1.size);
+eq('the owner\'s device reads its copy', (await allowed('Asha reads her copy', S.copyDocs(A, 's1')))?.size, copy1.size + added);
 
 // ── Questions ───────────────────────────────────────────────────────────────
 const q = { entryId: 'rent', month: '2026-11', entry: { d: '2026-11-05', p: 'Rent', a: 2200000 }, text: 'Is this the flat in Pune?', askedAt: new Date().toISOString() };

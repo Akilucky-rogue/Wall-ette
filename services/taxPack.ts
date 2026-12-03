@@ -23,18 +23,25 @@
  */
 import type { ShareEntry } from './shareTypes';
 
-export type TaxGroup = 'income' | 'investments' | 'deductions' | 'tax';
+export type TaxGroup = 'income' | 'investments' | 'deductions' | 'tax' | 'tds';
+/**
+ * A line. From 1.15.0 the pack from the ledger (services/ledger/taxYear.ts)
+ * adds gains on what was sold, home loan interest and principal apart (for
+ * the entries' Home loan EMIs), and TDS by kind of income.
+ */
 export type TaxKey =
   | 'salary' | 'interest' | 'dividends' | 'rentIn' | 'fees'
-  | 'invested' | 'redeemed'
-  | 'savings' | 'nps' | 'health' | 'homeLoan' | 'rentPaid' | 'donations' | 'insurance'
-  | 'taxPaid' | 'taxRefund';
+  | 'invested' | 'redeemed' | 'gains'
+  | 'savings' | 'nps' | 'health' | 'homeLoan' | 'homeInterest' | 'homePrincipal' | 'rentPaid' | 'donations' | 'insurance'
+  | 'taxPaid' | 'taxRefund'
+  | `tds-${'salary' | 'interest' | 'dividend' | 'rent' | 'fees' | 'other'}`;
 
 export const TAX_GROUPS: { group: TaxGroup; title: string; note?: string }[] = [
   { group: 'income', title: 'Income' },
   { group: 'investments', title: 'Investments' },
   { group: 'deductions', title: 'Possible deductions', note: 'Only if the old tax regime is chosen: the default new regime allows none of these.' },
   { group: 'tax', title: 'Tax paid and refunds' },
+  { group: 'tds', title: 'Tax deducted at source (TDS)', note: 'Credits against the year\'s tax, by kind of income. Income above is counted before them.' },
 ];
 
 /** The Act a financial year falls under: the 1961 Act up to FY 2025-26, the 2025 Act from tax year 2026-27. */
@@ -48,6 +55,8 @@ const SECTIONS: Partial<Record<TaxKey, [string, string]>> = {
   nps: ['Section 80CCD(1B)', 'Section 124 (was 80CCD(1B))'],
   health: ['Section 80D', 'Section 126 (was 80D)'],
   homeLoan: ['Sections 80C and 24(b)', 'Sections 123 and 22 (were 80C and 24(b))'],
+  homeInterest: ['Section 24(b)', 'Section 22 (was 24(b))'],
+  homePrincipal: ['Section 80C', 'Section 123 (was 80C)'],
   rentPaid: ['HRA, or section 80GG', 'HRA, or section 134 (was 80GG)'],
   donations: ['Section 80G', 'Section 133 (was 80G)'],
   insurance: ['Section 80D, if health', 'Section 126 (was 80D), if health'],
@@ -107,6 +116,22 @@ const TAX_REFUND = /(income ?tax|\bitd\b|cbdt|\bcpc\b|\btax)\W*refund|refund\W*(
 const INTEREST = /\binterest\b|\bint\.?\s?(pd|paid|cr|credit|on)\b|\b(sb|fd|td|rd) ?int\b/i;
 const DIVIDEND = /dividend|\bdiv\b/i;
 
+// Categories by their names before 1.15 and as 1.15's fields (services/ledger/fields.ts): a
+// share made by either version reads the same.
+const names = (...list: string[]): ReadonlySet<string> => new Set(list);
+const SALARY_C = names('Salary', 'Bonus', 'Salary & Wages', 'Bonus & Incentives', 'Director Remuneration', 'Pension');
+const INTEREST_C = names('Interest Income', 'Savings Bank Interest', 'FD Interest', 'Bond Interest', 'Loan Interest Received', 'Interest on Refund');
+const DIVIDEND_C = names('Dividend', 'Dividends', 'Fund Distributions (IDCW)');
+const RENT_IN_C = names('Rental Income', 'Residential Rent Received', 'Commercial Rent Received', 'Other Rent Received');
+const FEES_C = names('Freelance', 'Fees received', 'Sales', 'Professional Fees', 'Business Income', 'Fees Received');
+const INCOME_TAX_C = names('Income tax', 'Income Tax Paid');
+const GST_TDS_C = names('GST paid', 'TDS paid', 'GST Paid', 'TDS Deposited');
+const LOAN_C = names('Loan & EMI', 'EMI', 'Home Loan Interest', 'Home Loan Principal');
+const INSURANCE_C = names('Insurance', 'Health Insurance Premium', 'Term Life Premium', 'Motor Insurance Premium', 'Other Insurance Premium');
+const RENT_PAID_C = names('Rent', 'Rent Paid');
+const CHARITY_C = names('Charity', 'Charitable Donation');
+const SCHOOL_C = names('Education', 'School & Tuition Fees');
+
 /** Why an entry is on the savings line: "PPF", "Life insurance"… */
 function savingsKind(e: ShareEntry): string | null {
   if (PPF.test(e.p)) return 'PPF';
@@ -114,7 +139,7 @@ function savingsKind(e: ShareEntry): string | null {
   if (ELSS.test(e.p)) return 'ELSS';
   if (TAX_SAVER.test(e.p)) return 'Tax saver';
   if (LIFE.test(e.p)) return 'Life insurance';
-  if (e.c === 'Education' && SCHOOL.test(e.p)) return 'Tuition';
+  if (SCHOOL_C.has(e.c) && SCHOOL.test(e.p)) return 'Tuition';
   return null;
 }
 
@@ -123,26 +148,26 @@ export function taxLinesOf(e: ShareEntry): { key: TaxKey; why?: string }[] {
   const out: { key: TaxKey; why?: string }[] = [];
   if (e.t === 'i') {
     if (TAX_REFUND.test(e.p)) out.push({ key: 'taxRefund' });
-    else if (e.c === 'Salary' || e.c === 'Bonus') out.push({ key: 'salary' });
-    else if (e.c === 'Interest Income' || INTEREST.test(e.p)) out.push({ key: 'interest' });
-    else if (e.c === 'Dividend' || DIVIDEND.test(e.p)) out.push({ key: 'dividends' });
-    else if (e.c === 'Rental Income') out.push({ key: 'rentIn' });
-    else if (e.c === 'Freelance' || e.c === 'Fees received' || e.c === 'Sales') out.push({ key: 'fees' });
+    else if (SALARY_C.has(e.c)) out.push({ key: 'salary' });
+    else if (INTEREST_C.has(e.c) || INTEREST.test(e.p)) out.push({ key: 'interest' });
+    else if (DIVIDEND_C.has(e.c) || DIVIDEND.test(e.p)) out.push({ key: 'dividends' });
+    else if (RENT_IN_C.has(e.c)) out.push({ key: 'rentIn' });
+    else if (FEES_C.has(e.c)) out.push({ key: 'fees' });
     else if (e.n === 'investment') out.push({ key: 'redeemed' });
     return out;
   }
   // Money out: what it bought, then at most one possible deduction, or tax paid.
   if (e.n === 'investment') out.push({ key: 'invested' });
-  if (e.c === 'Income tax' || (TAX_PAID.test(e.p) && !/\bgst\b/i.test(e.p) && e.c !== 'GST paid' && e.c !== 'TDS paid')) { out.push({ key: 'taxPaid' }); return out; }
-  const loan = e.n === 'loan' || e.c === 'Loan & EMI';
+  if (INCOME_TAX_C.has(e.c) || (TAX_PAID.test(e.p) && !/\bgst\b/i.test(e.p) && !GST_TDS_C.has(e.c))) { out.push({ key: 'taxPaid' }); return out; }
+  const loan = e.n === 'loan' || LOAN_C.has(e.c);
   const savings = savingsKind(e);
   if (loan && HOME.test(e.p)) out.push({ key: 'homeLoan' });
   else if (NPS.test(e.p)) out.push({ key: 'nps' });
   else if (savings) out.push({ key: 'savings', why: savings });
-  else if (HEALTH_INSURER.test(e.p) || (e.c === 'Insurance' && HEALTH_WORD.test(e.p))) out.push({ key: 'health' });
-  else if (e.c === 'Rent') out.push({ key: 'rentPaid' });
-  else if (e.c === 'Charity' || DONATION.test(e.p)) out.push({ key: 'donations' });
-  else if (e.c === 'Insurance') out.push({ key: 'insurance' });
+  else if (HEALTH_INSURER.test(e.p) || e.c === 'Health Insurance Premium' || (INSURANCE_C.has(e.c) && HEALTH_WORD.test(e.p))) out.push({ key: 'health' });
+  else if (RENT_PAID_C.has(e.c)) out.push({ key: 'rentPaid' });
+  else if (CHARITY_C.has(e.c) || DONATION.test(e.p)) out.push({ key: 'donations' });
+  else if (INSURANCE_C.has(e.c)) out.push({ key: 'insurance' });
   return out;
 }
 
@@ -247,7 +272,7 @@ export function coverText(p: Pick<TaxPack, 'fy' | 'covered' | 'full'>, today?: s
 const csvCell = (s: string): string => `"${s.replace(/"/g, '""')}"`;
 const csvSafe = (s: string): string => csvCell(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 const rupees = (p: number): string => (p / 100).toFixed(2);
-const GROUP_TITLE: Record<TaxGroup, string> = { income: 'Income', investments: 'Investments', deductions: 'Possible deductions (old regime)', tax: 'Tax paid and refunds' };
+const GROUP_TITLE: Record<TaxGroup, string> = { income: 'Income', investments: 'Investments', deductions: 'Possible deductions (old regime)', tax: 'Tax paid and refunds', tds: 'TDS' };
 
 /** Every line's entries, then its total, with the year and its sections. */
 export function taxPackCsv(p: TaxPack): { csv: string; rows: number } {

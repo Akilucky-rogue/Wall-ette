@@ -1,5 +1,5 @@
 /**
- * In-app notifications: the bell on Home (components/NotificationCenter.tsx).
+ * In-app notifications: the bell on Home (components/home/NotificationCenter.tsx).
  *
  * Built on the phone from what the app already holds: transactions, budgets,
  * the daily limit and savings goal, the security log of unlock attempts, the
@@ -21,7 +21,7 @@ import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { PRICES, type Entitlement } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
-import { CASH_KEY, type AccountAnchors } from './accounts';
+import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
 
 export type NotificationTone = 'alert' | 'warn' | 'good' | 'info';
 
@@ -46,7 +46,7 @@ export interface AppNotification {
   rank: number;
 }
 
-/** One lock-screen attempt from the security log (components/SecurityLock.tsx). */
+/** One lock-screen attempt from the security log (components/app/SecurityLock.tsx). */
 export interface UnlockEvent {
   at: Date;
   ok: boolean;
@@ -59,8 +59,12 @@ export interface NotificationInput {
   transactions: Transaction[];
   /** Spending and income only, money moved left out (WalletContext's `counted`). */
   counted: Transaction[];
-  /** Monthly budget per category, in the base currency. */
-  budgets: Record<string, number>;
+  /**
+   * This month's budget lines with a limit (Vault › Budget, from 1.15.0:
+   * groups, Family Support on its own line), with what the ledger says was
+   * spent against each, in the base currency.
+   */
+  budgetLines: readonly BudgetLine[];
   dailyLimit: number;
   savingsGoal: number;
   /** Recent lock-screen attempts, in any order. */
@@ -83,7 +87,7 @@ export interface NotificationInput {
   recurring?: boolean;
   /** The member's plan (services/plan.ts), only while paid plans are on. */
   plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> | null;
-  /** The wallet's accounts, for Cash's count reminder (from 1.8.0). */
+  /** The wallet's accounts, for Cash's count reminder (from 1.8.0; for everyone who takes out cash from 1.15.0). */
   accounts?: AccountAnchors;
   /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
   cashMoves?: Transaction[];
@@ -101,6 +105,12 @@ export interface NotificationInput {
    * paise (Splitz keeps rupees whatever the wallet's currency).
    */
   splitz?: { id: string; kind: 'reminder' | 'confirm'; who: string; group: string; amount: number; at: string; paidTo?: string | null }[];
+  /**
+   * Vault › Review (from 1.15.0, services/ledger/reviewQueue.ts): payees to
+   * sort and the one-time questions, money still to sort (rupees), and how
+   * many entries wait for evidence.
+   */
+  review?: { questions: number; payees: number; stillToSort: number; waiting: number };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -122,13 +132,23 @@ const TYPO_GRACE_MS = 5 * 60 * 1000;
 const TRIAL_REMIND_DAYS = 6;
 /** A plan that won't renew is news this close to its end. */
 const ENDING_DAYS = 5;
-/** A budget this full is nearly used up. */
-const NEAR_BUDGET = 0.8;
+/** A budget this full is nearly used up (Vault › Budget's alerts say the same, from 1.15.0). */
+const NEAR_BUDGET = 0.9;
+
+/** One budget line this month: a group's limit and what was spent against it. */
+export interface BudgetLine {
+  key: string;
+  label: string;
+  limit: number;
+  actual: number;
+  /** Paid once a month (rent, staff): shows Paid or Due, no alerts. */
+  fixed?: boolean;
+}
 const MAX_SHOWN = 20;
 
 const RANK = {
   security: 0, plan: 5, overBudget: 10, overLimit: 11, splitz: 14, asked: 15, copies: 20, creep: 23,
-  due: 30, nearBudget: 31, stale: 40, cash: 41, answered: 45, goal: 50, update: 60, release: 61,
+  due: 30, nearBudget: 31, review: 35, stale: 40, cash: 41, answered: 45, goal: 50, update: 60, release: 61,
 } as const;
 /** An answer to your question is news for this long. */
 const ANSWER_DAYS = 14;
@@ -180,17 +200,13 @@ function securityNotes({ unlocks, now }: NotificationInput): AppNotification[] {
   }];
 }
 
-function budgetNotes({ counted, budgets, dailyLimit, now, money }: NotificationInput): AppNotification[] {
+function budgetNotes({ counted, budgetLines, dailyLimit, now, money }: NotificationInput): AppNotification[] {
   const today = localDay(now);
   const month = today.slice(0, 7);
-  const spent = new Map<string, number>();
   let spentToday = 0;
   for (const t of counted) {
     if (t.type !== TransactionType.EXPENSE) continue;
-    const day = dayOf(t);
-    if (day.slice(0, 7) !== month) continue;
-    spent.set(t.category, (spent.get(t.category) ?? 0) + t.amount);
-    if (day === today) spentToday += t.amount;
+    if (dayOf(t) === today) spentToday += t.amount;
   }
 
   const notes: AppNotification[] = [];
@@ -200,18 +216,17 @@ function budgetNotes({ counted, budgets, dailyLimit, now, money }: NotificationI
     ? `on the last day of ${name}`
     : `with ${daysLeft} ${plural(daysLeft, 'day')} left in ${name}`;
 
-  const rows = Object.entries(budgets)
-    .filter(([, budget]) => budget > 0)
-    .map(([category, budget]) => ({ category, budget, used: spent.get(category) ?? 0 }))
-    .filter(r => r.used >= r.budget * NEAR_BUDGET)
+  const rows = budgetLines
+    .filter(r => !r.fixed && r.limit > 0 && r.actual >= r.limit * NEAR_BUDGET)
+    .map(r => ({ key: r.key, label: r.label, budget: r.limit, used: r.actual }))
     .sort((a, b) => b.used / b.budget - a.used / a.budget);
-  for (const { category, budget, used } of rows) {
+  for (const { key, label, budget, used } of rows) {
     const over = used > budget;
     notes.push({
-      id: `budget:${category}:${month}:${over ? 'over' : 'near'}`,
+      id: `budget:${key}:${month}:${over ? 'over' : 'near'}`,
       tone: over ? 'alert' : 'warn',
       icon: over ? 'error' : 'data_usage',
-      title: over ? `${category} is over budget` : `${category} budget ${Math.floor((used / budget) * 100)}% used`,
+      title: over ? `${label} is over budget` : `${label} budget ${Math.floor((used / budget) * 100)}% used`,
       body: over
         ? `${money(used)} spent in ${name} against a ${money(budget)} budget, ${money(used - budget)} over.`
         : `${money(used)} of ${money(budget)} spent, ${left}.`,
@@ -446,11 +461,28 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
 /**
  * Count your cash (from 1.8.0): a month or more since Cash was counted (or
  * added), and money went in or out of it since. Once a month until it's
- * counted again; counting starts it over.
+ * counted again; counting starts it over. From 1.15.0 (Cash for everyone,
+ * counted) also for everyone who hasn't counted it yet but took out cash in
+ * the last month: once a month while they do.
  */
 function cashNotes(input: NotificationInput): AppNotification[] {
   const cash = input.accounts?.[CASH_KEY];
-  if (!cash) return [];
+  if (!cash) {
+    const today = localDay(input.now);
+    const since = addDays(today, -CASH_COUNT_DAYS);
+    let taken = 0;
+    for (const t of input.transactions) if (isWithdrawal(t) && dayOf(t) > since && dayOf(t) <= today) taken += t.amount;
+    if (taken <= 0) return [];
+    return [{
+      id: `cash-count:new:${today.slice(0, 7)}`,
+      tone: 'info',
+      icon: 'payments',
+      title: 'Count your cash',
+      body: `You took out ${input.money(taken)} in cash in the last month. Count what's in your wallet, and from then on Wall·ette knows what's spent and what's still in hand.`,
+      action: { kind: 'screen', screen: AppScreen.BANK_ACCOUNTS, section: 'cash' },
+      rank: RANK.cash,
+    }];
+  }
   const last = cash.counted ?? cash.asOf?.slice(0, 10) ?? null;
   if (!last || !isDay(last)) return [];
   const days = Math.floor((input.now.getTime() - parseDay(last).getTime()) / DAY_MS);
@@ -469,11 +501,46 @@ function cashNotes(input: NotificationInput): AppNotification[] {
 }
 
 /**
+ * Review's questions (from 1.15.0): payees whose payments aren't sorted, the
+ * one-time questions, and entries waiting for evidence. One note a week
+ * while there are any, so it nudges without nagging; the reports say
+ * Provisional until they're answered.
+ */
+function reviewNotes({ review, now, money }: NotificationInput): AppNotification[] {
+  if (!review || (review.questions <= 0 && review.waiting <= 0)) return [];
+  // The week's Monday, so the note is new once a week.
+  const today = localDay(now);
+  const monday = addDays(today, -((parseDay(today).getDay() + 6) % 7));
+  const { questions, payees, stillToSort, waiting } = review;
+  const parts = [
+    payees > 0 ? `${payees} ${plural(payees, 'payee')} to sort` : '',
+    questions > payees ? `${questions - payees} one-time ${plural(questions - payees, 'question')}` : '',
+    waiting > 0 ? `${waiting} ${plural(waiting, 'entry', 'entries')} awaiting evidence` : '',
+  ].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return [{
+    id: `review:${monday}`,
+    tone: 'info',
+    icon: 'rule',
+    title: questions > 0 ? `${questions} ${plural(questions, 'question')} waiting in Review` : `${waiting} awaiting evidence in Review`,
+    body: `${list.replace(/^./, c => c.toUpperCase())}${stillToSort > 0 ? `, ${money(stillToSort)} in all` : ''}. Reports stay Provisional until they're answered.`,
+    action: { kind: 'screen', screen: AppScreen.MONEY_MOVED },
+    rank: RANK.review,
+  }];
+}
+
+/** The reminders the phone can also show (Alerts: reminders and review nudges, from 1.15.0). */
+export const reminderAlerts = (input: Pick<NotificationInput, 'now' | 'money' | 'transactions' | 'accounts' | 'cashMoves' | 'review'>): AppNotification[] => [
+  ...cashNotes(input as NotificationInput),
+  ...reviewNotes(input as NotificationInput),
+];
+
+/**
  * Budgets nearly used or over this month, and today's spending over the
  * daily limit: the notes the phone can also show as alerts
  * (services/phoneNotifications.ts).
  */
-export const budgetAlerts = (input: Pick<NotificationInput, 'counted' | 'budgets' | 'dailyLimit' | 'now' | 'money'>): AppNotification[] =>
+export const budgetAlerts = (input: Pick<NotificationInput, 'counted' | 'budgetLines' | 'dailyLimit' | 'now' | 'money'>): AppNotification[] =>
   budgetNotes(input as NotificationInput);
 
 /**
@@ -558,6 +625,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     ...dueNotes(input),
     ...dataNotes(input),
     ...cashNotes(input),
+    ...reviewNotes(input),
     ...appNotes(input),
   ]
     .sort((a, b) => a.rank - b.rank || (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))

@@ -99,10 +99,19 @@ export const fyName = (fy: string): string => `FY ${fy.slice(0, 4)}–${String(N
 export const bookYears = (entries: readonly Pick<BookEntry, 'd'>[]): string[] =>
   [...new Set(entries.filter(e => /^\d{4}-\d{2}/.test(e.d)).map(e => fyOfMonth(e.d.slice(0, 7))))].sort().reverse();
 
-/** Receipts that are other income, not the business's own: interest, dividends, rent. */
-const OTHER_INCOME: ReadonlySet<string> = new Set(['Interest Income', 'Dividend', 'Investment Returns', 'Rental Income']);
+/**
+ * Receipts that are other income, not the business's own: interest,
+ * dividends, rent. By the names before 1.15 and as 1.15's fields.
+ */
+const OTHER_INCOME: ReadonlySet<string> = new Set([
+  'Interest Income', 'Dividend', 'Investment Returns', 'Rental Income',
+  'Savings Bank Interest', 'FD Interest', 'Bond Interest', 'Loan Interest Received', 'Interest on Refund', 'Dividends',
+  'Fund Distributions (IDCW)', 'Residential Rent Received', 'Commercial Rent Received', 'Other Rent Received',
+]);
 /** Taxes paid: not expenses of the year's work. */
-export const TAX_CATEGORIES: ReadonlySet<string> = new Set(['GST paid', 'TDS paid', 'Income tax']);
+export const TAX_CATEGORIES: ReadonlySet<string> = new Set(['GST paid', 'TDS paid', 'Income tax', 'GST Paid', 'TDS Deposited', 'Income Tax Paid', 'Property Tax Paid']);
+/** Entries no one has sorted (1.15's "To review", and the names before it). */
+const UNSORTED: ReadonlySet<string> = new Set(['To review', 'Transfer In', 'Transfer Out', 'Uncategorized', 'Other']);
 
 export interface BookLine {
   /** The category, or a line's own name. */
@@ -178,7 +187,7 @@ export function yearBooks(entries: readonly BookEntry[], fy: string, today: stri
       case 'income':
         if (!isIn) break;
         if (OTHER_INCOME.has(e.c)) { add(otherIncome, e.c, e.a); break; }
-        add(receipts, e.c === 'Transfer In' || e.c === 'Uncategorized' || e.c === 'Other' ? 'Other receipts' : e.c, e.a);
+        add(receipts, UNSORTED.has(e.c) ? 'Other receipts' : e.c, e.a);
         if (e.cash) cashReceipts += e.a;
         break;
       case 'refund':
@@ -186,7 +195,7 @@ export function yearBooks(entries: readonly BookEntry[], fy: string, today: stri
         break;
       case 'spending':
         if (isIn) { refunds += e.a; break; }
-        add(TAX_CATEGORIES.has(e.c) ? taxes : expenses, e.c === 'Transfer Out' || e.c === 'Uncategorized' || e.c === 'Other' ? 'Other expenses' : e.c, e.a);
+        add(TAX_CATEGORIES.has(e.c) ? taxes : expenses, UNSORTED.has(e.c) ? 'Other expenses' : e.c, e.a);
         break;
       case 'owner':
         if (isIn) cash.financing.capital += e.a; else cash.financing.drawings += e.a;

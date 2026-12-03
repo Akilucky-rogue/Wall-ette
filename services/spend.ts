@@ -35,7 +35,10 @@ import { payeeFields } from './narration';
 import { movesCash } from './accounts';
 
 export type Flow = 'spend' | 'income' | 'moved';
-export type MovedKind = 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash' | 'owner';
+export type MovedKind =
+  | 'mine' | 'family' | 'investment' | 'loan' | 'ignore' | 'adjustment' | 'reversal' | 'hub' | 'cash' | 'owner'
+  // From 1.15 (services/ledger): lent to or recovered from someone; unsorted, for Review; awaiting a lender's, insurer's or provider's split.
+  | 'lent' | 'unsorted' | 'pending';
 
 export interface FlowInfo {
   flow: Flow;
@@ -56,6 +59,9 @@ export const MOVED_LABELS: Record<MovedKind, string> = {
   hub: 'Split with friends',
   cash: 'Cash',
   owner: "The owner's money",
+  lent: 'Lent and recovered',
+  unsorted: 'To review',
+  pending: 'Awaiting evidence',
 };
 
 const MOVED_KINDS = new Set<PayeeKind>(['mine', 'family', 'investment', 'loan', 'ignore']);
@@ -236,7 +242,8 @@ export function suggestPayees(
   for (const t of transactions) {
     if (t.category !== 'Transfer Out' && t.category !== 'Transfer In' && t.category !== 'To review') continue;
     const info = flowOf(t);
-    if (info.rule || info.flow === 'moved') continue;
+    // Sorted already: a rule, or money moved for a reason (1.15: unsorted money is moved, waiting in Clearing).
+    if (info.rule || (info.flow === 'moved' && info.moved !== 'unsorted')) continue;
     const name = payeeName(t.merchant);
     if (!name) continue;
     const match = matchText(name);

@@ -1,5 +1,5 @@
 import React, { useState, useSyncExternalStore } from 'react';
-import HomeBar from '../HomeBar';
+import HomeBar from '../home/HomeBar';
 import { AppScreen } from '../../types';
 import { Card, IconChip, SectionTitle } from '../ui/Paper';
 import { Mascot } from '../ui/Brand';

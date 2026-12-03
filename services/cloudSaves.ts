@@ -6,7 +6,7 @@
  * (security rules, the daily quota), Firestore undoes it on the device as
  * well, and the only sign is the write's rejected promise. WalletContext sends
  * its writes through sendToCloud, which keeps each refusal for the "didn't
- * save" banner (components/CloudSaveBanner.tsx) and its Try again.
+ * save" banner (components/app/CloudSaveBanner.tsx) and its Try again.
  *
  * Module state, so it outlives the lock screen, which unmounts the wallet.
  */

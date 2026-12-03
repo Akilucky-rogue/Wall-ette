@@ -197,7 +197,7 @@ eq('dupes: the Excel export against a wallet of PDF rows',
   eq('dupes: same payee, other reference stays new', findDuplicates([otherSwiggy], [swiggy]).size, 0);
 }
 
-// Vault's duplicate cleaner (components/DuplicateEntries.tsx)
+// Vault's duplicate cleaner (components/vault/DuplicateEntries.tsx)
 const surplus = (list) => walletCopies(list).copies.length;
 // Ids as 1.5.3 and earlier gave them: decimal, and never stable.
 const older = (list, tag) => list.map((t, i) => ({ ...t, id: `import-${tag}${1000 + i}` }));
@@ -231,7 +231,7 @@ async function replay(dir) {
     try { return await fn(); } finally { console.log = log; }
   }
 
-  // Before this change (components/ImportStatement.tsx and the cleaner in 1.5.3)
+  // Before this change (components/data/ImportStatement.tsx and the cleaner in 1.5.3)
   const legacyNorm = (m) => m.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/\d+/g, '').trim();
   const legacyMatch = (a, b) => {
     if (a.length > 3 && b.length > 3) {

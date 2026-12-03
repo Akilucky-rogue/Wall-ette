@@ -43,7 +43,7 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
       <Garden />
       <HomeBar mode="shared" onNavigate={onNavigate} />
 
-      <div className="px-5 lg:px-8 pt-3 space-y-5 max-w-3xl">
+      <div className="px-5 lg:px-8 pt-3 space-y-5 max-w-3xl mx-auto">
         {!loaded && (
           <Card className="flex items-center gap-3" aria-live="polite">
             <span className="material-symbols-outlined text-sage animate-spin" aria-hidden="true">progress_activity</span>

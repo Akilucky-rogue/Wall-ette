@@ -157,6 +157,33 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
     setNewMatch('');
   };
 
+  // How much of what needs a decision has one, in rupees: under the heading on
+  // a phone, at the top of the side column on a computer.
+  const checkedCard = progress.checked + progress.toReview > 0 ? (
+    <div className="bg-white rounded-2xl px-4 py-3.5 shadow-soft border border-black/[0.02]">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[11px] uppercase tracking-wider text-muted-taupe font-bold">Checked</span>
+        <span className="text-[13px] text-premium-charcoal font-semibold tabular-nums">{checkedPct}%</span>
+      </div>
+      <div
+        className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden"
+        role="progressbar" aria-label="Payments checked" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkedPct}
+      >
+        <div className="h-full bg-sage rounded-full" style={{ width: `${checkedPct}%` }} />
+      </div>
+      <p className="mt-2 text-[12px] text-muted-taupe tabular-nums">
+        {formatAmountCompact(progress.checked)} sorted or matched · {progress.toReview > 0
+          ? <><span className="font-semibold text-premium-charcoal">{formatAmountCompact(progress.toReview)}</span> to review</>
+          : 'nothing to review'}
+      </p>
+      {(movedOut > 0 || movedIn > 0) && (
+        <p className="mt-1 text-[12px] text-muted-taupe tabular-nums">
+          Money moved: {formatAmountCompact(movedOut)} out · {formatAmountCompact(movedIn)} in
+        </p>
+      )}
+    </div>
+  ) : null;
+
   const shownIncoming = showAll ? incoming : incoming.slice(0, SHOW_FIRST);
   const dayLabel = (day: string) =>
     parseDay(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -165,7 +192,9 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
     <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />
       <VaultHeader view="review" onNavigate={onNavigate} />
-      <div className={`max-w-2xl${IS_WEB ? ' lg:px-2' : ''}`}>
+      {/* A computer (lg): what to decide on the left, the tally and your rules beside it. */}
+      <div className={`max-w-2xl lg:max-w-none lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start${IS_WEB ? ' lg:px-2' : ''}`}>
+      <div className="min-w-0">
 
       <div className="px-6 pt-6 pb-4">
         <h1 className="text-premium-charcoal font-display font-bold text-[28px] leading-tight mb-3">Review your payments</h1>
@@ -173,32 +202,9 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
           Say once what a payee is, and every payment to or from it follows: a category, or money that only moved. Money to your own accounts,
           family, investments or a loan isn't spending, and money from them isn't income. Your balance counts everything either way.
         </p>
-        {/* How much of what needs a decision has one, in rupees */}
-        {progress.checked + progress.toReview > 0 && (
-          <div className="mt-4 bg-white rounded-2xl px-4 py-3.5 shadow-soft border border-black/[0.02]">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-[11px] uppercase tracking-wider text-muted-taupe font-bold">Checked</span>
-              <span className="text-[13px] text-premium-charcoal font-semibold tabular-nums">{checkedPct}%</span>
-            </div>
-            <div
-              className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden"
-              role="progressbar" aria-label="Payments checked" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkedPct}
-            >
-              <div className="h-full bg-sage rounded-full" style={{ width: `${checkedPct}%` }} />
-            </div>
-            <p className="mt-2 text-[12px] text-muted-taupe tabular-nums">
-              {formatAmountCompact(progress.checked)} sorted or matched · {progress.toReview > 0
-                ? <><span className="font-semibold text-premium-charcoal">{formatAmountCompact(progress.toReview)}</span> to review</>
-                : 'nothing to review'}
-            </p>
-            {(movedOut > 0 || movedIn > 0) && (
-              <p className="mt-1 text-[12px] text-muted-taupe tabular-nums">
-                Money moved: {formatAmountCompact(movedOut)} out · {formatAmountCompact(movedIn)} in
-              </p>
-            )}
-          </div>
-        )}
+        {checkedCard && <div className="mt-4 lg:hidden">{checkedCard}</div>}
       </div>
+
 
       {/* To review: payments to payees no rule covers yet, oldest first (services/review.ts, reconcile.ts) */}
       <section className="px-6 pb-2">
@@ -262,6 +268,12 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
           )}
         </section>
       )}
+
+      </div>
+
+      {/* The side column on a computer; below the list on a phone. */}
+      <div className="min-w-0 lg:pt-6">
+      {checkedCard && <div className="hidden lg:block px-6">{checkedCard}</div>}
 
       {/* Between your own accounts: out and in should net to zero; what doesn't, and why */}
       {own.unmatched.length > 0 && (
@@ -448,6 +460,7 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
           </p>
         </div>
       </section>
+      </div>
       </div>
       {pickingIn && (
         <CategoryPicker

@@ -19,8 +19,16 @@
  *   - a second try after a step failed carries on without copying again;
  *     after the profile went, it only finishes
  *   - an account already in a family takes the wallet but not the place
+ *   - a child's wallet: refused until config/app.childAccounts is on, and
+ *     without the consent box; the link records the consent, sending it
+ *     again confirms it again, and an adult's link for the same profile
+ *     replaces it (or the other way round); before taking it, the child
+ *     sees that a parent agreed for them, and her account is recorded as a
+ *     child's ('adult' when someone 18 or over takes an adult's link and
+ *     says so; nothing from apps that don't ask)
  *   - stopping links; every day, links nobody took go; deleting an account
- *     takes the links it made
+ *     takes the links it made, except a child's that was taken (the record
+ *     of the consent), which goes with the child's account
  *
  * Usage (from the repo):
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-handover-server.mjs"
@@ -170,8 +178,9 @@ eq('the account with entries is refused', await call('handoverAccept', 'busy', {
 eq('and nothing moved', [(await get(`handovers/${h1.code}`)).usedBy ?? null, !!(await get('users/asha/profiles/riya'))], [null, true]);
 eq('nor can its manager take it', await call('handoverAccept', 'asha', { code: h1.code }), { ok: false, message: R.own });
 await put('users/riyaNew/settings/preferences', { mfaEnabled: true, hubShares: false, currency: 'USD', dailyLimit: 9 });
-const taken = await call('handoverAccept', 'riyaNew', { code: h1.code });
+const taken = await call('handoverAccept', 'riyaNew', { code: h1.code, over18: true });
 eq('taken', taken, { ok: true, name: 'Riya', months: 3 });
+eq('her age as she confirmed it', (await get('users/riyaNew')).ageConfirmed, 'adult');
 eq('its months are hers', await ids('users/riyaNew/months'), ['2026-09', '2026-10', '2026-11']);
 eq('entry for entry', Object.keys((await get('users/riyaNew/months/2026-10')).entries).length, 4);
 const prefs = await get('users/riyaNew/settings/preferences');
@@ -206,6 +215,7 @@ const retry = await call('handoverAccept', 'dadiNew', { code: h2.code });
 eq('a second try carries on', [retry.ok, retry.months], [true, 0]);
 eq('without copying over what she has since', [Object.keys((await get('users/dadiNew/months/2026-11')).entries).length, (await get('users/dadiNew/settings/preferences')).budgets.Pharmacy], [3, 9999]);
 eq('and finishes', [await get('users/asha/profiles/dadi'), (await get(`handovers/${h2.code}`)).state], [null, 'done']);
+eq('an app that doesn\'t send over18 records no age', (await get('users/dadiNew'))?.ageConfirmed ?? null, null);
 await put('users/asha/profiles/nani', { name: 'Nani', type: 'family', createdAt: AT, updatedAt: AT });
 const h3 = await call('handoverCreate', 'asha', { profile: 'nani', fromName: 'Asha' });
 await put(`handovers/${h3.code}`, { ...(await get(`handovers/${h3.code}`)), usedBy: 'naniNew', state: 'moving', copied: true });
@@ -223,6 +233,29 @@ eq('one already in a family takes the wallet', (await call('handoverAccept', 'ka
 eq('but not the place: the profile just leaves', [(await get('families/fam1')).memberUids, await get('families/fam1/members/asha~kabir'), await get('families/fam1/members/kabirNew'), (await ids('families/fam1/months')).filter(i => i.includes('kabir'))],
   [['asha', 'riyaNew'], null, null, []]);
 
+// ── A child's wallet (config/app.childAccounts on) ──────────────────────────
+await put('users/asha/profiles/tara', { name: 'Tara', type: 'family', relation: 'child', createdAt: AT, updatedAt: AT });
+await put('users/asha/profiles/tara/months/2026-11', { entries: entries(2, '2026-11') });
+eq('a child\'s, switch off', await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true, consent: true }), { ok: false, message: R['child-closed'] });
+await put('config/app', { childAccounts: true });
+eq('a child\'s, no consent', await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true }), { ok: false, message: R['no-consent'] });
+eq('refused ones make nothing', (await all('handovers')).filter(l => l.profile === 'tara'), []);
+const c1 = await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true, consent: true });
+const cdoc = await get(`handovers/${c1.code}`);
+eq('a child\'s link records the consent', [c1.ok, cdoc.child, typeof cdoc.consentAt, cdoc.from], [true, true, 'string', 'asha']);
+const adultInstead = await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma' });
+eq('an adult\'s link instead replaces it', [adultInstead.code !== c1.code, await get(`handovers/${c1.code}`), (await get(`handovers/${adultInstead.code}`)).child ?? null], [true, null, null]);
+const c2 = await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true, consent: true });
+eq('and a child\'s again replaces that', [await get(`handovers/${adultInstead.code}`), (await get(`handovers/${c2.code}`)).child], [null, true]);
+const firstConsent = (await get(`handovers/${c2.code}`)).consentAt;
+await new Promise(r => setTimeout(r, 5));
+const c2again = await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true, consent: true });
+eq('sending it again: the same link, the consent confirmed again', [c2again.code, (await get(`handovers/${c2.code}`)).consentAt > firstConsent], [c2.code, true]);
+eq('what she sees first: her parent agreed for her (and not on an adult\'s)', [(await call('handoverPeek', 'taraNew', { code: c2.code })).child, peek.child], [true, false]);
+eq('she takes it', (await call('handoverAccept', 'taraNew', { code: c2.code })).ok, true);
+eq('her account is a child\'s, with her parent\'s consent', (await get('users/taraNew')).ageConfirmed, 'child');
+eq('the link keeps the consent', [(await get(`handovers/${c2.code}`)).state, (await get(`handovers/${c2.code}`)).child], ['done', true]);
+
 // ── Stopping, tidying, deleting ─────────────────────────────────────────────
 await put('users/asha/profiles/meera', { name: 'Meera', type: 'family', createdAt: AT, updatedAt: AT });
 const h5 = await call('handoverCreate', 'asha', { profile: 'meera', fromName: 'Asha' });
@@ -235,6 +268,9 @@ eq('every day, a link nobody took goes; taken ones stay', [await get(`handovers/
 const h7 = await call('handoverCreate', 'asha', { profile: 'meera', fromName: 'Asha' });
 await fns.forgetShares.run({ params: { uid: 'asha' }, data: undefined });
 eq('deleting the account takes the links it made', [await get(`handovers/${h7.code}`), await get(`handovers/${h1.code}`)], [null, null]);
+eq('but not a child\'s that was taken: the record of the consent', (await get(`handovers/${c2.code}`))?.usedBy, 'taraNew');
+await fns.forgetShares.run({ params: { uid: 'taraNew' }, data: undefined });
+eq('which goes with the child\'s account', await get(`handovers/${c2.code}`), null);
 
 console.log(failures ? `\n${failures} of ${checks} hand-over server checks failed` : `\nAll ${checks} hand-over server checks passed`);
 process.exit(failures ? 1 : 0);

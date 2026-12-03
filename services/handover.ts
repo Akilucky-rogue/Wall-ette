@@ -10,9 +10,15 @@
  * app (App Links: the verified filter's /app/handover/ path) and the iPhone
  * app (Universal Links), otherwise the web app, and waits here until the
  * person has signed in; then the app offers the wallet (HandoverHost).
+ *
+ * A child's (under 18) wallet: once config/app.childAccounts is on, the
+ * person making the link says whether it's for someone under 18 and, if so,
+ * that they are 18 or over and the child's parent or legal guardian and
+ * agree; the server records that consent with the link (functions/src/
+ * handover.ts). It's the only way a child's account starts.
  */
 import { Capacitor } from '@capacitor/core';
-import { collection, onSnapshot, query, where, type Firestore } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where, type Firestore } from 'firebase/firestore';
 import { callError, callFunction } from './functions';
 
 export { shareInvite } from './hubInvites';
@@ -110,9 +116,22 @@ async function call<T extends object>(name: string, data: unknown): Promise<Outc
   }
 }
 
-/** A link to send: the same one while it has a week or more left. */
-export const makeHandover = (profile: string, fromName: string) =>
-  call<{ code: string; link: string; expiresAt: string }>('handoverCreate', { profile, fromName });
+/**
+ * A link to send: the same one while it has a week or more left. `child`:
+ * it's for someone under 18, and the person sending it has ticked that they
+ * are their parent or guardian and agree.
+ */
+export const makeHandover = (profile: string, fromName: string, child = false) =>
+  call<{ code: string; link: string; expiresAt: string }>('handoverCreate', { profile, fromName, ...(child ? { child: true, consent: true } : {}) });
+
+/** config/app.childAccounts: under-18s can be handed their own wallet (the terms that allow it are live). */
+export async function childAccountsOn(db: Firestore): Promise<boolean> {
+  try {
+    return (await getDoc(doc(db, 'config', 'app'))).get('childAccounts') === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Stops a profile's links that nobody has begun taking. */
 export const stopHandover = (profile: string) => call<{ stopped: number }>('handoverCancel', { profile });
@@ -129,12 +148,19 @@ export interface HandoverPeek {
   /** Whether this account can take it (its own wallet is empty). */
   ready: boolean;
   why: string | null;
+  /** A child's wallet: whoever sent it, as their parent or guardian, has agreed for them. */
+  child?: boolean;
 }
 
 export const peekHandover = (code: string) => call<HandoverPeek>('handoverPeek', { code });
 
-/** Takes the wallet: it becomes this account's own. */
-export const takeHandover = (code: string) => call<{ name: string; months: number }>('handoverAccept', { code });
+/**
+ * Takes the wallet: it becomes this account's own. `over18`: the person
+ * taking an adult's link confirmed they're 18 or over (a child's link
+ * carries their parent's or guardian's consent instead).
+ */
+export const takeHandover = (code: string, over18 = false) =>
+  call<{ name: string; months: number }>('handoverAccept', { code, ...(over18 ? { over18: true } : {}) });
 
 /** What the person managing it sends with the link, from their own phone. */
 export const handoverMessage = (name: string, link: string): string =>
@@ -150,6 +176,8 @@ export interface HandoverLink {
   /** Someone has begun taking it. */
   taken: boolean;
   done: boolean;
+  /** For someone under 18, with this account's consent. */
+  child: boolean;
 }
 
 /** The hand-over links this account has made (firestore.rules let it read only its own). */
@@ -163,6 +191,7 @@ export function listenHandovers(db: Firestore, uid: string, on: (links: Handover
       expiresAt: String(d.get('expiresAt') ?? ''),
       taken: !!d.get('usedBy'),
       done: d.get('state') === 'done',
+      child: d.get('child') === true,
     }))),
     e => onError?.(e),
   );

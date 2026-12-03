@@ -40,7 +40,7 @@ export async function continueWith(via: Provider): Promise<ProviderOutcome> {
     if (m.getAdditionalUserInfo(credential)?.isNewUser) {
       try {
         const [db, f] = await Promise.all([firestore(), import("firebase/firestore")]);
-        await f.setDoc(f.doc(db, "users", credential.user.uid), { termsAccepted: true, termsVersion: TERMS_VERSION, termsAcceptedAt: f.serverTimestamp(), termsAcceptedVia: via }, { merge: true });
+        await f.setDoc(f.doc(db, "users", credential.user.uid), { termsAccepted: true, termsVersion: TERMS_VERSION, termsAcceptedAt: f.serverTimestamp(), termsAcceptedVia: via, ageConfirmed: "adult" }, { merge: true });
       } catch {
         // The account exists either way.
       }

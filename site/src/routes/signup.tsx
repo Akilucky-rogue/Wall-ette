@@ -72,7 +72,7 @@ function SignUp() {
     }
     setErrors({});
     if (!terms) {
-      setError({ text: "Please accept the Terms of use and Privacy Policy to continue." });
+      setError({ text: "Please confirm you’re 18 or over and accept the Terms of use and Privacy Policy to continue." });
       return;
     }
     setError(null);
@@ -83,7 +83,7 @@ function SignUp() {
       // The same consent record the app keeps (components/Auth.tsx).
       try {
         const [db, f] = await Promise.all([firestore(), import("firebase/firestore")]);
-        await f.setDoc(f.doc(db, "users", credential.user.uid), { termsAccepted: true, termsVersion: TERMS_VERSION, termsAcceptedAt: f.serverTimestamp() }, { merge: true });
+        await f.setDoc(f.doc(db, "users", credential.user.uid), { termsAccepted: true, termsVersion: TERMS_VERSION, termsAcceptedAt: f.serverTimestamp(), ageConfirmed: "adult" }, { merge: true });
       } catch {
         // The account exists either way; the app asks nothing further.
       }
@@ -108,7 +108,7 @@ function SignUp() {
         {!errors.password && <p className="-mt-2 text-xs text-muted-foreground">{PASSWORD_HINT}</p>}
         <PasswordField id="signup-confirm" label="Confirm password" autoComplete="new-password" value={form.confirm} onChange={(event) => setForm((old) => ({ ...old, confirm: event.target.value }))} error={errors.confirm} />
         <p className="rounded-2xl bg-sand p-4 text-sm"><strong>Paid plans haven’t started yet.</strong> Until they do, Wall·ette is free and no card is asked for. We’ll tell you before anything changes.</p>
-        <label className="flex cursor-pointer items-start gap-3 text-sm text-muted-foreground"><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} className="mt-1 size-4 accent-[var(--forest)]" /><span>I agree to the <Link to="/terms" className="text-forest underline">Terms of use</Link> and <Link to="/privacy" className="text-forest underline">Privacy Policy</Link>.</span></label>
+        <label className="flex cursor-pointer items-start gap-3 text-sm text-muted-foreground"><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} className="mt-1 size-4 accent-[var(--forest)]" /><span>I’m 18 or over, and I agree to the <Link to="/terms" className="text-forest underline">Terms of use</Link> and <Link to="/privacy" className="text-forest underline">Privacy Policy</Link>.</span></label>
         {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive" role="alert">{error.text}{error.signIn && <> <Link to="/signin" className="font-semibold underline">Sign in</Link></>}</p>}
         <Button type="submit" variant="hero" size="xl" className="w-full" disabled={pending || loading}>{pending ? "Creating your wallet…" : "Create my wallet"}</Button>
       </form>

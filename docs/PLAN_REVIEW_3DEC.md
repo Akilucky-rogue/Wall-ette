@@ -60,9 +60,37 @@ empty, and adding one says it isn't allowed). No Cloud Functions change. A remin
 as a notification only while Wall·ette is open or next opened; push
 notifications to a closed app would need a server and are not part of this.
 
+## Under-18 users (App Store age rating 4+)
+
+The owner chose the App Store rating 4+ and to change the terms rather than
+raise the rating to 18+ (App Store Connect: an app whose EULA has an age
+minimum must pick a rating that matches it). Under-18s get their own account
+only from a parent's or guardian's hand-over (the owner's choice), built now
+for the App Store build; the website's terms wait for a lawyer's look.
+
+| Piece | How |
+|---|---|
+| Sign-up | Email, Google and Apple, in the app and on the website: "I'm 18 or over, and I agree…", recorded as `users/{uid}.ageConfirmed: 'adult'`. With a hand-over link waiting, no age yet (`'at-handover'`) |
+| A parent's consent | The hand-over panel asks "Is Riya under 18?"; for a child, the parent ticks that they're 18 or over and the child's parent or legal guardian and agree. `handoverCreate` records `child`, `consentAt` on the link (refused while `config/app.childAccounts` is off, or without the tick) |
+| Taking the wallet | An adult's link: "I'm 18 or over" (`over18`, `ageConfirmed: 'adult'`). A child's: a note that the parent agreed, `ageConfirmed: 'child'` |
+| The consent record | A taken child's link stays when the parent's account is deleted, until the child's is (`forgetShares`, `keptAfterMakerLeaves`) |
+| Terms and privacy policy | Draft wording and the lawyer's questions: project doc "Under-18 users: terms and privacy draft". The legal pages change on branch `terms-under-18` (not on `next`) |
+
+Checks: `check-handover.mjs` (28) and on the emulator
+`check-handover-server.mjs` (63); harness `under18-shots.cjs`.
+
+**Switching it on (owner, in order):** a lawyer reviews the draft → merge
+`terms-under-18` into `next` and deploy the website → set `childAccounts` to
+`true` in the Firestore document `config/app` (console). Until then the
+panel shows no under-18 question and the server refuses children's links.
+
+**Deploy:** the hand-over functions changed (backwards compatible: 1.13.0
+apps keep working): `npx firebase-tools deploy --only functions:handoverCreate,functions:handoverPeek,functions:handoverAccept,functions:forgetShares --project wall-e-7a113`
+(the owner's go-ahead and command). No rules change.
+
 ## Left
 
 - Statement reading for the banks that don't import: waits for the owner's samples.
 - Test every screen: Android emulator, iPhone (TestFlight), phone and desktop browsers.
-- App Store distribution: listing text, screenshots (1206 × 2622), privacy answers; the owner fills App Store Connect and presses Submit.
+- App Store distribution: listing, age rating, App Privacy (unpublished), price and availability are filled in. The owner: upload the screenshots, publish App Privacy, the terms for under-18s (above), the publisher wording, the build, the reviewer's login, Submit (project doc "App Store submission").
 - After the review: Flow in a business's words; a balance sheet for advisers in Shared; loan schedules (an EMI's interest and principal).

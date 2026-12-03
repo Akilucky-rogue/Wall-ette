@@ -16,6 +16,12 @@
  *   - an account's wallet is empty with no entries in any month and none in
  *     the old layout
  *   - the family's months of the profile, under the account's uid
+ *   - a child's link: only with the switch on and the consent box ticked;
+ *     anything but `child: true` is an adult's; a link is sent again only
+ *     for the same kind of person, and the other kind's untaken link is
+ *     tidied; a taken child's link outlives its maker's account (the
+ *     consent record), nothing else does; what a link says includes
+ *     whether a parent agreed for the person taking it
  *
  * Usage (after `npm ci`): node scripts/check-handover.mjs
  * Exits with code 1 if any check fails.
@@ -74,7 +80,24 @@ eq('the family\'s months, under the account', H.rekeyedMonths([
 ], 'riyaNew'), [{ id: 'riyaNew_2026-10', data: { member: 'riyaNew', month: '2026-10', spent: 5 } }]);
 
 const peek = H.peekOf(link(), { entries: 7, first: '2026-09', accounts: 2 });
-eq('what a link says', peek, { fromName: 'Amma', name: 'Riya', expiresAt: '2026-12-14T00:00:00Z', entries: 7, first: '2026-09', accounts: 2 });
+eq('what a link says', peek, { fromName: 'Amma', name: 'Riya', expiresAt: '2026-12-14T00:00:00Z', child: false, entries: 7, first: '2026-09', accounts: 2 });
+eq('what a child\'s link says', H.peekOf(link({ child: true, consentAt: NOW.toISOString() }), { entries: 0, first: null, accounts: 0 }).child, true);
+
+// A child's link: the switch, then the consent box.
+eq('an adult\'s link, switch off or on', [H.linkKind({}, false), H.linkKind({ child: false }, true)], [{ ok: true, child: false }, { ok: true, child: false }]);
+eq('only `true` asks for a child\'s', [H.linkKind({ child: 'yes', consent: true }, true), H.linkKind({ child: 1 }, true)], [{ ok: true, child: false }, { ok: true, child: false }]);
+eq('a child\'s, switch off', H.linkKind({ child: true, consent: true }, false), { ok: false, reason: 'child-closed' });
+eq('a child\'s, no consent', [H.linkKind({ child: true }, true), H.linkKind({ child: true, consent: 'yes' }, true)], [{ ok: false, reason: 'no-consent' }, { ok: false, reason: 'no-consent' }]);
+eq('a child\'s, with consent', H.linkKind({ child: true, consent: true }, true), { ok: true, child: true });
+
+const adult = { ...link(), code: 'A' };
+const kid = { ...link({ child: true, consentAt: '2026-11-30T00:00:00Z' }), code: 'K' };
+const soon = { ...link({ expiresAt: '2026-12-05T00:00:00Z' }), code: 'S' };
+eq('sent again: the same kind only', [H.reusableHandover([adult, kid], false, NOW)?.code, H.reusableHandover([adult, kid], true, NOW)?.code, H.reusableHandover([adult], true, NOW)], ['A', 'K', null]);
+eq('sent again: a week or more left, untaken, not stopped', [H.reusableHandover([soon], false, NOW), H.reusableHandover([{ ...adult, usedBy: 'x' }], false, NOW), H.reusableHandover([{ ...adult, revoked: true }], false, NOW)], [null, null, null]);
+eq('tidied before a child\'s: the adult\'s untaken link', H.spentHandovers([adult, kid, { ...adult, code: 'T', usedBy: 'x' }], true, NOW).map(l => l.code), ['A']);
+eq('tidied before an adult\'s: the child\'s, and stopped or expired ones', H.spentHandovers([adult, kid, { ...adult, code: 'R', revoked: true }, { ...adult, code: 'E', expiresAt: '2026-12-01T00:00:00Z' }], false, NOW).map(l => l.code), ['K', 'R', 'E']);
+eq('kept when its maker leaves: a taken child\'s only', [kid, { ...kid, usedBy: 'riyaNew' }, { ...adult, usedBy: 'riyaNew' }, adult].map(H.keptAfterMakerLeaves), [false, true, false, false]);
 
 console.log(failures ? `\n${failures} of ${checks} hand-over checks failed` : `\n${checks}/${checks} hand-over checks passed`);
 process.exit(failures ? 1 : 0);

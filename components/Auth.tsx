@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, type MultiFactorResolver } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
@@ -7,6 +7,7 @@ import { googleErrorMessage, googleSignInAvailable, isGoogleCancel, signInWithGo
 import { appleErrorMessage, appleSignInAvailable, isAppleCancel, signInWithApple } from '../services/appleSignIn';
 import { platform } from '../services/socialLogin';
 import { sendResetLink } from '../services/passwordReset';
+import { onPendingHandover, pendingHandover } from '../services/handover';
 import { isEmailLike, suggestEmail } from '../utils/emailHints';
 import { log } from '../utils/log';
 import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../utils/site';
@@ -19,6 +20,14 @@ import { RangoliCorner, SplashGarden } from './ui/Decor';
 // recorded with each registration as the version the user agreed to. The
 // website's sign-up records the same (site/src/lib/auth-rules.ts).
 const TERMS_VERSION = '2026-12-02';
+
+/**
+ * What a new account confirms about age, recorded with the terms: 18 or
+ * over; or, with a hand-over link waiting, nothing yet: taking the wallet
+ * asks (18 or over), or the link carries a parent's or guardian's consent
+ * for a child (HandoverHost, services/handover.ts).
+ */
+type AgeConfirmed = 'adult' | 'at-handover';
 
 export type AuthType = 'login' | 'register';
 
@@ -51,6 +60,10 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
   };
   // Consent to Terms & Privacy — required for sign-up only.
   const [agreed, setAgreed] = useState(false);
+  // A hand-over link waiting: age is settled when the wallet is taken (they
+  // may be under 18, with a parent's consent on the link).
+  const handoverWaiting = useSyncExternalStore(onPendingHandover, pendingHandover) !== null;
+  const ageConfirmed: AgeConfirmed = handoverWaiting ? 'at-handover' : 'adult';
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -93,6 +106,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
             termsVersion: TERMS_VERSION,
             termsAcceptedAt: serverTimestamp(),
             termsAcceptedVia: via,
+            ageConfirmed,
         }, { merge: true }).catch(() => log.warn('Consent record write failed'));
         onAuthSuccess?.('register');
       } else {
@@ -157,7 +171,9 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
         onAuthSuccess?.('login');
       } else {
         if (!agreed) {
-           throw new Error("Please accept the Terms & Conditions and Privacy Policy to create an account.");
+           throw new Error(handoverWaiting
+             ? "Please accept the Terms & Conditions and Privacy Policy to create an account."
+             : "Please confirm you're 18 or over and accept the Terms & Conditions and Privacy Policy to create an account.");
         }
         // Password validation as per specs
         const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
@@ -170,6 +186,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
             termsAccepted: true,
             termsVersion: TERMS_VERSION,
             termsAcceptedAt: serverTimestamp(),
+            ageConfirmed,
         }, { merge: true }).catch(() => log.warn('Consent record write failed'));
         onAuthSuccess?.('register');
       }
@@ -398,7 +415,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
         <div className="space-y-3 mb-5">
           {providerButtons}
           <p className="text-[11px] text-muted-taupe leading-relaxed text-center px-1">
-            Continuing with {providerNames.join(' or ')} signs you in, or creates your wallet the first time, and means you agree to the{' '}
+            Continuing with {providerNames.join(' or ')} signs you in, or creates your wallet the first time, and means {handoverWaiting ? 'you agree' : "you're 18 or over and agree"} to the{' '}
             <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold underline">Terms &amp; Conditions</a>{' '}
             and{' '}
             <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold underline">Privacy policy</a>.
@@ -446,7 +463,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
                 className="mt-0.5 w-4 h-4 accent-[var(--sage)] shrink-0"
               />
               <span className="text-[11px] text-muted-taupe leading-relaxed">
-                I have read and agree to the{' '}
+                {handoverWaiting ? 'I have read and agree to the' : "I'm 18 or over, and I have read and agree to the"}{' '}
                 <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold underline" onClick={e => e.stopPropagation()}>
                   Terms &amp; Conditions
                 </a>{' '}

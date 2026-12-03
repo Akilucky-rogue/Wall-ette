@@ -80,7 +80,8 @@ import {
   shareInviteState, SHARE_REFUSALS, sharePeek, stopper, type LogEvent, type ShareChoice, type ShareDoc, type ShareInviteDoc,
 } from './shared.js';
 import {
-  handoverState, handsOver, HANDOVER_REFUSALS, peekOf, rekeyedMonths, takenPreferences, walletEmpty,
+  handoverState, handsOver, HANDOVER_REFUSALS, keptAfterMakerLeaves, linkKind, peekOf, rekeyedMonths, reusableHandover,
+  spentHandovers, takenPreferences, walletEmpty,
   type HandoverDoc,
 } from './handover.js';
 
@@ -1225,8 +1226,11 @@ export const forgetShares = onDocumentDeleted('users/{uid}', async event => {
   await deleteAll(db.collection('shareInvites').where('createdBy', '==', uid));
   await db.recursiveDelete(shareLogCol(uid));
   await shareAccountsRef(uid).delete();
-  // Hand-over links it made, and the record of one it took.
-  await deleteAll(db.collection('handovers').where('from', '==', uid));
+  // Hand-over links it made, except a child's that was taken (the record of
+  // this account's consent, kept while the child's account exists), and the
+  // record of one it took.
+  const made = await db.collection('handovers').where('from', '==', uid).get();
+  for (const d of made.docs) if (!keptAfterMakerLeaves(d.data() as HandoverDoc)) await d.ref.delete();
   await deleteAll(db.collection('handovers').where('usedBy', '==', uid));
 });
 
@@ -1238,16 +1242,25 @@ export const forgetShares = onDocumentDeleted('users/{uid}', async event => {
 const handoverLink = (code: string): string => `https://wall-ette.com/app/handover/${code}`;
 const handoverRef = (code: string): DocumentReference => db.doc(`handovers/${code}`);
 
+/** config/app.childAccounts: the terms that let under-18s have an account (a parent's hand-over) are live. */
+async function childAccountsOn(): Promise<boolean> {
+  return (await db.doc('config/app').get()).get('childAccounts') === true;
+}
+
 /**
  * A link to give a family member's profile to its own account: the same one
  * while it has a week or more left. `fromName`: how the person sees you.
+ * `child`: they are under 18, with `consent`: the person making it is 18 or
+ * over, their parent or lawful guardian, and agrees (needs childAccounts on).
  */
 export const handoverCreate = onCall(async request => {
   const uid = signedIn(request);
-  const data = (request.data ?? {}) as { profile?: unknown; fromName?: unknown };
+  const data = (request.data ?? {}) as { profile?: unknown; fromName?: unknown; child?: unknown; consent?: unknown };
   const fromName = cleanName(data.fromName);
   if (!fromName) return { ok: false, message: HANDOVER_REFUSALS['no-name'] };
   if (!isDocId(data.profile)) return { ok: false, message: HANDOVER_REFUSALS['no-profile'] };
+  const kind = linkKind(data, data.child === true && (await childAccountsOn()));
+  if (!kind.ok) return { ok: false, message: HANDOVER_REFUSALS[kind.reason] };
   const pid = data.profile;
   const profile = await db.doc(`users/${uid}/profiles/${pid}`).get();
   if (!profile.exists) return { ok: false, message: HANDOVER_REFUSALS['no-profile'] };
@@ -1255,16 +1268,18 @@ export const handoverCreate = onCall(async request => {
   const at = now();
   const existing = await db.collection('handovers').where('from', '==', uid).where('profile', '==', pid).get();
   const invites = existing.docs.map(d => ({ ...(d.data() as HandoverDoc), code: d.id }));
-  const reuse = invites.find(i => !i.usedBy && !i.revoked && Date.parse(i.expiresAt) > at.getTime() + 7 * DAY_MS);
+  const reuse = reusableHandover(invites, kind.child, at);
   if (reuse) {
-    if (reuse.fromName !== fromName) await handoverRef(reuse.code).update({ fromName });
+    // Sending a child's link again confirms the consent again.
+    const changes: Partial<HandoverDoc> = { ...(reuse.fromName !== fromName ? { fromName } : {}), ...(kind.child ? { consentAt: at.toISOString() } : {}) };
+    if (Object.keys(changes).length) await handoverRef(reuse.code).update(changes);
     return { ok: true, code: reuse.code, link: handoverLink(reuse.code), expiresAt: reuse.expiresAt };
   }
-  const spent = invites.filter(i => !i.usedBy && (i.revoked || Date.parse(i.expiresAt) <= at.getTime()));
-  for (const i of spent) await handoverRef(i.code).delete();
+  for (const i of spentHandovers(invites, kind.child, at)) await handoverRef(i.code).delete();
   const invite: HandoverDoc = {
     from: uid, fromName, profile: pid, name: String(profile.get('name') ?? 'Their wallet').slice(0, 40),
     createdAt: at.toISOString(), expiresAt: inviteExpiry(at),
+    ...(kind.child ? { child: true, consentAt: at.toISOString() } : {}),
   };
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = newInviteCode(n => randomInt(n));
@@ -1275,7 +1290,7 @@ export const handoverCreate = onCall(async request => {
       return true;
     });
     if (made) {
-      logger.info('handover link');
+      logger.info('handover link', { child: !!invite.child });
       return { ok: true, code, link: handoverLink(code), expiresAt: invite.expiresAt };
     }
   }
@@ -1358,10 +1373,15 @@ async function copyCollection(from: FirebaseFirestore.CollectionReference, to: F
  * account's own (whose own wallet must be empty), its place in the family
  * becomes this account's (if it isn't in another), shares of it end, and
  * the profile leaves the account that managed it. Safe to call again if a
- * step fails: it carries on from the step it was at.
+ * step fails: it carries on from the step it was at. The account's age is
+ * recorded with its terms (users/{uid}.ageConfirmed): 'child' for a child's
+ * link (its parent's consent is on the link), or 'adult' when the person
+ * taking an adult's link confirmed they're 18 or over (`over18`; apps
+ * before this don't send it, so it isn't required).
  */
 export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async request => {
   const uid = signedIn(request);
+  const over18 = (request.data as { over18?: unknown } | undefined)?.over18 === true;
   const code = normalizeInviteCode((request.data as { code?: unknown } | undefined)?.code);
   if (!looksLikeInviteCode(code)) return { ok: false, message: HANDOVER_REFUSALS.malformed };
   const ref = handoverRef(code);
@@ -1382,6 +1402,7 @@ export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, 
   if (!begun.ok) return begun;
   const { invite } = begun;
   const at = now();
+  if (invite.child || over18) await db.doc(`users/${uid}`).set({ ageConfirmed: invite.child ? 'child' : 'adult' }, { merge: true });
   if (begun.finished) {
     await ref.update({ state: 'done', doneAt: at.toISOString() });
     return { ok: true, name: invite.name, months: 0 };
@@ -1431,6 +1452,6 @@ export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, 
   const others = await db.collection('handovers').where('from', '==', invite.from).where('profile', '==', invite.profile).get();
   for (const d of others.docs) if (d.id !== code && !d.get('usedBy')) await d.ref.delete();
   await ref.update({ state: 'done', doneAt: at.toISOString() });
-  logger.info('handover done', { months: moved });
+  logger.info('handover done', { months: moved, child: !!invite.child });
   return { ok: true, name: invite.name, months: moved };
 });

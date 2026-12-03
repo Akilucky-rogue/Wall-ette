@@ -3,20 +3,25 @@ import { AppScreen } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../services/firebase';
 import {
-  clearPendingHandover, handoverMessage, LINK_DAYS, listenHandovers, makeHandover, onPendingHandover, peekHandover,
+  childAccountsOn, clearPendingHandover, handoverMessage, LINK_DAYS, listenHandovers, makeHandover, onPendingHandover, peekHandover,
   pendingHandover, shareInvite, stopHandover, takeHandover, type HandoverLink, type HandoverPeek,
 } from '../services/handover';
 import type { Profile } from '../services/profileTypes';
 import { tick } from '../utils/haptics';
 import { log } from '../utils/log';
+import { PRIVACY_URL, TERMS_URL } from '../utils/site';
 import { fieldClass, Label, primaryButton, secondaryButton, Sheet } from './hub/common';
 
 /**
  * Handing a family member's profile over to their own account (from 1.13.0,
  * services/handover.ts): the person managing it makes and sends a link
  * (HandoverPanel, in the profile's details); the person it's for opens it
- * with a new Wall·ette account and takes the wallet (HandoverHost).
+ * with a new Wall·ette account and takes the wallet (HandoverHost). Once
+ * config/app.childAccounts is on, the panel asks whether they're under 18,
+ * and for a child takes the parent's or guardian's consent.
  */
+
+const legalLink = 'text-sage font-semibold underline';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayText = (iso: string): string => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
@@ -32,17 +37,28 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
   const [name, setName] = useState(user?.displayName || '');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Under-18s (config/app.childAccounts): whether they are, and the consent.
+  const [childOk, setChildOk] = useState(false);
+  const [under18, setUnder18] = useState<boolean | null>(null);
+  const [consent, setConsent] = useState(false);
 
   useEffect(() => {
     if (!uid) return;
     return listenHandovers(db, uid, setLinks, e => log.warn('Hand-over links:', (e as { code?: string }).code || e.message));
   }, [uid]);
+  useEffect(() => {
+    if (!open) return;
+    let stopped = false;
+    void childAccountsOn(db).then(on => { if (!stopped) setChildOk(on); });
+    return () => { stopped = true; };
+  }, [open]);
   const link = links.find(l => l.profile === profile.id && !l.done && (l.taken || Date.parse(l.expiresAt) > Date.now()));
+  const answered = !childOk || under18 === false || (under18 === true && consent);
 
-  const make = async () => {
+  const make = async (child = childOk && under18 === true) => {
     setBusy(true);
     setNote(null);
-    const r = await makeHandover(profile.id, name);
+    const r = await makeHandover(profile.id, name, child);
     if (!r.ok) setNote(r.message);
     else {
       const how = await shareInvite(handoverMessage(profile.name, r.link));
@@ -70,9 +86,12 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
         <p className="text-[13px] font-semibold text-sage">{profile.name} is taking it now.</p>
       ) : link ? (
         <>
-          <p className="text-[13px] text-premium-charcoal">A link is waiting for {profile.name}, until {dayText(link.expiresAt)}.</p>
+          <p className="text-[13px] text-premium-charcoal">
+            A link is waiting for {profile.name}, until {dayText(link.expiresAt)}.
+            {link.child && ' Sending it again confirms your consent again.'}
+          </p>
           <div className="flex gap-2">
-            <button onClick={make} disabled={busy} className={secondaryButton}>Send it again</button>
+            <button onClick={() => void make(link.child)} disabled={busy} className={secondaryButton}>Send it again</button>
             <button onClick={stop} disabled={busy} className="shrink-0 px-4 rounded-2xl text-[14px] font-semibold text-rose">Stop it</button>
           </div>
         </>
@@ -82,7 +101,37 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
             <Label htmlFor={`${id}-from`}>Your name, as {profile.name} knows you</Label>
             <input id={`${id}-from`} value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="Papa, Amma" className={fieldClass} />
           </div>
-          <button onClick={make} disabled={busy || !name.trim()} className={primaryButton}>{busy ? 'Making the link…' : 'Send them a link'}</button>
+          {childOk && (
+            <div>
+              <p id={`${id}-age`} className="text-[13px] font-semibold text-premium-charcoal">Is {profile.name} under 18?</p>
+              <div role="radiogroup" aria-labelledby={`${id}-age`} className="mt-2 bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 flex gap-1">
+                {([[false, 'No, 18 or over'], [true, 'Yes, under 18']] as const).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={under18 === value}
+                    onClick={() => { tick(); setUnder18(value); setConsent(false); }}
+                    className={`flex-1 py-2 rounded-full text-[13px] font-semibold transition-all ${under18 === value ? 'bg-white shadow-soft text-premium-charcoal' : 'text-muted-taupe'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {childOk && under18 && (
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--sage)] shrink-0" />
+              <span className="text-[12px] text-premium-charcoal leading-relaxed">
+                I'm 18 or over and {profile.name}'s parent or legal guardian. I agree to {profile.name} having their own Wall·ette account, under its{' '}
+                <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className={legalLink} onClick={e => e.stopPropagation()}>Terms</a> and{' '}
+                <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className={legalLink} onClick={e => e.stopPropagation()}>Privacy policy</a>,
+                and I'm responsible for their use of it until they turn 18.
+              </span>
+            </label>
+          )}
+          <button onClick={() => void make()} disabled={busy || !name.trim() || !answered} className={primaryButton}>{busy ? 'Making the link…' : 'Send them a link'}</button>
           <p className="text-[12px] text-muted-taupe">It works for {LINK_DAYS} days, for one person, with a new account. Nothing moves until they open it.</p>
         </>
       ) : (
@@ -106,6 +155,9 @@ export const HandoverHost: React.FC<{ onNavigate: (screen: AppScreen) => void }>
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  // An adult's link: the person taking it says they're 18 or over.
+  const [over18, setOver18] = useState(false);
+  const [childOk, setChildOk] = useState(false);
 
   useEffect(() => {
     if (!code) return;
@@ -113,10 +165,12 @@ export const HandoverHost: React.FC<{ onNavigate: (screen: AppScreen) => void }>
     setPeek(null);
     setProblem(null);
     setDone(null);
+    setOver18(false);
     void peekHandover(code).then(r => {
       if (stopped) return;
       if (r.ok) setPeek(r); else setProblem(r.message);
     });
+    void childAccountsOn(db).then(on => { if (!stopped) setChildOk(on); });
     return () => { stopped = true; };
   }, [code]);
 
@@ -125,7 +179,7 @@ export const HandoverHost: React.FC<{ onNavigate: (screen: AppScreen) => void }>
   const take = async () => {
     setBusy(true);
     setProblem(null);
-    const r = await takeHandover(code);
+    const r = await takeHandover(code, !peek?.child && over18);
     if (r.ok) setDone(r.name); else setProblem(r.message);
     setBusy(false);
   };
@@ -153,8 +207,24 @@ export const HandoverHost: React.FC<{ onNavigate: (screen: AppScreen) => void }>
             <p className="text-[13px] text-muted-taupe">
               Taking it makes it this account's own wallet: its entries, accounts, budgets and rules. It leaves {peek.fromName}'s account; they see only what you choose to share with them, through Family or Shared.
             </p>
+            {peek.child && (
+              <p className="text-[13px] text-premium-charcoal bg-sage-light/40 rounded-2xl px-4 py-3">
+                As your parent or guardian, {peek.fromName} has agreed to you having your own Wall·ette account, under its{' '}
+                <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className={legalLink}>Terms</a> and{' '}
+                <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className={legalLink}>Privacy policy</a>.
+              </p>
+            )}
+            {peek.ready && !peek.child && (
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" checked={over18} onChange={e => setOver18(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--sage)] shrink-0" />
+                <span className="text-[13px] text-premium-charcoal leading-relaxed">
+                  I'm 18 or over.
+                  {childOk && <span className="block text-[12px] text-muted-taupe mt-0.5">Under 18? Ask {peek.fromName} to send you a link for someone under 18, as your parent or guardian.</span>}
+                </span>
+              </label>
+            )}
             {peek.ready ? (
-              <button onClick={take} disabled={busy} className={primaryButton}>{busy ? 'Moving it across…' : 'Take it'}</button>
+              <button onClick={take} disabled={busy || (!peek.child && !over18)} className={primaryButton}>{busy ? 'Moving it across…' : 'Take it'}</button>
             ) : (
               <p className="text-[13px] text-rose">{peek.why}</p>
             )}

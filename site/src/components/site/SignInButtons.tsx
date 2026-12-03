@@ -48,7 +48,7 @@ export function SignInButtons({ pending, disabled, onSignIn, error }: { pending:
           {pending === "apple" ? "Connecting…" : "Continue with Apple"}
         </Button>
       )}
-      <p className="text-center text-xs text-muted-foreground">Continuing with {APPLE_SIGN_IN_ON ? "Google or Apple" : "Google"} signs you in, or creates your wallet the first time, and means you agree to the <Link to="/terms" className="text-forest underline">Terms of use</Link> and <Link to="/privacy" className="text-forest underline">Privacy Policy</Link>.</p>
+      <p className="text-center text-xs text-muted-foreground">Continuing with {APPLE_SIGN_IN_ON ? "Google or Apple" : "Google"} signs you in, or creates your wallet the first time, and means you’re 18 or over and agree to the <Link to="/terms" className="text-forest underline">Terms of use</Link> and <Link to="/privacy" className="text-forest underline">Privacy Policy</Link>.</p>
       {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive" role="alert">{error}</p>}
       <div className="flex items-center gap-3 py-2" aria-hidden="true"><span className="h-px flex-1 bg-border" /><span className="text-xs uppercase tracking-wider text-muted-foreground">or use email</span><span className="h-px flex-1 bg-border" /></div>
     </div>

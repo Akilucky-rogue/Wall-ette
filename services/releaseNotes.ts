@@ -39,6 +39,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 29,
+    version: '1.14.1',
+    items: [
+      "A parent or guardian can now hand a child's wallet to the child's own account, with their consent.",
+      'The Terms and Privacy Policy now cover children\'s accounts.',
+    ],
+  },
+  {
     versionCode: 28,
     version: '1.14.0',
     items: [

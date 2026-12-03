@@ -706,8 +706,9 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   link ticks "I'm 18 or over" (`over18`, recorded as `ageConfirmed: 'adult'`); a child's link
   needs no tick and records `ageConfirmed: 'child'`. A taken child's link stays when the
   parent's account is deleted, as the record of the consent, and goes with the child's
-  account (`keptAfterMakerLeaves`). Draft terms and questions for a lawyer: the project doc
-  "Under-18 users: terms and privacy draft". Checked by `check-profile-types`, `check-books`,
+  account (`keptAfterMakerLeaves`). The terms and privacy policy allow it (approved by a
+  lawyer on 3 Dec 2026; the draft and the lawyer's questions: the project doc "Under-18 users:
+  terms and privacy draft"). Checked by `check-profile-types`, `check-books`,
   `check-presumptive`, `check-invoices`, `check-handover`, `check-profile-rules`,
   `check-handover-server` and `check-pulse`.
 - **Payments from your apps** (1.6.0, Android, off until turned on in Self → Your data →

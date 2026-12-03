@@ -66,7 +66,7 @@ The owner chose the App Store rating 4+ and to change the terms rather than
 raise the rating to 18+ (App Store Connect: an app whose EULA has an age
 minimum must pick a rating that matches it). Under-18s get their own account
 only from a parent's or guardian's hand-over (the owner's choice), built now
-for the App Store build; the website's terms wait for a lawyer's look.
+for the App Store build. A lawyer approved the terms on 3 Dec 2026.
 
 | Piece | How |
 |---|---|
@@ -74,13 +74,13 @@ for the App Store build; the website's terms wait for a lawyer's look.
 | A parent's consent | The hand-over panel asks "Is Riya under 18?"; for a child, the parent ticks that they're 18 or over and the child's parent or legal guardian and agree. `handoverCreate` records `child`, `consentAt` on the link (refused while `config/app.childAccounts` is off, or without the tick) |
 | Taking the wallet | An adult's link: "I'm 18 or over" (`over18`, `ageConfirmed: 'adult'`). A child's: a note that the parent agreed, `ageConfirmed: 'child'` |
 | The consent record | A taken child's link stays when the parent's account is deleted, until the child's is (`forgetShares`, `keptAfterMakerLeaves`) |
-| Terms and privacy policy | Draft wording and the lawyer's questions: project doc "Under-18 users: terms and privacy draft". The legal pages change on branch `terms-under-18` (not on `next`) |
+| Terms and privacy policy | Draft wording and the lawyer's questions: project doc "Under-18 users: terms and privacy draft". The legal pages' wording, approved by a lawyer on 3 Dec 2026, is on `next` (it was branch `terms-under-18`) |
 
 Checks: `check-handover.mjs` (28) and on the emulator
 `check-handover-server.mjs` (63); harness `under18-shots.cjs`.
 
-**Switching it on (owner, in order):** a lawyer reviews the draft → merge
-`terms-under-18` into `next` and deploy the website → set `childAccounts` to
+**Switching it on (owner, in order):** a lawyer reviews the draft (approved
+3 Dec) → the terms on `next`, and the website deployed → set `childAccounts` to
 `true` in the Firestore document `config/app` (console). Until then the
 panel shows no under-18 question and the server refuses children's links.
 

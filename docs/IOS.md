@@ -326,12 +326,14 @@ Sign in with Apple should no longer list Wall·ette.
   (set-up step 7), before the build that goes to the App Store; App Privacy
   then lists crash data, as Play's Data safety does.
 - **Policies:** the privacy policy and terms name SERNET Financial Services
-  as the iPhone app's publisher (draft below), before external testers.
+  as the iPhone app's publisher (below), before external testers. A lawyer
+  approved this wording and the under-18 terms on 3 Dec 2026; the website
+  shows them from the deploy that follows.
 - **The listing:** iPhone screenshots (6.9-inch, made-up data), App Privacy
   answers (as Play's Data safety), the age rating questionnaire, review
   notes and a demo login.
 
-## Policy wording, draft (needs the owner's and a lawyer's review)
+## Policy wording (approved by a lawyer, 3 Dec 2026)
 
 For "Who we are" in the privacy policy, and the matching place in the terms:
 

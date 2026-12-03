@@ -166,7 +166,7 @@ A family keeps its members' shared months in Firestore (`families/{id}`, `member
 | Financial info → "Other financial info" | Already declared. Also what each member chooses to share with their family: each month's spent, in, sent to family and moved within the household, spending by category and, if they choose, each entry's day, payee, category and amount; and the wallets of profiles you manage (the same kinds of data as your own). |
 | Shared? | Still **no**. Family members see what a member chose to share because that member joined and chose it: a transfer the user starts and expects, which Play doesn't count as sharing. |
 | Contacts | **Not collected.** No contacts permission or picker: links are sent by the person from their own phone. |
-| Children | Accounts stay 18 and over (terms). A parent or guardian may keep a profile for a child inside their own account; the child doesn't use the app, so the Target audience answers (18 and over) don't change. |
+| Children | Accounts stay 18 and over (terms). A parent or guardian may keep a profile for a child inside their own account; the child doesn't use the app, so the Target audience answers (18 and over) don't change. **From the under-18 terms (approved by a lawyer on 3 Dec 2026):** a child can have an account only from a parent's or guardian's hand-over, with their consent. The app is still designed for adults, so the Target audience answers stay 18 and over. |
 | Deletion | Unchanged URL. Deleting the account deletes its profiles and takes it, its profiles and what they shared out of its family; the last one out deletes the family (privacy policy, Family). |
 
 **Other Play points:** the verified App Links filter gains `/app/family/` (same domain, already verified in 1.8.0); no new permission. Release notes: services/releaseNotes.ts 1.9.0.
@@ -245,6 +245,16 @@ under-18 terms are live). What changes for Play:
 Release notes: services/releaseNotes.ts 1.14.0 (Android's lines, under 500
 characters). The iPhone's longer notes go in TestFlight's What to Test, and
 later in the App Store's What's New.
+
+## 5j. 1.14.1: the under-18 terms
+
+versionCode 29, versionName 1.14.1. The terms and privacy policy allow a
+child's account opened from a parent's or guardian's hand-over (approved by
+a lawyer on 3 Dec 2026), and `config/app.childAccounts` is turned on once
+the website shows them. The app's only change is the terms date it records
+at sign-up. **Data safety: no change**: §5i's "Other info" already covers the
+parent's consent. Target audience stays 18 and over (the Children row in
+§5e). Release notes: services/releaseNotes.ts 1.14.1.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 

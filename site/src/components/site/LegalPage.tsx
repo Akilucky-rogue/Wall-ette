@@ -16,7 +16,7 @@ type LegalDocument = {
 };
 
 const operator =
-  "Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and backed by SERNET. SERNET is not a party to these policies and has no access to your account or your financial records. Being backed by SERNET doesn’t mean your data goes to SERNET or to any of its other services: nothing is shared with them, and using Wall·ette doesn’t sign you up for anything they offer.";
+  "Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and backed by SERNET. On the App Store, the iPhone app is published by SERNET Financial Services, which holds the App Store account and distributes the app for us. SERNET is not a party to these policies and has no access to your account or your financial records. Being backed by SERNET, or getting the iPhone app through it, doesn’t mean your data goes to SERNET or to any of its other services: nothing is shared with them, and using Wall·ette doesn’t sign you up for anything they offer.";
 
 const scope =
   "Wall·ette is a money-tracking and budgeting tool. It helps you organise your recorded transactions and manage your own budgets. It is not a bank, a SEBI-registered investment adviser or a research analyst. It does not provide financial, tax, legal or investment advice, hold deposits or guarantee financial outcomes.";
@@ -41,7 +41,7 @@ const documents = {
         id: "who-we-are",
         title: "Who we are and what this covers",
         paragraphs: [
-          `${operator} We decide how the personal data described here is used. This policy covers the Wall·ette Android app, the web app at wall-ette.com/app and this website.`,
+          `${operator} We decide how the personal data described here is used. This policy covers the Wall·ette Android and iPhone apps, the web app at wall-ette.com/app and this website.`,
           scope,
           "The short version: your financial data belongs to you, is kept in your own private account space, and is never sold, shared for advertising or used for anything other than showing you your own money.",
         ],
@@ -88,7 +88,7 @@ const documents = {
           "To let someone in, the family’s owner sends them a link themselves. A link works for 14 days, and the owner can turn the family’s links off. Anyone who has a link and signs in can see the family’s name, who invited them and how many people are in it, and can join. Wall·ette doesn’t read your contacts or contact anyone for you.",
           "Profiles you manage are wallets you keep inside your account for family who don’t use Wall·ette, such as a child or a parent: a name you give it, and the entries, accounts, budgets and settings you add to it. Only you can see or change a profile. If you add one to your family, it shares as itself what you choose for it, written from your device while its wallet is open. Keep a profile for someone only if you look after their money or they agree to it, and for a child only if you are their parent or guardian.",
           "From version 1.13.0, a profile is a family member’s, a business’s or a Hindu Undivided Family’s (HUF’s), and keeps a few details of its type that you give it: for a family member, who they are to you and a monthly allowance; for a business, what it does, how it’s set up, its GSTIN if you add one, and, if it bills clients, its invoices (each client’s name, the invoice’s number, dates and amounts, and whether and when it was paid); for an HUF, its karta’s name. A business’s or an HUF’s books, and a business’s presumptive income, are worked out on your device from its entries. Only you can see these, like the rest of the profile, unless you share it.",
-          "From version 1.13.0, you can hand a family member’s profile over to their own account when they can have one. You send them a link yourself (it works for 14 days, for one person). When they open it with a new account, they see your name as you gave it, the profile’s name and how many entries and accounts it has; if they take it, its entries, accounts, budgets and settings move to their account, its place in your family becomes theirs, any share of it ends, and it leaves your account: you then see only what they choose to share. We keep a record of the link (who made it, for which profile, who took it and when) until either account is deleted.",
+          "From version 1.13.0, you can hand a family member’s profile over to their own account, and a child’s too if you are the child’s parent or legal guardian (see Children below). You send them a link yourself (it works for 14 days, for one person). For a child’s profile, you first confirm that you are 18 or over and the child’s parent or legal guardian, and give your consent to the child having their own account. When they open the link with a new account, they see your name as you gave it, the profile’s name and how many entries and accounts it has; if they take it, its entries, accounts, budgets and settings move to their account, its place in your family becomes theirs, any share of it ends, and it leaves your account: you then see only what they choose to share. We keep a record of the link (who made it, for which profile, who took it and when) until either account is deleted, and for a child’s account, the record of your consent (with when you gave it) for as long as the child’s account exists.",
           "Leaving a family takes you, your profiles and what you all shared out of it, and the family’s owner can take a member or a profile out. Deleting a profile deletes its wallet, with a business’s invoices, and takes it out of the family. Deleting your account deletes your profiles and the hand-over links you made, and takes you out of your family. A family is deleted, with its links, when its last member leaves.",
         ],
       },
@@ -106,7 +106,7 @@ const documents = {
         id: "information-we-use",
         title: "Everything else we keep",
         paragraphs: [
-          "Your account: your email address and a password, handled by Google Firebase Authentication (we never see your password). If you turn on two-step sign-in, Firebase Authentication also keeps the key your authenticator app makes its codes from; it isn’t stored in our database. When you sign up we record which version of the terms you accepted, and when.",
+          "Your account: your email address and a password, handled by Google Firebase Authentication (we never see your password). If you turn on two-step sign-in, Firebase Authentication also keeps the key your authenticator app makes its codes from; it isn’t stored in our database. When you sign up we record which version of the terms you accepted, and when, and that you confirmed you are 18 or over (if you sign up to take a wallet handed over to you, when you take it); for a child’s account, that it was opened with their parent’s or guardian’s consent (see Children below).",
           "If you sign in with Google instead, Google tells us your email address, your name and the address of your profile picture, and confirms it’s you; we never see your Google password and get no access to your Gmail, Drive, contacts or anything else in your Google account. We use your email address to run your account; your name and picture stay in your sign-in record. You can remove Wall·ette’s access at any time in your Google Account (Security → Your connections to third-party apps and services).",
           "From version 1.12.0, you can sign in with Apple instead, on an iPhone or on the web. Apple tells us your email address, or a private relay address that forwards to it if you choose to hide yours, and, the first time only, your name if you choose to share it; it confirms it’s you, and we never see your Apple Account password. We use the email address to run your account; your name stays in your sign-in record. When you delete your account on an iPhone or the web, we also ask Apple to end Wall·ette’s access. You can end it yourself at any time: on an iPhone, Settings → your name → Sign in with Apple.",
           "Your settings: currency, daily limit, budgets, savings goal, alerts, which payees count as spending, the name you give Wall·ette and your pay day if you give them, and your accounts: for each, the bank, the last four digits of its number, a name if you give it one and what it held when you added it or before its first statement; for Cash, what you counted and when. Security log (Android app): the time and method (password or biometric) of each unlock, kept in your account so you can see who opened your wallet.",
@@ -185,7 +185,9 @@ const documents = {
         id: "children-and-changes",
         title: "Children and changes to this policy",
         paragraphs: [
-          "Wall·ette is for people aged 18 and over. Do not create an account for a child. A parent or guardian may keep a profile for their child inside their own account (see Family above); the child doesn’t use Wall·ette. If you believe a child has given us personal data, tell us and we will delete it.",
+          "Wall·ette is for all ages, but a child (anyone under 18) can have an account of their own only with the consent of their parent or legal guardian. When you create an account, you confirm that you are 18 or over; a child can’t sign up on their own. A child’s account can only be opened from a profile their parent or guardian keeps in their own Wall·ette account and hands over to them, after confirming that they are 18 or over and the child’s parent or legal guardian and giving their consent (see Family above). A parent or guardian can also keep a profile for their child inside their own account without handing it over; then the child doesn’t have an account.",
+          "A child’s account keeps the same data as anyone’s, used only to show the child their own money and run the features they use. We don’t track children, monitor their behaviour, show them advertising or use their data in any way likely to harm their well-being; we do none of these for anyone. Until the child turns 18, the parent or guardian who gave consent can ask us to see, correct or erase the child’s data, or withdraw their consent, by writing to us from their own account’s email address. Withdrawing consent deletes the child’s account and its data.",
+          "If you believe a child has an account, or has given us personal data, without their parent’s or guardian’s consent, tell us and we will delete it.",
           "If this policy changes, the new version will be posted here with a new date, and material changes will be pointed out in the app. Where the law requires fresh consent, we will ask for it.",
         ],
       },
@@ -203,7 +205,7 @@ const documents = {
         paragraphs: [
           `These terms are an agreement between you and Akshat Vora, the developer of Wall·ette. ${operator.replace("Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and backed by SERNET. ", "Wall·ette is backed by SERNET. ")} By creating an account or using Wall·ette you accept these terms and the privacy policy, which forms part of them.`,
           scope,
-          "Use Wall·ette only if you are at least 18 and can enter into a binding contract under Indian law. Mandatory consumer and data-protection rights continue to apply whatever these terms say.",
+          "You can create an account if you are 18 or over and can enter into a binding contract under Indian law. If you are under 18, you can use Wall·ette only with an account your parent or legal guardian hands over to you from their own account (see Family and profiles). By doing so, they accept these terms for you, and they are responsible for your use of Wall·ette until you turn 18. Mandatory consumer and data-protection rights continue to apply whatever these terms say.",
         ],
       },
       {
@@ -221,6 +223,7 @@ const documents = {
           freeNow,
           pricing,
           "Any taxes must be shown before you agree to pay. Price changes will be announced before they affect a renewal, with a chance to cancel.",
+          "If you are under 18, ask your parent or guardian before buying a plan; they are responsible for any payment made for your account.",
         ],
       },
       {
@@ -261,7 +264,7 @@ const documents = {
           "A family shows what its members choose to share, worked out from their own entries; it can be incomplete or wrong, and Wall·ette doesn’t check it. Invite only the people you share a household with, send links only to them, and don’t use a family to pressure anyone into sharing more than they want to.",
           "Profiles you manage are part of your account, and you are responsible for what you keep in them. Keep one only for someone whose money you look after or who agrees to it, and for a child only as their parent or guardian.",
           "A business’s or an HUF’s books, a business’s presumptive income and its invoices are worked out from the entries and categories you keep, on a cash basis; they can be incomplete or wrong, and they aren’t accounts prepared by an accountant, an audit or tax advice. Whether a presumptive scheme fits a business, and what to declare, is for your CA. Check them with your CA before relying on them.",
-          "Hand a profile over only to the person whose money it is. Once they take it, it’s theirs: it leaves your account and you can’t take it back.",
+          "Hand a profile over only to the person whose money it is, and a child’s only if you are 18 or over and the child’s parent or legal guardian. When you hand over a child’s profile, you consent to the child using Wall·ette, you accept these terms for them, and you stay responsible for their use of it until they turn 18. You can withdraw your consent at any time by writing to us, and we will then delete the child’s account. Once someone takes a profile, it’s theirs: it leaves your account and you can’t take it back.",
         ],
       },
       {
@@ -670,7 +673,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-12-02">2 December 2026</time>
+              <time dateTime="2026-12-03">3 December 2026</time>
             </p>
 
             <div

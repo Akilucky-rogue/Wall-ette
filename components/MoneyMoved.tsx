@@ -8,6 +8,7 @@ import { prettyMerchant } from '../services/analyticsService';
 import { parseDay } from '../utils/dates';
 import { takeSection } from '../utils/screenSection';
 import ReviewPayees from './ReviewPayees';
+import CategoryPicker, { type PickItem } from './CategoryPicker';
 import Garden from './ui/Garden';
 import { VaultHeader } from './VaultTabs';
 import { IS_WEB } from '../utils/platform';
@@ -61,6 +62,22 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
     accounts, ownPairs, reversedPairs,
   } = useWallet();
   const [showAll, setShowAll] = useState(false);
+  // Money in: any income category, or what the payee was (3 Dec 2026 review).
+  // Salary is "My pay", the rule Story's pay and Left to spend read.
+  const [pickingIn, setPickingIn] = useState<string | null>(null);
+  const inKinds: readonly PickItem[] = [
+    { id: 'kind:mine', label: business ? 'The owner' : 'My own account', icon: business ? 'person' : 'account_balance' },
+    ...(business ? [] : [{ id: 'kind:family', label: 'Family', icon: 'diversity_3' }]),
+    { id: 'kind:investment', label: 'Investment', icon: 'trending_up' },
+    { id: 'kind:loan', label: 'Loan or card', icon: 'credit_card' },
+    { id: 'kind:ignore', label: 'Not counted', icon: 'block' },
+  ];
+  const pickIn = (name: string, id: string) => {
+    setPickingIn(null);
+    if (id.startsWith('kind:')) savePayeeRule(name, id.slice(5) as PayeeKind);
+    else if (id === 'Salary') savePayeeRule(name, 'salary');
+    else savePayeeRule(name, 'counts', id);
+  };
   const [allPairs, setAllPairs] = useState(false);
   const [newMatch, setNewMatch] = useState('');
   const [newKind, setNewKind] = useState<PayeeKind>('family');
@@ -151,10 +168,10 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
       <div className={`max-w-2xl${IS_WEB ? ' lg:px-2' : ''}`}>
 
       <div className="px-6 pt-6 pb-4">
-        <h1 className="text-premium-charcoal font-display font-bold text-[28px] leading-tight mb-3">Moved, not spent</h1>
+        <h1 className="text-premium-charcoal font-display font-bold text-[28px] leading-tight mb-3">Review your payments</h1>
         <p className="text-muted-taupe text-[14px] leading-relaxed">
-          Money sent to your own accounts, family, investments or a loan isn't spending, and money coming from them isn't income.
-          Sort a payee once and every payment to or from it is left out of both. Your balance still counts it.
+          Say once what a payee is, and every payment to or from it follows: a category, or money that only moved. Money to your own accounts,
+          family, investments or a loan isn't spending, and money from them isn't income. Your balance counts everything either way.
         </p>
         {/* How much of what needs a decision has one, in rupees */}
         {progress.checked + progress.toReview > 0 && (
@@ -224,6 +241,14 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
                     Income
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPickingIn(s.name)}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-[12px] font-semibold border border-dashed border-sage/50 text-sage hover:bg-sage-light/40 active:scale-[0.98] transition-transform"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">category</span>
+                  Choose a category
+                </button>
               </div>
             ))}
           </div>
@@ -424,6 +449,17 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
         </div>
       </section>
       </div>
+      {pickingIn && (
+        <CategoryPicker
+          title={`What was the money from ${pickingIn}?`}
+          business={business}
+          heads={['income', 'transfer']}
+          start="income"
+          items={{ transfer: inKinds }}
+          onPick={id => pickIn(pickingIn, id)}
+          onClose={() => setPickingIn(null)}
+        />
+      )}
     </div>
   );
 };

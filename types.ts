@@ -204,6 +204,59 @@ export const BUSINESS_CATEGORIES = [
 /** The owner's money into and out of a business: neither income nor spending. */
 export const OWNER_CATEGORIES: ReadonlySet<string> = new Set(['Capital introduced', 'Drawings']);
 
+/**
+ * The three groups a category is chosen from (3 Dec 2026 review): what came
+ * in as income, what went out as spending, and money that only moved
+ * (between your accounts, to and from cash and investments, the owner's).
+ * They follow how Wall-ette counts each one by default (services/spend.ts):
+ * a loan's EMI and a card bill count as spending until the lender is sorted,
+ * so they're expenses here; a refund is money in, so it's with income.
+ */
+export type CategoryHead = 'income' | 'expense' | 'transfer';
+
+export const CATEGORY_HEADS: readonly { head: CategoryHead; label: string }[] = [
+  { head: 'income', label: 'Income' },
+  { head: 'expense', label: 'Expense' },
+  { head: 'transfer', label: 'Transfer' },
+];
+
+const INCOME_HEAD: ReadonlySet<string> = new Set([
+  'Salary', 'Freelance', 'Bonus', 'Interest Income', 'Dividend', 'Investment Returns', 'Rental Income', 'Refunds',
+  'Sales', 'Fees received',
+]);
+const TRANSFER_HEAD: ReadonlySet<string> = new Set([
+  'Investment', 'Redemption proceeds', 'Transfer Out', 'Transfer In', 'Cash Withdrawal', 'Cash Deposit', 'Adjustment',
+  'Capital introduced', 'Drawings',
+]);
+
+/** Which group a category is chosen from. Names off the list are expenses. */
+export function categoryHead(category: string): CategoryHead {
+  if (INCOME_HEAD.has(category)) return 'income';
+  if (TRANSFER_HEAD.has(category)) return 'transfer';
+  return 'expense';
+}
+
+/**
+ * The categories to choose from, by group, each A to Z. "Uncategorized" isn't
+ * offered (it's what's left when nothing was chosen), and a business's
+ * capital and drawings only in a business's wallet. A current value off the
+ * list (an older name) is kept, in its group.
+ */
+export function categoriesByHead(business = false, current?: string): Record<CategoryHead, string[]> {
+  const out: Record<CategoryHead, string[]> = { income: [], expense: [], transfer: [] };
+  const seen = new Set<string>();
+  const add = (c: string) => { if (!seen.has(c)) { seen.add(c); out[categoryHead(c)].push(c); } };
+  for (const c of CATEGORIES) {
+    if (c === 'Uncategorized') continue;
+    if (!business && OWNER_CATEGORIES.has(c)) continue;
+    add(c);
+  }
+  if (current && current !== 'To review') add(current);
+  const az = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+  out.income.sort(az); out.expense.sort(az); out.transfer.sort(az);
+  return out;
+}
+
 /** Categories in the order a wallet offers them: a business's own first in a business's wallet. */
 export function categoryList(business = false): readonly string[] {
   if (!business) return CATEGORIES;

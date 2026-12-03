@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import CategoryPicker, { type PickItem } from './CategoryPicker';
+import type { PayeeKind } from '../types';
 import { useWallet } from '../context/WalletContext';
 import { BUSINESS_REVIEW_CHOICES, REVIEW_CHOICES, reviewPayees, type ReviewChoice, type ReviewPayee } from '../services/review';
 import { useProfiles } from '../context/ProfilesContext';
 import { AGE_LABELS, agedReview } from '../services/reconcile';
+import { isSmallPayee } from '../services/merchantHints';
 import { localDay, parseDay } from '../utils/dates';
 import { tick } from '../utils/haptics';
 
@@ -27,12 +30,34 @@ interface ReviewPayeesProps {
  * future, reads the same; the card then leaves the list.
  */
 const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = false, className = '' }) => {
-  const { transactions, flowOf, savePayeeRule, formatAmountCompact } = useWallet();
+  const { transactions, flowOf, savePayeeRule, savePayeeRules, formatAmountCompact } = useWallet();
   const choices = useProfiles().activeProfile?.type === 'business' ? BUSINESS_REVIEW_CHOICES : REVIEW_CHOICES;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sorted, setSorted] = useState<{ name: string; label: string } | null>(null);
   const payees = useMemo(() => (aged ? [] : reviewPayees(transactions, flowOf, onlyIds)), [aged, transactions, flowOf, onlyIds]);
-  const groups = useMemo(() => (aged ? agedReview(transactions, flowOf, localDay()) : []), [aged, transactions, flowOf]);
+  // Review's ages, with small payees (up to ₹1,000 in all, in three payments
+  // or fewer) taken out into one group at the end that can be filed at once:
+  // the owner's list was 155 payees for ₹34K, nearly all small (3 Dec 2026).
+  const { groups, small } = useMemo(() => {
+    if (!aged) return { groups: [], small: [] as ReviewPayee[] };
+    const all = agedReview(transactions, flowOf, localDay());
+    const small: ReviewPayee[] = [];
+    const groups = all.map(g => {
+      const keep = g.payees.filter(p => {
+        if (isSmallPayee(p) && (p.suggestion === null || p.suggestion === 'spend' || p.suggestion === 'family')) { small.push(p); return false; }
+        return true;
+      });
+      return { ...g, payees: keep, amount: keep.reduce((n, p) => n + p.out, 0), count: keep.reduce((n, p) => n + p.count, 0) };
+    }).filter(g => g.payees.length > 0);
+    return { groups, small };
+  }, [aged, transactions, flowOf]);
+  const smallTotal = small.reduce((n, p) => n + p.out, 0);
+  const smallCount = small.reduce((n, p) => n + p.count, 0);
+  const fileSmall = () => {
+    tick();
+    savePayeeRules(small.map(p => ({ match: p.name, kind: 'counts' as const, category: 'Other' })));
+    setSorted({ name: `${small.length} small payees`, label: 'Other spending' });
+  };
   const dayLabel = (day: string) => parseDay(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const toggle = (key: string) => setOpen(prev => {
     const next = new Set(prev);
@@ -44,6 +69,33 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
     tick();
     savePayeeRule(name, choice.kind, choice.category);
     setSorted({ name, label: choice.label });
+  };
+
+  // Any category (3 Dec 2026 review): the picker, with what the payee was in
+  // place of the transfer categories, since those are payee rules here.
+  const business = useProfiles().activeProfile?.type === 'business';
+  const [picking, setPicking] = useState<string | null>(null);
+  const kinds: readonly PickItem[] = business
+    ? [
+        { id: 'kind:mine', label: 'The owner', icon: 'person' },
+        { id: 'kind:investment', label: 'Investment', icon: 'trending_up' },
+        { id: 'kind:loan', label: 'Loan or card', icon: 'credit_card' },
+      ]
+    : [
+        { id: 'kind:mine', label: 'My own account', icon: 'account_balance' },
+        { id: 'kind:family', label: 'Family', icon: 'diversity_3' },
+        { id: 'kind:investment', label: 'Investment', icon: 'trending_up' },
+        { id: 'kind:loan', label: 'Loan or card', icon: 'credit_card' },
+      ];
+  const pickFor = (name: string, id: string) => {
+    setPicking(null);
+    if (id.startsWith('kind:')) {
+      savePayeeRule(name, id.slice(5) as PayeeKind);
+      setSorted({ name, label: kinds.find(k => k.id === id)?.label ?? 'sorted' });
+    } else {
+      savePayeeRule(name, 'counts', id);
+      setSorted({ name, label: id });
+    }
   };
 
   const card = (p: ReviewPayee) => (
@@ -75,6 +127,14 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => { tick(); setPicking(p.name); }}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold border border-dashed border-sage/50 text-sage hover:bg-sage-light/40 active:scale-95 transition-transform"
+        >
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">category</span>
+          Choose a category
+        </button>
       </div>
       {p.suggestion && choices.some(c => c.id === p.suggestion) && (
         <p id={`suggested-${p.match.replace(/\s+/g, '-')}`} className="mt-2 text-[11px] text-muted-taupe">
@@ -93,12 +153,12 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
     </button>
   );
 
-  const empty = aged ? groups.length === 0 : payees.length === 0;
+  const empty = aged ? groups.length === 0 && small.length === 0 : payees.length === 0;
   return (
     <div className={className}>
       {sorted && (
         <p className="mb-3 px-1 text-[12px] text-muted-taupe" role="status">
-          Saved: payments to <span className="font-semibold text-premium-charcoal">{sorted.name}</span> are {sorted.label.toLowerCase()}. Change it any time in Review.
+          Saved: payments to <span className="font-semibold text-premium-charcoal">{sorted.name}</span> are {sorted.label === 'Other spending' ? 'other spending' : sorted.label}. Change it any time in Review's rules.
         </p>
       )}
       {empty ? (
@@ -119,6 +179,38 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
               {more(g.age, g.payees.length)}
             </section>
           ))}
+          {small.length > 0 && (
+            <section aria-label={`Small payments: ${formatAmountCompact(smallTotal)} to review`} className="rounded-3xl border border-dashed border-premium-charcoal/[0.14] p-4">
+              <div className="flex items-baseline justify-between gap-3 mb-1">
+                <h4 className="text-premium-charcoal text-[13px] font-semibold">Small payments</h4>
+                <p className="text-muted-taupe text-[11px] tabular-nums">
+                  {formatAmountCompact(smallTotal)} · {small.length} {small.length === 1 ? 'payee' : 'payees'} · {smallCount} {smallCount === 1 ? 'payment' : 'payments'}
+                </p>
+              </div>
+              <p className="text-[12px] text-muted-taupe leading-snug">
+                Up to ₹1,000 to a payee in all, to people and shops Wall-ette can't name. They already count as spending; file them as Other spending at once, or sort any of them.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={fileSmall}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-sage text-white px-4 py-2 text-[12px] font-semibold shadow-soft active:scale-95 transition-transform"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">done_all</span>
+                  File all {small.length} as Other spending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggle('small')}
+                  aria-expanded={open.has('small')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-premium-charcoal/[0.08] text-premium-charcoal px-4 py-2 text-[12px] font-semibold active:scale-95 transition-transform"
+                >
+                  {open.has('small') ? 'Hide them' : 'Show them'}
+                </button>
+              </div>
+              {open.has('small') && <ul className="space-y-3 mt-4">{small.map(card)}</ul>}
+            </section>
+          )}
         </div>
       ) : (
         <>
@@ -127,6 +219,17 @@ const ReviewPayees: React.FC<ReviewPayeesProps> = ({ onlyIds, first = 6, aged = 
           </ul>
           {more('all', payees.length)}
         </>
+      )}
+      {picking && (
+        <CategoryPicker
+          title={`What were the payments to ${picking}?`}
+          business={business}
+          heads={['expense', 'transfer']}
+          start="expense"
+          items={{ transfer: kinds }}
+          onPick={id => pickFor(picking, id)}
+          onClose={() => setPicking(null)}
+        />
       )}
     </div>
   );

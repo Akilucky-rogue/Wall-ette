@@ -16,9 +16,10 @@
 //
 // No React or Firebase imports, so the check scripts run it in Node.
 
-import { Transaction, TransactionType, type PayeeKind } from '../types';
+import { Transaction, TransactionType, categoryHead, type PayeeKind } from '../types';
 import { INVESTMENT_PLATFORM } from './categorize';
 import { matchText, payeeName, suggestPayees, type FlowInfo, type PayeeSuggestion } from './spend';
+import { categoryFromName, paysAShop } from './merchantHints';
 
 export const TO_REVIEW = 'To review';
 
@@ -38,8 +39,28 @@ const TRANSFER_CATEGORIES = new Set(['Transfer Out', 'Transfer In', TO_REVIEW]);
 export function shownCategory(t: Transaction, info: FlowInfo): string {
   if (!TRANSFER_CATEGORIES.has(t.category)) return t.category;
   const out = t.type === TransactionType.EXPENSE;
-  if (out && info.rule?.kind === 'counts' && info.rule.category) return info.rule.category;
-  if (out && !info.rule && info.flow === 'spend' && payeeName(t.merchant)) return TO_REVIEW;
+  // A payee sorted as counting, with a category: money out shows under it
+  // (a landlord's payments as Rent); money in shows under it when it's an
+  // income category, so money back from a restaurant never reads as Dining
+  // income (from the 3 Dec 2026 review, when Review got the picker).
+  if (info.rule?.kind === 'counts' && info.rule.category) {
+    const income = categoryHead(info.rule.category) === 'income';
+    if (out ? !income : income) return info.rule.category;
+  }
+  // Money in from a payee marked as your pay reads as Salary.
+  if (!out && info.rule?.kind === 'salary') return 'Salary';
+  if (out && !info.rule && info.flow === 'spend') {
+    const payee = payeeName(t.merchant);
+    if (payee) {
+      // A shop (its name says what it sells, or its UPI ID is a shop's QR or
+      // a gateway's merchant): spending under what it sells, or Other, and
+      // nothing to review (services/merchantHints.ts).
+      const sells = categoryFromName(payee);
+      if (sells) return sells;
+      if (paysAShop(t.merchant)) return 'Other';
+      return TO_REVIEW;
+    }
+  }
   return t.category === TO_REVIEW ? (out ? 'Transfer Out' : 'Transfer In') : t.category;
 }
 
@@ -112,7 +133,7 @@ const BUSINESS_WORDS = /\b(ltd|limited|pvt|private|llp|inc|corp|corporation|co|c
  * What a payee most likely was, from its name alone, or null when the name
  * says nothing. A guess to tap, never applied without the tap.
  */
-export function suggestChoice(name: string): ReviewChoiceId | null {
+export function suggestChoice(name: string, paid?: { out: number; count: number }): ReviewChoiceId | null {
   const text = name.toLowerCase();
   if (INVESTMENT_PLATFORM.test(text) || INVESTMENT_WORDS.test(text)) return 'investment';
   if (LOAN_WORDS.test(text)) return 'loan';
@@ -120,7 +141,12 @@ export function suggestChoice(name: string): ReviewChoiceId | null {
   if (SOFTWARE_WORDS.test(text)) return 'software';
   // A person: two to four words of letters, none a business word.
   const words = matchText(name).split(' ').filter(Boolean);
-  if (words.length >= 2 && words.length <= 4 && words.every(w => /^[a-z]+$/.test(w)) && !BUSINESS_WORDS.test(words.join(' '))) return 'family';
+  if (words.length >= 2 && words.length <= 4 && words.every(w => /^[a-z]+$/.test(w)) && !BUSINESS_WORDS.test(words.join(' '))) {
+    // A person paid small sums (under ₹2,000 a time) is more likely a
+    // vendor, a driver or a shop's own UPI than family (3 Dec 2026 review).
+    if (paid && paid.count > 0 && paid.out / paid.count < 2000) return 'spend';
+    return 'family';
+  }
   return null;
 }
 
@@ -141,7 +167,7 @@ export function reviewPayees(
   const list = onlyIds ? transactionsOfPayeesIn(transactions, onlyIds) : transactions;
   return suggestPayees(list, flowOf, 0)
     .filter(p => p.out > 0)
-    .map(p => ({ ...p, suggestion: suggestChoice(p.name) }));
+    .map(p => ({ ...p, suggestion: suggestChoice(p.name, p) }));
 }
 
 // Every payment to a payee that has at least one payment among `ids`, so a

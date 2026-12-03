@@ -72,7 +72,7 @@ eq('age: labels, oldest first', R.AGES.map(a => R.AGE_LABELS[a]), ['Older', '1â€
   const raw = [
     out('2026-08-14', 3000, 'UPI/DR/612300000001/SAMPLE TUTOR/YESB/t@ybl/UPI'),
     out('2026-11-14', 3000, 'UPI/DR/612300000002/SAMPLE TUTOR/YESB/t@ybl/UPI'),
-    out('2026-10-20', 900, 'UPI/DR/612300000003/CORNER DAIRY/YESB/d@ybl/UPI'),
+    out('2026-10-20', 900, 'UPI/DR/612300000003/CORNER SHAH/YESB/d@ybl/UPI'),
     out('2026-11-03', 15000, 'UPI/DR/612300000004/SUNRISE CHS/YESB/s@ybl/UPI'),
     out('2026-12-01', 250, 'UPI/DR/612300000005/TEA POINT/YESB/c@ybl/UPI'),
     out('2026-12-01', 400, 'UPI/DR/612300000006/MR SAMPLE PERSON/YESB/p@ybl/UPI'),
@@ -81,7 +81,7 @@ eq('age: labels, oldest first', R.AGES.map(a => R.AGE_LABELS[a]), ['Older', '1â€
   const shown = R.withShownCategories(raw, flowOf);
   const groups = R.agedReview(shown, flowOf, TODAY);
   eq('aged: oldest group first, each payee by its oldest payment', groups.map(g => [g.age, g.payees.map(p => p.name)]),
-    [['older', ['SAMPLE TUTOR']], ['recent', ['SUNRISE CHS', 'CORNER DAIRY']], ['month', ['MR SAMPLE PERSON', 'TEA POINT']]]);
+    [['older', ['SAMPLE TUTOR']], ['recent', ['SUNRISE CHS', 'CORNER SHAH']], ['month', ['MR SAMPLE PERSON', 'TEA POINT']]]);
   eq('aged: the money at stake in each, and its payments', groups.map(g => [g.amount, g.count]), [[6000, 2], [15900, 2], [650, 2]]);
   const sorted = R.flowClassifier([{ id: 'r', match: 'sample tutor', kind: 'counts', category: 'Education' }]);
   eq('aged: a payee sorted leaves its group, and an empty group goes',
@@ -133,7 +133,7 @@ eq('age: labels, oldest first', R.AGES.map(a => R.AGE_LABELS[a]), ['Older', '1â€
     out('2026-11-12', 15000, 'NEFT/DR/HDFC000000002/SAMPLE OWNER/HDFC0000001', { id: 'c' }),
     out('2026-11-20', 5000, 'UPI/DR/612300000021/SAMPLE OWNER/YESB/a@ybl/UPI', { id: 'd' }),
     inc('2026-11-25', 2000, 'UPI/CR/612300000022/SAMPLE OWNER/YESB/a@ybl/UPI', { id: 'e' }),
-    out('2026-11-26', 900, 'UPI/DR/612300000023/CORNER DAIRY/YESB/d@ybl/UPI', { id: 'f' }),
+    out('2026-11-26', 900, 'UPI/DR/612300000023/CORNER SHAH/YESB/d@ybl/UPI', { id: 'f' }),
   ];
   const own = new Map([['a', 'b'], ['b', 'a']]);
   const flowOf = R.flowClassifier(rules, new Set(), { ownPairs: own });

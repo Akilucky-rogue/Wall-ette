@@ -1,11 +1,13 @@
-import React from 'react';
-import { TransactionType, categoryOptions } from '../../types';
-import styles from '../ImportStatement.module.css';
+import React, { useState } from 'react';
+import { TransactionType, categoryHead } from '../../types';
+import CategoryPicker from '../CategoryPicker';
+import { categoryIcon } from '../../utils/categoryIcon';
 import type { ImportModel } from './useImport';
 import { useProfiles } from '../../context/ProfilesContext';
 
 /** Changing one row before it's imported: payee, amount, direction, category and day. */
 const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
+    const [picker, setPicker] = useState(false);
   // A business's wallet offers its own categories first (from 1.13.0).
   const business = useProfiles().activeProfile?.type === 'business';
   const { cancelEdit, editingTx, saveEdit, setEditingTx } = m;
@@ -75,20 +77,29 @@ const EditRow: React.FC<{ m: ImportModel }> = ({ m }) => {
                 </div>
             </div>
 
-            {/* Category Dropdown */}
+            {/* Category: the picker, Income, Expense and Transfer, A to Z, with search (3 Dec 2026 review) */}
             <div className="mb-4">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-taupe mb-2">Category</label>
-                                                <select
-                                                        value={editingTx.category}
-                                                        onChange={e => setEditingTx({...editingTx, category: e.target.value})}
-                                                        className={styles.categorySelect}
-                                                        title="Category"
-                                                        aria-label="Category"
-                                                >
-                    {categoryOptions(editingTx.category, business).map(cat => (
-                        <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                </select>
+                <span id="row-category-label" className="block text-[10px] font-bold uppercase tracking-wider text-muted-taupe mb-2">Category</span>
+                <button
+                    type="button"
+                    onClick={() => setPicker(true)}
+                    aria-labelledby="row-category-label"
+                    aria-describedby="row-category-value"
+                    className="w-full flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-premium-charcoal/[0.08] bg-white text-left text-[14px] text-premium-charcoal focus:outline-none focus:ring-2 focus:ring-sage/30"
+                >
+                    <span className="material-symbols-outlined text-[18px] text-sage" aria-hidden="true">{categoryIcon(editingTx.category)}</span>
+                    <span id="row-category-value" className="flex-1 min-w-0 truncate">{editingTx.category || 'Choose a category'}</span>
+                    <span className="material-symbols-outlined text-[20px] text-muted-taupe" aria-hidden="true">expand_more</span>
+                </button>
+                {picker && (
+                    <CategoryPicker
+                        value={editingTx.category}
+                        business={business}
+                        start={categoryHead(editingTx.category)}
+                        onPick={cat => { setEditingTx({ ...editingTx, category: cat }); setPicker(false); }}
+                        onClose={() => setPicker(false)}
+                    />
+                )}
             </div>
 
             {/* Date */}

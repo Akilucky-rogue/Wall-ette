@@ -247,6 +247,7 @@ interface WalletContextType {
    * may name the category its payments show under.
    */
   savePayeeRule: (match: string, kind: PayeeKind, category?: string) => void;
+  savePayeeRules: (list: readonly { match: string; kind: PayeeKind; category?: string }[]) => void;
   deletePayeeRule: (id: string) => void;
   getBalance: () => number;
   getMonthlyIncome: () => number;
@@ -1480,6 +1481,26 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
         : [...payeeRules, withCategory({ id, match: match.trim(), kind })]);
   }, [payeeRules, persistPayeeRules]);
 
+  /**
+   * Several payees at once, in one save (Review's "Small payments", from the
+   * 3 Dec 2026 review): each as savePayeeRule would, the last word winning.
+   */
+  const savePayeeRules = useCallback((list: readonly { match: string; kind: PayeeKind; category?: string }[]) => {
+    let next = payeeRules;
+    for (const { match, kind, category } of list) {
+      const key = matchText(match);
+      if (key.length < MIN_MATCH) continue;
+      const same = next.find(r => matchText(r.match) === key);
+      const id = `rule-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
+      const withCategory = (rule: PayeeRule): PayeeRule => {
+        const { category: _old, ...rest } = rule;
+        return kind === 'counts' && category && RULE_CATEGORIES.has(category) ? { ...rest, kind, category } : { ...rest, kind };
+      };
+      next = same ? next.map(r => (r === same ? withCategory(r) : r)) : [...next, withCategory({ id, match: match.trim(), kind })];
+    }
+    if (next !== payeeRules) persistPayeeRules(next);
+  }, [payeeRules, persistPayeeRules]);
+
   const deletePayeeRule = useCallback((id: string) => {
     persistPayeeRules(payeeRules.filter(r => r.id !== id));
   }, [payeeRules, persistPayeeRules]);
@@ -1559,6 +1580,7 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       importTransactions,
       restoreSettings,
       savePayeeRule,
+      savePayeeRules,
       deletePayeeRule,
       openingBalance: walletOpening,
       unassignedOpening: openingBalance,

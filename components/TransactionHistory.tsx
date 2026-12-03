@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { AppScreen, Transaction, TransactionType, categoryOptions } from '../types';
+import { AppScreen, Transaction, TransactionType, categoryHead } from '../types';
+import CategoryPicker from './CategoryPicker';
+import { categoryIcon } from '../utils/categoryIcon';
 import { useWallet } from '../context/WalletContext';
 import { getSymbol, inputDigits, toBase, toShown } from '../utils/currencyUtils';
 import { addDays, byNewest, isDay, localDay, parseDay, toDay } from '../utils/dates';
@@ -153,6 +155,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
 
   // Edit Transaction State
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  // The category picker over the edit sheet.
+  const [catPicker, setCatPicker] = useState(false);
   const [editForm, setEditForm] = useState({
     merchant: '',
     amount: '',
@@ -1281,18 +1285,28 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
 
                     {/* Category */}
                     <div className="mb-4">
-                        <label className="text-[11px] text-muted-taupe font-bold uppercase tracking-wider mb-2 block">Category</label>
-                        <select
-                            value={editForm.category}
-                            onChange={(e) => setEditForm(prev => ({ ...prev, category: e.target.value }))}
-                            className="w-full px-4 py-3 rounded-2xl border border-premium-charcoal/[0.08] bg-white text-[14px] text-premium-charcoal focus:outline-none focus:ring-2 focus:ring-sage/30 appearance-none cursor-pointer"
-                            title="Category"
-                            aria-label="Category"
-                          >
-                            {categoryOptions(editForm.category, business).map(cat => (
-                                <option key={cat} value={cat}>{cat}</option>
-                            ))}
-                        </select>
+                        <span id="edit-category-label" className="text-[11px] text-muted-taupe font-bold uppercase tracking-wider mb-2 block">Category</span>
+                        {/* The picker: Income, Expense and Transfer, A to Z, with search (3 Dec 2026 review) */}
+                        <button
+                            type="button"
+                            onClick={() => setCatPicker(true)}
+                            aria-labelledby="edit-category-label"
+                            aria-describedby="edit-category-value"
+                            className="w-full flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-premium-charcoal/[0.08] bg-white text-left text-[14px] text-premium-charcoal focus:outline-none focus:ring-2 focus:ring-sage/30"
+                        >
+                            <span className="material-symbols-outlined text-[18px] text-sage" aria-hidden="true">{categoryIcon(editForm.category)}</span>
+                            <span id="edit-category-value" className="flex-1 min-w-0 truncate">{editForm.category || 'Choose a category'}</span>
+                            <span className="material-symbols-outlined text-[20px] text-muted-taupe" aria-hidden="true">expand_more</span>
+                        </button>
+                        {catPicker && (
+                            <CategoryPicker
+                                value={editForm.category}
+                                business={business}
+                                start={categoryHead(editForm.category)}
+                                onPick={cat => { setEditForm(prev => ({ ...prev, category: cat })); setCatPicker(false); }}
+                                onClose={() => setCatPicker(false)}
+                            />
+                        )}
                     </div>
 
                     {/* Account: for entries typed in or read from an app */}

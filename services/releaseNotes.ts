@@ -39,6 +39,28 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 30,
+    version: '1.15.0',
+    items: [
+      // Android: Play's notes fit 500 characters, so its lines are shorter.
+      { text: 'Vault: Entries, Cash flow, Budget, Net worth and Review, from one set of books, with statements to print.', only: ['android'] },
+      { text: 'Budgets by group, with limits, fixed bills and alerts; your savings goal and daily limit are in Budget.', only: ['android'] },
+      { text: 'Import reads card and loan statements, interest certificates, your CAS and your AIS.', only: ['android'] },
+      { text: 'Funds and shares at their latest prices, and your net worth over 12 months.', only: ['android'] },
+      { text: "Vault shows your family's statements, or a sharer's. Story is in Pulse.", only: ['android'] },
+      { text: 'Account is grouped: Your data, Settings, Help.', only: ['android'] },
+      { text: 'Vault is now Entries, Cash flow, Budget, Net worth and Review, all from one set of books. A month closes once your statements cover it, and the Cash Flow, Budget and Net Worth statements print or save as PDF.', only: ['ios', 'web'] },
+      { text: 'Budgets work by group, with category limits if you want them, fixed bills marked Paid or Due, alerts and suggestions for next month. Your savings goal and daily limit are now in Vault › Budget.', only: ['ios', 'web'] },
+      { text: 'Import reads credit card statements (HDFC Bank, ICICI Bank, SBI Card, Axis Bank), loan statements and interest certificates, your CAS (CAMS, KFintech, NSDL, CDSL) and your AIS.', only: ['ios', 'web'] },
+      { text: 'Accounts lists your cards, wallets, investments, deposits, loans and the things you own, and Cash can be counted.', only: ['ios', 'web'] },
+      { text: 'Funds and shares are valued at their latest prices, and Net worth shows the last 12 months.', only: ['ios'] },
+      { text: 'Funds are valued at their latest NAV, and Net worth shows the last 12 months. Shares are priced in the Android and iPhone apps.', only: ['web'] },
+      { text: "In a family, Vault shows the household's statements, with money moved between you taken out. Your net worth joins the household's only if you turn it on.", only: ['ios', 'web'] },
+      { text: 'When someone shares with you, Vault shows their statements; at Every entry, their tax pack comes from their books.', only: ['ios', 'web'] },
+      { text: "Account is grouped into Your data, Settings and Help, with Clear all history and Delete account at the end. Story is now one of Pulse's pages.", only: ['ios', 'web'] },
+    ],
+  },
+  {
     versionCode: 29,
     version: '1.14.1',
     items: [

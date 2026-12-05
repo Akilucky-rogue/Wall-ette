@@ -258,7 +258,7 @@ parent's consent. Target audience stays 18 and over (the Children row in
 
 ## 5k. 1.15.0: the ledger and Vault's reports
 
-versionCode 30, versionName 1.15.0 (the owner's go for the number). Every
+versionCode 30, versionName 1.15.0 (set 5 Dec 2026). Every
 entry is booked in one set of books, and Vault shows Entries, Cash flow,
 Budget, Net worth and Review. Import reads card statements, lenders'
 statements and interest certificates, a CAS and the AIS (on the device; only
@@ -275,10 +275,10 @@ the numbers are kept). What the person decides is kept per wallet in
 | Permissions | None new: no change to the manifest. The price files come over the internet like the rest. |
 | Financial features | Unchanged: record-keeping. Prices and the tax pack are shown for the person's own records; no advice, trading, payments or lending. |
 
-Release notes: services/releaseNotes.ts 1.15.0, written when the version is
-set (Android's lines, 484 of 500 characters, are in the project doc
-"Release 1.15.0"). The iPhone's longer notes go in TestFlight's What to
-Test, and later in the App Store's What's New.
+Release notes: services/releaseNotes.ts's 1.15.0 entry
+(`node scripts/check-app-updates.mjs` prints each app's lines; Android's are
+489 of Play's 500 characters). The iPhone's go in TestFlight's What to Test,
+and later in the App Store's What's New.
 
 Deploy before the apps go out (the owner's go each, 2 Dec rule):
 `npx firebase-tools deploy --only firestore:rules,functions --project

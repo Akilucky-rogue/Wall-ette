@@ -15,7 +15,7 @@
  *   - an import reminder appears once the newest entry is a month old, and
  *     last month's savings goal only once that month is complete
  *   - once paid plans are on: the free month's reminder from day 25 with the
- *     first charge, a payment Google Play couldn't take, a plan that won't
+ *     first charge, a payment the store couldn't take, a plan that won't
  *     renew; nothing without a plan or after it ends
  *   - seen, dismissed and old records: "New", "Earlier", pruning, and a
  *     storage key that sign-out removes
@@ -270,6 +270,11 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   const pay = build_({ plan: plan(-1, { trial: false, state: 'grace' }) })[0];
   eq('plan: a payment Play couldn\'t take', [pay?.title, pay?.tone, pay?.icon], ["Google Play couldn't take your payment", 'alert', 'credit_card_off']);
   eq('plan: account hold too', build_({ plan: plan(-3, { trial: false, state: 'on-hold' }) })[0]?.id.startsWith('plan-payment:'), true);
+  eq('plan: an App Store free month names Apple and its 24 hours', build_({ plan: plan(6, { source: 'apple' }) })[0]?.body,
+    'The App Store then charges ₹49 for Essential monthly. To pay nothing, cancel in Settings → your name → Subscriptions, at least 24 hours before then.');
+  const applePay = build_({ plan: plan(-1, { trial: false, state: 'grace', source: 'apple' }) })[0];
+  eq('plan: a payment the App Store couldn\'t take', [applePay?.title, applePay?.body], ["The App Store couldn't take your payment",
+    'Update your payment method on your Apple Account (Settings → your name → Payment and Shipping) to keep Essential. Your records stay either way.']);
 }
 
 // ── Seen, dismissed, pruned ────────────────────────────────────────────────

@@ -40,8 +40,8 @@ import { crashReportsOn, crashReportsSupported, setCrashReports } from '../../se
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../../utils/theme';
 import { takeSection } from '../../utils/screenSection';
 import { PREVIEWS, setPreview, usePlan, type Preview } from '../../services/plan';
-import { opens } from '../../services/planRules';
-import { billingSupported, manageSubscription } from '../../services/billing';
+import { opens, STORE_NAME, storeOf } from '../../services/planRules';
+import { billingStore, manageSubscription } from '../../services/billing';
 import { useBackHandler } from '../../utils/backStack';
 import {
   currentAlerts, loadShown, markShown, phoneNotificationsOn, saveShown, setPhoneNotificationsOn, subscribePhoneSwitch,
@@ -500,6 +500,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     ? 'Matches your phone'
     : `${themeSwatches().find(s => s.id === themeMode)?.name ?? 'Sage'} theme`;
   const plan = usePlan();
+  const billedBy = storeOf(plan.entitlement);
   const chevron = <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>;
   const external = <span className="material-symbols-outlined text-muted-taupe/60 text-[18px]" aria-hidden="true">open_in_new</span>;
 
@@ -1010,12 +1011,12 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 </button>
               </div>
             )}
-            {plan.entitlement?.source === 'play' && (
+            {billedBy && (
               <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
-                Deleting your account doesn't cancel your plan. It keeps renewing in Google Play until you cancel it there.
-                {billingSupported() && (
+                Deleting your account doesn't cancel your plan. It keeps renewing with {STORE_NAME[billedBy]} until you cancel it {billedBy === 'apple' ? 'in Settings → your name → Subscriptions' : 'there'}.
+                {billingStore() === billedBy && (
                   <button onClick={() => { void manageSubscription(); }} className="block mt-1.5 font-semibold text-sage">
-                    Open Google Play subscriptions
+                    {billedBy === 'apple' ? 'Open your subscriptions' : 'Open Google Play subscriptions'}
                   </button>
                 )}
               </div>

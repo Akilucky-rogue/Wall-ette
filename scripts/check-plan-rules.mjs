@@ -3,7 +3,8 @@
  * Firestore rules for the paid plans (firestore.rules, PLANS): a member reads
  * their own plan, its grants, their invite record and whether they're a plan
  * tester, and nobody else's; nothing about a plan can be written from the
- * app; codes, purchase tokens, student checks and mail are server only.
+ * app; codes, purchase tokens, App Store transactions, config/apple,
+ * student checks and mail are server only.
  *
  * Needs the Firestore emulator:
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-plan-rules.mjs"
@@ -52,6 +53,8 @@ await seed('entitlements/u2', { plan: 'essential', source: 'play' });
 await seed('referrals/u1', { code: 'W7KQ2M9P' });
 await seed('codes/W7KQ2M9P', { kind: 'referral', owner: 'u1' });
 await seed('playTokens/abc', { uid: 'u1' });
+await seed('appleTransactions/2000000100', { uid: 'u1', environment: 'Sandbox' });
+await seed('config/apple', { appAppleId: 6700000001, keyId: 'ABC123DEFG' });
 await seed('studentChecks/u1', { tries: 0 });
 await seed('planTesters/u1', { addedAt: '2026-11-28T00:00:00Z' });
 
@@ -80,6 +83,10 @@ try {
   await refused('reading a code', F.getDoc(doc('codes/W7KQ2M9P')));
   await refused('making a code', F.setDoc(doc('codes/FREEPLUS1'), { kind: 'gift', plan: 'plus', months: 120 }));
   await refused('reading purchase tokens', F.getDoc(doc('playTokens/abc')));
+  await refused('reading your App Store subscription record', F.getDoc(doc('appleTransactions/2000000100')));
+  await refused('claiming an App Store subscription', F.setDoc(doc('appleTransactions/2000000999'), { uid: 'u1' }));
+  await refused('reading config/apple', F.getDoc(doc('config/apple')));
+  await refused('adding an App Store grant', F.setDoc(doc('entitlements/u1/grants/apple'), { plan: 'plus', open: true }));
   await refused('reading your student check', F.getDoc(doc('studentChecks/u1')));
   await refused('sending mail', F.addDoc(F.collection(me.db, 'mail'), { to: 'anyone@example.com' }));
   await refused('switching paid plans on', F.updateDoc(doc('config/app'), { plansLive: true }));

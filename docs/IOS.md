@@ -31,8 +31,12 @@ in the project doc "Plan iPhone launch".
 - **Payments from your apps:** Android only. iPhones don't let apps read other
   apps' notifications or messages. Account → Your data still lists it, saying
   so; onboarding doesn't offer it.
-- **Share to Wall-ette and Google Play billing:** Android only (they were
-  already gated on Android).
+- **Share to Wall-ette:** Android only (it was already gated on Android).
+- **Paid plans** (from 1.15.1): bought through the App Store (StoreKit 2,
+  `@capgo/native-purchases`), not Google Play; see "App Store
+  subscriptions" below. Redeeming codes and student access aren't in the
+  iPhone app (Apple's guideline 3.1.1: only in-app purchase may open paid
+  features); a plan got that way on Android or the web works on iPhone.
 - **Updates** (from 1.13.0): iPhones have no in-app update, so the app asks
   Apple's lookup (`itunes.apple.com/lookup?bundleId=com.wallette.app&country=in`,
   through native HTTP) which version the App Store lists in India: at
@@ -319,6 +323,141 @@ in again; the lock screen and two-factor sign-in with Apple; Google on iPhone;
 an email that already has an account ("Sign in the way you did before");
 deleting a test account made with Apple, then iPhone Settings → your name →
 Sign in with Apple should no longer list Wall·ette.
+
+## App Store subscriptions (from 1.15.1)
+
+Essential and Plus, monthly and yearly, as four auto-renewable subscriptions
+in **one subscription group**, so Apple moves a member between them instead
+of selling a second subscription. The same plans, prices and free month as
+Google Play (docs/PLAY_SUBMISSION.md, 5c); a plan works on every device the
+member signs in to, whichever store bills it.
+
+**How it works**
+- The app (`services/billing.ts`): StoreKit's products `essential_monthly`,
+  `essential_yearly`, `plus_monthly`, `plus_yearly`; the free month shows
+  only while StoreKit says the Apple Account can still have it. A purchase
+  carries an `appAccountToken` (a UUID made from the uid's SHA-256, never
+  the uid), goes to `verifyApplePurchase` as StoreKit's signed transaction
+  (JWS), and is finished only after the server has checked it. Restore
+  purchases syncs with the App Store first (it may ask for the Apple
+  Account password); the quiet check at start-up never does. Renewals and
+  purchases made outside the app (Settings, Ask to Buy, offer codes) arrive
+  as StoreKit updates and go the same way.
+- The server (`functions/src/apple.ts`, `appleVerify.ts`, `index.ts`):
+  every transaction, renewal info and notification is checked with Apple's
+  App Store Server Library back to Apple Root CA - G3
+  (`functions/certs/AppleRootCA-G3.cer`), for bundle id `com.wallette.app`,
+  with Apple's online revocation check. Sandbox (TestFlight, App Review,
+  sandbox testers) is accepted and marked as a test; Production also needs
+  the app's Apple ID (`config/apple.appAppleId`).
+  `appleTransactions/{originalTransactionId}` keeps the newest transaction
+  and renewal info of each subscription and whose it is; the member's
+  `apple` grant (`entitlements/{uid}/grants/apple`) comes from them.
+  Ownership: bought with this member's account id, it's theirs (the last
+  Wall·ette account to buy on an Apple Account takes its one subscription);
+  bought with another's, it isn't; bought without one, the first to claim it.
+- `appleNotifications`: App Store Server Notifications, version 2
+  (renewals, changes, renewal turned off or on, billing problems and grace,
+  lapses, refunds). Answers 400 to what can never pass the check, 503 to
+  what might later (Apple sends it again for days).
+- With the In-App Purchase key (optional, secret `APPLE_IAP_KEY`):
+  `refreshPlan` reads an App Store subscription again when its end date has
+  passed, and a referral month extends the App Store subscription by a
+  month (Apple's renewal-date extension, at most twice a year), as Play's
+  deferral does. Without the key a referral month comes as a grant, and the
+  app sends its own signed transactions when a plan looks ended.
+- Moving between plans: the group is ranked Plus yearly, Plus monthly,
+  Essential yearly, Essential monthly. Apple then moves up (or to yearly)
+  at once, refunding the unused part, and down at the next renewal, which
+  matches `changeOf`. The app blocks Plus → Essential in the first year;
+  Settings on the iPhone doesn't, and the server records whatever Apple says.
+- A plan billed by Google Play isn't bought again on iPhone (and an App
+  Store plan isn't on Android): the sheet says where to change it.
+- Apple's required wording (guideline 3.1.2): the sheet shows each plan's
+  name, period and price, the renewal terms (charged to the Apple Account,
+  renews unless cancelled at least 24 hours before the period ends, where
+  to cancel) and links to the Terms of Use and the privacy policy.
+
+**App Store Connect (owner, in SERNET's account)**
+1. Business → **Agreements**: the Paid Apps agreement active, with bank
+   account and tax forms (SERNET is already a seller; check its status).
+2. **App Store Small Business Program** (developer.apple.com/app-store/small-business-program):
+   enroll as the Account Holder after the agreement; 15% instead of 30%.
+   Apple adjusts proceeds 15 days after the end of the fiscal month in which
+   it approves the enrollment, so enroll before the first sale.
+3. Wall-ette → Monetization → **Subscriptions** → Create subscription group,
+   reference name `Wall·ette plans`; group display name `Wall·ette`
+   (App Store localization, English (U.K.) or the primary language).
+4. In the group, four subscriptions (product ids can never be reused, so
+   type them exactly):
+
+   | Level | Reference name | Product ID | Duration | Price (India) |
+   |---|---|---|---|---|
+   | 1 | Plus yearly | `plus_yearly` | 1 year | ₹899 |
+   | 2 | Plus monthly | `plus_monthly` | 1 month | ₹99 |
+   | 3 | Essential yearly | `essential_yearly` | 1 year | ₹449 |
+   | 4 | Essential monthly | `essential_monthly` | 1 month | ₹49 |
+
+   Each: availability India only (as the app), Family Sharing **off**, a
+   localization (display name "Plus, yearly" and so on, description as
+   wall-ette.com/pricing), and a review screenshot of the plans sheet with
+   review notes ("Account → Membership → See plans"). Prices are settled
+   just before production; if Apple has no price point at exactly that
+   amount, pick the nearest and the app shows Apple's price.
+5. On each subscription: **Introductory offer** → Free, 1 month, India,
+   new subscribers (Apple allows one introductory offer per group per
+   Apple Account, like Play's "never had any subscription").
+6. Billing grace period: Subscriptions → Billing Grace Period → **16 days**
+   (3, 16 or 28 can be chosen; all renewals; production and sandbox), so a
+   failed payment doesn't end the plan at once. Play's grace period stays on
+   too (5c).
+7. App Information → **App Store Server Notifications**: Production and
+   Sandbox URL `https://us-central1-wall-e-7a113.cloudfunctions.net/appleNotifications`
+   (or the URL `firebase deploy` prints for appleNotifications), **Version 2**.
+   The first sandbox purchase on TestFlight then shows in the function's
+   logs; a TEST notification (App Store Server API, "Request a Test
+   Notification", with the key) logs "App Store test notification received".
+8. App Information → General: copy the **Apple ID** (a 10-digit number) for
+   `config/apple.appAppleId`.
+9. Optional, for refresh and referral months: Users and Access →
+   Integrations → **In-App Purchase** → generate a key; download
+   `AuthKey_<KEY ID>.p8` (once only) and note the key id and the issuer id.
+10. **App Privacy**: add Purchases → Purchase History, linked to the
+    person, App Functionality (Play's Data safety already plans "Purchase
+    history").
+11. The version that first offers the subscriptions: on its page,
+    "In-App Purchases and Subscriptions" → add all four (Apple reviews the
+    first subscriptions only with an app version). Review notes: "Paid plans
+    are on for the demo account: Account → Membership → See plans; purchases
+    in review use the sandbox." The description gets a line: "Terms of Use:
+    https://wall-ette.com/terms".
+
+**Firebase (owner)**
+1. `config/apple` in Firestore (server only; the rules give the app no
+   access): `appAppleId` (number), and with the key `keyId` and `issuerId`
+   (strings). In the console (Firestore → config → Add document → `apple`)
+   or `node scripts/plans-admin.mjs apple --app-id <Apple ID> [--key-id <id> --issuer-id <id>]`.
+2. The key, if made: `firebase functions:secrets:set APPLE_IAP_KEY --data-file AuthKey_<KEY ID>.p8`,
+   then deploy the functions (a secret's new value reaches the functions at
+   the next deploy). `refreshPlan` and `referralRewards` declare it, so a
+   deploy asks for it until it's set: without a key yet, set it to the word
+   `none` and the App Store parts that need it stay off.
+3. Deploy `functions` (verifyApplePurchase, appleNotifications, and the
+   changed refreshPlan, referralRewards and forgetPlan).
+
+**Testing (TestFlight uses the sandbox: nothing is charged)**
+- `node scripts/plans-admin.mjs tester <email>` for the TestFlight testers
+  and the App Review demo account, so they see plans before `plansLive`.
+- On the TestFlight build: buy Essential monthly (the free month, then
+  renewals every few minutes in the sandbox), move up to Plus (at once),
+  down to Essential (at renewal), turn renewal off in Settings, Restore
+  purchases on a second iPhone or after reinstalling, and buy on a second
+  Wall·ette account on the same Apple Account (it takes the subscription).
+- Sandbox subscriptions renew a few times quickly and then stop; the plan
+  then ends, as it would.
+- Checks without Apple: `node scripts/check-apple-server.mjs` (the server's
+  rules and signatures, with a made-up certificate chain) and
+  `node scripts/check-billing.mjs` (the app's side).
 
 ## Before the App Store (later steps)
 

@@ -25,7 +25,10 @@ export interface PlaySubscription {
   }> | null;
 }
 
-export type GrantSource = 'play' | 'web' | 'gift' | 'student' | 'reward' | 'early';
+export type GrantSource = 'play' | 'apple' | 'web' | 'gift' | 'student' | 'reward' | 'early';
+/** Paid through a store or the web: the state comes from what was last read there. */
+export const PAID_SOURCES: readonly GrantSource[] = ['play', 'apple', 'web'];
+export const isPaidSource = (s: GrantSource): boolean => PAID_SOURCES.includes(s);
 export type GrantState = 'active' | 'grace' | 'on-hold' | 'paused' | 'canceled' | 'expired' | 'pending' | 'unknown';
 
 /** One source of a plan: entitlements/{uid}/grants/{source}. */
@@ -42,7 +45,7 @@ export interface Grant {
   autoRenewing: boolean;
   /** When this membership started. */
   startedAt: string | null;
-  /** Play: when its first paid period was first seen (after any free month). */
+  /** Play and the App Store: when its first paid period was first seen (after any free month). */
   firstPaidAt?: string | null;
   /** A move down or to monthly waiting for the renewal. */
   pendingChange: { plan: PlanId; cycle: Cycle | null } | null;

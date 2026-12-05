@@ -1,6 +1,6 @@
 /**
  * Essential and Plus, as wall-ette.com sells them (site/src/lib/plans.ts and
- * programs.ts): the products in Google Play, what each plan opens,
+ * programs.ts): the products in Google Play and the App Store, what each plan opens,
  * Essential's limits, and how a member moves between plans. Paid plans stay
  * switched off (config/app.plansLive) until the production release.
  *
@@ -27,9 +27,54 @@ export function planOfBasePlan(id: string | null | undefined): { plan: PlanId; c
   return m ? { plan: m[1] as PlanId, cycle: m[2] as Cycle } : null;
 }
 
+// ── The App Store ────────────────────────────────────────────────────────────
+
+/**
+ * One auto-renewable subscription per plan and period, all four in one
+ * subscription group ranked Plus yearly, Plus monthly, Essential yearly,
+ * Essential monthly, so Apple moves a member between them as changeOf says:
+ * up (or to yearly) now, down at the renewal. Apple never reuses an id.
+ */
+export const APPLE_PRODUCTS: Readonly<Record<PlanId, Readonly<Record<Cycle, string>>>> = {
+  essential: { monthly: 'essential_monthly', yearly: 'essential_yearly' },
+  plus: { monthly: 'plus_monthly', yearly: 'plus_yearly' },
+};
+export const appleProductId = (plan: PlanId, cycle: Cycle): string => APPLE_PRODUCTS[plan][cycle];
+
+/** The plan and period of an App Store product id; null for anything else. */
+export function planOfAppleProduct(id: string | null | undefined): { plan: PlanId; cycle: Cycle } | null {
+  const m = /^(essential|plus)_(monthly|yearly)$/.exec(id ?? '');
+  return m ? { plan: m[1] as PlanId, cycle: m[2] as Cycle } : null;
+}
+
+/** Where a paid plan is billed, and so where it's changed or cancelled. */
+export type Store = 'play' | 'apple';
+export const STORE_NAME: Readonly<Record<Store, string>> = { play: 'Google Play', apple: 'the App Store' };
+
+/** The store a member's plan is billed through; null for gifts, student access and the like. */
+export const storeOf = (e: { plan: PlanId | null; source: GrantSource | null } | null): Store | null =>
+  e?.plan && (e.source === 'play' || e.source === 'apple') ? e.source : null;
+
+/** The store's name at the start of a sentence. */
+export const storeTitle = (s: Store): string => (s === 'apple' ? 'The App Store' : 'Google Play');
+/**
+ * Where, and by when, a plan billed by this store is cancelled, followed by
+ * the moment ("then", "a renewal"). Apple stops a renewal only if it's
+ * cancelled at least 24 hours before the period ends.
+ */
+export const CANCEL_IN: Readonly<Record<Store, string>> = {
+  play: 'in Google Play before',
+  apple: 'in Settings → your name → Subscriptions, at least 24 hours before',
+};
+/** Where the payment method for this store's plan is updated. */
+export const PAYMENT_IN: Readonly<Record<Store, string>> = {
+  play: 'in Google Play',
+  apple: 'on your Apple Account (Settings → your name → Payment and Shipping)',
+};
+
 // ── The terms (wall-ette.com/pricing) ────────────────────────────────────────
 
-/** Rupees, as on wall-ette.com. Play shows its own price string, with any tax, at checkout. */
+/** Rupees, as on wall-ette.com. The stores show their own price string, with any tax, at checkout. */
 export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> = {
   essential: { monthly: 49, yearly: 449 },
   plus: { monthly: 99, yearly: 899 },
@@ -63,7 +108,7 @@ export type Access = 'open' | 'plus' | 'essential' | 'none';
 /** Only Plus opens these. */
 export type PlusFeature = 'flow-story' | 'rewind' | 'recurring' | 'more-accounts' | 'full-history' | 'priority-support';
 
-export type GrantSource = 'play' | 'web' | 'gift' | 'student' | 'reward' | 'early';
+export type GrantSource = 'play' | 'apple' | 'web' | 'gift' | 'student' | 'reward' | 'early';
 
 export type EntitlementState =
   | 'active' | 'grace' | 'on-hold' | 'paused' | 'canceled' | 'expired' | 'pending' | 'unknown';
@@ -80,17 +125,17 @@ export interface Entitlement {
   expiresAt: string | null;
   /** In the free month. */
   trial: boolean;
-  /** Google Play renews it at expiresAt unless cancelled. */
+  /** The store renews it at expiresAt unless cancelled. */
   autoRenewing: boolean;
   /** When this membership started; a restart starts it again. */
   memberSince: string | null;
-  /** A move down or to monthly that starts at the next renewal; cycle is null when Play doesn't say. */
+  /** A move down or to monthly that starts at the next renewal; cycle is null when the store doesn't say. */
   pendingChange: { plan: PlanId; cycle: Cycle | null } | null;
-  /** A licence tester's purchase: nothing was charged. */
+  /** A licence tester's or sandbox (TestFlight, App Review) purchase: nothing was charged. */
   test: boolean;
 }
 
-/** A plan keeps working this long past its end date in case Play's renewal notice is late. */
+/** A plan keeps working this long past its end date in case the store's renewal notice is late. */
 export const RENEWAL_SLACK_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface PlanFacts {

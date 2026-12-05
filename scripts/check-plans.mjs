@@ -108,6 +108,10 @@ const ent = (plan, extra = {}) => ({
   eq('base plans', ['essential', 'plus'].flatMap(p => ['monthly', 'yearly'].map(c => P.basePlanId(p, c))), ['essential-monthly', 'essential-yearly', 'plus-monthly', 'plus-yearly']);
   eq('base plan back to plan and period', [P.planOfBasePlan('plus-yearly'), P.planOfBasePlan('premium-monthly'), P.planOfBasePlan(null)], [{ plan: 'plus', cycle: 'yearly' }, null, null]);
   eq('products', P.PLAY_PRODUCTS, { essential: 'essential', plus: 'plus' });
+  eq('App Store products: one per plan and period', [P.appleProductId('essential', 'monthly'), P.appleProductId('essential', 'yearly'), P.appleProductId('plus', 'monthly'), P.appleProductId('plus', 'yearly')],
+    ['essential_monthly', 'essential_yearly', 'plus_monthly', 'plus_yearly']);
+  eq('App Store product back to plan and period', [P.planOfAppleProduct('plus_yearly'), P.planOfAppleProduct('plus-yearly'), P.planOfAppleProduct(undefined)], [{ plan: 'plus', cycle: 'yearly' }, null, null]);
+  eq('where a plan is billed', [P.storeOf(ent('plus')), P.storeOf(ent('plus', { source: 'apple' })), P.storeOf(ent('plus', { source: 'gift' })), P.storeOf(ent(null))], ['play', 'apple', null, null]);
   for (const id of ['essential-monthly', 'plus-yearly', P.FREE_MONTH_OFFER]) {
     eq(`Play accepts the id ${id}`, /^[a-z0-9][a-z0-9-]{0,62}$/.test(id), true);
   }
@@ -131,6 +135,8 @@ const ent = (plan, extra = {}) => ({
     const grab = re => (re.exec(text) ?? [])[1];
     eq('server: products', [grab(/essential:\s*'([^']+)'/), grab(/plus:\s*'([^']+)'/)], [P.PLAY_PRODUCTS.essential, P.PLAY_PRODUCTS.plus]);
     eq('server: free-month offer', grab(/FREE_MONTH_OFFER\s*=\s*'([^']+)'/), P.FREE_MONTH_OFFER);
+    const appleOf = plan => { const m = new RegExp(`${plan}:\\s*\\{\\s*monthly:\\s*'([^']+)',\\s*yearly:\\s*'([^']+)'`).exec(text); return m ? [m[1], m[2]] : null; };
+    eq('server: App Store products', [appleOf('essential'), appleOf('plus')], [[P.APPLE_PRODUCTS.essential.monthly, P.APPLE_PRODUCTS.essential.yearly], [P.APPLE_PRODUCTS.plus.monthly, P.APPLE_PRODUCTS.plus.yearly]]);
     eq('server: referral reward, gift and recheck months', [Number(grab(/REFERRAL_REWARD_MONTHS\s*=\s*(\d+)/)), Number(grab(/GIFT_MONTHS\s*=\s*(\d+)/)), Number(grab(/STUDENT_RECHECK_MONTHS\s*=\s*(\d+)/))], [P.REFERRAL_REWARD_MONTHS, P.GIFT_MONTHS, P.STUDENT_RECHECK_MONTHS]);
     eq('server: referral window and code alphabet', [Number(grab(/REFERRAL_WINDOW_DAYS\s*=\s*(\d+)/)), grab(/CODE_ALPHABET\s*=\s*'([^']+)'/)], [P.REFERRAL_WINDOW_DAYS, P.CODE_ALPHABET]);
   } else {

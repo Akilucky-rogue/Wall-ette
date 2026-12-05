@@ -11,6 +11,14 @@
  *
  * - verifyPlayPurchase, refreshPlan, playNotifications: Google Play
  *   subscriptions, checked with Play, acknowledged, recorded.
+ * - verifyApplePurchase, appleNotifications (and refreshPlan): App Store
+ *   subscriptions, from 1.15.1. The app sends the transactions StoreKit
+ *   signed; App Store Server Notifications (version 2) bring renewals,
+ *   changes, lapses and refunds. Every signature is checked back to Apple's
+ *   root certificate (functions/certs). config/apple (server only;
+ *   scripts/plans-admin.mjs apple) holds the app's Apple ID and the
+ *   In-App Purchase key's ids; the key itself is the secret APPLE_IAP_KEY,
+ *   used to read a subscription again and to add a referral month.
  * - myInviteCode, redeemCode: a member's invite code; redeeming a friend's
  *   invite code, a gift code or an institution's student code.
  * - studentEmailStart, studentEmailConfirm, studentReview: student access
@@ -41,30 +49,43 @@
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
  * Play is reached as the functions' service account, which needs access in
- * Play Console (Users and permissions).
+ * Play Console (Users and permissions). Apple's App Store Server API is
+ * reached with the In-App Purchase key; without it, App Store purchases are
+ * still checked and recorded, and a referral month comes as a grant.
  */
 import { createHash, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { onDocumentDeleted } from 'firebase-functions/firestore';
-import { HttpsError, onCall } from 'firebase-functions/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/https';
 import * as logger from 'firebase-functions/logger';
 import { setGlobalOptions } from 'firebase-functions/options';
+import { defineSecret } from 'firebase-functions/params';
 import { onMessagePublished } from 'firebase-functions/pubsub';
 import { onSchedule } from 'firebase-functions/scheduler';
 import { androidpublisher, auth as googleAuth } from '@googleapis/androidpublisher';
+import { AppStoreServerAPIClient, Environment, ExtendReasonCode } from '@apple/app-store-server-library';
 import {
   needsAcknowledging, ownership, playGrantOf, productOf, tokenKey,
   type Grant, type PlaySubscription,
 } from './entitlement.js';
 import { everPaid, extendedGrant, firstPaidMonthDone, rewardRoute, summarize, type Summary } from './grants.js';
 import {
+  appleGrantOf, appleMembershipOf, appleOwnership, extensionDays, isOurSubscription, keptRenewal, keptTransaction,
+  newerRenewal, newerTransaction, uuidOf, type AppleRenewal, type AppleTransaction,
+} from './apple.js';
+import {
+  AppleCheckError, makeVerifiers, verifiedNotification, verifiedRenewal, verifiedTransaction,
+  type AppleNotice, type AppleVerifiers,
+} from './appleVerify.js';
+import {
   checkRedeem, courseEndsAt, institutionEmail, newCode, normalizeCode, REFUSALS, validCourseEnd,
   REFERRAL_CODE_LENGTH, type CodeDoc,
 } from './codes.js';
 import {
-  addMonths, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, STUDENT_RECHECK_MONTHS,
+  addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, STUDENT_RECHECK_MONTHS,
 } from './plans.js';
 import {
   cleanName, cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
@@ -85,7 +106,7 @@ import {
   type HandoverDoc,
 } from './handover.js';
 
-const PACKAGE = 'com.wallette.app';
+const PACKAGE = BUNDLE_ID;
 
 // Next to the Firestore database (nam5), as Firebase advises: each call reads
 // and writes it several times. The app calls this region (services/billing.ts).
@@ -98,6 +119,8 @@ const play = androidpublisher({
   auth: new googleAuth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/androidpublisher'] }),
 });
 
+/** The In-App Purchase key's .p8 text (App Store Connect → Users and Access → Integrations → In-App Purchase). */
+const APPLE_IAP_KEY = defineSecret('APPLE_IAP_KEY');
 const now = (): Date => new Date();
 const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 const summaryRef = (uid: string): DocumentReference => db.doc(`entitlements/${uid}`);
@@ -201,9 +224,8 @@ export const verifyPlayPurchase = onCall(async request => {
   return recordPlay(uid, purchaseToken, sub, 'claim');
 });
 
-/** Asks Play again about the member's subscription (the app found its end date passed). */
-export const refreshPlan = onCall(async request => {
-  const uid = signedIn(request);
+/** Asks Play again about the member's Play subscription. */
+async function refreshPlay(uid: string): Promise<Summary | null> {
   const grant = await grantRef(uid, 'play').get();
   const key = grant.get('tokenKey') as string | undefined;
   if (!key) return null;
@@ -213,6 +235,20 @@ export const refreshPlan = onCall(async request => {
   const sub = await readSubscription(token);
   if (needsAcknowledging(sub)) await acknowledge(token, sub);
   return recordPlay(uid, token, sub, 'refresh');
+}
+
+/**
+ * Asks the stores again about the member's subscriptions (the app found the
+ * plan's end date passed): Play, and the App Store when its key is set up.
+ */
+export const refreshPlan = onCall({ secrets: [APPLE_IAP_KEY] }, async request => {
+  const uid = signedIn(request);
+  const play = await refreshPlay(uid);
+  const apple = await refreshApple(uid).catch(e => {
+    logger.warn('App Store subscription not read again', { uid, error: String(e) });
+    return null;
+  });
+  return apple ?? play;
 });
 
 interface PlayNotification {
@@ -245,6 +281,232 @@ export const playNotifications = onMessagePublished('play-billing', async event 
   if (needsAcknowledging(sub)) await acknowledge(token, sub);
   await recordPlay(uid, token, sub, 'notification');
 });
+
+// ── App Store (from 1.15.1) ──────────────────────────────────────────────────
+
+/** Apple Root CA - G3, where every App Store signature leads (https://www.apple.com/certificateauthority/). */
+const APPLE_ROOTS = [readFileSync(new URL('../certs/AppleRootCA-G3.cer', import.meta.url))];
+
+interface AppleSetup {
+  /** The app's Apple ID in App Store Connect (App Information): Production signatures name it. */
+  appAppleId: number | null;
+  /** The In-App Purchase key's id and the team's issuer id. */
+  keyId: string | null;
+  issuerId: string | null;
+}
+const textOf = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+let appleCache: { at: number; setup: AppleSetup; verifiers: AppleVerifiers } | null = null;
+
+/** config/apple, read at most every five minutes, and the verifiers for it. */
+async function apple(): Promise<{ setup: AppleSetup; verifiers: AppleVerifiers }> {
+  if (appleCache && Date.now() - appleCache.at < 5 * 60_000) return appleCache;
+  const snap = await db.doc('config/apple').get();
+  const id = Number(snap.get('appAppleId'));
+  const setup: AppleSetup = {
+    appAppleId: Number.isInteger(id) && id > 0 ? id : null,
+    keyId: textOf(snap.get('keyId')),
+    issuerId: textOf(snap.get('issuerId')),
+  };
+  appleCache = { at: Date.now(), setup, verifiers: makeVerifiers(APPLE_ROOTS, BUNDLE_ID, setup.appAppleId, true) };
+  return appleCache;
+}
+
+/** The App Store Server API, when the key is set up; only in functions that declare APPLE_IAP_KEY. */
+function appleApi(setup: AppleSetup, test: boolean): AppStoreServerAPIClient | null {
+  let key = '';
+  try {
+    key = APPLE_IAP_KEY.value();
+  } catch {
+    return null;
+  }
+  if (!key.includes('PRIVATE KEY') || !setup.keyId || !setup.issuerId) return null;
+  return new AppStoreServerAPIClient(key, setup.keyId, setup.issuerId, BUNDLE_ID, test ? Environment.SANDBOX : Environment.PRODUCTION);
+}
+
+const appleRef = (originalTransactionId: string): DocumentReference => db.doc(`appleTransactions/${originalTransactionId}`);
+type AppleGrant = Grant & { originalTransactionId?: string };
+
+/**
+ * Records an App Store subscription as its owner's `apple` grant, in one
+ * transaction with the ownership check, from the newest transaction and
+ * renewal info known for it (appleTransactions/{originalTransactionId}).
+ * A notification about another subscription never takes the plan away from
+ * the one in force.
+ */
+async function recordApple(uid: string, tx: AppleTransaction, renewal: AppleRenewal | null, source: Source): Promise<Summary> {
+  const otid = tx.originalTransactionId as string;
+  const ref = appleRef(otid);
+  return db.runTransaction(async t => {
+    const [kept, grantsSnap] = await Promise.all([t.get(ref), t.get(grantsCol(uid))]);
+    if (appleOwnership(tx, uid, (kept.get('uid') as string | undefined) ?? null) !== 'ok') {
+      throw new HttpsError('permission-denied', 'This purchase belongs to another Wall-ette account.');
+    }
+    const keptTx = (kept.get('transaction') as AppleTransaction | undefined) ?? null;
+    const keptRen = (kept.get('renewal') as AppleRenewal | undefined) ?? null;
+    const latest = newerTransaction(keptTx, tx) ? tx : (keptTx ?? tx);
+    const ren = renewal && newerRenewal(keptRen, renewal) ? renewal : keptRen;
+    const grants = grantsSnap.docs.map(d => d.data() as AppleGrant);
+    const before = grants.find(g => g.source === 'apple') ?? null;
+    const others = grants.filter(g => g.source !== 'apple');
+    const grant = appleGrantOf(latest, ren, now(), appleMembershipOf(before, latest));
+    t.set(ref, {
+      uid, transaction: keptTransaction(latest), renewal: ren ? keptRenewal(ren) : null,
+      environment: latest.environment ?? null, updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    if (source === 'notification' && before && before.originalTransactionId !== otid && before.open && !grant?.open) {
+      return summarize(grants, now());
+    }
+    if (!grant) return saveGrants(t, uid, others, null);
+    t.set(grantRef(uid, 'apple'), { ...grant, originalTransactionId: otid, updatedAt: FieldValue.serverTimestamp() });
+    return saveGrants(t, uid, others, grant);
+  });
+}
+
+/** Keeps what a notification says about a subscription no account has claimed yet; the claim reads it. */
+async function keepUnclaimed(tx: AppleTransaction, renewal: AppleRenewal | null): Promise<void> {
+  const ref = appleRef(tx.originalTransactionId as string);
+  await db.runTransaction(async t => {
+    const kept = await t.get(ref);
+    if (kept.get('uid')) return;
+    const keptTx = (kept.get('transaction') as AppleTransaction | undefined) ?? null;
+    const keptRen = (kept.get('renewal') as AppleRenewal | undefined) ?? null;
+    t.set(ref, {
+      transaction: keptTransaction(newerTransaction(keptTx, tx) ? tx : (keptTx ?? tx)),
+      renewal: renewal && newerRenewal(keptRen, renewal) ? keptRenewal(renewal) : keptRen,
+      environment: tx.environment ?? null,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
+}
+
+const appleRefusal = (e: AppleCheckError): HttpsError =>
+  e.kind === 'retry' ? new HttpsError('unavailable', "Apple couldn't be reached to check the purchase. Try again in a moment.")
+    : e.kind === 'setup' ? new HttpsError('failed-precondition', 'App Store purchases open soon. Nothing was lost: Restore purchases checks it again later.')
+      : new HttpsError('invalid-argument', "That isn't a Wall-ette purchase from the App Store.");
+
+/**
+ * The transactions StoreKit signed for this iPhone's Apple account, sent
+ * after a purchase, a restore or a renewal the app saw: each checked, the
+ * newest of each subscription recorded for this member.
+ */
+export const verifyApplePurchase = onCall(async request => {
+  const uid = signedIn(request);
+  const { signedTransactions } = (request.data ?? {}) as { signedTransactions?: unknown };
+  const list = (Array.isArray(signedTransactions) ? signedTransactions : [])
+    .filter((v): v is string => typeof v === 'string' && v.length > 100 && v.length < 20_000)
+    .slice(0, 10);
+  if (!list.length) throw new HttpsError('invalid-argument', 'There is no purchase to check.');
+
+  const { verifiers } = await apple();
+  const newest = new Map<string, AppleTransaction>();
+  let problem: AppleCheckError | null = null;
+  for (const jws of list) {
+    try {
+      const tx = await verifiedTransaction(verifiers, jws);
+      if (!isOurSubscription(tx)) continue;
+      const id = tx.originalTransactionId as string;
+      const have = newest.get(id) ?? null;
+      if (!have || newerTransaction(have, tx)) newest.set(id, tx);
+    } catch (e) {
+      problem = e instanceof AppleCheckError ? e : new AppleCheckError('invalid', String(e));
+      logger.warn('An App Store transaction was not accepted', { uid, kind: problem.kind, error: problem.message });
+    }
+  }
+  if (!newest.size) {
+    if (problem) throw appleRefusal(problem);
+    throw new HttpsError('not-found', "The App Store doesn't show a Wall-ette plan for this Apple account.");
+  }
+  let summary: Summary | null = null;
+  let othersOnly = true;
+  for (const tx of newest.values()) {
+    try {
+      summary = await recordApple(uid, tx, null, 'claim');
+      othersOnly = false;
+    } catch (e) {
+      if (!(e instanceof HttpsError && e.code === 'permission-denied')) throw e;
+    }
+  }
+  if (othersOnly) throw new HttpsError('permission-denied', 'This purchase belongs to another Wall-ette account.');
+  return summary;
+});
+
+/**
+ * App Store Server Notifications, version 2 (App Store Connect → App
+ * Information → App Store Server Notifications, Production and Sandbox, both
+ * this function's URL). Apple sends again, for days, on anything but 200, so
+ * a notification that can never pass the check gets 400 and one that might
+ * later (Apple unreachable, the server not set up) gets 503.
+ */
+export const appleNotifications = onRequest({ invoker: 'public' }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('');
+    return;
+  }
+  const signedPayload = (req.body as { signedPayload?: unknown } | undefined)?.signedPayload;
+  if (typeof signedPayload !== 'string' || signedPayload.length < 100 || signedPayload.length > 100_000) {
+    res.status(400).send('');
+    return;
+  }
+  let notice: AppleNotice;
+  try {
+    notice = await verifiedNotification((await apple()).verifiers, signedPayload);
+  } catch (e) {
+    const kind = e instanceof AppleCheckError ? e.kind : 'invalid';
+    logger.warn('An App Store notification was not accepted', { kind, error: String(e) });
+    res.status(kind === 'invalid' ? 400 : 503).send('');
+    return;
+  }
+  if (notice.type === 'TEST') {
+    logger.info('App Store test notification received', { environment: notice.environment });
+    res.status(200).send('');
+    return;
+  }
+  const tx = notice.transaction;
+  if (!tx || !isOurSubscription(tx)) {
+    res.status(200).send('');
+    return;
+  }
+  try {
+    const uid = (await appleRef(tx.originalTransactionId as string).get()).get('uid') as string | undefined;
+    // Not claimed yet: the app sends it to verifyApplePurchase right after buying.
+    if (uid) await recordApple(uid, tx, notice.renewal, 'notification');
+    else await keepUnclaimed(tx, notice.renewal);
+    res.status(200).send('');
+  } catch (e) {
+    if (e instanceof HttpsError && e.code === 'permission-denied') {
+      logger.warn('An App Store notification for a subscription bought for another account', { type: notice.type });
+      res.status(200).send('');
+      return;
+    }
+    logger.error('App Store notification not recorded; Apple sends it again', { type: notice.type, subtype: notice.subtype, error: String(e) });
+    res.status(500).send('');
+  }
+});
+
+/** The App Store's latest word on one subscription, read with the In-App Purchase key; null without it. */
+async function readAppleSubscription(originalTransactionId: string, test: boolean): Promise<{ tx: AppleTransaction; renewal: AppleRenewal | null } | null> {
+  const { setup, verifiers } = await apple();
+  const api = appleApi(setup, test);
+  if (!api) return null;
+  const res = await api.getAllSubscriptionStatuses(originalTransactionId);
+  for (const group of res.data ?? []) {
+    for (const item of group.lastTransactions ?? []) {
+      if (item.originalTransactionId !== originalTransactionId || !item.signedTransactionInfo) continue;
+      const tx = await verifiedTransaction(verifiers, item.signedTransactionInfo);
+      const renewal = item.signedRenewalInfo ? await verifiedRenewal(verifiers, item.signedRenewalInfo) : null;
+      return { tx, renewal };
+    }
+  }
+  return null;
+}
+
+/** Reads the member's App Store subscription again, when the key is set up. */
+async function refreshApple(uid: string): Promise<Summary | null> {
+  const grant = (await grantRef(uid, 'apple').get()).data() as AppleGrant | undefined;
+  if (!grant?.originalTransactionId) return null;
+  const read = await readAppleSubscription(grant.originalTransactionId, grant.test);
+  return read ? recordApple(uid, read.tx, read.renewal, 'refresh') : null;
+}
 
 // ── Invite codes and redeeming codes ─────────────────────────────────────────
 
@@ -407,10 +669,32 @@ export const studentReview = onCall(async request => {
 
 // ── Referral rewards ─────────────────────────────────────────────────────────
 
-/** Adds a month to the member's plan: to their Play subscription, or as a reward grant. */
-async function rewardMember(uid: string): Promise<void> {
-  const grants = (await grantsCol(uid).get()).docs.map(d => d.data() as Grant & { tokenKey?: string });
+/**
+ * Adds a month to the member's plan: to their Play or App Store subscription
+ * (the store moves the next charge a month later), or as a reward grant.
+ * `forWhat` names the reward, so a retry asks Apple for the same extension.
+ */
+async function rewardMember(uid: string, forWhat: string): Promise<void> {
+  const grants = (await grantsCol(uid).get()).docs.map(d => d.data() as Grant & { tokenKey?: string; originalTransactionId?: string });
   const route = rewardRoute(grants, now());
+  if (route.kind === 'apple') {
+    const g = grants.find(x => x.source === 'apple');
+    try {
+      const api = g?.originalTransactionId && g.expiresAt ? appleApi((await apple()).setup, g.test) : null;
+      if (g?.originalTransactionId && g.expiresAt && api) {
+        await api.extendSubscriptionRenewalDate(g.originalTransactionId, {
+          extendByDays: extensionDays(g.expiresAt, REFERRAL_REWARD_MONTHS, addMonths),
+          extendReasonCode: ExtendReasonCode.CUSTOMER_SATISFACTION,
+          requestIdentifier: uuidOf(`referral:${forWhat}:${uid}`),
+        });
+        const read = await readAppleSubscription(g.originalTransactionId, g.test);
+        if (read) await recordApple(uid, read.tx, read.renewal, 'refresh');
+        return;
+      }
+    } catch (e) {
+      logger.warn('App Store extension failed; rewarding with a grant instead', { uid, error: String(e) });
+    }
+  }
   if (route.kind === 'play') {
     const key = grants.find(g => g.source === 'play')?.tokenKey;
     const token = key ? ((await db.doc(`playTokens/${key}`).get()).get('token') as string | undefined) : undefined;
@@ -436,7 +720,7 @@ async function rewardMember(uid: string): Promise<void> {
       }
     }
   }
-  const plan = route.kind === 'grant' ? route.plan : (grants.find(g => g.source === 'play')?.plan ?? 'essential');
+  const plan = route.kind === 'grant' ? route.plan : (grants.find(g => g.source === route.kind)?.plan ?? 'essential');
   await db.runTransaction(async tx => {
     const fresh = (await tx.get(grantsCol(uid))).docs.map(d => d.data() as Grant);
     const grant = extendedGrant('reward', plan, REFERRAL_REWARD_MONTHS, fresh.find(g => g.source === 'reward') ?? null, now());
@@ -446,7 +730,7 @@ async function rewardMember(uid: string): Promise<void> {
 }
 
 /** Daily: both people get a month once the friend's first paid month is done. */
-export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZone: 'Asia/Kolkata' }, async () => {
+export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZone: 'Asia/Kolkata', secrets: [APPLE_IAP_KEY] }, async () => {
   // Before plans are on for everyone, only invites between plan testers count.
   const testers = (await plansLive()) ? null : new Set((await db.collection('planTesters').get()).docs.map(d => d.id));
   if (testers && testers.size === 0) return;
@@ -463,8 +747,8 @@ export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZon
       continue;
     }
     try {
-      await rewardMember(friend);
-      await rewardMember(by);
+      await rewardMember(friend, friend);
+      await rewardMember(by, friend);
       await doc.ref.update({ 'joinedWith.state': 'rewarded', 'joinedWith.rewardedAt': now().toISOString() });
       await db.doc(`referrals/${by}`).set({ rewarded: FieldValue.increment(1) }, { merge: true });
     } catch (e) {
@@ -495,8 +779,9 @@ export const tidyStudentChecks = onSchedule({ schedule: 'every day 04:30', timeZ
 
 export const forgetPlan = onDocumentDeleted('users/{uid}', async event => {
   const uid = event.params.uid;
-  const [tokens, grants, ownCodes, studentEmails, usedCodes, mail] = await Promise.all([
+  const [tokens, appleSubs, grants, ownCodes, studentEmails, usedCodes, mail] = await Promise.all([
     db.collection('playTokens').where('uid', '==', uid).get(),
+    db.collection('appleTransactions').where('uid', '==', uid).get(),
     grantsCol(uid).get(),
     db.collection('codes').where('owner', '==', uid).get(),
     db.collection('studentEmails').where('uid', '==', uid).get(),
@@ -504,7 +789,7 @@ export const forgetPlan = onDocumentDeleted('users/{uid}', async event => {
     db.collection('mail').where('uid', '==', uid).get(),
   ]);
   const batch = db.batch();
-  for (const d of [...tokens.docs, ...grants.docs, ...ownCodes.docs, ...studentEmails.docs, ...mail.docs]) batch.delete(d.ref);
+  for (const d of [...tokens.docs, ...appleSubs.docs, ...grants.docs, ...ownCodes.docs, ...studentEmails.docs, ...mail.docs]) batch.delete(d.ref);
   // A used gift or student code stays used, without saying by whom.
   for (const d of usedCodes.docs) batch.update(d.ref, { usedBy: 'deleted-account' });
   for (const path of [`entitlements/${uid}`, `referrals/${uid}`, `studentChecks/${uid}`, `studentRequests/${uid}`, `planTesters/${uid}`]) batch.delete(db.doc(path));

@@ -3,10 +3,12 @@ import { SELF_NAME } from '../../utils/platform';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { AppScreen } from '../../types';
-import { billingSupported, manageSubscription } from '../../services/billing';
+import { billingStore, manageSubscription } from '../../services/billing';
 import { usePlan } from '../../services/plan';
 import { openPlans } from '../../services/planSheet';
-import { looksLikeCode, PRICES, showCode, TRIAL_DAYS, type Entitlement } from '../../services/planRules';
+import {
+  CANCEL_IN, looksLikeCode, PAYMENT_IN, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
+} from '../../services/planRules';
 import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, studentReview } from '../../services/spread';
 import { SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
 import { Card } from '../ui/Paper';
@@ -17,16 +19,18 @@ const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDat
 
 /** One line on where the plan stands. */
 function statusLine(e: Entitlement | null): string {
-  if (!e?.plan) return e?.state === 'pending' ? 'Google Play is waiting for a payment to go through.' : 'No plan. Your records stay readable, and you can export or delete them any time.';
+  const store = e?.source === 'apple' ? 'apple' : 'play';
+  const Store = storeTitle(store);
+  if (!e?.plan) return e?.state === 'pending' ? `${Store} is waiting for a payment to go through.` : 'No plan. Your records stay readable, and you can export or delete them any time.';
   const until = day(e.expiresAt);
   const from = e.source === 'gift' ? 'A gift' : e.source === 'student' ? 'Student access' : e.source === 'reward' ? 'A month from a friend\'s invite' : e.source === 'early' ? 'Early-member access' : null;
   if (from) return `${from}${until ? `, until ${until}` : ''}.`;
-  if (e.state === 'grace') return 'Google Play is retrying your payment. Your plan stays on meanwhile.';
-  if (e.state === 'on-hold') return "Google Play couldn't take your payment. Update your payment method in Google Play to get your plan back.";
+  if (e.state === 'grace') return `${Store} is retrying your payment. Your plan stays on meanwhile.`;
+  if (e.state === 'on-hold') return `${Store} couldn't take your payment. Update your payment method ${PAYMENT_IN[store]} to get your plan back.`;
   if (e.trial) {
     if (!e.autoRenewing) return `Free month${until ? ` until ${until}` : ''}. You've cancelled, so nothing will be charged.`;
     const price = e.cycle ? `₹${PRICES[e.plan][e.cycle].toLocaleString('en-IN')} a ${e.cycle === 'yearly' ? 'year' : 'month'}` : 'its price';
-    return `Free month${until ? ` until ${until}` : ''}. Then Google Play charges ${price} unless you cancel before then.`;
+    return `Free month${until ? ` until ${until}` : ''}. Then ${STORE_NAME[store]} charges ${price} unless you cancel ${CANCEL_IN[store]} then.`;
   }
   const pending = e.pendingChange ? ` Moves to ${NAME[e.pendingChange.plan]}${e.pendingChange.cycle ? ` ${e.pendingChange.cycle}` : ''} at that renewal.` : '';
   return e.autoRenewing ? `Renews${until ? ` on ${until}` : ''}.${pending}` : `Ends${until ? ` on ${until}` : ''}; it won't renew.`;
@@ -71,11 +75,16 @@ const mail = (subject: string, body: string) => {
 };
 const BANK_REQUEST = 'Bank:\nStatement format (PDF or Excel):\nCan you share a sample statement with the numbers and names removed? (yes/no)\n';
 
-/** What opens with paid plans, said plainly while they're off. */
+/**
+ * What opens with paid plans, said plainly while they're off. The iPhone
+ * app leaves out codes and student access: Apple allows only its in-app
+ * purchase to open paid features in an iPhone app (guideline 3.1.1), so
+ * they're redeemed on Android or the web, and the plan then works on iPhone.
+ */
 const SOON = [
-  { icon: 'group_add', title: 'Invite a friend', text: 'Your own code. When a friend joins with it, you each get a month of your plan once their first paid month is done.' },
-  { icon: 'redeem', title: 'Codes', text: 'Gift and institution codes. Keep any code you\'re sent: it will still work.' },
-  { icon: 'school', title: 'Students', text: 'Essential at no cost until your course ends, for students aged 18 or older.' },
+  { icon: 'group_add', title: 'Invite a friend', text: 'Your own code. When a friend joins with it, you each get a month of your plan once their first paid month is done.', iphone: true },
+  { icon: 'redeem', title: 'Codes', text: 'Gift and institution codes. Keep any code you\'re sent: it will still work.', iphone: false },
+  { icon: 'school', title: 'Students', text: 'Essential at no cost until your course ends, for students aged 18 or older.', iphone: false },
 ] as const;
 
 /**
@@ -101,7 +110,7 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
 
       <Section icon="event_upcoming" title="Opens with paid plans">
         <ul className="mt-2 space-y-3">
-          {SOON.map(item => (
+          {SOON.filter(item => item.iphone || billingStore() !== 'apple').map(item => (
             <li key={item.title} className="flex items-start gap-2.5">
               <span className="material-symbols-outlined text-sage text-[18px] mt-0.5" aria-hidden="true">{item.icon}</span>
               <span className="min-w-0">
@@ -135,7 +144,11 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
  */
 const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { access, entitlement, preview, live } = usePlan();
-  const native = billingSupported();
+  const store = billingStore();
+  const native = store !== null;
+  const billedBy = storeOf(entitlement);
+  // Apple allows only its in-app purchase to open paid features on iPhone (3.1.1).
+  const codesHere = store !== 'apple';
   const plus = access === 'plus';
 
   // Invite a friend
@@ -224,12 +237,12 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{statusLine(entitlement)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See plans'}</button>
-            {native && entitlement?.source === 'play' && !preview && (
-              <button onClick={() => { void manageSubscription(); }} className={secondary}>Manage in Google Play</button>
+            {native && billedBy === store && !preview && (
+              <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
             )}
           </div>
-          {entitlement?.source === 'play' && (
-            <p className="mt-2.5 text-[11px] text-muted-taupe leading-relaxed">Cancel any time in Google Play before a renewal: the next charge stops, your plan runs to the end of what you've paid, and nothing is deleted.</p>
+          {billedBy && (
+            <p className="mt-2.5 text-[11px] text-muted-taupe leading-relaxed">Cancel any time {CANCEL_IN[billedBy]} a renewal: the next charge stops, your plan runs to the end of what you've paid, and nothing is deleted.</p>
           )}
         </Section>
 
@@ -248,7 +261,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
           <Note text={inviteNote?.text ?? null} bad={inviteNote?.bad} />
         </Section>
 
-        <Section icon="redeem" title="Have a code?">
+        {codesHere && <Section icon="redeem" title="Have a code?">
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">A friend's invite code, a gift, or a code from your institution.</p>
           <div className="mt-3 flex gap-2">
             <input
@@ -268,9 +281,9 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             I'm 18 or older (needed for student codes)
           </label>
           <Note text={codeNote?.text ?? null} bad={codeNote?.bad} />
-        </Section>
+        </Section>}
 
-        <Section icon="school" title="Students">
+        {codesHere && <Section icon="school" title="Students">
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
             Aged 18 or older and studying? Essential until your course ends, checked again each year, with no card needed.
           </p>
@@ -317,7 +330,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             </div>
           )}
           <Note text={studentNote?.text ?? null} bad={studentNote?.bad} />
-        </Section>
+        </Section>}
 
         <Section icon="support_agent" title={plus ? 'Help, first in line' : 'Help'}>
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">

@@ -14,6 +14,7 @@
  * usePlan() and useLimits().
  */
 import { useMemo, useSyncExternalStore } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { log } from '../utils/log';
@@ -80,7 +81,8 @@ function previewEntitlement(p: Preview, now: Date): Entitlement {
   return {
     plan,
     cycle: plan ? 'monthly' : null,
-    source: plan ? 'play' : null,
+    // The store this phone buys through, so the preview reads as it would here.
+    source: plan ? (Capacitor.getPlatform() === 'ios' ? 'apple' : 'play') : null,
     state: plan ? 'active' : 'expired',
     expiresAt: plan ? day(p === 'free-month' ? 5 : 20) : day(-10),
     trial: p === 'free-month',
@@ -95,7 +97,9 @@ function previewEntitlement(p: Preview, now: Date): Entitlement {
 // ── Following the member's plan ──────────────────────────────────────────────
 
 let stopWatching: Unsubscribe | null = null;
-/** Asked Play/the server once this session already. */
+/** iPhone: StoreKit's updates (renewals, purchases made outside the app) go to the server. */
+let stopStoreUpdates: (() => void) | null = null;
+/** Asked the store/the server once this session already. */
 let checkedThisSession = false;
 
 /** Follow the signed-in member's entitlement and the switch. */
@@ -103,6 +107,8 @@ export function watchPlan(uid: string | null): void {
   if (uid === state.uid) return;
   stopWatching?.();
   stopWatching = null;
+  stopStoreUpdates?.();
+  stopStoreUpdates = null;
   checkedThisSession = false;
   set({ uid, live: false, entitlement: null, loaded: false });
   if (!uid) return;
@@ -138,17 +144,28 @@ async function readSwitch(uid: string): Promise<void> {
 
 /**
  * Once per session, with paid plans on: if the plan's period has passed,
- * ask the server to read it from Play again; with no plan on Android, send
- * this phone's Play subscriptions through the server (a payment that went
- * through later, or a purchase made before signing in).
+ * ask the server to read it from the store again, and if it still looks
+ * ended, send this phone's own subscriptions; with no plan on a phone, send
+ * them too (a payment that went through later, or a purchase made before
+ * signing in). On iPhone, StoreKit's updates are followed from here on.
+ * Never the App Store's sign-in prompt: that's only for Restore purchases.
  */
 async function followUp(): Promise<void> {
   if (checkedThisSession || !state.live || !state.loaded || !state.uid || getPreview()) return;
   checkedThisSession = true;
+  const uid = state.uid;
   try {
     const billing = await import('./billing');
+    if (billing.billingStore() === 'apple' && !stopStoreUpdates) {
+      const stop = await billing.followStoreUpdates(() => state.uid === uid);
+      if (state.uid === uid) stopStoreUpdates = stop;
+      else stop();
+    }
     if (needsRefresh({ live: state.live, entitlement: state.entitlement, now: Date.now() })) {
-      await billing.refresh();
+      const fresh = await billing.refresh();
+      if (billing.billingSupported() && needsRefresh({ live: true, entitlement: fresh ?? state.entitlement, now: Date.now() })) {
+        await billing.restore();
+      }
     } else if (!state.entitlement?.plan && billing.billingSupported()) {
       await billing.restore();
     }

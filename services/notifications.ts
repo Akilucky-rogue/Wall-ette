@@ -19,7 +19,7 @@ import { AppScreen, Transaction, TransactionType } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant, priceRises } from './analyticsService';
 import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
-import { PRICES, type Entitlement } from './planRules';
+import { CANCEL_IN, PAYMENT_IN, PRICES, storeTitle, type Entitlement, type Store } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
 import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
 
@@ -86,7 +86,7 @@ export interface NotificationInput {
    */
   recurring?: boolean;
   /** The member's plan (services/plan.ts), only while paid plans are on. */
-  plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> | null;
+  plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source'>> | null;
   /** The wallet's accounts, for Cash's count reminder (from 1.8.0; for everyone who takes out cash from 1.15.0). */
   accounts?: AccountAnchors;
   /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
@@ -127,7 +127,7 @@ const TYPO_GRACE_MS = 5 * 60 * 1000;
 /**
  * The free month's reminder shows from day 25 of its 30 (6 days left, the
  * charge falling on day 31), as wall-ette.com/pricing says. Google Play
- * emails one too.
+ * and the App Store email one too.
  */
 const TRIAL_REMIND_DAYS = 6;
 /** A plan that won't renew is news this close to its end. */
@@ -404,7 +404,7 @@ function appNotes({ updateReady, updateAvailable = 0, release }: NotificationInp
 const PLAN_NAME = { essential: 'Essential', plus: 'Plus' } as const;
 
 /**
- * The plan's dates: the free month ending, a payment Google Play couldn't
+ * The plan's dates: the free month ending, a payment the store couldn't
  * take, a plan that won't renew. Each opens Self → Membership.
  */
 function planNotes({ plan, now }: NotificationInput): AppNotification[] {
@@ -412,6 +412,7 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
   const end = new Date(plan.expiresAt);
   if (!Number.isFinite(end.getTime())) return [];
   const name = PLAN_NAME[plan.plan];
+  const store: Store = plan.source === 'apple' ? 'apple' : 'play';
   const day = shortDay(end);
   const key = plan.expiresAt.slice(0, 10);
   const action: NotificationAction = { kind: 'screen', screen: AppScreen.SELF_PLAN };
@@ -420,8 +421,8 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
       id: `plan-payment:${key}`,
       tone: 'alert',
       icon: 'credit_card_off',
-      title: "Google Play couldn't take your payment",
-      body: `Update your payment method in Google Play to keep ${name}. Your records stay either way.`,
+      title: `${storeTitle(store)} couldn't take your payment`,
+      body: `Update your payment method ${PAYMENT_IN[store]} to keep ${name}. Your records stay either way.`,
       action,
       rank: RANK.plan,
     }];
@@ -436,8 +437,8 @@ function planNotes({ plan, now }: NotificationInput): AppNotification[] {
       icon: 'event',
       title: `Your free month ends on ${day}`,
       body: price !== null
-        ? `Google Play then charges ₹${price.toLocaleString('en-IN')} for ${name} ${plan.cycle}. To pay nothing, cancel in Google Play before then.`
-        : `Google Play then charges for ${name}. To pay nothing, cancel in Google Play before then.`,
+        ? `${storeTitle(store)} then charges ₹${price.toLocaleString('en-IN')} for ${name} ${plan.cycle}. To pay nothing, cancel ${CANCEL_IN[store]} then.`
+        : `${storeTitle(store)} then charges for ${name}. To pay nothing, cancel ${CANCEL_IN[store]} then.`,
       action,
       rank: RANK.plan,
     }];

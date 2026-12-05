@@ -16,6 +16,13 @@
  *   early             --plan plus|essential --until YYYY-MM-DD (--joined-before YYYY-MM-DD | --uids a,b,c) [--dry-run]
  *   tester            <email or uid> [--remove]
  *   show              <uid>
+ *   apple             --app-id <the app's Apple ID> [--key-id <In-App Purchase key id> --issuer-id <issuer id>]
+ *
+ * `apple` writes config/apple (server only): the app's Apple ID (App Store
+ * Connect → App Information), which App Store purchases in Production must
+ * name, and the In-App Purchase key's ids. The key itself is the secret
+ * APPLE_IAP_KEY (firebase functions:secrets:set APPLE_IAP_KEY --data-file
+ * AuthKey_<key id>.p8), never this script or the repo.
  *
  * Codes are printed once; the person delivers them. Nothing here charges anyone.
  */
@@ -155,6 +162,16 @@ switch (command) {
     console.log(JSON.stringify({ summary: summarize(grants, now), grants }, null, 2));
     break;
   }
+  case 'apple': {
+    const appAppleId = Number(opt('app-id'));
+    if (!Number.isInteger(appAppleId) || appAppleId <= 0) fail('apple --app-id <number from App Store Connect → App Information → Apple ID> [--key-id <id> --issuer-id <id>]');
+    const keyId = opt('key-id');
+    const issuerId = opt('issuer-id');
+    if ((keyId && !/^[A-Z0-9]{10}$/.test(keyId)) || (issuerId && !/^[0-9a-f-]{36}$/i.test(issuerId))) fail('The key id is 10 letters and digits; the issuer id is a UUID (both on the In-App Purchase keys page).');
+    await db.doc('config/apple').set({ appAppleId, ...(keyId ? { keyId } : {}), ...(issuerId ? { issuerId } : {}), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    console.log(`config/apple: app ${appAppleId}${keyId ? `, key ${keyId}` : ''}${issuerId ? ', issuer set' : ''}. The functions read it within 5 minutes.`);
+    break;
+  }
   default:
-    fail('Commands: gift-codes, institution-codes, approve-student, early, tester, show (see the top of this file).');
+    fail('Commands: gift-codes, institution-codes, approve-student, early, tester, show, apple (see the top of this file).');
 }

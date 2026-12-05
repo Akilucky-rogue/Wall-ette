@@ -2,10 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBackHandler } from '../../utils/backStack';
-import { billingSupported, buy, loadOffers, restore, type Offer } from '../../services/billing';
+import { billingStore, buy, loadOffers, restore, type Offer } from '../../services/billing';
 import { applyEntitlement, setPreview, usePlan } from '../../services/plan';
 import { closePlans } from '../../services/planSheet';
-import { changeOf, PRICES, TRIAL_DAYS, yearlySaving, type Cycle, type PlanChange, type PlanId } from '../../services/planRules';
+import {
+  CANCEL_IN, changeOf, PRICES, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearlySaving,
+  type Cycle, type PlanChange, type PlanId, type Store,
+} from '../../services/planRules';
+import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockTitle, type LockReason } from './PlanLock';
 
 /** What each plan holds, as wall-ette.com/pricing lists it. */
@@ -34,16 +38,27 @@ type Status =
   | { kind: 'loading' } | { kind: 'ready' } | { kind: 'web' } | { kind: 'soon' } | { kind: 'buying' } | { kind: 'restoring' }
   | { kind: 'pending' } | { kind: 'done'; text: string } | { kind: 'error'; text: string };
 
+/** Where a plan billed by this store is changed, for someone looking at another device. */
+const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Android phone', apple: 'in Settings on your iPhone' };
+
 /**
- * Essential and Plus, monthly or yearly, with Google Play's prices and the
- * free month when Play still offers it to this person. With a plan already,
- * the button and the line under it say exactly what a change does
- * (planRules.ts changeOf): up now, down at the renewal, after the first year.
+ * Essential and Plus, monthly or yearly, with the store's prices (Google
+ * Play on Android, the App Store on iPhone) and the free month when the
+ * store still offers it to this person. With a plan already, the button and
+ * the line under it say exactly what a change does (planRules.ts changeOf):
+ * up now, down at the renewal, after the first year. A plan billed by the
+ * other store is changed there. On iPhone the terms Apple asks for are
+ * spelled out, with the Terms of Use and the privacy policy.
  */
 const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const uid = useAuth().user?.uid ?? null;
   const { entitlement, preview, live } = usePlan();
-  const native = billingSupported();
+  const store = billingStore();
+  const native = store !== null;
+  const storeName = STORE_NAME[store ?? 'play'];
+  const StoreName = storeTitle(store ?? 'play');
+  const billedBy = storeOf(entitlement);
+  const otherStore = store && billedBy && billedBy !== store ? billedBy : null;
   // Paid plans not switched on yet (config/app.plansLive): show them, sell nothing.
   const soon = !live && !preview;
   const current = entitlement?.plan && entitlement.cycle ? { plan: entitlement.plan, cycle: entitlement.cycle, memberSince: entitlement.memberSince } : null;
@@ -63,10 +78,10 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     if (!native || preview || soon) return;
     let gone = false;
     loadOffers()
-      .then(found => { if (!gone) { setOffers(found); setStatus(found.length ? { kind: 'ready' } : { kind: 'error', text: 'Google Play has no Wall·ette plans for this phone yet.' }); } })
-      .catch(() => { if (!gone) setStatus({ kind: 'error', text: "Couldn't load prices from Google Play. Check your connection and try again." }); });
+      .then(found => { if (!gone) { setOffers(found); setStatus(found.length ? { kind: 'ready' } : { kind: 'error', text: `${StoreName} has no Wall·ette plans for this phone yet.` }); } })
+      .catch(() => { if (!gone) setStatus({ kind: 'error', text: `Couldn't load prices from ${storeName}. Check your connection and try again.` }); });
     return () => { gone = true; };
-  }, [native, preview, soon]);
+  }, [native, preview, soon, storeName, StoreName]);
 
   const offer = offers.find(o => o.plan === choice && o.cycle === cycle);
   const price = (p: PlanId) => offers.find(o => o.plan === p && o.cycle === cycle)?.priceString ?? rupees(PRICES[p][cycle]);
@@ -74,21 +89,32 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const trialDays = offer?.trialDays ?? 0;
   const busy = status.kind === 'buying' || status.kind === 'restoring';
 
+  const apple = store === 'apple';
   const terms = (): string => {
     const p = `${price(choice)} ${per(cycle)}`;
+    if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
       case 'start': return trialDays > 0
-        ? `₹0 for ${trialDays} days, then ${p}. Google Play asks for a payment method; cancel before day ${trialDays + 1} and you pay nothing.`
-        : `${p}, renewing until you cancel in Google Play.`;
+        ? (apple
+          ? `₹0 for ${trialDays} days, then ${p}, renewing automatically until you cancel. Cancel ${CANCEL_IN.apple} the free month ends and you pay nothing.`
+          : `₹0 for ${trialDays} days, then ${p}. Google Play asks for a payment method; cancel before day ${trialDays + 1} and you pay nothing.`)
+        : (apple
+          ? `${p}, renewing automatically until you cancel ${CANCEL_IN.apple} a renewal.`
+          : `${p}, renewing until you cancel in Google Play.`);
       case 'same': return entitlement?.autoRenewing ? `Renews on ${day(entitlement.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(entitlement?.expiresAt) ?? 'its last day'}; it won't renew.`;
-      case 'upgrade-now': return 'Plus starts now. Google Play charges the difference for the rest of this period; your renewal day stays the same.';
-      case 'switch-now': return `Starts now at ${p}. The unused part of your current period is added on.`;
+      case 'upgrade-now': return apple
+        ? 'Plus starts now. The App Store refunds the unused part of Essential, and Plus renews from today.'
+        : 'Plus starts now. Google Play charges the difference for the rest of this period; your renewal day stays the same.';
+      case 'switch-now': return apple
+        ? `Starts now at ${p}. The App Store refunds the unused part of your current period.`
+        : `Starts now at ${p}. The unused part of your current period is added on.`;
       case 'at-renewal': return `Starts at your next renewal${entitlement?.expiresAt ? `, on ${day(entitlement.expiresAt)}` : ''}. You keep ${NAME[current?.plan ?? 'plus']} ${current?.cycle === 'yearly' ? 'yearly' : 'monthly'} until then.`;
       case 'not-yet': return `Moving down to Essential opens after your first year, on ${day(change.opensOn) ?? 'its anniversary'}. Nothing is deleted when you do.`;
     }
   };
   const label = (): string => {
-    if (status.kind === 'buying') return 'Opening Google Play…';
+    if (status.kind === 'buying') return `Opening ${storeName}…`;
+    if (otherStore) return `Billed by ${STORE_NAME[otherStore]}`;
     switch (change.kind) {
       case 'start': return trialDays > 0 ? `Start ${trialDays} days at ₹0` : `Choose ${NAME[choice]}`;
       case 'same': return 'Your plan';
@@ -98,7 +124,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
       case 'not-yet': return `Opens on ${day(change.opensOn) ?? 'your anniversary'}`;
     }
   };
-  const disabled = busy || change.kind === 'same' || change.kind === 'not-yet' || (!preview && (!native || !offer || !uid));
+  const disabled = busy || change.kind === 'same' || change.kind === 'not-yet' || (!preview && (!native || !offer || !uid || otherStore !== null));
 
   const choose = async () => {
     if (disabled) return;
@@ -117,19 +143,26 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     } else if (result.kind === 'cancelled') setStatus({ kind: 'ready' });
     else if (result.kind === 'pending') setStatus({ kind: 'pending' });
     else if (result.kind === 'elsewhere') setStatus({ kind: 'error', text: "Your subscription is on another Google account. Change it in Google Play on that account, or sign this phone's Play Store into it." });
-    else if (result.kind === 'unverified') setStatus({ kind: 'error', text: "Google Play took the purchase, but Wall·ette couldn't confirm it yet. Tap Restore purchases in a moment. If it isn't confirmed within 3 days, Google Play cancels it and refunds any payment." });
-    else setStatus({ kind: 'error', text: "Google Play didn't complete it, and nothing was charged. Try again." });
+    else if (result.kind === 'other-store') setStatus({ kind: 'error', text: `Your plan is billed by ${STORE_NAME[result.store]}: change or cancel it ${CHANGE_WHERE[result.store]}.` });
+    else if (result.kind === 'other-account') setStatus({ kind: 'error', text: `This ${apple ? 'Apple Account' : 'Google account'}'s subscription belongs to another Wall·ette account. Sign in with that account to use it.` });
+    else if (result.kind === 'unverified') setStatus({ kind: 'error', text: apple
+      ? "The App Store took the purchase, but Wall·ette couldn't confirm it yet. Tap Restore purchases in a moment; the purchase stays with your Apple Account."
+      : "Google Play took the purchase, but Wall·ette couldn't confirm it yet. Tap Restore purchases in a moment. If it isn't confirmed within 3 days, Google Play cancels it and refunds any payment." });
+    else setStatus({ kind: 'error', text: `${StoreName} didn't complete it, and nothing was charged. Try again.` });
   };
 
   const restorePurchases = async () => {
     if (busy) return;
     setStatus({ kind: 'restoring' });
     try {
-      const found = await restore();
+      const found = await restore({ ask: true });
       applyEntitlement(found);
-      setStatus(found?.plan ? { kind: 'done', text: `Restored: you're on ${NAME[found.plan]}.` } : { kind: 'error', text: 'No Wall·ette plan was found for the Google account on this phone.' });
-    } catch {
-      setStatus({ kind: 'error', text: "Couldn't reach Google Play. Check your connection and try again." });
+      setStatus(found?.plan ? { kind: 'done', text: `Restored: you're on ${NAME[found.plan]}.` } : { kind: 'error', text: apple ? 'No Wall·ette plan was found for the Apple Account on this iPhone.' : 'No Wall·ette plan was found for the Google account on this phone.' });
+    } catch (e) {
+      const code = typeof e === 'object' && e && 'code' in e ? String((e as { code: unknown }).code) : '';
+      setStatus({ kind: 'error', text: /permission-denied/.test(code)
+        ? `This ${apple ? 'Apple Account' : 'Google account'}'s subscription belongs to another Wall·ette account. Sign in with that account to use it.`
+        : `Couldn't reach ${storeName}. Check your connection and try again.` });
     }
   };
 
@@ -204,7 +237,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
           </p>
         ) : status.kind === 'web' ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
-            Choose a plan in the Wall·ette Android app. Paying here on the web opens soon; your plan works in both once chosen.
+            Choose a plan in the Wall·ette app on Android or iPhone. Paying here on the web opens soon; your plan works everywhere you sign in once chosen.
           </p>
         ) : (
           <>
@@ -213,24 +246,36 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
               disabled={disabled}
               className="mt-4 w-full bg-sage text-white py-3.5 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all disabled:opacity-50"
             >
-              {status.kind === 'loading' ? 'Loading prices from Google Play…' : label()}
+              {status.kind === 'loading' ? `Loading prices from ${storeName}…` : label()}
             </button>
             <p className="mt-2 text-[12px] text-muted-taupe leading-relaxed text-center">{terms()}</p>
           </>
         )}
 
-        {status.kind === 'pending' && <p role="status" className="mt-3 text-[13px] text-premium-charcoal bg-sand-light/70 rounded-2xl p-3">Google Play is waiting for the payment to go through. Your plan opens as soon as it does.</p>}
+        {status.kind === 'pending' && <p role="status" className="mt-3 text-[13px] text-premium-charcoal bg-sand-light/70 rounded-2xl p-3">{apple ? 'The App Store is waiting for the payment, or for approval from whoever manages your Apple Account. Your plan opens as soon as it goes through.' : 'Google Play is waiting for the payment to go through. Your plan opens as soon as it does.'}</p>}
         {status.kind === 'done' && <p role="status" className="mt-3 text-[13px] text-sage font-semibold text-center">{status.text}</p>}
         {status.kind === 'error' && <p role="alert" className="mt-3 text-[13px] text-rose bg-rose-light/40 rounded-2xl p-3 leading-relaxed">{status.text}</p>}
 
         {native && !preview && !soon && (
           <button onClick={() => { void restorePurchases(); }} disabled={busy} className="mt-3 w-full text-[13px] font-semibold text-sage py-2 disabled:opacity-50">
-            {status.kind === 'restoring' ? 'Checking Google Play…' : 'Restore purchases'}
+            {status.kind === 'restoring' ? `Checking ${storeName}…` : 'Restore purchases'}
           </button>
         )}
         <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
           New members get {TRIAL_DAYS} days at ₹0 on either plan. Moving down never deletes anything, and export and deletion stay open on every plan and after one ends.
         </p>
+        {apple && !soon && (
+          <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
+            Payment is charged to your Apple Account when you confirm. A plan renews automatically at the same price and period unless you cancel it at least 24 hours before the period ends.
+          </p>
+        )}
+        {native && (
+          <p className="mt-2 text-[11px] text-muted-taupe text-center">
+            <button type="button" onClick={() => window.open(TERMS_URL, '_blank')} className="underline underline-offset-2">Terms of Use</button>
+            <span aria-hidden="true"> · </span>
+            <button type="button" onClick={() => window.open(PRIVACY_URL, '_blank')} className="underline underline-offset-2">Privacy Policy</button>
+          </p>
+        )}
       </div>
     </div>,
     document.body,

@@ -32,6 +32,25 @@ export function planOfBasePlan(id: string | null | undefined): { plan: PlanId; c
   return m ? { plan: m[1] as PlanId, cycle: m[2] as Cycle } : null;
 }
 
+/** The app's bundle id (App Store) and package name (Google Play). */
+export const BUNDLE_ID = 'com.wallette.app';
+
+/**
+ * App Store: one auto-renewable subscription per plan and period, all four in
+ * one subscription group, so a change is Apple moving the subscription, never
+ * a second one. Apple never reuses a product id.
+ */
+export const APPLE_PRODUCTS: Readonly<Record<PlanId, Readonly<Record<Cycle, string>>>> = {
+  essential: { monthly: 'essential_monthly', yearly: 'essential_yearly' },
+  plus: { monthly: 'plus_monthly', yearly: 'plus_yearly' },
+};
+
+/** The plan and period of an App Store product id; null for anything else. */
+export function planOfAppleProduct(id: string | null | undefined): { plan: PlanId; cycle: Cycle } | null {
+  const m = /^(essential|plus)_(monthly|yearly)$/.exec(id ?? '');
+  return m ? { plan: m[1] as PlanId, cycle: m[2] as Cycle } : null;
+}
+
 /** Whole calendar months later, keeping the day where the month has it (UTC). */
 export function addMonths(at: Date, months: number): Date {
   const d = new Date(at.getTime());

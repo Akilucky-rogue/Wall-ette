@@ -168,11 +168,11 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
       <Garden />
       {page === 'hub' ? (
         // The top bar, as on Home and Vault, on phones too (3 Dec 2026
-        // review): Personal | Family | Shared, Ask Wall-ette, the bell and
-        // Account. The month is picked on the cards, as Home's is.
+        // review): Ask Wall-ette, the bell and Account. No Personal | Family |
+        // Shared: Pulse looks at your own money only (the owner, 6 Dec). The
+        // month is picked on the cards, as Home's is.
         <div className="bg-zen-bg/80 backdrop-blur-md px-5 pt-5 md:pt-6 pb-2 lg:px-8 page-head sticky top-0 z-30">
           <TopBarRow
-            mode="personal"
             onNavigate={onNavigate}
             lead={<h2 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Pulse</h2>}
           />

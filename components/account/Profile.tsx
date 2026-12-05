@@ -9,6 +9,7 @@ import { deleteProfile } from '../../services/profileStore';
 import { deleteBankProfiles } from '../../services/bankProfileStore';
 import AccountLinks, { accountSections } from './AccountLinks';
 import ClearHistory from './ClearHistory';
+import { ProfilesSheet, walletLabel } from './ProfilesSheet';
 import { db } from '../../services/firebase';
 import {
   isTotpEnrolled, isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage,
@@ -201,6 +202,9 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const shownName = profileName || user?.email?.split('@')[0] || '';
 
   const [notesOpen, setNotesOpen] = useState(false);
+
+  // Whose wallet, from the You card (1.15.1).
+  const [whoseOpen, setWhoseOpen] = useState(false);
 
   // ── Danger zone: Clear all history (1.15.0, from Vault's entries) ──
   const [clearOpen, setClearOpen] = useState(false);
@@ -505,6 +509,13 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const openDelete = () => {
     setDelOpen(true); setDelConfirm(''); setDelPassword(''); setDelTotp(''); setDelResolver(null); setDelError(''); delGrant.current = null;
   };
+  // The Account menu's Danger zone (1.15.1) opens these here, where they live.
+  useLayoutEffect(() => {
+    if (page !== 'hub') return;
+    if (takeSection('deleteAccount')) openDelete();
+    else if (takeSection('clearHistory')) setClearOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
   // Your data, Settings and Help, as the menu from the top bar has them, then the Danger zone.
   const sections = [
     ...accountSections(onNavigate, {
@@ -548,17 +559,25 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
 
       {page === 'hub' && (
         <div className={SECTION}>
-          {/* You */}
+          {/* You: a tap opens Whose wallet, to switch or add a profile (the owner, 6 Dec) */}
           <div className="bg-white rounded-[28px] p-5 shadow-raised border border-black/[0.02]">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-sage-light text-sage flex items-center justify-center shadow-soft shrink-0" aria-hidden="true">
+            <button
+              type="button"
+              onClick={() => { tick(); setWhoseOpen(true); }}
+              aria-haspopup="dialog"
+              aria-label={`${shownName}: switch wallet or add a profile`}
+              className="w-full flex items-center gap-4 text-left"
+            >
+              <span className="w-16 h-16 rounded-full bg-sage-light text-sage flex items-center justify-center shadow-soft shrink-0" aria-hidden="true">
                 <span className="font-display text-[26px] font-bold uppercase">{(shownName || '?').charAt(0)}</span>
-              </div>
-              <div className="min-w-0">
-                <p className="font-display text-[20px] font-bold text-premium-charcoal truncate">{shownName}</p>
-                <p className="text-[12px] text-muted-taupe truncate">{user?.email}</p>
-              </div>
-            </div>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-[20px] font-bold text-premium-charcoal truncate">{shownName}</span>
+                <span className="block text-[12px] text-muted-taupe truncate">{user?.email}</span>
+                {activeProfile && <span className="block text-[12px] font-semibold text-sand-ink truncate">{walletLabel(activeProfile)} is open</span>}
+              </span>
+              <span className="material-symbols-outlined text-muted-taupe/60 text-[22px]" aria-hidden="true">switch_account</span>
+            </button>
             <dl className="mt-5 grid grid-cols-3 divide-x divide-premium-charcoal/[0.08] rounded-2xl bg-zen-bg/70 shadow-pressed py-3">
               <div className="text-center px-2 min-w-0">
                 <dt className="text-[11px] text-muted-taupe">Entries</dt>
@@ -843,6 +862,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       {notesOpen && <WhatsNewSheet notes={latestNotes(__APP_BUILD__, notesFor(PLATFORM))} onClose={() => setNotesOpen(false)} />}
 
       {clearOpen && <ClearHistory onClose={() => setClearOpen(false)} onCleared={historyCleared} />}
+      {whoseOpen && <ProfilesSheet onClose={() => setWhoseOpen(false)} />}
       {notice && (
         <div role="status" className="fixed bottom-[calc(var(--nav-bottom)_+_5.5rem)] left-1/2 -translate-x-1/2 bg-premium-charcoal text-white text-xs font-medium px-5 py-3 rounded-full shadow-float z-[100] animate-slide-up max-w-[90%] text-center">
           {notice}

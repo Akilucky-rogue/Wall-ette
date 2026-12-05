@@ -4,7 +4,7 @@ import { IS_WEB } from '../../utils/platform';
 import type { LineStatus } from '../../services/ledger/reports';
 import type { PeriodWaits, WaitingKind } from '../../services/ledger/reviewQueue';
 import Garden from '../ui/Garden';
-import { VaultHeader, type VaultView } from './VaultTabs';
+import { VaultHeader, VaultScopeSwitch, type VaultView } from './VaultTabs';
 import { dayName, monthName, thisMonth } from './vaultMonth';
 import type { ScopeStatements } from './vaultScope';
 
@@ -16,11 +16,20 @@ import type { ScopeStatements } from './vaultScope';
  */
 
 /** Vault's frame: the header with its pill, then the view. */
-export const VaultFrame: React.FC<{ view: VaultView; onNavigate: (screen: AppScreen) => void; children: React.ReactNode }> = ({ view, onNavigate, children }) => (
+export const VaultFrame: React.FC<{
+  view: VaultView;
+  onNavigate: (screen: AppScreen) => void;
+  /** Cash flow, Budget and Net worth: Personal | Family | Shared first, when there's a family or a share. */
+  scope?: boolean;
+  children: React.ReactNode;
+}> = ({ view, onNavigate, scope = false, children }) => (
   <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
     <Garden />
     <VaultHeader view={view} onNavigate={onNavigate} />
-    <div className={`px-6 pt-5${IS_WEB ? ' lg:px-8' : ''}`}>{children}</div>
+    <div className={`px-6 pt-5${IS_WEB ? ' lg:px-8' : ''}`}>
+      {scope && <VaultScopeSwitch />}
+      {children}
+    </div>
   </div>
 );
 

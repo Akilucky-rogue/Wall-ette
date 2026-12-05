@@ -19,9 +19,9 @@ const MODES: readonly { mode: HomeMode; label: string; screen: AppScreen }[] = [
  * Whose money: your own (Personal), your household's (Family, from 1.9.0),
  * or shared (what people share with you, and what you share; docs: Plan
  * Shared, profiles and money terms). Family and Shared are Home's other
- * modes, so picking one opens it there. The web app shows the switch on
- * Vault and Pulse too, where they stay your own. Split was the third mode
- * until 1.13.0, when it became a tab of its own.
+ * modes, so picking one opens it there. Vault has its own switch (1.15.0),
+ * and Pulse none: it looks at your own money only (the owner, 6 Dec 2026).
+ * Split was the third mode until 1.13.0, when it became a tab of its own.
  */
 export const ModeSwitch: React.FC<{ mode: HomeMode; onNavigate: (screen: AppScreen) => void; className?: string }> = ({ mode, onNavigate, className = '' }) => (
   <PillSwitch

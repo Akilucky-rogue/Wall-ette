@@ -9,7 +9,8 @@ import { tick } from '../../utils/haptics';
  * (remembered per `group`) and slides it over, and the switch reads as one
  * control. With reduced motion it simply sits on the choice. A pill with
  * more choices than a phone's width holds (`scroll`) scrolls sideways, kept
- * where it was and with the choice in view.
+ * where it was and with the choice in view, its edges fading where there's
+ * more to scroll to (1.15.1), so a cut-off choice reads as more, not broken.
  */
 export interface PillChoice<K extends string> {
   key: K;
@@ -24,6 +25,12 @@ const lastScroll = new Map<string, number>();
 const reduceMotion = (): boolean => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
+
+/** The fade on a scrolling pill's edges where there's more (WebKit needs its prefix). */
+function fade(more: { left: boolean; right: boolean }): React.CSSProperties {
+  const img = `linear-gradient(to right, ${more.left ? 'transparent, #000 28px' : '#000'}, ${more.right ? '#000 calc(100% - 28px), transparent' : '#000'})`;
+  return { maskImage: img, WebkitMaskImage: img };
+}
 
 export function PillSwitch<K extends string>({
   group, choices, value, onPick, label, kind = 'tabs', scroll = false, className = '', itemClassName = '',
@@ -40,13 +47,21 @@ export function PillSwitch<K extends string>({
   /** Scrolls sideways when the choices are wider than the pill; each keeps its natural width. */
   scroll?: boolean;
   className?: string;
-  /** Sizes for each choice; the defaults suit a phone. */
+  /** Padding and sizes for each choice; the defaults suit a phone. */
   itemClassName?: string;
 }): React.ReactElement {
   const wrap = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const index = Math.max(0, choices.findIndex(c => c.key === value));
   const [thumb, setThumb] = useState<{ x: number; w: number; slide: boolean } | null>(null);
+  // A scrolling pill: whether there's more to the left or right, for the fade.
+  const [more, setMore] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
+  const measure = () => {
+    const el = wrap.current;
+    if (!scroll || !el) return;
+    const left = el.scrollLeft > 2, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setMore(m => (m.left === left && m.right === right ? m : { left, right }));
+  };
 
   const place = (i: number) => {
     const el = items.current[i];
@@ -63,6 +78,7 @@ export function PillSwitch<K extends string>({
       else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
       lastScroll.set(group, el.scrollLeft);
     }
+    measure();
     const to = place(index);
     if (!to) return;
     const was = lastPicked.get(group);
@@ -84,6 +100,7 @@ export function PillSwitch<K extends string>({
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
+      measure();
       const to = place(index);
       if (to) setThumb(t => (t && t.x === to.x && t.w === to.w ? t : { ...to, slide: false }));
     });
@@ -98,8 +115,9 @@ export function PillSwitch<K extends string>({
       ref={wrap}
       role={tabs ? 'tablist' : 'radiogroup'}
       aria-label={label}
-      onScroll={scroll ? e => { lastScroll.set(group, e.currentTarget.scrollLeft); } : undefined}
+      onScroll={scroll ? e => { lastScroll.set(group, e.currentTarget.scrollLeft); measure(); } : undefined}
       className={`relative flex bg-premium-charcoal/[0.06] shadow-pressed rounded-full p-1 ${scroll ? 'overflow-x-auto no-scrollbar' : ''} ${className}`}
+      style={scroll && (more.left || more.right) ? fade(more) : undefined}
     >
       {thumb && (
         <span
@@ -123,9 +141,9 @@ export function PillSwitch<K extends string>({
             {...(tabs ? { 'aria-selected': on } : { 'aria-checked': on })}
             onClick={() => { if (!on) { tick(); onPick(c.key); } }}
             style={scroll ? { flex: '1 0 auto' } : undefined}
-            className={`relative z-[1] ${scroll ? '' : 'flex-1 '}px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-colors ${
+            className={`relative z-[1] ${scroll ? '' : 'flex-1 '}py-1.5 rounded-full font-semibold whitespace-nowrap transition-colors ${
               on ? 'text-premium-charcoal' : 'text-muted-taupe hover:text-premium-charcoal'
-            } ${!thumb && on ? 'bg-white shadow-soft' : ''} ${itemClassName || 'text-[13px] min-h-[36px]'}`}
+            } ${!thumb && on ? 'bg-white shadow-soft' : ''} ${itemClassName || 'px-3 text-[13px] min-h-[36px]'}`}
           >
             {c.label}
             {!!c.badge && (

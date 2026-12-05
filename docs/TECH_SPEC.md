@@ -546,9 +546,10 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   whole-market file. What a CAS's units gained or lost since its day books as unrealised
   gains (Estimated, never cash flow). `check-prices`.
 - **Family and Shared in Vault** (1.15.0, `components/vault/vaultScope.ts`, `household.ts`,
-  `services/ledger/snapshots.ts`) — Vault's top bar: Personal | Family | Shared (only those
-  there are). Cash flow, Budget and Net worth then show the household's or a sharer's
-  statements, read only; Entries and Review stay each person's own (`OwnOnly`). For a share
+  `services/ledger/snapshots.ts`) — Personal | Family | Shared (only those there are) at the
+  top of Cash flow, Budget and Net worth (in Vault's top bar in 1.15.0; from 1.15.1 Vault's top
+  is the same for everyone). They then show the household's or a sharer's statements, read
+  only; Entries and Review are always each person's own, with no switch. For a share
   of every account the owner's device writes each month's `s_YYYY-MM` (`monthStatements`: net
   worth; from Summary up, cash flow and budget) and, at Every entry, each financial year's
   `tx_YYYY` (`ledgerTaxPack`). Each family member's month carries `st` (`memberStatements`:

@@ -54,7 +54,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
 
   if (other && !b.shown) {
     return (
-      <VaultFrame view="budget" onNavigate={onNavigate}>
+      <VaultFrame view="budget" onNavigate={onNavigate} scope>
         <ViewTitle title="Budget" subtitle={other.who} />
         <MonthStepper month={month} onStep={step} />
         <ScopeNote>{scopeMissing(other, 'budget', month)}</ScopeNote>
@@ -63,7 +63,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
   }
   if (!other && transactions.length === 0 && !planned) {
     return (
-      <VaultFrame view="budget" onNavigate={onNavigate}>
+      <VaultFrame view="budget" onNavigate={onNavigate} scope>
         <ViewTitle title="Budget"><ViewButton icon="tune" onClick={() => setEditing(true)}>Set limits</ViewButton></ViewTitle>
         <Empty onNavigate={onNavigate} what="Budget holds each month's spending against the limits you set, group by group." />
         <GoalsAndLimits month={month} saved={0} />
@@ -75,7 +75,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
   const overBy = Math.max(0, r.spent - r.budgeted);
   const unsorted = b.waits.unsorted;
   return (
-    <VaultFrame view="budget" onNavigate={onNavigate}>
+    <VaultFrame view="budget" onNavigate={onNavigate} scope>
       <ViewTitle title="Budget" subtitle={other?.who}>
         {!other && <ViewButton icon="tune" onClick={() => setEditing(true)}>{planned ? 'Edit limits' : 'Set limits'}</ViewButton>}
         <PrintButton make={print} />

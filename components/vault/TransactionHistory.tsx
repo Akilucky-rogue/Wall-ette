@@ -37,9 +37,7 @@ import SplitEntrySheet from '../hub/SplitEntrySheet';
 import { canSplit } from '../../services/planRules';
 import { IS_WEB } from '../../utils/platform';
 import { TopBarRow } from '../home/HomeBar';
-import { VaultScopeSwitch, VaultTabs } from './VaultTabs';
-import OwnOnly from './OwnOnly';
-import { useVaultScope } from './vaultScope';
+import { VaultTabs } from './VaultTabs';
 import { useVaultMonth } from './vaultMonth';
 import { useShared } from '../../context/SharedContext';
 import { QuestionsSheet } from '../shared/SharedSheets';
@@ -95,7 +93,6 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   // A business's wallet offers its own categories first (from 1.13.0).
   const business = useProfiles().activeProfile?.type === 'business';
   const { transactions, counted, flowOf, bookingOf, ledgerSettings, removeClearing, ownFields, addOwnField, deleteTransaction, editTransaction, formatAmount, formatAmountCompact, formatWhole, formatEntry, shownRate, shownCurrency, walletLoaded, isOnline, accounts, unassignedOpening, refresh, cashMoves, ownPairs, refusePair } = useWallet();
-  const scope = useVaultScope();
   // Clearings by id: an entry a clearing explained shows its parts (1.15.0).
   const clearingById = useMemo(() => new Map(ledgerSettings.clearings.map(c => [c.id, c])), [ledgerSettings]);
   const chart = useMemo(() => chartWith(ownFields), [ownFields]);
@@ -593,8 +590,6 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     </>
   );
 
-  // Vault › Family or Shared: entries are each person's own (vault/OwnOnly.tsx).
-  if (scope.kind !== 'personal') return <OwnOnly view="entries" onNavigate={onNavigate} />;
 
   return (
     <div className={`relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-28 lg:pb-12 bg-zen-bg`}>
@@ -605,7 +600,6 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
       <header className="page-head sticky top-0 z-40 bg-zen-bg/90 backdrop-blur-xl px-6 pt-6 pb-4 border-b border-sage-border/20 lg:px-8">
         <TopBarRow
           className="mb-3"
-          switcher={<VaultScopeSwitch />}
           onNavigate={onNavigate}
           lead={<h1 className="text-premium-charcoal text-[22px] lg:text-[26px] font-display font-bold tracking-tight leading-tight">Vault</h1>}
         />

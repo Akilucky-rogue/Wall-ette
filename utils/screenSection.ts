@@ -4,11 +4,12 @@
  * "Restore it" opens Data Studio on its restore card, the bell's "Count
  * your cash" opens Accounts on Cash, Pulse's "Sent to family" opens Money
  * moved on the Family payees, Home's Getting started opens two-factor
- * sign-in's sheet, and Review's unsorted entries with no payee open Entries
- * on To review, every month. The screen takes it once when it appears;
- * anything else ignores it.
+ * sign-in's sheet, Review's unsorted entries with no payee open Entries
+ * on To review, every month, and the Account menu's Danger zone opens
+ * Account's Clear all history or Delete account (1.15.1). The screen takes it
+ * once when it appears; anything else ignores it.
  */
-export type ScreenSection = 'goals' | 'restore' | 'cash' | 'family' | 'twoFactor' | 'toReview';
+export type ScreenSection = 'goals' | 'restore' | 'cash' | 'family' | 'twoFactor' | 'toReview' | 'clearHistory' | 'deleteAccount';
 
 let pending: ScreenSection | null = null;
 

@@ -9,18 +9,27 @@ import { useBackHandler } from '../../utils/backStack';
 import { tick } from '../../utils/haptics';
 import { requestSignOut } from '../../utils/signOut';
 import AccountLinks, { accountSections } from './AccountLinks';
+import { ProfilesSheet, walletLabel } from './ProfilesSheet';
+import { useProfiles } from '../../context/ProfilesContext';
+import { openAt } from '../../utils/screenSection';
 
 /**
  * Account, from the top bar (3 Dec 2026 review). On phones and tablets the
  * bottom bar is Home, Vault, Pulse and Splitz, and Account is a menu that
  * slides in from the right of the bell: who's signed in, Account's pages
- * (Your data, Settings and Help, as Account's page groups them from 1.15.0;
- * its Danger zone stays on the page) and Sign out. Desktops keep Account in
- * the rail.
+ * (Your data, Settings and Help, as Account's page groups them from 1.15.0),
+ * the Danger zone, and Sign out. Desktops keep Account in the rail.
+ *
+ * From 1.15.1 (the owner, 6 Dec) a tap on who's signed in opens Whose
+ * wallet: your own, the profiles you keep, or a new one. The Danger zone's
+ * rows open Account's page on their sheet (Clear all history, Delete
+ * account), so deleting stays at Account → Delete account.
  */
 const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className?: string }> = ({ onNavigate, className = '' }) => {
   const { profileName } = useWallet();
+  const { activeProfile } = useProfiles();
   const plan = usePlan();
+  const [whoseOpen, setWhoseOpen] = useState(false);
   const unsaved = useSyncExternalStore(subscribeUnsaved, getUnsaved);
   const [open, setOpen] = useState(false);
   const [outWarned, setOutWarned] = useState(false);
@@ -51,6 +60,7 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
     setOutWarned(false);
     onNavigate(screen);
   };
+  const openOnAccount = (section: 'clearHistory' | 'deleteAccount') => () => { openAt(section); go(AppScreen.SELF); };
   const signOut = () => {
     // Changes the cloud refused are lost on sign-out: the first tap warns.
     if (unsaved.count > 0 && !outWarned) { setOutWarned(true); return; }
@@ -94,10 +104,12 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-4 space-y-3">
-              {/* You: opens Account's page, with its figures */}
+              {/* You: opens Whose wallet, to switch or add a profile */}
               <button
                 type="button"
-                onClick={() => go(AppScreen.SELF)}
+                onClick={() => { tick(); setOpen(false); setOutWarned(false); setWhoseOpen(true); }}
+                aria-haspopup="dialog"
+                aria-label={`${name}: switch wallet or add a profile`}
                 className="w-full flex items-center gap-3 bg-white rounded-3xl p-4 shadow-soft border border-black/[0.02] text-left"
               >
                 <span className="w-12 h-12 rounded-full bg-sage-light text-sage flex items-center justify-center shrink-0" aria-hidden="true">
@@ -106,14 +118,24 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
                 <span className="flex-1 min-w-0">
                   <span className="block text-[16px] font-semibold text-premium-charcoal truncate">{name}</span>
                   <span className="block text-[12px] text-muted-taupe truncate">{email}</span>
+                  {activeProfile && <span className="block text-[12px] font-semibold text-sand-ink truncate">{walletLabel(activeProfile)} is open</span>}
                 </span>
-                <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>
+                <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">switch_account</span>
               </button>
 
               <AccountLinks
                 compact
                 label="Account"
-                sections={accountSections(go, { plan: plan.live ? 'Your plan, invites and codes' : 'Free while paid plans are set up' })}
+                sections={[
+                  ...accountSections(go, { plan: plan.live ? 'Your plan, invites and codes' : 'Free while paid plans are set up' }),
+                  {
+                    title: 'Danger zone',
+                    links: [
+                      { id: 'clear', title: 'Clear all history', sub: 'Deletes every entry, after you type DELETE', icon: 'delete_sweep', tint: 'bg-rose-light text-rose', danger: true, onClick: openOnAccount('clearHistory') },
+                      { id: 'delete', title: 'Delete account', sub: 'Removes your account and data', icon: 'no_accounts', tint: 'bg-rose-light text-rose', danger: true, onClick: openOnAccount('deleteAccount') },
+                    ],
+                  },
+                ]}
               />
             </div>
 
@@ -136,6 +158,7 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
         </>,
         document.body,
       )}
+      {whoseOpen && <ProfilesSheet onClose={() => { setWhoseOpen(false); buttonRef.current?.focus(); }} />}
     </>
   );
 };

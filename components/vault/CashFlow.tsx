@@ -49,14 +49,14 @@ const CashFlow: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
 
   if (!other && transactions.length === 0) {
     return (
-      <VaultFrame view="cashflow" onNavigate={onNavigate}>
+      <VaultFrame view="cashflow" onNavigate={onNavigate} scope>
         <Empty onNavigate={onNavigate} />
       </VaultFrame>
     );
   }
   if (other && !r.shown) {
     return (
-      <VaultFrame view="cashflow" onNavigate={onNavigate}>
+      <VaultFrame view="cashflow" onNavigate={onNavigate} scope>
         <ViewTitle title="Cash flow" subtitle={other.who} />
         <MonthStepper month={month} onStep={step} />
         <ScopeNote>{scopeMissing(other, 'cashflow', month)}</ScopeNote>
@@ -66,7 +66,7 @@ const CashFlow: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
 
   const waits = waitsSentence(r.waits, money);
   return (
-    <VaultFrame view="cashflow" onNavigate={onNavigate}>
+    <VaultFrame view="cashflow" onNavigate={onNavigate} scope>
       <ViewTitle title="Cash flow" subtitle={other?.who}><PrintButton make={print} /></ViewTitle>
       <MonthStepper month={month} onStep={step} badge={monthBadge(status)} />
       <MonthStatusLine month={month} status={status} asOf={r.asOf} />

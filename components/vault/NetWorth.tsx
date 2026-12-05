@@ -49,7 +49,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
 
   if (other && !r.shown) {
     return (
-      <VaultFrame view="networth" onNavigate={onNavigate}>
+      <VaultFrame view="networth" onNavigate={onNavigate} scope>
         <ViewTitle title="Net worth" subtitle={other.who} />
         <MonthStepper month={month} onStep={step} />
         <ScopeNote>{scopeMissing(other, 'networth', month)}</ScopeNote>
@@ -58,7 +58,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   }
   if (!other && transactions.length === 0 && nw.assets.lines.length === 0 && nw.liabilities.lines.length === 0) {
     return (
-      <VaultFrame view="networth" onNavigate={onNavigate}>
+      <VaultFrame view="networth" onNavigate={onNavigate} scope>
         <ViewTitle title="Net worth"><ViewButton icon="edit_note" onClick={() => setUpdating(null)}>Update values</ViewButton></ViewTitle>
         <Empty onNavigate={onNavigate} what="Net worth adds up what you own and owe: your accounts, investments, property and loans." />
         {updating !== false && <UpdateValues focus={updating} onClose={() => setUpdating(false)} />}
@@ -69,7 +69,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const ownNoStatement = nw.assets.lines.some(l => l.accounts.some(k => k.startsWith('liquid:own:')));
   const stale = [...nw.assets.lines, ...nw.liabilities.lines].some(l => l.status === 'stale');
   return (
-    <VaultFrame view="networth" onNavigate={onNavigate}>
+    <VaultFrame view="networth" onNavigate={onNavigate} scope>
       <ViewTitle title="Net worth" subtitle={other?.who}>
         {!other && <ViewButton icon="edit_note" onClick={() => setUpdating(null)}>Update values</ViewButton>}
         <PrintButton make={print} />

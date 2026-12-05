@@ -25,6 +25,9 @@ export const ProfileMark: React.FC<{ profile: Pick<Profile, 'name' | 'type'>; si
 
 const ADD_TITLES: Record<ProfileType, string> = { family: 'Someone in your family', business: 'A business', huf: 'A Hindu Undivided Family' };
 
+/** How an open profile is named: "Riya's wallet", or a business's or an HUF's own name. */
+export const walletLabel = (p: Pick<Profile, 'name' | 'type'>): string => (p.type === 'family' ? `${p.name}'s wallet` : p.name);
+
 /**
  * Profiles you manage (from 1.9.0, docs/PLAN_1.9.0.md): your own wallet and
  * the wallets you keep for someone else. From 1.13.0 each is a family
@@ -231,7 +234,7 @@ export const ProfileChip: React.FC<{ inBar?: boolean; desktopButton?: boolean }>
       className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold border ${activeProfile ? 'bg-sand-light border-sand-ink/20 text-sand-ink' : 'bg-white border-black/[0.06] text-premium-charcoal shadow-soft'}${desktopButton ? '' : ' lg:hidden'}`}
     >
       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">switch_account</span>
-      {activeProfile ? (activeProfile.type === 'family' ? `${activeProfile.name}'s wallet` : activeProfile.name) : 'Your wallet'}
+      {activeProfile ? walletLabel(activeProfile) : 'Your wallet'}
       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>
     </button>
   );

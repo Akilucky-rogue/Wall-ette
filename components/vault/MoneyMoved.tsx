@@ -13,8 +13,6 @@ import MatchedPairs from '../review/MatchedPairs';
 import PayeeRules from '../review/PayeeRules';
 import Garden from '../ui/Garden';
 import { VaultHeader } from './VaultTabs';
-import OwnOnly from './OwnOnly';
-import { useVaultScope } from './vaultScope';
 import { IS_WEB } from '../../utils/platform';
 
 interface MoneyMovedProps {
@@ -34,7 +32,6 @@ interface MoneyMovedProps {
  * Back (App.tsx) returns to wherever it was opened from.
  */
 const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
-  const scope = useVaultScope();
   const { transactions, bookingOf, payeeRules, formatWhole } = useWallet();
   // Pulse's "Sent to family" opens on the Family payees (from 1.8.0).
   const [only, setOnly] = useState<PayeeKind | null>(null);
@@ -46,8 +43,6 @@ const MoneyMoved: React.FC<MoneyMovedProps> = ({ onNavigate }) => {
   const openUnnamed = () => { openAt('toReview'); onNavigate(AppScreen.HISTORY); };
   const summary = <StillToSort queue={queue} formatWhole={formatWhole} onOpenUnnamed={openUnnamed} />;
 
-  // Vault › Family or Shared: Review's questions are about your own entries (vault/OwnOnly.tsx).
-  if (scope.kind !== 'personal') return <OwnOnly view="review" onNavigate={onNavigate} />;
   return (
     <div className={`relative flex h-auto min-h-page w-full flex-col max-w-[430px] md:max-w-2xl ${IS_WEB ? 'lg:max-w-6xl' : 'lg:max-w-4xl'} mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg`}>
       <Garden />

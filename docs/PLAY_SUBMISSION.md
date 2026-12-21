@@ -290,6 +290,33 @@ a family month's `st` and a member's `worth`; the functions copy
 Then `npm run deploy` (the web app and the privacy policy, dated 4 December
 2026: price lookups, and the new paths).
 
+## 5l. 1.15.1: App Store billing, and Free
+
+versionCode 31, versionName 1.15.1 (set 21 Dec 2026). Vault's Personal,
+Family and Shared move into Cash flow, Budget and Net worth; Pulse looks at
+your own money; a tap on who's signed in opens Whose wallet; the account
+menu has the Danger zone. Paid plans stay off for everyone but plan testers
+(`config/app.plansLive`): the iPhone app buys through the App Store, and with
+plans on, a member without one is on Free (§5c; the owner's decisions of 21
+Dec). What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Data safety | Unchanged in this release. With the release that turns plans on: Financial info → Purchase history (collected, App functionality, not shared). |
+| Deletion | Unchanged URL. Account → Delete account still works, and the account menu's Danger zone now leads there too. |
+| Permissions | None new: no change to the manifest. |
+| Financial features | Unchanged: record-keeping. |
+
+Release notes: services/releaseNotes.ts's 1.15.1 entry, the same lines for
+all three apps (`node scripts/check-app-updates.mjs`; 427 of Play's 500
+characters). The iPhone's go in TestFlight's What to Test, and later in the
+App Store's What's New.
+
+The rules and functions are already deployed, from `4997716` (21 Dec, 18:26
+IST). Then `npm run deploy`: the web app, and the site's privacy policy and
+terms dated 6 December 2026 (App Store billing) and its pricing with Free and
+the new prices.
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

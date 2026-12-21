@@ -39,6 +39,17 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 31,
+    version: '1.15.1',
+    items: [
+      'Vault: Personal, Family and Shared are now inside Cash flow, Budget and Net worth; Entries and Review always show your own.',
+      'Pulse shows your own money, without the Personal, Family and Shared switch.',
+      'Tap your name in the account menu or on Account to switch wallets or add a profile.',
+      'Clear all history and Delete account are in the account menu too.',
+      'The Terms and Privacy Policy now cover App Store billing on iPhone.',
+    ],
+  },
+  {
     versionCode: 30,
     version: '1.15.0',
     items: [

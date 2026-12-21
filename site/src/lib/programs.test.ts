@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { giftQuote, REFERRAL_REWARD, STUDENT_OFFER } from "./programs";
+import { giftQuote, GIFT_PLAN_PRICES, REFERRAL_REWARD, STUDENT_OFFER, STUDENTS_OPEN } from "./programs";
 
 describe("Spread programme rules", () => {
   it("rewards each person’s current plan only after the friend’s first paid month", () => {
@@ -17,8 +17,16 @@ describe("Spread programme rules", () => {
     expect(STUDENT_OFFER.renewalRequiresVerification).toBe(true);
   });
 
+  it("keeps student access off at launch (future scope)", () => {
+    expect(STUDENTS_OPEN).toBe(false);
+  });
+
+  it("gifts a year of either plan at its yearly price", () => {
+    expect(GIFT_PLAN_PRICES).toEqual({ essential: 699, plus: 899 });
+  });
+
   it("prices one annual Essential gift with the published 5% discount", () => {
-    expect(giftQuote("essential", 1)).toMatchObject({ subtotal: 449, discount: 22, total: 427, rate: 0.05 });
+    expect(giftQuote("essential", 1)).toMatchObject({ subtotal: 699, discount: 35, total: 664, rate: 0.05 });
   });
 
   it("prices five annual Plus gifts with the published 10% discount", () => {
@@ -26,6 +34,6 @@ describe("Spread programme rules", () => {
   });
 
   it("prices twenty annual Essential gifts with the published 15% discount", () => {
-    expect(giftQuote("essential", 20)).toMatchObject({ subtotal: 8980, discount: 1347, total: 7633, rate: 0.15 });
+    expect(giftQuote("essential", 20)).toMatchObject({ subtotal: 13980, discount: 2097, total: 11883, rate: 0.15 });
   });
 });

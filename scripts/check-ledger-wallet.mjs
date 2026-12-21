@@ -345,6 +345,12 @@ const one = (t, input = {}) => {
   eq('card: spending at the swipe, less the refund; the bill isn\'t spending', m.spending / 100, 1200 + 500 - 200);
   const alone = L.bookWallet({ entries: [bill], anchors: withCard });
   eq('card: a bill paid before the card\'s statement waits in Card Bills', [alone.entries.get('bill').status, L.balances(alone.postings).get('clearing:CL-CARD') / 100], ['pending', 3000]);
+  // Free takes no card statements ("Plan Free, Essential and Plus"): with none in the wallet, the bill is card spending.
+  const free = L.bookWallet({ entries: [bill], anchors, cardBills: 'spending' });
+  const freeBal = L.balances(free.postings);
+  eq('card on Free: the bill is card spending, not itemised, and doesn\'t wait', [free.entries.get('bill').field, free.entries.get('bill').status, freeBal.get('clearing:CL-CARD') ?? 0, L.measure(free.postings).spending / 100], ['X-CARD', 'confirmed', 0, 3000]);
+  eq('card on Free: as it waits without the rule', L.bookWallet({ entries: [bill], anchors }).entries.get('bill').status, 'pending');
+  eq('card on Free: the card\'s own payment is never spending', L.bookWallet({ entries: [paidIn], anchors: withCard, cardBills: 'spending' }).entries.get('paid-in').field, 'TR-010');
   const cardOnly = L.bookWallet({ entries: [paidIn], anchors: withCard });
   eq('card: a payment from an account with no statement here', L.balances(cardOnly.postings).get('liquid:own:unknown') / 100, -3000);
   eq('card: not in the balances of your accounts, nor their openings', [L.accountSummaries(entries, withCard, 0).accounts.map(a => a.key), L.totalOpening(0, withCard)], [[HDFC, SBI], 12500]);

@@ -227,7 +227,7 @@ const OLD_NAME: Readonly<Record<string, string>> = {
   'OUT-049': 'Bank charges', 'OUT-050': 'Bank charges', 'OUT-051': 'Bank charges', 'OUT-080': 'Loan & EMI',
   'OUT-081': 'Loan & EMI', 'OUT-082': 'Loan & EMI', 'OUT-083': 'Loan & EMI', 'OUT-084': 'Credit Card',
   'OUT-085': 'Loan & EMI', 'OUT-087': 'Professional fees', 'OUT-088': 'Travel', 'OUT-089': 'Other',
-  'X-CASH': 'Other', 'X-WALT': 'Other', 'X-STMP': 'Other', 'X-BADD': 'Other',
+  'X-CASH': 'Other', 'X-WALT': 'Other', 'X-CARD': 'Other', 'X-STMP': 'Other', 'X-BADD': 'Other',
   'IN-001': 'Salary', 'IN-002': 'Bonus', 'IN-003': 'Salary', 'IN-004': 'Salary', 'IN-005': 'Freelance', 'IN-006': 'Freelance',
   'IN-007': 'Interest Income', 'IN-008': 'Interest Income', 'IN-009': 'Interest Income', 'IN-010': 'Interest Income',
   'IN-011': 'Dividend', 'IN-012': 'Investment Returns', 'IN-013': 'Rental Income', 'IN-014': 'Rental Income',

@@ -7,6 +7,8 @@ import Garden from '../ui/Garden';
 import { Label, pageFieldClass, primaryButton, secondaryButton } from '../hub/common';
 import { AddAccountSheet, AmountField, useAccountPlaces } from '../home/AccountSheets';
 import CurrencySelector from '../account/CurrencySelector';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 import TwoFactorSheet from '../account/TwoFactorSheet';
 import { CASH_KEY } from '../../services/accounts';
 import { isTotpEnrolled } from '../../services/mfa';
@@ -55,6 +57,7 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
     profileName, setProfileName, accounts, budgetPlan, saveBudgetPlan, setSavingsGoal, setPayDay, payDay, saveOnboarding, shownRate,
   } = useWallet();
   const { places } = useAccountPlaces();
+  const currencyOpen = opens(usePlan().access, 'display-currency');
 
   const [step, setStep] = useState<StepId>(() => readStep(uid));
   useEffect(() => { if (uid) writeStep(uid, step); }, [uid, step]);
@@ -172,11 +175,14 @@ const Onboarding: React.FC<{ onFinish: (stop: FirstStop | 'hub' | 'family') => v
                 <Label htmlFor="setup-name">Your name</Label>
                 <input id="setup-name" value={name} onChange={e => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="Your name" className={pageFieldClass} />
               </div>
-              <div>
-                <Label>Show amounts in</Label>
-                <CurrencySelector variant="field" />
-                <p className="text-[12px] text-muted-taupe mt-1.5">Your entries stay in rupees; this only changes how they’re shown.</p>
-              </div>
+              {/* Another display currency is Essential's: no plans in set-up. */}
+              {currencyOpen && (
+                <div>
+                  <Label>Show amounts in</Label>
+                  <CurrencySelector variant="field" />
+                  <p className="text-[12px] text-muted-taupe mt-1.5">Your entries stay in rupees; this only changes how they’re shown.</p>
+                </div>
+              )}
             </div>
           ),
         };

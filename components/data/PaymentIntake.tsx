@@ -17,8 +17,6 @@ import { accountByDigits } from '../../services/accounts';
 import { useBackHandler } from '../../utils/backStack';
 import { parseDay } from '../../utils/dates';
 import { log } from '../../utils/log';
-import { usePlan } from '../../services/plan';
-import { canAdd } from '../../services/planRules';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 const listText = (parts: string[]) =>
@@ -50,11 +48,10 @@ const PaymentIntake: React.FC = () => {
   const accountsRef = useRef(accounts);
   accountsRef.current = accounts;
   const accountFor = useCallback((digits: string) => accountByDigits(accountsRef.current, digits), []);
-  // With no plan (once paid plans are on), payments stay on the phone,
-  // unread, and are added when a plan starts again.
-  // While a profile you manage is open, they wait for your own wallet (1.9.0).
+  // Every plan adds them (Free too). While a profile you manage is open,
+  // they wait for your own wallet (1.9.0).
   const { active: profileOpen } = useProfiles();
-  const adding = canAdd(usePlan().access) && !profileOpen;
+  const adding = !profileOpen;
   const inbox = useSyncExternalStore(subscribeInbox, getInbox);
   const listRef = useRef(storedTransactions);
   listRef.current = storedTransactions;

@@ -25,8 +25,8 @@ const PhoneNotifications: React.FC = () => {
   const review = useReviewSummary();
   const uid = useAuth().user?.uid ?? null;
   const on = useSyncExternalStore(subscribePhoneSwitch, () => (uid ? phoneNotificationsOn(uid) : false));
-  // Bill reminders come from recurring tracking: Plus, or before plans start.
-  const recurring = opens(usePlan().access, 'recurring');
+  // Bill reminders the evening before: Essential and Plus, or before plans start.
+  const recurring = opens(usePlan().access, 'bill-reminders');
 
   useEffect(() => {
     if (!uid || !on) return;

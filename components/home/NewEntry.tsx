@@ -59,9 +59,9 @@ const NewEntry: React.FC<NewEntryProps> = ({ onNavigate }) => {
   const chart = useMemo(() => chartWith(ownFields), [ownFields]);
   const nameOf = (code: string): string => { const f = chart.get(code); return f ? fieldLabel(f) : code; };
   const iconOf = (code: string): string => { const f = chart.get(code) ?? FIELD_BY_CODE.get(code); return f ? fieldIcon(f) : 'category'; };
-  // Essential keeps 12 months: an entry can't be dated before them.
+  // Free reaches back 3 months and Essential 12: an entry can't be dated before them.
   const limits = useLimits(accounts);
-  const earliest = opens(limits.access, 'full-history') ? undefined : limits.from;
+  const earliest = limits.from ?? undefined;
   const quickAmounts = useMemo(
     () => [...new Set(QUICK_AMOUNTS_INR.map(q => (shownCurrency === 'INR' ? q : niceAmount(q * shownRate))))].filter(q => q > 0),
     [shownCurrency, shownRate],

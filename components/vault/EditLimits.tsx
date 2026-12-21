@@ -7,6 +7,9 @@ import { fieldLabel, type Field } from '../../services/ledger/fields';
 import { getSymbol, inputDigits } from '../../utils/currencyUtils';
 import { Sheet, primaryButton } from '../hub/common';
 import { monthShort } from './vaultMonth';
+import { usePlan } from '../../services/plan';
+import { limitsOf, opens } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
 
 interface Draft {
   lines: Record<string, { limit: string; fixed: boolean }>;
@@ -19,6 +22,10 @@ interface Draft {
  * family support) marked fixed; and, under a group, limits for single
  * categories. Beside each: what was spent this month and the middle of the
  * last three months, as a guide. Saved together.
+ *
+ * Free sets 3 limits, groups and categories together, and no fixed items;
+ * Essential's budget plan sets every one (services/planRules.ts). Limits set
+ * on a bigger plan stay, and can be changed or cleared.
  */
 const EditLimits: React.FC<{ month: string; onClose: () => void }> = ({ month, onClose }) => {
   const { book, budgetPlan, saveBudgetPlan, formatWhole, shownRate, shownCurrency } = useWallet();
@@ -65,6 +72,13 @@ const EditLimits: React.FC<{ month: string; onClose: () => void }> = ({ month, o
     fields: Object.fromEntries(Object.entries(budgetPlan.fields).map(([code, v]) => [code, shown(v)])),
   }));
   const [open, setOpen] = useState<string | null>(null);
+  // How many limits the plan sets: a new one only while there's room.
+  const { access } = usePlan();
+  const planOpen = opens(access, 'budget-plan');
+  const most = limitsOf(access).categoryLimits;
+  const filled = Object.values(draft.lines).filter(l => l.limit.trim() !== '').length
+    + Object.values(draft.fields).filter(v => v.trim() !== '').length;
+  const full = filled >= most;
   const setLine = (key: string, patch: Partial<Draft['lines'][string]>) =>
     setDraft(d => ({ ...d, lines: { ...d.lines, [key]: { ...(d.lines[key] ?? { limit: '', fixed: false }), ...patch } } }));
   const clean = (v: string) => { const x = v.replace(/[^\d.]/g, ''); return /^\d*\.?\d{0,2}$/.test(x) ? x : null; };
@@ -87,9 +101,14 @@ const EditLimits: React.FC<{ month: string; onClose: () => void }> = ({ month, o
   return (
     <Sheet title="Edit limits" icon="tune" onClose={onClose}>
       <p className="text-[13px] text-muted-taupe leading-snug -mt-2 mb-4">
-        A monthly limit for each group you want to keep to; leave the rest empty. Mark a group fixed when it's paid once a
-        month, like rent or staff: it shows Paid or Due.
+        A monthly limit for each group you want to keep to; leave the rest empty.{planOpen ? ' Mark a group fixed when it\'s paid once a month, like rent or staff: it shows Paid or Due.' : ''}
       </p>
+      {!planOpen && (
+        <div className="mb-4 rounded-2xl bg-sand-light/70 px-4 py-3 text-[12px] text-premium-charcoal leading-relaxed">
+          Free sets {most} limits, on groups or single categories. Essential sets every one, with fixed items and suggestions each month.{' '}
+          <button type="button" onClick={() => { onClose(); openPlans('budget-plan'); }} className="font-semibold text-sage underline underline-offset-2">See Essential</button>
+        </div>
+      )}
       <ul className="space-y-1">
         {groups.map(g => {
           const l = draft.lines[g.key] ?? { limit: '', fixed: false };
@@ -112,16 +131,19 @@ const EditLimits: React.FC<{ month: string; onClose: () => void }> = ({ month, o
                     inputMode="decimal"
                     value={l.limit}
                     placeholder="None"
+                    disabled={full && l.limit.trim() === ''}
                     onChange={e => { const v = clean(e.target.value); if (v !== null) setLine(g.key, { limit: v }); }}
-                    className={inputCls}
+                    className={`${inputCls} disabled:opacity-50`}
                   />
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 mt-2">
-                <label className="inline-flex items-center gap-2 text-[12px] text-premium-charcoal">
-                  <input type="checkbox" checked={l.fixed} onChange={e => setLine(g.key, { fixed: e.target.checked })} className="w-4 h-4 accent-[var(--sage)]" />
-                  Fixed, paid once a month
-                </label>
+                {planOpen ? (
+                  <label className="inline-flex items-center gap-2 text-[12px] text-premium-charcoal">
+                    <input type="checkbox" checked={l.fixed} onChange={e => setLine(g.key, { fixed: e.target.checked })} className="w-4 h-4 accent-[var(--sage)]" />
+                    Fixed, paid once a month
+                  </label>
+                ) : <span />}
                 {g.fields.length > 0 && (
                   <button type="button" onClick={() => setOpen(fieldsOpen ? null : g.key)} aria-expanded={fieldsOpen} className="text-[12px] font-semibold text-sage">
                     {fieldsOpen ? 'Hide categories' : limitedFields > 0 ? `Categories (${limitedFields})` : 'Categories'}
@@ -141,8 +163,9 @@ const EditLimits: React.FC<{ month: string; onClose: () => void }> = ({ month, o
                           inputMode="decimal"
                           value={draft.fields[f.code] ?? ''}
                           placeholder="None"
+                          disabled={full && (draft.fields[f.code] ?? '').trim() === ''}
                           onChange={e => { const v = clean(e.target.value); if (v !== null) setDraft(d => ({ ...d, fields: { ...d.fields, [f.code]: v } })); }}
-                          className={inputCls}
+                          className={`${inputCls} disabled:opacity-50`}
                         />
                       </span>
                     </li>

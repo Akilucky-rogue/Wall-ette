@@ -19,8 +19,8 @@ import MoneyInOut from '../charts/MoneyInOut';
 import PaceChart from '../charts/PaceChart';
 import { CalendarHeat, RankedBars, SplitBar, UsualBars, WeekdayBars } from '../charts/SpendCharts';
 import PlanLock from '../account/PlanLock';
-import { useLimits } from '../../services/plan';
-import { opens } from '../../services/planRules';
+import { useLimits, usePlan } from '../../services/plan';
+import { opens, type Feature } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import Garden from '../ui/Garden';
 import { TopBarRow } from '../home/HomeBar';
@@ -56,26 +56,28 @@ const shortDay = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', mo
  * part of Categories, Money moved lives in Vault, and Insights is Overview.
  * From 1.15.0 Story (the month told) is here; it was one of Vault's views.
  */
-const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint: string }[] = [
+const DIVE_DEEP: readonly { screen: AppScreen; title: string; icon: string; tint: string; feature?: Feature }[] = [
   { screen: AppScreen.PULSE_HEALTH, title: 'Overview', icon: 'summarize', tint: 'bg-sand-light text-sand-ink' },
   { screen: AppScreen.PULSE_CATEGORIES, title: 'Categories', icon: 'donut_large', tint: 'bg-sage-light text-sage' },
-  { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean' },
-  { screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender' },
-  { screen: AppScreen.INCOME_INSIGHTS, title: 'Story', icon: 'auto_stories', tint: 'bg-rose-light text-rose' },
+  { screen: AppScreen.PULSE_TRENDS, title: 'Trends', icon: 'show_chart', tint: 'bg-ocean-light text-ocean', feature: 'trends' },
+  // Free sees how many recurring charges there are; the list is Essential's.
+  { screen: AppScreen.PULSE_RECURRING, title: 'Recurring', icon: 'autorenew', tint: 'bg-lavender-light text-lavender', feature: 'recurring' },
+  // Story's Flow is Essential's and the story itself Plus's.
+  { screen: AppScreen.INCOME_INSIGHTS, title: 'Story', icon: 'auto_stories', tint: 'bg-rose-light text-rose', feature: 'flow' },
 ];
 
 const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' }) => {
   // Pulse analyses real spending and income only: money moved to your own
   // accounts, family or investments is left out (audit H3).
   const { counted: all, transactions, flowOf, formatWhole, formatAmountCompact, dailyLimit, accounts } = useWallet();
-  // Essential (and no plan) look at the last 12 months; older entries stay
-  // saved, in Vault, read-only (services/planRules.ts).
+  // Free looks at the last 3 months and Essential at 12; older entries stay
+  // saved, in Vault (services/planRules.ts). Plus, and plans switched off, see every month.
   const limits = useLimits(accounts);
-  const fullHistory = opens(limits.access, 'full-history');
-  const floorKey = fullHistory ? '' : limits.from.slice(0, 7);
+  const from = limits.from;
+  const floorKey = from ? from.slice(0, 7) : '';
   const counted = useMemo(
-    () => (fullHistory ? all : all.filter(t => t.date.slice(0, 10) >= limits.from)),
-    [all, fullHistory, limits.from],
+    () => (from ? all.filter(t => t.date.slice(0, 10) >= from) : all),
+    [all, from],
   );
   const olderHidden = counted.length < all.length;
   const view = usePulseView();
@@ -99,7 +101,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
   const nowKey = monthKey(now);
   const picked = view.month
     ?? (newestKey && newestKey < nowKey ? parseDay(`${newestKey}-01`) : new Date(now.getFullYear(), now.getMonth(), 1));
-  // A month picked on Plus, before Essential's 12 months, opens at their start.
+  // A month picked on a plan with more months, before this plan's, opens at their start.
   const selected = floorKey && monthKey(picked) < floorKey ? parseDay(`${floorKey}-01`) : picked;
   const selKey = monthKey(selected);
 
@@ -135,7 +137,7 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stacked, places, counted, legacy, selKey, formatWhole, w]);
 
-  // Back from the first month Essential shows, with older ones saved: say why it stops.
+  // Back from the first month the plan shows, with older ones saved: say why it stops.
   const atFloor = !!floorKey && olderHidden && selKey <= (firstKey || floorKey);
   const goMonth = (offset: number) => {
     if (offset < 0 && atFloor) { openPlans('history'); return; }
@@ -336,10 +338,18 @@ const SpendAnalysis: React.FC<SpendAnalysisProps> = ({ onNavigate, page = 'hub' 
                   i === DIVE_DEEP.length - 1 && DIVE_DEEP.length % 2 === 1 ? 'col-span-2 flex-row justify-center' : 'flex-col'
                 }`}
               >
-                <div className={`${t.tint} p-3 rounded-2xl`}>
+                <div className={`${t.tint} p-3 rounded-2xl relative`}>
                   <span className="material-symbols-outlined" aria-hidden="true">{t.icon}</span>
+                  {t.feature && !opens(limits.access, t.feature) && (
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white shadow-soft flex items-center justify-center" title="In a paid plan">
+                      <span className="material-symbols-outlined text-[13px] text-muted-taupe" aria-hidden="true">lock</span>
+                    </span>
+                  )}
                 </div>
-                <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">{t.title}</span>
+                <span className="text-[11px] font-semibold text-muted-taupe uppercase tracking-tighter text-center leading-tight">
+                  {t.title}
+                  {t.feature && !opens(limits.access, t.feature) && <span className="sr-only"> (in a paid plan)</span>}
+                </span>
               </button>
             ))}
           </div>
@@ -715,13 +725,18 @@ const iconFor = (category: string) => ICONS.find(([re]) => re.test(category))?.[
 
 const Recurring: React.FC = () => {
   const { counted, formatWhole, formatAmountCompact } = useWallet();
+  // Free sees how many there are and what they cost; the list, the dates and
+  // price rises are Essential's (services/planRules.ts 'recurring').
+  const listOpen = opens(usePlan().access, 'recurring');
   const recurring = useMemo(() => detectRecurringCharges(counted, new Date(), Infinity), [counted]);
-  const rises = useMemo(() => priceRises(counted), [counted]);
+  const rises = useMemo(() => (listOpen ? priceRises(counted) : []), [counted, listOpen]);
   const monthly = recurring.reduce((s, c) => s + c.monthlyCost, 0);
   const today = localDay();
   return (
     <div className="px-5 lg:px-8 pt-1 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-      {recurring.length === 0 ? (
+      {recurring.length === 0 && !listOpen ? (
+        <div className="lg:col-span-7"><PlanLock reason="recurring" /></div>
+      ) : recurring.length === 0 ? (
         <Card className="text-center lg:col-span-7">
           <span className="material-symbols-outlined icon-fill text-lavender text-[28px]" aria-hidden="true">autorenew</span>
           <p className="font-display text-[18px] font-bold text-premium-charcoal mt-2">No regular charges yet</p>
@@ -743,6 +758,7 @@ const Recurring: React.FC = () => {
               </p>
             </div>
           </Denim>
+          {!listOpen ? <PlanLock reason="recurring" compact /> : (
           <Card flush>
             <ul className="divide-y divide-premium-charcoal/[0.06]">
               {[...recurring].sort((a, b) => a.nextExpected.getTime() - b.nextExpected.getTime()).map(c => {
@@ -767,6 +783,7 @@ const Recurring: React.FC = () => {
               })}
             </ul>
           </Card>
+          )}
         </div>
       )}
       {rises.length > 0 && (

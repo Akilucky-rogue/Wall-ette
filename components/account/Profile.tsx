@@ -39,8 +39,9 @@ import { signInMethodsText } from '../../services/signInText';
 import { crashReportsOn, crashReportsSupported, setCrashReports } from '../../services/crashReports';
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../../utils/theme';
 import { takeSection } from '../../utils/screenSection';
-import { PREVIEWS, setPreview, usePlan, type Preview } from '../../services/plan';
+import { membershipLine, PREVIEWS, setPreview, usePlan, type Preview } from '../../services/plan';
 import { opens, STORE_NAME, storeOf } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
 import { billingStore, manageSubscription } from '../../services/billing';
 import { useBackHandler } from '../../utils/backStack';
 import {
@@ -313,6 +314,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   };
 
   // ── Appearance (device-local preference) ──
+  const accentOpen = opens(usePlan().access, 'accent');
   const [themeMode, setThemeModeState] = useState<ThemeMode>(getThemeMode());
   const [customTheme, setCustomTheme] = useState<CustomTheme>(getCustomTheme());
   const pickTheme = (mode: ThemeMode) => {
@@ -504,9 +506,6 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const chevron = <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>;
   const external = <span className="material-symbols-outlined text-muted-taupe/60 text-[18px]" aria-hidden="true">open_in_new</span>;
 
-  const planLabel = plan.entitlement?.plan
-    ? `${plan.entitlement.plan === 'plus' ? 'Plus' : 'Essential'}${plan.entitlement.trial ? ', free month' : ''}`
-    : 'Essential or Plus, invites, codes and students';
   const openDelete = () => {
     setDelOpen(true); setDelConfirm(''); setDelPassword(''); setDelTotp(''); setDelResolver(null); setDelError(''); delGrant.current = null;
   };
@@ -522,8 +521,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     ...accountSections(onNavigate, {
       account: isNative() && bioOn ? 'Biometric unlock is on' : 'Password, unlock, sign-in',
       appearance: `${themeName}, amounts in ${currency}`,
-      // On the web and in the app, plans on or not (1.6.1): free for now until they start.
-      plan: plan.live ? planLabel : 'Free while paid plans are set up',
+      // On the web and in the app, plans on or not (1.6.1): everything open until they start.
+      plan: membershipLine(plan),
     }),
     {
       title: 'Danger zone',
@@ -757,8 +756,10 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 {themeSwatches().map(s => (
                   <button
                     key={s.id}
-                    onClick={() => pickTheme(s.id)}
+                    // Your own accent colour is Essential's; the presets are on every plan.
+                    onClick={() => (s.id === 'custom' && !accentOpen ? openPlans('accent') : pickTheme(s.id))}
                     aria-pressed={themeMode === s.id}
+                    aria-label={s.id === 'custom' && !accentOpen ? `${s.name}: your own accent colour is in Essential` : undefined}
                     className={`rounded-2xl p-2.5 border text-left transition-all shadow-soft ${themeMode === s.id ? 'border-sage ring-2 ring-sage/40' : 'border-black/[0.08]'}`}
                     style={{ background: s.bg }}
                   >
@@ -766,11 +767,14 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                       <span className="w-4 h-4 rounded-full border border-premium-charcoal/[0.12]" style={{ background: s.accent }} />
                       <span className="w-2.5 h-2.5 rounded-full opacity-60" style={{ background: s.ink }} />
                     </span>
-                    <span className="block text-[11px] font-semibold" style={{ color: s.ink }}>{s.name}</span>
+                    <span className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: s.ink }}>
+                      {s.name}
+                      {s.id === 'custom' && !accentOpen && <span className="material-symbols-outlined text-[13px]" aria-hidden="true">lock</span>}
+                    </span>
                   </button>
                 ))}
               </div>
-              {themeMode === 'custom' && (
+              {themeMode === 'custom' && accentOpen && (
                 <div className="mt-4 flex items-center justify-between gap-3">
                   <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
@@ -840,7 +844,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                       onClick={() => setPreview(p)}
                       className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors ${plan.preview === p ? 'bg-sage text-white border-sage' : 'border-black/[0.1] text-muted-taupe'}`}
                     >
-                      {p === null ? 'Off' : p === 'none' ? 'No plan' : p === 'essential-after-plus' ? 'Essential after Plus' : p === 'plus' ? 'Plus' : p === 'free-month' ? 'Free month ending' : 'Essential'}
+                      {p === null ? 'Off' : p === 'free' ? 'Free' : p === 'essential-after-plus' ? 'Essential after Plus' : p === 'plus' ? 'Plus' : p === 'free-month' ? 'Trial month ending' : 'Essential'}
                     </button>
                   ))}
                 </div>

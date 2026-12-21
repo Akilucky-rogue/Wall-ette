@@ -98,7 +98,10 @@ eq('make: each choice checked', [
 ], ['no-label', 'no-name', 'bad-level', 'bad-period', 'bad-until', 'bad-accounts', 'bad-profile']);
 eq('make: notes only with every entry', S.cleanShareChoice({ ...choice, level: 'summary' }, NOW).share.notes, false);
 eq('make: words for each refusal', Object.keys(S.SHARE_REFUSALS).every(k => typeof S.SHARE_REFUSALS[k] === 'string' && S.SHARE_REFUSALS[k].length > 10), true);
-eq('make: three at most, waiting or opened', [0, 1, 2, 3, 4].map(S.canMakeShare), [true, true, true, false, false]);
+eq('make: three at most, waiting or opened', [0, 1, 2, 3, 4].map(n => S.canMakeShare(n)), [true, true, true, false, false]);
+// From the release with paid plans: three on Free and Essential, ten with Plus (functions/src/plans.ts SHARE_LIMITS).
+eq('make: ten with Plus', [9, 10].map(n => S.canMakeShare(n, 10)), [true, false]);
+eq('make: at the limit, what a bigger plan holds, or that it\'s the most', [/Plus shares with up to 10/.test(S.shareLimitMessage(3)), /the most there can be/.test(S.shareLimitMessage(10))], [true, true]);
 const doc = S.newShareDoc('asha', made.share, NOW);
 eq('make: the share holds no account keys', Object.keys(doc).sort(),
   ['accountNames', 'allAccounts', 'createdAt', 'from', 'label', 'level', 'notes', 'ownerName', 'ownerUid', 'period', 'to', 'until', 'untilDay', 'updatedAt']);

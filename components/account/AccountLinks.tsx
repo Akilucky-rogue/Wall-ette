@@ -47,7 +47,7 @@ export function accountSections(
         link({ id: 'account', title: 'Account and security', sub: 'Password, unlock, sign-in', icon: 'shield_person', tint: 'bg-sage-light text-sage' }, open(AppScreen.SELF_ACCOUNT)),
         link({ id: 'alerts', title: 'Alerts', sub: 'Budget alerts, reminders, review nudges', icon: 'notifications', tint: 'bg-rose-light text-rose' }, open(AppScreen.SELF_ALERTS)),
         link({ id: 'appearance', title: 'Appearance', sub: 'Theme and currency', icon: 'palette', tint: 'bg-ocean-light text-ocean' }, open(AppScreen.SELF_APPEARANCE)),
-        link({ id: 'plan', title: 'Membership', sub: 'Free while paid plans are set up', icon: 'workspace_premium', tint: 'bg-sand-light text-sand-ink' }, open(AppScreen.SELF_PLAN)),
+        link({ id: 'plan', title: 'Membership', sub: 'Free, Essential and Plus', icon: 'workspace_premium', tint: 'bg-sand-light text-sand-ink' }, open(AppScreen.SELF_PLAN)),
       ],
     },
     {

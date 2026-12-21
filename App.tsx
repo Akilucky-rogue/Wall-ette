@@ -60,9 +60,6 @@ const BankAccounts = React.lazy(() => import('./components/home/BankAccounts'));
 const PaymentsFromApps = React.lazy(() => import('./components/data/PaymentsFromApps'));
 const YourPlan = React.lazy(() => import('./components/account/YourPlan'));
 const ImportStatement = React.lazy(() => import('./components/data/ImportStatement'));
-// What Import keeps open without a plan (PlanGate's `after`), loaded with it.
-const PaymentsOption = React.lazy(() => import('./components/import/PaymentsOption'));
-const BankSetups = React.lazy(() => import('./components/data/BankSetups'));
 const ExportReports = React.lazy(() => import('./components/data/ExportReports'));
 const Rewind = React.lazy(() => import('./components/home/Rewind'));
 const LeftToSpend = React.lazy(() => import('./components/home/LeftToSpend'));
@@ -570,23 +567,20 @@ function AppContent() {
       case AppScreen.HUB:
         return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
-        return (
-          <PlanGate adds="add" title="New entry" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>
-            <NewEntry onNavigate={handleNavigate} />
-          </PlanGate>
-        );
+        return <NewEntry onNavigate={handleNavigate} />;
       case AppScreen.ANALYSIS:
         return <SpendAnalysis onNavigate={handleNavigate} />;
       case AppScreen.PULSE_TRENDS:
-        return <SpendAnalysis onNavigate={handleNavigate} page="trends" />;
+        return (
+          <PlanGate feature="trends" title="Trends" back={AppScreen.ANALYSIS} onNavigate={handleNavigate}>
+            <SpendAnalysis onNavigate={handleNavigate} page="trends" />
+          </PlanGate>
+        );
       case AppScreen.PULSE_CATEGORIES:
         return <SpendAnalysis onNavigate={handleNavigate} page="categories" />;
       case AppScreen.PULSE_RECURRING:
-        return (
-          <PlanGate feature="recurring" title="Recurring" back={AppScreen.ANALYSIS} onNavigate={handleNavigate}>
-            <SpendAnalysis onNavigate={handleNavigate} page="recurring" />
-          </PlanGate>
-        );
+        // Free sees how many recurring charges there are and their total; the list is Essential's.
+        return <SpendAnalysis onNavigate={handleNavigate} page="recurring" />;
       case AppScreen.PULSE_HEALTH:
         return <SpendAnalysis onNavigate={handleNavigate} page="health" />;
       case AppScreen.INCOME_INSIGHTS:
@@ -606,19 +600,12 @@ function AppContent() {
       case AppScreen.PAYMENT_APPS:
         return <PaymentsFromApps onNavigate={handleNavigate} />;
       case AppScreen.IMPORT:
-        return (
-          <PlanGate adds="import" title="Import a statement" back={AppScreen.DASHBOARD} onNavigate={handleNavigate} after={<Suspense fallback={null}><PaymentsOption onNavigate={handleNavigate} /><BankSetups className="mt-8" /></Suspense>}>
-            <ImportStatement onNavigate={handleNavigate} />
-          </PlanGate>
-        );
+        return <ImportStatement onNavigate={handleNavigate} />;
       case AppScreen.EXPORT:
         return <ExportReports onNavigate={handleNavigate} />;
       case AppScreen.REWIND:
-        return (
-          <PlanGate feature="rewind" title="Rewind" back={AppScreen.DASHBOARD} onNavigate={handleNavigate}>
-            <Rewind onNavigate={handleNavigate} />
-          </PlanGate>
-        );
+        // Wrapped is on every plan; the rest of Rewind is Plus's (Rewind.tsx).
+        return <Rewind onNavigate={handleNavigate} />;
       case AppScreen.LEFT_TO_SPEND:
         return <LeftToSpend onNavigate={handleNavigate} />;
       case AppScreen.BOOKS:

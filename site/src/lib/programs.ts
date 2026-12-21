@@ -1,4 +1,4 @@
-import type { PlanId } from "./plans";
+import { PLANS, type PlanId } from "./plans";
 
 export const REFERRAL_REWARD = {
   freeMonths: 1,
@@ -6,6 +6,9 @@ export const REFERRAL_REWARD = {
   qualifiesAfter: "the referred friend’s first paid month",
   stacksWithNewMemberTrial: false,
 } as const;
+
+/** Student access is future scope (21 Dec 2026): its tab and checks stay off at launch. */
+export const STUDENTS_OPEN = false;
 
 export const STUDENT_OFFER = {
   plan: "Essential",
@@ -22,9 +25,10 @@ export const GIFT_DISCOUNTS = [
   { minimum: 20, maximum: null, rate: 0.15, label: "15%" },
 ] as const;
 
+/** A year of either plan, at its yearly price. */
 export const GIFT_PLAN_PRICES: Record<PlanId, number> = {
-  essential: 449,
-  plus: 899,
+  essential: PLANS[0].yearly,
+  plus: PLANS[1].yearly,
 };
 
 export function giftDiscountRate(quantity: number) {

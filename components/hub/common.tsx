@@ -2,22 +2,23 @@ import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../../utils/backStack';
 import { usePlan } from '../../services/plan';
-import { canSplit } from '../../services/planRules';
+import { opens } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import { getCurrencyFormatter } from '../../utils/currencyUtils';
 import { parseDay, localDay } from '../../utils/dates';
 import type { HubGroup, MemberId } from '../../services/hub';
 
 /**
- * Whether this member can split (Essential, Plus, or while paid plans are
- * off), and `gate(fn)`: fn, or the plans sheet when they can't
- * (services/planRules.ts canSplit). Reading, invites and settling up stay
- * open either way.
+ * Groups, splitting, invites and settling up are on every plan (Free too).
+ * `useSplitGate(true)`: Splitz's extras (itemised bills, monthly costs,
+ * settle-up reminders, a group's summary and export), Essential's and Plus's
+ * (services/planRules.ts 'split-extras'). `gate(fn)`: fn, or the plans sheet
+ * when the plan doesn't have it.
  */
-export function useSplitGate(): { allowed: boolean; gate: (fn: () => void) => () => void } {
+export function useSplitGate(extras = false): { allowed: boolean; gate: (fn: () => void) => () => void } {
   const { access } = usePlan();
-  const allowed = canSplit(access);
-  return { allowed, gate: fn => () => { if (allowed) fn(); else openPlans('hub'); } };
+  const allowed = !extras || opens(access, 'split-extras');
+  return { allowed, gate: fn => () => { if (allowed) fn(); else openPlans('split-extras'); } };
 }
 
 /**

@@ -69,6 +69,8 @@ const GroupPage: React.FC<{
   const waiting = active.filter(id => !group.members[id].uid);
   const invites = useInvite(group);
   const { gate } = useSplitGate();
+  // Monthly costs, reminders and the summary: Splitz's extras (Essential).
+  const extras = useSplitGate(true).gate;
 
   const live = items.filter(i => !i.deleted);
   const spent = live.reduce((s, i) => s + (i.kind === 'expense' ? i.amount : 0), 0);
@@ -135,8 +137,8 @@ const GroupPage: React.FC<{
       <div className="grid grid-cols-4 gap-2.5 lg:gap-3">
         <ActionTile icon="add_card" label="Add expense" tint="bg-sage-light text-sage" onClick={() => { tick(); gate(() => onAddExpense(me ?? undefined))(); }} />
         <ActionTile icon="handshake" label="Settle up" tint="bg-blue-zen-light text-blue-zen" onClick={() => openSettle()} badge={toConfirm.length} />
-        <ActionTile icon="analytics" label="Summary" tint="bg-sand-light text-sand-ink" onClick={() => { tick(); setSummary(true); }} />
-        <ActionTile icon="event_repeat" label="Monthly cost" tint="bg-rose-light text-rose" onClick={() => { tick(); gate(onAddRepeat)(); }} />
+        <ActionTile icon="analytics" label="Summary" tint="bg-sand-light text-sand-ink" onClick={() => { tick(); extras(() => setSummary(true))(); }} />
+        <ActionTile icon="event_repeat" label="Monthly cost" tint="bg-rose-light text-rose" onClick={() => { tick(); extras(onAddRepeat)(); }} />
       </div>
     </nav>
   );
@@ -250,7 +252,7 @@ const GroupPage: React.FC<{
                   </button>
                   {t.to === me && (
                     <button
-                      onClick={() => { tick(); setRemind({ friend: t.from, amount: t.amount }); }}
+                      onClick={() => { tick(); extras(() => setRemind({ friend: t.from, amount: t.amount }))(); }}
                       className="shrink-0 mr-4 px-3 py-1.5 rounded-full bg-sage-light text-sage text-[12px] font-bold hover:bg-sage hover:text-white transition-colors"
                       aria-label={`Remind ${group.members[t.from]?.name ?? 'them'}`}
                     >
@@ -268,10 +270,10 @@ const GroupPage: React.FC<{
 
   const monthly = (repeats.length > 0 || live.length > 0) && (
     <section aria-labelledby="group-monthly">
-      <SectionTitle as="h2" action={{ label: 'Add', onClick: () => { tick(); gate(onAddRepeat)(); } }}><span id="group-monthly">Every month</span></SectionTitle>
+      <SectionTitle as="h2" action={{ label: 'Add', onClick: () => { tick(); extras(onAddRepeat)(); } }}><span id="group-monthly">Every month</span></SectionTitle>
       <Card flush>
         {repeats.length === 0 ? (
-          <button onClick={() => { tick(); gate(onAddRepeat)(); }} className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-sage-light/20 transition-colors">
+          <button onClick={() => { tick(); extras(onAddRepeat)(); }} className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-sage-light/20 transition-colors">
             <IconChip icon="event_repeat" tint="bg-rose-light text-rose" size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block text-[14px] font-semibold text-premium-charcoal">Rent, Wi-Fi, a subscription?</span>

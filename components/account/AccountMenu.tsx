@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AppScreen } from '../../types';
 import { auth } from '../../services/firebase';
 import { useWallet } from '../../context/WalletContext';
-import { usePlan } from '../../services/plan';
+import { membershipLine, usePlan } from '../../services/plan';
 import { getUnsaved, subscribeUnsaved } from '../../services/cloudSaves';
 import { useBackHandler } from '../../utils/backStack';
 import { tick } from '../../utils/haptics';
@@ -127,7 +127,7 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
                 compact
                 label="Account"
                 sections={[
-                  ...accountSections(go, { plan: plan.live ? 'Your plan, invites and codes' : 'Free while paid plans are set up' }),
+                  ...accountSections(go, { plan: membershipLine(plan) }),
                   {
                     title: 'Danger zone',
                     links: [

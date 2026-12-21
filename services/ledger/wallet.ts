@@ -122,6 +122,14 @@ export interface WalletInput {
   priceMoves?: readonly { id: string; kind: HoldingKind; date: string; delta: number }[];
   /** Today (YYYY-MM-DD), for what has waited 45 days and the interest earned so far; no estimates without it. */
   today?: string;
+  /**
+   * A card bill paid from a bank: 'clearing' (unset), waiting in Card Bills
+   * for the card's statement; 'spending', card spending not itemised (X-CARD),
+   * on a plan that takes no card statements (Free) while no card's statement
+   * is in the wallet, so it isn't waiting for ever ("Plan Free, Essential and
+   * Plus").
+   */
+  cardBills?: 'clearing' | 'spending';
 }
 
 export interface WalletBook extends Book {
@@ -435,6 +443,11 @@ export function bookWallet(input: WalletInput): WalletBook {
     // Before Cash is counted: a withdrawal is cash spent (not itemised); cash paid into the bank comes off it.
     if ((decided.field === 'TR-002' || decided.field === 'TR-003') && source.key !== CASH_ON_HAND.key && !(cashStart && date >= cashStart)) {
       decided = { field: 'X-CASH', sure: decided.sure };
+    }
+    // No card statement to come (a plan without them, none in the wallet): a card bill paid from a
+    // bank is card spending, not itemised, rather than waiting in Card Bills for ever.
+    if (decided.field === 'TR-010' && input.cardBills === 'spending' && source.type !== 'L-014') {
+      decided = { field: 'X-CARD', sure: decided.sure };
     }
     // A business's or an HUF's wallet (3 Dec 2026: "on the ledger with business fields"): money to or
     // from an account of the owner's that isn't one of the wallet's own (no pair found, no statement

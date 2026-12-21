@@ -7,10 +7,12 @@ import { accountSummaries } from '../../services/accounts';
 import { db } from '../../services/firebase';
 import { fyStart, indiaDay, shareAccountNames } from '../../services/sharedCopy';
 import {
-  changeShare, clearPendingShare, LEVEL_DETAIL, LINK_DAYS, makeShare, openShare, peekShare, relinkShare, shareInvite,
+  changeShare, clearPendingShare, ENTRIES_WITHOUT_TAX_PACK, LEVEL_DETAIL, LINK_DAYS, makeShare, openShare, peekShare, relinkShare, shareInvite,
   shareLinkMessage, stopShare, type ShareChoice, type SharePeek,
 } from '../../services/shareInvites';
 import { answerQuestion, deleteQuestion, LEVEL_NAMES, LEVELS, LIMITS, type Level, type Period, type Share, type ShareQuestion } from '../../services/shareStore';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 import { tick } from '../../utils/haptics';
 import { CheckRow, RadioCard } from '../ui/Choice';
 import { dayLabel, fieldClass, Label, money, onDay, primaryButton, secondaryButton, Sheet } from '../hub/common';
@@ -115,6 +117,7 @@ function fyChoices(today: string): string[] {
 const ShareFields: React.FC<{ form: Form; set: (f: Partial<Form>) => void; newShare: boolean; accountsFixed?: { text: string; whose: string } }> = ({ form, set, newShare, accountsFixed }) => {
   const id = useId();
   const accounts = useAccountChoices();
+  const taxPackOpen = opens(usePlan().access, 'tax-pack');
   const today = indiaDay();
   const months = useMemo(() => {
     const now = monthIndex(today.slice(0, 7));
@@ -144,7 +147,7 @@ const ShareFields: React.FC<{ form: Form; set: (f: Partial<Form>) => void; newSh
         <legend className="block text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1.5">How much they see</legend>
         <div role="radiogroup" className="space-y-2">
           {LEVELS.map(level => (
-            <RadioCard key={level} on={form.level === level} title={LEVEL_NAMES[level]} detail={LEVEL_DETAIL[level]} onPick={() => set({ level })} />
+            <RadioCard key={level} on={form.level === level} title={LEVEL_NAMES[level]} detail={level === 'entries' && !taxPackOpen ? ENTRIES_WITHOUT_TAX_PACK : LEVEL_DETAIL[level]} onPick={() => set({ level })} />
           ))}
         </div>
         {form.level === 'entries' && (

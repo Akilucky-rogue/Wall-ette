@@ -3,7 +3,7 @@ import { AppScreen, Transaction, TransactionType } from '../../types';
 import { useWallet } from '../../context/WalletContext';
 import { parseDay } from '../../utils/dates';
 import { takeSection } from '../../utils/screenSection';
-import { usePlan } from '../../services/plan';
+import { useLimits } from '../../services/plan';
 import { opens } from '../../services/planRules';
 import PlanLock from '../account/PlanLock';
 import { analyzeIncome, byLabel, flowColumn, StreamBadge, prettyMerchant } from '../../services/analyticsService';
@@ -58,11 +58,15 @@ const prevMonthKey = (key: string) => {
  */
 const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
   const {
-    transactions, counted, flowOf, savePayeeRule, formatAmount, formatWhole, formatAmountCompact,
+    transactions, counted, flowOf, savePayeeRule, formatAmount, formatWhole, formatAmountCompact, accounts,
   } = useWallet();
 
-  // The story is Plus's.
-  const storyOpen = opens(usePlan().access, 'flow-story');
+  // Flow and the balance trend are Essential's, within its 12 months; the
+  // story (the month told, stability, pay, income trend and streams) is Plus's.
+  const limits = useLimits(accounts);
+  const flowOpen = opens(limits.access, 'flow');
+  const storyOpen = opens(limits.access, 'story');
+  const floorKey = limits.from ? limits.from.slice(0, 7) : '';
   // A budget or savings link from before 1.15.0 asked for Goals with Story's
   // screen (utils/screenSection.ts): open Vault › Budget.
   useLayoutEffect(() => { if (takeSection('goals')) onNavigate(AppScreen.GOALS); }, []);
@@ -108,8 +112,8 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
   }, [counted]);
 
   const monthKeys = useMemo(
-    () => [...monthAgg.keys()].sort((a, b) => (a < b ? 1 : -1)).slice(0, 12),
-    [monthAgg]
+    () => [...monthAgg.keys()].filter(k => !floorKey || k >= floorKey).sort((a, b) => (a < b ? 1 : -1)).slice(0, 12),
+    [monthAgg, floorKey]
   );
 
   const storyKey = storyMonth && monthAgg.has(storyMonth) ? storyMonth : (monthKeys[0] ?? null);
@@ -283,9 +287,9 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
         </div>
       ) : (
         <div className={`px-6 pt-2${IS_WEB ? ' lg:px-8' : ''}`}>
-          {!storyOpen && <PlanLock reason="flow-story" />}
+          {!flowOpen && <PlanLock reason="flow" />}
 
-          {storyOpen && (
+          {flowOpen && (
             <div className="space-y-4 lg:columns-2 lg:gap-x-5">
               {/* Month selector */}
               <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 break-inside-avoid">
@@ -301,7 +305,8 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
               </div>
 
               {/* The story */}
-              {story && storyKey && (
+              {!storyOpen && <PlanLock reason="story" compact className="break-inside-avoid" />}
+              {storyOpen && story && storyKey && (
                 <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02] break-inside-avoid mt-4 lg:mt-0">
                   <div className="flex items-baseline justify-between mb-1">
                     <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold">The {monthLabel(storyKey)} story</p>
@@ -401,7 +406,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
               )}
 
               {/* Stability + Salary row */}
-              <div className="grid grid-cols-2 gap-4 break-inside-avoid">
+              {storyOpen && <div className="grid grid-cols-2 gap-4 break-inside-avoid">
                 {stability && (
                   <div className="bg-white rounded-3xl p-4 shadow-soft border border-black/[0.02] flex flex-col items-center">
                     <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold self-start mb-2">Stability</p>
@@ -464,7 +469,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
                     <p className="text-[10px] text-muted-taupe mt-1">across active months</p>
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* The balance over the 12 months up to the story's month */}
               {storyKey && (
@@ -472,7 +477,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
               )}
 
               {/* 12-month income trend */}
-              {trend && (
+              {storyOpen && trend && (
                 <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02] break-inside-avoid">
                   <div className="flex justify-between items-center mb-3">
                     <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold">12-Month Income</p>
@@ -508,7 +513,7 @@ const IncomeInsights: React.FC<IncomeInsightsProps> = ({ onNavigate }) => {
               )}
 
               {/* Income streams */}
-              {streams.length > 0 && (
+              {storyOpen && streams.length > 0 && (
                 <div className="bg-white rounded-3xl p-5 shadow-soft border border-black/[0.02] break-inside-avoid">
                   <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-4">Income Streams · last 12 months</p>
                   <div className="space-y-3">

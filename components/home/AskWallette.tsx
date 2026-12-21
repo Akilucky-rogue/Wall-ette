@@ -4,6 +4,7 @@ import { tick } from '../../utils/haptics';
 import { Mascot } from '../ui/Brand';
 import Garden from '../ui/Garden';
 import PageHeader from '../ui/PageHeader';
+import { usePlan } from '../../services/plan';
 
 /**
  * Ask Wall-ette: questions about your money, answered in plain words. It
@@ -28,7 +29,10 @@ const EXAMPLES = [
   'Can I afford a trip in March?',
 ];
 
-const AskWallette: React.FC<{ onBack: () => void }> = ({ onBack }) => (
+const AskWallette: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+  // Ask Wall·ette joins Plus when it ships ("Plan Free, Essential and Plus").
+  const { live } = usePlan();
+  return (
   <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
     <Garden />
     <PageHeader title="Ask Wall-ette" onBack={onBack} />
@@ -40,7 +44,8 @@ const AskWallette: React.FC<{ onBack: () => void }> = ({ onBack }) => (
       </span>
       <h1 className="mt-3 font-display text-[22px] font-bold text-premium-charcoal tracking-tight">Ask about your money in plain words</h1>
       <p className="mt-2 text-[14px] text-muted-taupe leading-relaxed max-w-sm">
-        Type a question, and Wall-ette will answer it from your own entries. It isn't ready yet; What's new will say when it is.
+        Type a question, and Wall-ette will answer it from your own entries, on your phone. It isn't ready yet; What's new will say when it is.
+        {live && ' It comes with Plus.'}
       </p>
       <ul className="mt-6 w-full max-w-sm space-y-2 text-left" aria-label="Questions you'll be able to ask">
         {EXAMPLES.map(q => (
@@ -52,6 +57,7 @@ const AskWallette: React.FC<{ onBack: () => void }> = ({ onBack }) => (
       </ul>
     </div>
   </div>
-);
+  );
+};
 
 export default AskWallette;

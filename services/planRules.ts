@@ -1,15 +1,21 @@
 /**
- * Essential and Plus, as wall-ette.com sells them (site/src/lib/plans.ts and
- * programs.ts): the products in Google Play and the App Store, what each plan opens,
- * Essential's limits, and how a member moves between plans. Paid plans stay
- * switched off (config/app.plansLive) until the production release.
+ * Free, Essential and Plus, as wall-ette.com sells them (site/src/lib/plans.ts
+ * and programs.ts; the owner's decisions of 21 Dec 2026, "Plan Free,
+ * Essential and Plus"): the products in Google Play and the App Store, each
+ * plan's limits, what each plan opens, and how a member moves between plans.
+ * Free needs no purchase and never ends; Essential and Plus are the paid
+ * plans. Paid plans stay switched off (config/app.plansLive) until the
+ * production release, and until then everything is open, as before.
  *
  * Pure, with no imports, so the check scripts can test it in Node;
  * functions/src/plans.ts repeats the few constants the server needs, and
  * scripts/check-plans.mjs keeps the copies equal.
  */
 
+/** The paid plans, one store product each. */
 export type PlanId = 'essential' | 'plus';
+/** What a member is on: Free, or a paid plan. */
+export type Tier = 'free' | PlanId;
 export type Cycle = 'monthly' | 'yearly';
 
 // ── Google Play ──────────────────────────────────────────────────────────────
@@ -74,15 +80,49 @@ export const PAYMENT_IN: Readonly<Record<Store, string>> = {
 
 // ── The terms (wall-ette.com/pricing) ────────────────────────────────────────
 
-/** Rupees, as on wall-ette.com. The stores show their own price string, with any tax, at checkout. */
+/**
+ * Rupees with GST, as on wall-ette.com: the first year's prices (the owner,
+ * 21 Dec 2026). From the second year Essential is ₹69 a month for new
+ * members. The stores show their own price string at checkout.
+ */
 export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> = {
-  essential: { monthly: 49, yearly: 449 },
-  plus: { monthly: 99, yearly: 899 },
+  essential: { monthly: 49, yearly: 699 },
+  plus: { monthly: 79, yearly: 899 },
 };
 export const TRIAL_DAYS = 30;
 /** Moving down from Plus opens this many months after the membership started. */
 export const MOVE_DOWN_AFTER_MONTHS = 12;
-export const ESSENTIAL_LIMITS = { accounts: 1, historyMonths: 12 } as const;
+
+/**
+ * Each plan's limits ("Plan Free, Essential and Plus", the Features tab).
+ * Infinity: no limit.
+ * - bankAccounts, cards: whose statements are taken; past the limit an
+ *   account's entries stay, read-only;
+ * - wallets: digital wallets listed among your accounts;
+ * - months: how far back Pulse, reports and new entries reach (this month
+ *   and the ones before it); every entry stays in Vault whatever its date;
+ * - categoryLimits, goals: in Vault › Budget;
+ * - shares: people your money is shared with (Shared), checked by the
+ *   server too;
+ * - profiles: profiles you manage (a family member, a business, an HUF).
+ */
+export interface PlanLimits {
+  bankAccounts: number;
+  cards: number;
+  wallets: number;
+  months: number;
+  categoryLimits: number;
+  goals: number;
+  shares: number;
+  profiles: number;
+}
+export const PLAN_LIMITS: Readonly<Record<Tier, Readonly<PlanLimits>>> = {
+  free: { bankAccounts: 1, cards: 0, wallets: 0, months: 3, categoryLimits: 3, goals: 1, shares: 3, profiles: 0 },
+  essential: { bankAccounts: 2, cards: 2, wallets: 2, months: 12, categoryLimits: Infinity, goals: Infinity, shares: 3, profiles: 0 },
+  plus: { bankAccounts: Infinity, cards: Infinity, wallets: Infinity, months: Infinity, categoryLimits: Infinity, goals: Infinity, shares: 10, profiles: 5 },
+};
+/** While paid plans are switched off: everything as before (three shares, five profiles). */
+export const OPEN_LIMITS: Readonly<PlanLimits> = { ...PLAN_LIMITS.plus, shares: 3 };
 
 /** Spread (wall-ette.com/spread). */
 export const REFERRAL_REWARD_MONTHS = 1;
@@ -99,14 +139,53 @@ export const STUDENT_RECHECK_MONTHS = 12;
  * What a member can do now:
  * - 'open': paid plans aren't switched on (config/app.plansLive), so
  *   everything is open, as before.
- * - 'plus', 'essential': their plan.
- * - 'none': no plan, never chosen or ended. Records stay readable,
- *   exportable and deletable; nothing new is added.
+ * - 'plus', 'essential': their paid plan.
+ * - 'free': no paid plan, never chosen or ended. Free never ends: entries,
+ *   imports and payments from apps go on within Free's limits, and nothing is
+ *   ever deleted.
  */
-export type Access = 'open' | 'plus' | 'essential' | 'none';
+export type Access = 'open' | Tier;
 
-/** Only Plus opens these. */
-export type PlusFeature = 'flow-story' | 'rewind' | 'recurring' | 'more-accounts' | 'full-history' | 'priority-support';
+const RANK: Readonly<Record<Access, number>> = { free: 0, essential: 1, plus: 2, open: 3 };
+/** This access has at least what `tier` opens. */
+export const atLeast = (access: Access, tier: Tier): boolean => RANK[access] >= RANK[tier];
+
+/** The limits that apply now. */
+export const limitsOf = (access: Access): Readonly<PlanLimits> => (access === 'open' ? OPEN_LIMITS : PLAN_LIMITS[access]);
+
+/**
+ * What a paid plan opens ("Plan Free, Essential and Plus", the Features tab):
+ * the cheapest plan that has it. Counted things (accounts, cards, wallets,
+ * months, category limits, goals, shares, profiles) are in PLAN_LIMITS.
+ */
+export type Feature =
+  // Essential
+  | 'trends' | 'flow' | 'balance-trend' | 'recurring' | 'bill-reminders' | 'budget-plan'
+  | 'split-extras' | 'display-currency' | 'accent'
+  // Plus
+  | 'story' | 'rewind' | 'statements' | 'net-worth' | 'documents' | 'household' | 'tax-pack'
+  | 'ask' | 'priority-support';
+
+export const FEATURE_PLAN: Readonly<Record<Feature, PlanId>> = {
+  trends: 'essential',
+  flow: 'essential',
+  'balance-trend': 'essential',
+  recurring: 'essential',
+  'bill-reminders': 'essential',
+  'budget-plan': 'essential',
+  'split-extras': 'essential',
+  'display-currency': 'essential',
+  accent: 'essential',
+  story: 'plus',
+  rewind: 'plus',
+  statements: 'plus',
+  'net-worth': 'plus',
+  documents: 'plus',
+  household: 'plus',
+  'tax-pack': 'plus',
+  ask: 'plus',
+  'priority-support': 'plus',
+};
 
 export type GrantSource = 'play' | 'apple' | 'web' | 'gift' | 'student' | 'reward' | 'early';
 
@@ -148,10 +227,10 @@ export interface PlanFacts {
 export function accessOf(f: PlanFacts): Access {
   if (!f.live) return 'open';
   const e = f.entitlement;
-  if (!e?.plan) return 'none';
+  if (!e?.plan) return 'free';
   if (e.expiresAt) {
     const end = Date.parse(e.expiresAt);
-    if (Number.isFinite(end) && f.now >= end + RENEWAL_SLACK_MS) return 'none';
+    if (Number.isFinite(end) && f.now >= end + RENEWAL_SLACK_MS) return 'free';
   }
   return e.plan;
 }
@@ -162,22 +241,12 @@ export function needsRefresh(f: PlanFacts): boolean {
   return f.live && Number.isFinite(end) && f.now >= end;
 }
 
-export const opens = (access: Access, _feature: PlusFeature): boolean => access === 'open' || access === 'plus';
+export const opens = (access: Access, feature: Feature): boolean => atLeast(access, FEATURE_PLAN[feature]);
 
-/** New entries, imports and payments from apps. Export and deletion never depend on a plan. */
-export const canAdd = (access: Access): boolean => access !== 'none';
+// ── Each plan's limits on a wallet ───────────────────────────────────────────
 
-/**
- * Hub (from 1.7.0): Essential and Plus make groups and add expenses. Without
- * a plan, groups stay readable, invites can be opened and debts can still be
- * settled up; nothing new is split.
- */
-export const canSplit = (access: Access): boolean => access !== 'none';
-
-// ── Essential's limits ───────────────────────────────────────────────────────
-
-/** First day (YYYY-MM-DD) of Essential's history: this month and the 11 before it. */
-export function historyStart(today: string, months: number = ESSENTIAL_LIMITS.historyMonths): string {
+/** First day (YYYY-MM-DD) of a plan's months: this month and the ones before it. */
+export function historyStart(today: string, months: number): string {
   const y = Number(today.slice(0, 4));
   const m = Number(today.slice(5, 7)) - 1 - (months - 1);
   const year = y + Math.floor(m / 12);
@@ -187,48 +256,89 @@ export function historyStart(today: string, months: number = ESSENTIAL_LIMITS.hi
 
 /** Cash (services/accounts.ts CASH_KEY): not a bank account, so on every plan. */
 const CASH = 'cash';
+const isCard = (key: string): boolean => key.startsWith('card:');
 
 /**
- * The bank account Essential keeps: the one with the earliest statement in
- * the wallet (accounts as services/accounts.ts keeps them), the first one
- * added when no day is known. Null while the wallet has none. Cash isn't a
- * bank account and doesn't count.
+ * The accounts a plan keeps, of one kind (bank accounts, or cards: keys
+ * "card:…"): the ones with the earliest statements in the wallet (accounts
+ * as services/accounts.ts keeps them), those with no known day last, up to
+ * the plan's limit. Cash is neither and is on every plan.
  */
-export function essentialAccount(accounts: Readonly<Record<string, { asOf: string | null }>>): string | null {
-  let best: { key: string; asOf: string } | null = null;
-  const keys = Object.keys(accounts).filter(k => k !== CASH && !k.startsWith('card:'));
-  for (const key of keys) {
-    const asOf = accounts[key].asOf ?? '9999-12-31';
-    if (!best || asOf < best.asOf) best = { key, asOf };
-  }
-  return best?.key ?? null;
+export function keptAccounts(
+  accounts: Readonly<Record<string, { asOf: string | null }>>,
+  kind: 'bank' | 'card',
+  limit: number,
+): string[] {
+  const keys = Object.keys(accounts).filter(k => k !== CASH && (kind === 'card') === isCard(k));
+  keys.sort((a, b) => {
+    const da = accounts[a].asOf ?? '9999-12-31';
+    const db = accounts[b].asOf ?? '9999-12-31';
+    return da < db ? -1 : da > db ? 1 : a < b ? -1 : a > b ? 1 : 0;
+  });
+  return keys.slice(0, Math.max(0, limit));
 }
 
 export interface Limits {
   access: Access;
-  /** historyStart(today), for Essential. */
-  from: string;
-  /** essentialAccount(…), for Essential. */
-  account: string | null;
+  /** The plan's limits (limitsOf). */
+  plan: Readonly<PlanLimits>;
+  /** historyStart(today) for the plan's months; null with no limit. */
+  from: string | null;
+  /** Bank accounts the plan keeps (keptAccounts); null with no limit. */
+  banks: readonly string[] | null;
+  /** Cards the plan keeps; null with no limit. */
+  cards: readonly string[] | null;
+}
+
+/** A wallet's limits now: what's kept of its accounts and cards, and from when. */
+export function limitsFor(
+  access: Access,
+  accounts: Readonly<Record<string, { asOf: string | null }>>,
+  today: string,
+): Limits {
+  const plan = limitsOf(access);
+  return {
+    access,
+    plan,
+    from: Number.isFinite(plan.months) ? historyStart(today, plan.months) : null,
+    banks: Number.isFinite(plan.bankAccounts) ? keptAccounts(accounts, 'bank', plan.bankAccounts) : null,
+    cards: Number.isFinite(plan.cards) ? keptAccounts(accounts, 'card', plan.cards) : null,
+  };
 }
 
 /**
- * Whether an entry can be changed. On Essential, entries older than its 12
- * months or in a second bank account stay, read-only, until Plus. Entries
- * that belong to no account (typed in, read from an app) count in Essential's.
- * With no plan, nothing is changed; deleting is always possible.
+ * The cheapest paid plan with more of a limit than this access has ("Essential
+ * holds 2 bank accounts" after Free's one); null when nothing holds more.
  */
-export function editable(l: Limits, entry: { date: string; account: string }, other: string): boolean {
-  if (l.access === 'open' || l.access === 'plus') return true;
-  if (l.access === 'none') return false;
-  if (entry.date.slice(0, 10) < l.from) return false;
-  // Cash and (from 1.15.0) cards are on every plan: Essential's one account is a bank's.
-  return entry.account === other || entry.account === CASH || entry.account.startsWith('card:') || l.account === null || entry.account === l.account;
+export function nextPlanFor(access: Access, limit: keyof PlanLimits): PlanId | null {
+  const have = limitsOf(access)[limit];
+  for (const p of ['essential', 'plus'] as const) if (PLAN_LIMITS[p][limit] > have) return p;
+  return null;
 }
 
-/** Whether Essential takes a statement of this account: its own, or the first. */
-export const takesAccount = (l: Limits, key: string | null): boolean =>
-  l.access !== 'essential' || key === null || key === CASH || key.startsWith('card:') || l.account === null || key === l.account;
+/**
+ * Whether an entry can be changed. An entry in a bank account or a card past
+ * the plan's limit stays, read-only, until a plan that holds it; one that
+ * belongs to no account (typed in, read from an app) or to Cash can always
+ * be changed, and so can an entry of any date. Deleting is always possible.
+ */
+export function editable(l: Limits, entry: { date: string; account: string }, other: string): boolean {
+  const a = entry.account;
+  if (a === other || a === CASH) return true;
+  if (isCard(a)) return l.cards === null || l.cards.includes(a);
+  return l.banks === null || l.banks.includes(a);
+}
+
+/**
+ * Whether the plan takes a statement of this account (key null: not known
+ * yet): one it keeps, or a new one while there's room under its limit.
+ */
+export function takesAccount(l: Limits, key: string | null): boolean {
+  if (key === null || key === CASH) return true;
+  const kept = isCard(key) ? l.cards : l.banks;
+  if (kept === null || kept.includes(key)) return true;
+  return kept.length < (isCard(key) ? l.plan.cards : l.plan.bankAccounts);
+}
 
 // ── Moving between plans ─────────────────────────────────────────────────────
 

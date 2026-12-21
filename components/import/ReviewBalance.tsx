@@ -2,14 +2,16 @@ import React from 'react';
 import { TransactionType } from '../../types';
 import { accountKey } from '../../services/accounts';
 import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
 import { showDay, StatusLine } from './parts';
 import type { ImportModel } from './useImport';
 
 /** The review, first: whether the statement adds up, its account, and what importing it does to your balance. */
 const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
-  const { account, accountNote, accounts, balanceStatus, bankChoices, bridgeGap, changeSetup, duplicateIds, extractedData, formatAmount, handleDiscard, labelOf, legacy, legacySuggestion, noAccountRead, olderRows, openingBalanceAsOf, ownBank, parsedClosingBalance, parsedOpeningBalance, parserUsed, replaces, reviewSummary, secondAccount, selectedIds, setBridgeGap, setLegacyChoice, setSelectedIds, setShowDuplicateInfo, setStatementAccount, setupLine, showDuplicateInfo, statementAccount, tally, tallyMessage, tallyTone, unassignedOpening, unreadable } = m;
+  const { account, accountNote, accounts, balanceStatus, bankChoices, bridgeGap, changeSetup, duplicateIds, extractedData, formatAmount, handleDiscard, labelOf, legacy, legacySuggestion, noAccountRead, olderRows, openingBalanceAsOf, ownBank, parsedClosingBalance, parsedOpeningBalance, parserUsed, replaces, reviewSummary, secondAccount, overLimit, selectedIds, setBridgeGap, setLegacyChoice, setSelectedIds, setShowDuplicateInfo, setStatementAccount, setupLine, showDuplicateInfo, statementAccount, tally, tallyMessage, tallyTone, unassignedOpening, unreadable } = m;
   // A credit card's statement (1.15.0): what's owed is a balance below zero, shown as owed.
   const isCard = statementAccount?.kind === 'card';
+  const { access } = usePlan();
   return (
     <>
     <div className="flex items-start justify-between gap-3 mb-4">
@@ -30,10 +32,10 @@ const ReviewBalance: React.FC<{ m: ImportModel }> = ({ m }) => {
             />
         </div>
     )}
-    {secondAccount && <div className="mb-4"><PlanLock reason="second-account" compact /></div>}
+    {overLimit && <div className="mb-4"><PlanLock reason={overLimit} compact /></div>}
     {!secondAccount && olderRows > 0 && (
         <p className="mb-4 text-xs text-premium-charcoal leading-relaxed p-3 rounded-2xl bg-sand-light/70" role="status">
-            {olderRows === 1 ? 'One row is' : `${olderRows} rows are`} from before Essential's 12 months. {olderRows === 1 ? 'It is' : 'They are'} saved read-only; Plus keeps your full history editable.
+            {olderRows === 1 ? 'One row is' : `${olderRows} rows are`} from before {access === 'free' ? "Free's 3 months" : "Essential's 12 months"}. {olderRows === 1 ? 'It is' : 'They are'} saved, and {access === 'free' ? 'Pulse shows them with Essential (12 months) or Plus (every month).' : 'Pulse shows them with Plus.'}
         </p>
     )}
     {/* Rows for payments read from your apps: the row takes the entry's place */}

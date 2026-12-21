@@ -29,7 +29,7 @@ writeFileSync(entry, [
   `export * from ${src('entitlement.ts')};`,
   `export * from ${src('grants.ts')};`,
   `export * from ${src('codes.ts')};`,
-  `export { addMonths } from ${src('plans.ts')};`,
+  `export { addMonths, SHARE_LIMITS, tierOf } from ${src('plans.ts')};`,
 ].join('\n'));
 const bundle = join(tmp, 'server.mjs');
 // The functions' sources import './x.js'; esbuild finds the .ts beside it.
@@ -151,6 +151,16 @@ const grant = (source, plan, over = {}) => ({
   eq('a course end: a real day, ahead, within six years', ['2027-05-31', '2027-02-30', '2026-01-01', '2035-01-01', 'soon'].map(d => S.validCourseEnd(d, now)), [true, false, false, false, false]);
   eq('institution email addresses', ['a@iitb.ac.in', 'b@du.edu.in', 'c@mit.edu', 'd@gmail.com', 'e@college.org', 'not an email'].map(e => S.institutionEmail(e)), [true, true, true, false, false, false]);
   eq('…and domains added in config/students', S.institutionEmail('e@student.college.org', ['college.org']), true);
+}
+
+// ── The plan a member is on, for the server's limits (shareCreate) ──
+{
+  const now = at('2026-11-28').getTime();
+  eq('tier: no summary, or no plan, is Free', [S.tierOf(undefined, now), S.tierOf({ plan: null }, now), S.tierOf({ plan: 'gold' }, now)], ['free', 'free', 'free']);
+  eq('tier: a running plan', [S.tierOf({ plan: 'plus', expiresAt: iso('2026-12-10') }, now), S.tierOf({ plan: 'essential', expiresAt: null }, now)], ['plus', 'essential']);
+  eq('tier: a day past its end, still the plan (the renewal slack)', S.tierOf({ plan: 'plus', expiresAt: iso('2026-11-27') }, now), 'plus');
+  eq('tier: past the slack, Free', S.tierOf({ plan: 'plus', expiresAt: iso('2026-11-20') }, now), 'free');
+  eq('shares by plan', S.SHARE_LIMITS, { free: 3, essential: 3, plus: 10 });
 }
 
 console.log(failures ? `\n${failures} of ${checks} plan server checks failed` : `\nAll ${checks} plan server checks passed`);

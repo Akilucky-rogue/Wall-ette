@@ -227,6 +227,8 @@ const ADDED: readonly Row[] = [
   // Cash for everyone (3 Dec): what a count finds gone, and the same for a wallet.
   ['X-CASH', 'out', 'Cash & Wallets', 'Cash Spending (not itemised)', 'expense', 'Spending · Cash & Wallets', 'no', 'yes', 'yes'],
   ['X-WALT', 'out', 'Cash & Wallets', 'Wallet Spending (not itemised)', 'expense', 'Spending · Cash & Wallets', 'no', 'yes', 'yes'],
+  // The owner's, 21 Dec 2026: on a plan without card statements (Free), a card bill paid from the bank.
+  ['X-CARD', 'out', 'Cash & Wallets', 'Card Spending (not itemised)', 'expense', 'Spending · Cash & Wallets', 'no', 'yes', 'yes'],
   // Accounts the templates name that have no row: IN-048's interest, OUT-061's duty, ADJ-011's write-off.
   ['X-RFIN', 'in', 'Interest & Distributions', 'Interest on Refund', 'income', 'Money in · Interest & distributions', 'yes', 'no', 'no'],
   ['X-STMP', 'out', 'Fees & Charges', 'Stamp Duty & Registration', 'expense', 'Spending · Fees & Charges', 'no', 'yes', 'no'],

@@ -7,6 +7,9 @@ import { percent, wrapYear } from '../../services/wrapped';
 import { Mascot } from '../ui/Brand';
 import WrappedStory from './WrappedStory';
 import Garden from '../ui/Garden';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 
 interface RewindProps {
   onNavigate: (screen: AppScreen) => void;
@@ -30,6 +33,7 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
   const { transactions, counted, formatWhole, formatAmountCompact } = useWallet();
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+  const rewindOpen = opens(usePlan().access, 'rewind');
 
   const fmt = formatWhole;
 
@@ -202,6 +206,9 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
             </section>
           )}
 
+          {/* Wrapped is on every plan (the pictures people share bring others
+              in); the rest of Rewind is Plus's ("Plan Free, Essential and Plus"). */}
+          {!rewindOpen ? <div className="break-inside-avoid"><PlanLock reason="rewind" compact /></div> : (<>
           {/* Lifetime hero */}
           <div className="bg-white rounded-3xl p-6 shadow-soft border border-black/[0.02] break-inside-avoid">
             <p className="text-[10px] uppercase tracking-widest text-muted-taupe font-bold mb-1">Your money since {parseDay(life.first).getFullYear()}</p>
@@ -301,6 +308,7 @@ const Rewind: React.FC<RewindProps> = ({ onNavigate }) => {
               </div>
             </div>
           )}
+          </>)}
 
         </div>
       )}

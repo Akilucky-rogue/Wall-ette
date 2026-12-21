@@ -30,6 +30,8 @@ import { loadPrices, refreshPrices, savePrices } from '../services/prices/fetchP
 import type { DepositTerms, LoanTerms } from '../services/ledger/terms';
 import type { TdsKind } from '../services/ledger/tds';
 import { marksToKeep, planFromBudgets, statementReach, type BudgetPlan, type MonthMark } from '../services/ledger/budget';
+import { usePlan } from '../services/plan';
+import { limitsOf, opens } from '../services/planRules';
 import { lastMonths } from '../services/ledger/reports';
 import type { CashCount } from '../services/ledger/wallet';
 import { useLedgerSettings } from './useLedgerSettings';
@@ -532,11 +534,15 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   }, [isOnline]);
 
   // The currency amounts are shown in, and its rate per 1 INR. A currency
-  // whose rate isn't known yet (offline on a first start) shows as INR.
+  // whose rate isn't known yet (offline on a first start) shows as INR, and
+  // so does every currency on a plan without another display currency
+  // (Essential's, services/planRules.ts): the choice is kept for when it opens.
+  const planAccess = usePlan().access;
+  const currencyOpen = opens(planAccess, 'display-currency');
   const { shownCurrency, shownRate } = useMemo(() => {
-      const rate = exchangeRates[currency] ?? FALLBACK_RATES[currency];
+      const rate = currencyOpen ? exchangeRates[currency] ?? FALLBACK_RATES[currency] : undefined;
       return rate && rate > 0 ? { shownCurrency: currency, shownRate: rate } : { shownCurrency: 'INR', shownRate: 1 };
-  }, [currency, exchangeRates]);
+  }, [currency, exchangeRates, currencyOpen]);
 
   // Amounts in the shown currency, with its own decimal places. Cached
   // Intl.NumberFormat per currency (audit Phase 2.2).
@@ -1388,12 +1394,16 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   // A business's wallet (3 Dec 2026: "on the ledger with business fields"): its owner's money is capital and drawings.
   const { activeProfile } = useProfiles();
   const business = !!profileId && activeProfile?.id === profileId && activeProfile.type === 'business';
+  // A plan that takes no card statements (Free), with none in the wallet: a card bill paid from
+  // the bank is card spending, not itemised, instead of waiting for a statement that can't come.
+  const cardBills: 'clearing' | 'spending' = limitsOf(planAccess).cards === 0 && !Object.keys(accounts).some(k => k.startsWith('card:'))
+      ? 'spending' : 'clearing';
   const ledgerInput = useMemo(() => ({
       rules: payeeRules, anchors: accounts, unassignedOpening: openingBalance, unassignedAsOf: openingBalanceAsOf, business,
       own: ownFields, clearings: ledgerSettings.clearings, counts: ledgerSettings.counts, valuations: [...ledgerSettings.valuations, ...past],
       loans: ledgerSettings.loans, deposits: ledgerSettings.deposits, loanYears: ledgerSettings.loanYears, tds: ledgerSettings.tds, today: bookedOn,
-      priceMoves: moves,
-  }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, past, moves]);
+      priceMoves: moves, cardBills,
+  }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, past, moves, cardBills]);
   const book = useMemo(() => bookWallet({
       ...ledgerInput, entries: linked.entries, ownPairs, reversedPairs, splitz: { shares: linked.shares, owed: owedShares },
   }), [ledgerInput, linked, ownPairs, reversedPairs, owedShares]);
@@ -1409,9 +1419,9 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   }, [transactions, accounts, book, ledgerSettings.counts]);
   // An entry the wallet doesn't hold (an import's rows before they're added), booked on its own.
   const single = useCallback((t: Transaction) => {
-      const wb = bookWallet({ rules: payeeRules, anchors: accounts, own: ownFields, entries: [t] });
+      const wb = bookWallet({ rules: payeeRules, anchors: accounts, own: ownFields, entries: [t], cardBills });
       return { wb, counting: countWallet(wb, [t]) };
-  }, [payeeRules, accounts, ownFields]);
+  }, [payeeRules, accounts, ownFields, cardBills]);
   const counting = useMemo(() => countWallet(book, linked.entries, owedShares, t => single(t).counting.flowOf(t)), [book, linked, owedShares, single]);
   const flowOf = counting.flowOf;
   const bookingOf = useCallback((t: Transaction): EntryBooking | undefined => {

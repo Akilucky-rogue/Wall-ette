@@ -331,7 +331,7 @@ const BILL_FIELDS = [
 /** Day-to-day spending: never a bill, even at the same place every month. */
 const EVERYDAY_FIELDS = [
   'OUT-001', 'OUT-002', 'OUT-003', 'OUT-004', 'OUT-015', 'OUT-016', 'OUT-017', 'OUT-019', 'X-SHOP', 'OUT-036', 'OUT-039',
-  'OUT-037', 'OUT-023', 'OUT-035', 'X-CASH', 'X-WALT',
+  'OUT-037', 'OUT-023', 'OUT-035', 'X-CASH', 'X-WALT', 'X-CARD',
 ];
 const OLD_BILLS: readonly Category[] = [
   'Rent', 'Utilities', 'Electricity', 'Water', 'Gas', 'Phone & Internet', 'Insurance', 'Loan & EMI',

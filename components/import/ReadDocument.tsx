@@ -1,4 +1,7 @@
 import React from 'react';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 import { AppScreen } from '../../types';
 import { LIABILITIES, type LiabilityKind } from '../../services/ledger/accounts';
 import { yearDays, yearEnded } from '../../services/ledger/terms';
@@ -69,6 +72,7 @@ function aisLines(plan: AisPlan, money: (n: number) => string): string[] {
  */
 const ReadDocument: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen) => void }> = ({ m, onNavigate }) => {
   const { applyReadDocument, document, documentApplied, documentPlan, formatAmount: money, handleDiscard } = m;
+  const documentsOpen = opens(usePlan().access, 'documents');
   if (!document) return null;
   // Once applied, what was applied (the wallet's books have moved on since).
   const applied = !!documentApplied;
@@ -95,6 +99,16 @@ const ReadDocument: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen) =
     if (plan?.kind === 'ais') lines = aisLines(plan.plan, money);
   }
   const button = 'flex-1 font-semibold py-3.5 rounded-full shadow-soft active:scale-[0.99] transition-transform';
+  // Reading a CAS, a lender's statement or the AIS into the books is Plus's.
+  if (!documentsOpen && !applied) {
+    return (
+      <div className="space-y-6 animate-slide-up">
+        <ImportSteps current={2} />
+        <PlanLock reason="documents" />
+        <button onClick={handleDiscard} className={`${button} w-full bg-white text-sage border border-sage/30`}>Import another</button>
+      </div>
+    );
+  }
   return (
     <div className="space-y-6 animate-slide-up">
         <ImportSteps current={applied ? 4 : 2} />

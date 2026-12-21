@@ -7,7 +7,10 @@ import Garden from '../ui/Garden';
 import { Avatar } from '../hub/common';
 import { isLive, useShared } from '../../context/SharedContext';
 import { useProfiles } from '../../context/ProfilesContext';
-import { LIMITS, type Share } from '../../services/shareStore';
+import type { Share } from '../../services/shareStore';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { atLeast, limitsOf } from '../../services/planRules';
 import { onPendingShare, pendingShare } from '../../services/shareInvites';
 import { tick } from '../../utils/haptics';
 import {
@@ -35,7 +38,12 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
 
   const view = (id: string) => { tick(); setViewing(id); onNavigate(AppScreen.SHARED_VIEW); };
   const profileName = (id?: string) => (id ? profiles.find(p => p.id === id)?.name ?? 'A profile' : null);
-  const full = owned.length >= LIMITS.free;
+  // Three people on Free and Essential, ten with Plus (services/planRules.ts);
+  // the server checks it too (functions/src/index.ts shareCreate).
+  const { access } = usePlan();
+  const most = limitsOf(access).shares;
+  const full = owned.length >= most;
+  const more = full && !atLeast(access, 'plus');
 
   return (
     // Home's width, so the bar (and its switch) stays put between modes.
@@ -150,8 +158,8 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
                   </p>
                   <p className="text-[13px] text-muted-taupe mt-0.5">
                     {full
-                      ? `You share with ${LIMITS.free} people, the most for now. Stop one to add someone else.`
-                      : 'They see what you choose: balances, a monthly summary or every entry, for the accounts and months you pick, until you stop it. Up to 3 people.'}
+                      ? `You share with ${most} people, the most ${more ? 'on your plan' : 'there can be'}. Stop one to add someone else.`
+                      : `They see what you choose: balances, a monthly summary or every entry, for the accounts and months you pick, until you stop it. Up to ${most} people.`}
                   </p>
                   <button
                     onClick={() => { tick(); setSheet({ kind: 'new' }); }}
@@ -160,6 +168,7 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
                   >
                     Share with someone
                   </button>
+                  {more && <PlanLock reason="shares" compact className="mt-3" />}
                 </div>
               </Card>
             </div>

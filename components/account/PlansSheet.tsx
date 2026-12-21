@@ -10,22 +10,36 @@ import {
   type Cycle, type PlanChange, type PlanId, type Store,
 } from '../../services/planRules';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
-import { lockTitle, type LockReason } from './PlanLock';
+import { lockInfo, type LockReason } from './PlanLock';
 
-/** What each plan holds, as wall-ette.com/pricing lists it. */
+/**
+ * What each plan holds, as wall-ette.com/pricing lists it ("Plan Free,
+ * Essential and Plus", the Features tab).
+ */
+const FREE_HOLDS: readonly string[] = [
+  'Typed entries, Cash and payments from your apps',
+  'One bank account, with the balance check',
+  'Left to spend, a monthly budget and 3 category limits',
+  'Pulse for the last 3 months',
+  'Splitz groups, splits and settling up',
+];
 const HOLDS: Record<PlanId, string[]> = {
   essential: [
-    'Statement imports, Vault, Pulse and categories',
-    'Transfers, Left to spend, budgets and your savings goal',
-    'Split: share costs with friends and settle up by UPI',
-    '1 bank account · 12 months of history',
+    'Everything in Free',
+    '2 bank accounts, 2 cards and 2 wallets',
+    '12 months in Pulse, with trends and Flow',
+    'Recurring bills and subscriptions, with reminders',
+    'The budget plan, with a limit on every category',
+    'Itemised bills, monthly costs and summaries in Splitz',
   ],
   plus: [
     'Everything in Essential',
-    'Unlimited bank accounts · full history',
-    'Your money story and Rewind',
-    'Recurring bills and subscriptions',
-    'Priority support and bank requests',
+    'Every account, card and wallet, and every month',
+    'Cash flow, Budget and Net worth statements',
+    'Investments, loans and FDs, from your CAS and lenders',
+    'Family, business and HUF profiles, and a household',
+    'The tax pack for your CA, and sharing with 10 people',
+    'Your money story, Rewind and priority support',
   ],
 };
 const NAME: Record<PlanId, string> = { essential: 'Essential', plus: 'Plus' };
@@ -52,7 +66,7 @@ const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Andro
  */
 const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const uid = useAuth().user?.uid ?? null;
-  const { entitlement, preview, live } = usePlan();
+  const { entitlement, preview, live, access } = usePlan();
   const store = billingStore();
   const native = store !== null;
   const storeName = STORE_NAME[store ?? 'play'];
@@ -62,8 +76,11 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   // Paid plans not switched on yet (config/app.plansLive): show them, sell nothing.
   const soon = !live && !preview;
   const current = entitlement?.plan && entitlement.cycle ? { plan: entitlement.plan, cycle: entitlement.cycle, memberSince: entitlement.memberSince } : null;
-  const [cycle, setCycle] = useState<Cycle>(current?.cycle ?? 'yearly');
-  const [choice, setChoice] = useState<PlanId>(reason && reason !== 'add' && reason !== 'import' && reason !== 'payments-paused' ? 'plus' : current?.plan ?? 'plus');
+  // A lock opens the sheet on the cheapest plan that has what it locks.
+  const [choice, setChoice] = useState<PlanId>(reason ? lockInfo(reason, access).plan : current?.plan ?? 'plus');
+  // A new member starts on monthly unless the chosen plan's year saves something
+  // (Essential's ₹699 year costs more than 12 × ₹49 in paid plans' first year).
+  const [cycle, setCycle] = useState<Cycle>(current?.cycle ?? (yearlySaving(choice) > 0 ? 'yearly' : 'monthly'));
   const [offers, setOffers] = useState<Offer[]>([]);
   const [status, setStatus] = useState<Status>(preview ? { kind: 'ready' } : soon ? { kind: 'soon' } : native ? { kind: 'loading' } : { kind: 'web' });
 
@@ -178,7 +195,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         <div className="flex justify-between items-start mb-3">
           <div>
             <h3 id="plans-title" className="text-lg font-display font-bold text-premium-charcoal">Plans</h3>
-            {reason && <p className="text-[13px] text-muted-taupe mt-0.5">{lockTitle(reason)}.</p>}
+            {reason && <p className="text-[13px] text-muted-taupe mt-0.5">{lockInfo(reason, access).title}.</p>}
           </div>
           <button onClick={closePlans} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
             <span className="material-symbols-outlined text-muted-taupe" aria-hidden="true">close</span>
@@ -194,9 +211,28 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
               onClick={() => setCycle(c)}
               className={`flex-1 py-2 rounded-xl text-[13px] font-semibold transition-colors ${cycle === c ? 'bg-white shadow-soft text-premium-charcoal' : 'text-muted-taupe'}`}
             >
-              {c === 'monthly' ? 'Monthly' : `Yearly · save ${yearlySaving('plus')}%`}
+              {c === 'monthly' ? 'Monthly' : yearlySaving(choice) > 0 ? `Yearly · save ${yearlySaving(choice)}%` : 'Yearly'}
             </button>
           ))}
+        </div>
+
+        {/* Free: no purchase, for ever; the paid plans below. */}
+        <div className="rounded-2xl border border-black/[0.06] bg-zen-bg/60 px-4 py-3 mb-3">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-[15px] font-display font-bold text-premium-charcoal">
+              Free
+              {!current && !soon && <span className="ml-2 align-middle text-[10px] font-sans font-semibold uppercase tracking-wider text-sage bg-sage-light rounded-full px-2 py-0.5">Your plan</span>}
+            </span>
+            <span className="text-[14px] font-semibold text-premium-charcoal tabular-nums shrink-0">₹0 <span className="text-[11px] font-normal text-muted-taupe">for ever</span></span>
+          </span>
+          <ul className="mt-2 space-y-1">
+            {FREE_HOLDS.map(h => (
+              <li key={h} className="flex items-start gap-2 text-[12px] text-muted-taupe leading-snug">
+                <span className="material-symbols-outlined text-sage text-[15px] mt-px" aria-hidden="true">check</span>
+                {h}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="space-y-3" role="radiogroup" aria-label="Plan">
@@ -262,7 +298,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
           </button>
         )}
         <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
-          New members get {TRIAL_DAYS} days at ₹0 on either plan. Moving down never deletes anything, and export and deletion stay open on every plan and after one ends.
+          New members get {TRIAL_DAYS} days at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
         </p>
         {apple && !soon && (
           <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">

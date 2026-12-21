@@ -18,6 +18,10 @@ import { FamilyBudgetsSheet, HouseholdBudgets } from './FamilyBudgets';
 import { onPendingFamilyInvite, pendingFamilyInvite } from '../../services/familyInvites';
 import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
 import {
   FamilySettingsSheet, InviteFamilySheet, JoinFamilySheet, longMonth, monthsBack, shareTitle, StartFamilySheet,
 } from './FamilySheets';
@@ -45,6 +49,10 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
   const { profiles } = useProfiles();
   // The household's are family members' wallets (a business or an HUF keeps its own books).
   const familyProfiles = profiles.filter(p => p.type === 'family');
+  // Starting a household and its budgets are Plus's; joining one, and a
+  // household started before, stay open on every plan.
+  const householdOpen = opens(usePlan().access, 'household');
+  const budgets = () => (householdOpen ? setSheet('budgets') : openPlans('household'));
 
   return (
     // Home's width, so the bar (and its switch) stays put between modes.
@@ -77,9 +85,11 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             <p className="text-[14px] text-muted-taupe mt-1.5 max-w-[320px] mx-auto">
               What the family spent, earned and kept this month, by person and by category. Each of you chooses what to share; nobody sees a wallet.
             </p>
-            <button onClick={() => { tick(); setSheet('start'); }} className="mt-5 w-full bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">
-              Start a family
-            </button>
+            {householdOpen ? (
+              <button onClick={() => { tick(); setSheet('start'); }} className="mt-5 w-full bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">
+                Start a family
+              </button>
+            ) : <PlanLock reason="household" compact className="mt-5 text-left" />}
             <p className="text-[12px] text-muted-taupe mt-3">Joining one? Open the link you were sent on this phone.</p>
           </Card>
         )}
@@ -93,7 +103,7 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             isOwner={isOwner}
             onInvite={() => { tick(); setSheet('invite'); }}
             onSettings={() => { tick(); setSheet('settings'); }}
-            onBudgets={() => setSheet('budgets')}
+            onBudgets={budgets}
             onSpentBy={setSpentBy}
           />
         )}
@@ -117,13 +127,13 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
       </div>
 
       {pending && <JoinFamilySheet code={pending} onDone={() => setSheet(null)} />}
-      {!pending && sheet === 'start' && <StartFamilySheet onClose={() => setSheet(null)} />}
+      {!pending && sheet === 'start' && householdOpen && <StartFamilySheet onClose={() => setSheet(null)} />}
       {!pending && sheet === 'profiles' && <ProfilesSheet onClose={() => setSheet(null)} startAdding={familyProfiles.length === 0 ? 'family' : false} />}
       {!pending && sheet === 'invite' && family && <InviteFamilySheet family={family} onClose={() => setSheet(null)} />}
       {!pending && sheet === 'settings' && family && me && (
-        <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} onBudgets={() => setSheet('budgets')} />
+        <FamilySettingsSheet family={family} me={me} members={members} isOwner={isOwner} onClose={() => setSheet(null)} onBudgets={budgets} />
       )}
-      {!pending && sheet === 'budgets' && family && isOwner && (
+      {!pending && sheet === 'budgets' && family && isOwner && householdOpen && (
         <FamilyBudgetsSheet family={family} spentBy={spentBy} onClose={() => setSheet(null)} />
       )}
     </div>

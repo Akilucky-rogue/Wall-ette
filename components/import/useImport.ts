@@ -62,9 +62,9 @@ export function useImport() {
   };
   // Bank accounts a statement without a number could be from.
   const bankChoices = useMemo(() => accountChoices(accounts).filter(c => !c.cash), [accounts]);
-  // Essential's limits (services/planRules.ts): one bank account, and rows
-  // older than its 12 months saved read-only. Open everything until paid
-  // plans are switched on.
+  // The plan's limits (services/planRules.ts): Free takes one bank account's
+  // statements and Essential two (and two cards); every row is saved, and
+  // Pulse shows the plan's months. Open everything until paid plans are on.
   const limits = useLimits(accounts);
 
   // Stages: IDLE (choose a file), PROCESSING (reading it), REVIEW (the rows),
@@ -245,12 +245,17 @@ export function useImport() {
   // Importing a statement again, with every row already in the wallet,
   // still sets the account's opening balance or marks its entries.
   const nothingToAdd = selectedIds.size === 0;
-  // Essential: a statement of a second bank account isn't taken; rows older
-  // than its 12 months are taken, read-only (planRules.ts editable).
-  // A card isn't a bank account: Essential's one account is a bank's.
-  const secondAccount = limits.access === 'essential' && statementAccount?.kind !== 'card' && !takesAccount(limits, statementAccount ? statementKey(statementAccount) : null);
-  const olderRows = limits.access === 'essential'
-    ? extractedData.filter(t => selectedIds.has(t.id) && t.date.slice(0, 10) < limits.from).length
+  // A statement of a bank account or card past the plan's limit isn't taken
+  // (planRules.ts takesAccount): which lock it shows. Rows older than the
+  // plan's months are taken; Pulse and the reports show them with a plan
+  // that has more months.
+  const statementKeyNow = statementAccount ? statementKey(statementAccount) : null;
+  const overLimit: 'bank-account' | 'card' | null = takesAccount(limits, statementKeyNow) ? null
+    : statementAccount?.kind === 'card' ? 'card' : 'bank-account';
+  const secondAccount = overLimit !== null;
+  const from = limits.from;
+  const olderRows = from
+    ? extractedData.filter(t => selectedIds.has(t.id) && t.date.slice(0, 10) < from).length
     : 0;
   const canUpdate = !!accountPlan && (!!accountPlan.next || accountPlan.marks > 0);
   const reviewFormat = { money: formatAmount, day: showDay };
@@ -738,6 +743,7 @@ export function useImport() {
     reviewSummary,
     saveEdit,
     secondAccount,
+    overLimit,
     selectedIds,
     setBridgeGap,
     setCurrentPage,

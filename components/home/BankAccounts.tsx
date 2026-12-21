@@ -10,7 +10,9 @@ import { showAccountInVault } from '../../utils/vaultAccount';
 import { parseDay } from '../../utils/dates';
 import { takeSection } from '../../utils/screenSection';
 import { useLimits } from '../../services/plan';
+import { opens } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
+import PlanLock, { type LockReason } from '../account/PlanLock';
 import Garden from '../ui/Garden';
 import { SELF_NAME } from '../../utils/platform';
 
@@ -24,6 +26,9 @@ const shortDay = (day: string): string => {
   const thisYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString('en-IN', thisYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 };
+
+/** What net worth holds beyond the wallet's own accounts and cards: Plus's (services/planRules.ts 'net-worth'). */
+const WORTH_GROUPS: ReadonlySet<PlaceGroup> = new Set<PlaceGroup>(['holding', 'owned', 'lent', 'loan']);
 
 /** Cash before its first count (1.15.0: Cash for everyone). */
 const UNCOUNTED_CASH: AccountSummary = { key: CASH_KEY, label: 'Cash', short: 'Cash', balance: 0, entries: 0, latest: null };
@@ -63,10 +68,20 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
   );
   const list = all.filter(s => !s.archived);
   const archived = all.filter(s => s.archived);
-  // Essential keeps one account to add to and edit; the rest stay, read-only.
+  // Free keeps one bank account to add to and edit, Essential two (and two
+  // cards); the rest stay, read-only (services/planRules.ts).
   const limits = useLimits(accounts);
-  const kept = limits.access === 'essential' ? list.find(s => s.key === limits.account) ?? null : null;
-  const readOnly = (s: AccountSummary) => !!kept && s.key !== kept.key && s.key !== CASH_KEY;
+  const keptOf = (key: string): boolean => {
+    if (key === CASH_KEY) return true;
+    const kept = key.startsWith('card:') ? limits.cards : limits.banks;
+    return kept === null || kept.includes(key);
+  };
+  const readOnly = (s: AccountSummary) => !keptOf(s.key);
+  const keptLabels = list.filter(s => s.key !== CASH_KEY && !s.key.startsWith('card:') && keptOf(s.key)).map(s => s.label);
+  const planName = limits.access === 'free' ? 'Free' : 'Essential';
+  // Net worth, investments, loans and things you own: Plus's. Wallets: as
+  // many as the plan lists (none on Free, two on Essential).
+  const worthOpen = opens(limits.access, 'net-worth');
   const [adding, setAdding] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   // The bell's "Count your cash" opens on Cash.
@@ -87,6 +102,7 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
     return last;
   }, [ledgerSettings.counts]);
   const places = useMemo(() => ledgerPlaces(held, book.accounts, new Set(counted.keys())), [held, book, counted]);
+  const firstWorthGroup = PLACE_GROUPS.find(g => WORTH_GROUPS.has(g.group) && places.some(p => p.group === g.group))?.group ?? null;
   const worth = useMemo(() => worthOf(held, book.accounts), [held, book]);
   const lastValue = useMemo(() => {
     const m = new Map<string, { date: string; statement: boolean }>();
@@ -227,10 +243,10 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
               {list.map(accountRow)}
             </div>
           )}
-          {kept && list.some(readOnly) && (
+          {list.some(readOnly) && (
             <p className="text-muted-taupe text-[12px] leading-relaxed px-1">
-              Essential holds one bank account: {kept.label}. The others stay saved and read-only.{' '}
-              <button type="button" onClick={() => openPlans('read-only')} className="text-sage font-semibold hover:underline">See Plus</button>
+              {planName} holds {keptLabels.length === 1 ? `one bank account: ${keptLabels[0]}` : `${keptLabels.length} bank accounts: ${keptLabels.join(' and ')}`}. The others stay saved and read-only.{' '}
+              <button type="button" onClick={() => openPlans('read-only')} className="text-sage font-semibold hover:underline">See plans</button>
             </p>
           )}
           {!accounts[CASH_KEY] && (
@@ -271,35 +287,50 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
       {/* Everything else the ledger holds (1.15.0), then net worth. */}
       <section className="px-6 space-y-3 pt-1">
         {PLACE_GROUPS.map(({ group, title }) => {
-          const rows = places.filter(p => p.group === group);
-          if (!rows.length) return null;
+          const all = places.filter(p => p.group === group);
+          if (!all.length) return null;
+          // What the plan lists of the group, and a lock for the rest: wallets
+          // past the plan's number; investments, things owned, owed and loans
+          // without Plus (shown once, under the first of them).
+          const worthGroup = WORTH_GROUPS.has(group);
+          const shown = worthGroup ? (worthOpen ? all : []) : group === 'wallet' ? all.slice(0, limits.plan.wallets) : all;
+          const lock: LockReason | null = group === 'wallet' && shown.length < all.length ? 'wallet'
+            : worthGroup && !worthOpen && group === firstWorthGroup ? 'net-worth' : null;
+          if (!shown.length && !lock) return null;
           return (
             <React.Fragment key={group}>
-              <p className="text-[11px] uppercase tracking-widest text-muted-taupe font-bold px-1 pt-4">{title}</p>
-              <div className="bg-white rounded-2xl shadow-soft border border-black/[0.02] divide-y divide-black/[0.04] overflow-hidden">
-                {rows.map(p => row(
-                  { key: p.key, label: p.label, balance: p.group === 'card' || p.group === 'loan' ? -p.amount : p.amount },
-                  GROUP_LOOK[p.group].icon, GROUP_LOOK[p.group].cls, placeSub(p),
-                  p.group === 'lent' ? undefined : () => openPlace(p),
-                ))}
-              </div>
+              <p className="text-[11px] uppercase tracking-widest text-muted-taupe font-bold px-1 pt-4">{worthGroup && !worthOpen ? 'Investments, things you own and loans' : title}</p>
+              {shown.length > 0 && (
+                <div className="bg-white rounded-2xl shadow-soft border border-black/[0.02] divide-y divide-black/[0.04] overflow-hidden">
+                  {shown.map(p => row(
+                    { key: p.key, label: p.label, balance: p.group === 'card' || p.group === 'loan' ? -p.amount : p.amount },
+                    GROUP_LOOK[p.group].icon, GROUP_LOOK[p.group].cls, placeSub(p),
+                    p.group === 'lent' ? undefined : () => openPlace(p),
+                  ))}
+                </div>
+              )}
+              {lock && <PlanLock reason={lock} compact />}
             </React.Fragment>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setValuing(null)}
-          className="w-full flex items-center gap-3 px-4 py-3.5 mt-4 rounded-2xl border border-dashed border-sage/40 text-left text-[13px] text-muted-taupe hover:bg-white/60"
-        >
-          <span className="material-symbols-outlined text-[20px] text-sage" aria-hidden="true">add_circle</span>
-          <span><b className="text-premium-charcoal font-semibold">Something you own or owe?</b> A flat, gold, a fixed deposit or a loan, with what it's worth.</span>
-        </button>
-        <div className="flex items-center justify-between gap-3 px-1 pt-2">
-          <span className="text-muted-taupe text-[13px]">Net worth, everything together</span>
-          <button type="button" onClick={() => onNavigate(AppScreen.NET_WORTH)} className="text-premium-charcoal text-[15px] font-semibold tabular-nums hover:underline underline-offset-2">
-            {formatAmount(worth)}
-          </button>
-        </div>
+        {worthOpen ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setValuing(null)}
+              className="w-full flex items-center gap-3 px-4 py-3.5 mt-4 rounded-2xl border border-dashed border-sage/40 text-left text-[13px] text-muted-taupe hover:bg-white/60"
+            >
+              <span className="material-symbols-outlined text-[20px] text-sage" aria-hidden="true">add_circle</span>
+              <span><b className="text-premium-charcoal font-semibold">Something you own or owe?</b> A flat, gold, a fixed deposit or a loan, with what it's worth.</span>
+            </button>
+            <div className="flex items-center justify-between gap-3 px-1 pt-2">
+              <span className="text-muted-taupe text-[13px]">Net worth, everything together</span>
+              <button type="button" onClick={() => onNavigate(AppScreen.NET_WORTH)} className="text-premium-charcoal text-[15px] font-semibold tabular-nums hover:underline underline-offset-2">
+                {formatAmount(worth)}
+              </button>
+            </div>
+          </>
+        ) : !firstWorthGroup && <PlanLock reason="net-worth" compact className="mt-4" />}
       </section>
 
       {adding && <AddAccountSheet onClose={() => setAdding(false)} />}

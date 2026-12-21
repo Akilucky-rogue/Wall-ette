@@ -187,8 +187,11 @@ const ExpenseForm: React.FC<{
     setLines(ls => ls.map(l => (l.key === key ? { ...l, members: l.members.includes(id) ? l.members.filter(x => x !== id) : [...l.members, id] } : l)));
   };
 
+  // Itemised bills are Essential's and Plus's (Splitz's extras).
+  const extras = useSplitGate(true);
   // Switching how to split starts from something sensible.
   const chooseHow = (h: FormHow) => {
+    if (h === 'items' && !extras.allowed) { extras.gate(() => {})(); return; }
     tick();
     setHow(h);
     if (h === 'shares' && Object.keys(parts).length === 0) {
@@ -197,11 +200,10 @@ const ExpenseForm: React.FC<{
     setError(null);
   };
 
-  const { allowed, gate } = useSplitGate();
-
   const save = async () => {
     if (!canSave || !result?.ok || amount === null) return;
-    if (!allowed) { gate(() => {})(); return; }
+    // A monthly cost, or a bill by items, needs Splitz's extras (Essential).
+    if ((template || how === 'items') && !extras.allowed) { extras.gate(() => {})(); return; }
     setBusy(true);
     setError(null);
     const fields = {

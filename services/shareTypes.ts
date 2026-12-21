@@ -94,6 +94,11 @@ export interface ShareBalances {
   borrowing: { in: number; out: number };
   /** A business's or an HUF's wallet (from 1.13.0). */
   wallet?: ShareWallet;
+  /**
+   * false: the owner's plan has no tax pack (Plus's, services/planRules.ts),
+   * so none is shown. Missing (an app before plans): shown at Every entry.
+   */
+  taxPack?: false;
   updatedAt: string;
 }
 

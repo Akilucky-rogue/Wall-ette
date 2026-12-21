@@ -34,7 +34,6 @@ import { groupTitle } from '../../services/hub';
 import { hubById, linkState, shareOf } from '../../services/hubLedger';
 import { useHub } from '../hub/useHub';
 import SplitEntrySheet from '../hub/SplitEntrySheet';
-import { canSplit } from '../../services/planRules';
 import { IS_WEB } from '../../utils/platform';
 import { TopBarRow } from '../home/HomeBar';
 import { VaultTabs } from './VaultTabs';
@@ -163,8 +162,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   };
   const byId = useMemo(() => new Map(transactions.map(t => [t.id, t])), [transactions]);
   const legacy = useMemo(() => legacyAccount(accounts), [accounts]);
-  // Essential's limits: older than its 12 months, or in a second bank
-  // account, reads but doesn't change (services/planRules.ts).
+  // The plan's limits: an entry in a bank account or card past them reads
+  // but doesn't change (services/planRules.ts editable); any date does.
   const limits = useLimits(accounts);
   const canEdit = (t: Transaction) => !workedOut(t) && editable(limits, { date: t.date, account: entryAccount(t, legacy) }, OTHER_ENTRIES);
   // A statement's row (no time it was typed, not read from an app): its amount, date and text are the bank's.
@@ -515,8 +514,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
         // A field picked here is saved (with the old name for earlier versions); otherwise the stored one stays.
         ...(editForm.fieldPicked && editForm.field ? { field: editForm.field } : {}),
         // The day as picked: no UTC round trip (audit H4)
-        // (and on Essential, not before its 12 months)
-        date: isDay(editForm.date) && !(limits.access === 'essential' && editForm.date < limits.from) ? editForm.date : editingTransaction.date,
+        // (and not before the plan's months: Free's 3, Essential's 12)
+        date: isDay(editForm.date) && !(limits.from && editForm.date < limits.from) ? editForm.date : editingTransaction.date,
         note: editForm.note.trim(),
         type: editForm.type,
         ...typedFields,
@@ -1192,8 +1191,8 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         </button>
                                         ) : (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); openPlans(limits.access === 'none' ? 'add' : 'read-only'); }}
-                                            aria-label={limits.access === 'none' ? 'Read-only without a plan. See plans' : 'Read-only on Essential. See Plus'}
+                                            onClick={(e) => { e.stopPropagation(); openPlans('read-only'); }}
+                                            aria-label={`Read-only on ${limits.access === 'free' ? 'Free' : 'Essential'}. See plans`}
                                             className="text-[12px] text-muted-taupe px-2 py-1.5 flex items-center gap-1 whitespace-nowrap"
                                         >
                                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">lock</span>
@@ -1202,7 +1201,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                                         )}
                                         {canEdit(t) && t.type === TransactionType.EXPENSE && !t.hub && (
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); if (canSplit(limits.access)) setSplitting(t); else openPlans('hub'); }}
+                                            onClick={(e) => { e.stopPropagation(); setSplitting(t); }}
                                             className="text-[12px] bg-white text-sage px-4 py-1.5 rounded-full font-semibold shadow-soft flex items-center gap-1"
                                         >
                                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">call_split</span>
@@ -1446,7 +1445,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                         <input
                             type="date"
                             value={editForm.date}
-                            min={limits.access === 'essential' ? limits.from : undefined}
+                            min={limits.from ?? undefined}
                             onChange={(e) => setEditForm(prev => ({ ...prev, date: e.target.value }))}
                             className="w-full px-4 py-3 rounded-2xl border border-premium-charcoal/[0.08] bg-white text-[14px] text-premium-charcoal focus:outline-none focus:ring-2 focus:ring-sage/30"
                             title="Date"

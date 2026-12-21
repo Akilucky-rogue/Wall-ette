@@ -353,6 +353,17 @@ function allShapes(label, docs, share, now = NOW) {
   eq('accounts: two accounts\' inflow and outflow are Home\'s for them', [two.get('m_2026-11').inflow, two.get('m_2026-11').outflow], [paise(twoHome.inflow), paise(twoHome.outflow)]);
   eq('accounts: an account no longer in the wallet is left out', copy(w, shareOf('balances', { period: 'last12' }), [hdfc, 'axis-bank:1111']).get('balances').accounts.length, 1);
 
+  // The tax pack is Plus's (the release with paid plans): a plan without it writes none and says so.
+  const pack = () => ({ lines: [] });
+  const withTax = (open) => C.buildCopy({
+    share: eShare, keys: null, entries: w.ledger, counted: w.counted, flowOf: w.flowOf, anchors, unassignedOpening: 0, pairs: w.pairs,
+    today: TODAY, updatedAt: '2026-12-03T09:00:00.000Z', taxPack: pack, ...(open === undefined ? {} : { taxPackOpen: open }),
+  });
+  const taxIds = c => [...c.keys()].filter(id => id.startsWith('tx_'));
+  eq('tax pack: with Plus, a year\'s pack and nothing said', [taxIds(withTax(true)).length > 0, 'taxPack' in withTax(true).get('balances')], [true, false]);
+  eq('tax pack: before plans, as with Plus', taxIds(withTax(undefined)).length > 0, true);
+  eq('tax pack: without Plus, none, and the balances say so', [taxIds(withTax(false)), withTax(false).get('balances').taxPack], [[], false]);
+
   // Writing what changed.
   const have = new Map([...all].map(([id, d]) => [id, C.copySignature(d)]));
   eq('writing: nothing when nothing changed', C.copyPlan(all, have), { write: [], remove: [] });

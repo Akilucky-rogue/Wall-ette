@@ -1,19 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { PLANS } from "./plans";
+import { FEATURE_MAP, FREE_PLAN, PLANS, PRICE_LINE, yearlySaving } from "./plans";
 
 describe("subscription pricing", () => {
-  it("gives both plans a first month of 30 days at no charge, with payment details required", () => {
+  it("gives both paid plans a first month of 30 days at no charge, with payment details required", () => {
     expect(PLANS.map((plan) => plan.trialDays)).toEqual([30, 30]);
     expect(PLANS.every((plan) => plan.requiresPaymentMethod)).toBe(true);
   });
-  it("keeps Essential at ₹49 monthly and Plus at ₹99 monthly", () => {
-    expect(PLANS.map((plan) => plan.monthly)).toEqual([49, 99]);
+  it("keeps Essential at ₹49 monthly and Plus at ₹79 monthly in the first year", () => {
+    expect(PLANS.map((plan) => plan.monthly)).toEqual([49, 79]);
   });
-  it("keeps Essential at ₹449 yearly and Plus at ₹899 yearly", () => {
-    expect(PLANS.map((plan) => plan.yearly)).toEqual([449, 899]);
+  it("keeps Essential at ₹699 yearly and Plus at ₹899 yearly", () => {
+    expect(PLANS.map((plan) => plan.yearly)).toEqual([699, 899]);
   });
-  it("uses the confirmed Essential and Plus names in order", () => {
-    expect(PLANS.map((plan) => plan.name)).toEqual(["Essential", "Plus"]);
+  it("moves Essential's monthly price to ₹69 from the second year, and leaves Plus's", () => {
+    expect(PLANS.map((plan) => plan.laterMonthly)).toEqual([69, 79]);
+  });
+  it("says what a year saves only where it saves", () => {
+    expect(PLANS.map(yearlySaving)).toEqual([0, 49]);
+    expect(PLANS.map((plan) => plan.equivalent)).toEqual([Math.round(699 / 12), Math.round(899 / 12)]);
+  });
+  it("uses the confirmed Free, Essential and Plus names in order", () => {
+    expect([FREE_PLAN.name, ...PLANS.map((plan) => plan.name)]).toEqual(["Free", "Essential", "Plus"]);
+    expect(PRICE_LINE).toBe("Free for ever. Essential ₹49/month or ₹699/year; Plus ₹79/month or ₹899/year");
+  });
+});
+
+describe("the feature map", () => {
+  const rows = FEATURE_MAP.flatMap((group) => group.rows);
+  it("gives Plus everything Essential has, and Essential everything Free has", () => {
+    for (const row of rows) {
+      if (row.free !== false) expect(row.essential, row.name).not.toBe(false);
+      if (row.essential !== false) expect(row.plus, row.name).not.toBe(false);
+    }
+  });
+  it("has the limits the app keeps (services/planRules.ts)", () => {
+    const row = (name: string) => rows.find((r) => r.name.startsWith(name))!;
+    expect([row("Bank statements").free, row("Bank statements").essential]).toEqual(["1 bank account", "2 bank accounts"]);
+    expect([row("Card statements").free, row("Card statements").essential]).toEqual([false, "Up to 2 cards"]);
+    expect([row("Wallets").free, row("Wallets").essential]).toEqual([false, "Up to 2"]);
+    expect([row("Category limits").free, row("Shared").free, row("Shared").plus]).toEqual(["Up to 3", "Up to 3 people", "Up to 10 people"]);
+    expect(row("Overview").free).toBe("Last 3 months");
   });
 });
 
@@ -49,9 +75,11 @@ describe("plan terms shown before choosing", () => {
       "Trial", "Payment details", "First charge", "Renewal and cancelling", "Essential and Plus", "Monthly and yearly", "After moving down", "Your records",
     ]);
   });
-  it("moves down at the next renewal and never deletes records when a plan ends", () => {
+  it("moves down at the next renewal and never deletes records when a plan ends, which leaves Free", () => {
     expect(RULES3.moveDownAtRenewal).toBe(true);
     expect(RULES3.recordsKeptAfterPlanEnds).toBe(true);
+    expect(RULES3.endsOnFree).toBe(true);
+    expect(SUBSCRIPTION_TERMS.renewal).toMatch(/then you're on Free/);
     expect(SUBSCRIPTION_TERMS.records).toMatch(/deleted only when you delete them yourself/);
   });
   it("says what each direction of a billing change does", () => {

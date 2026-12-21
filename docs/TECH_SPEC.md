@@ -226,17 +226,22 @@ External network calls are limited to: Firebase, Google Fonts, `exchangerate-api
 Google Play billing (once plans are on) and Firebase Crashlytics' crash reports (on iPhone
 from 1.13.0, when its build has Firebase's file).
 
-### Paid plans: Essential and Plus (from 1.6.0, switched off)
+### Plans: Free, Essential and Plus (paid plans from 1.6.0, switched off)
 
 The terms are wall-ette.com's (`site/src/lib/plans.ts`); `scripts/check-plans.mjs` keeps the
-app's and the server's copies equal to them.
+app's and the server's copies equal to them. From the owner's decisions of 21 Dec 2026 ("Plan
+Free, Essential and Plus" in the project): Free for ever, Essential ₹49 a month (₹69 from paid
+plans' second year) or ₹699 a year, Plus ₹79 or ₹899, each feature's plan as the project's
+feature map has it. With plans on, a member without a paid plan is on Free: entries, imports
+of one bank account and payments from apps go on, and nothing is ever deleted; what's past a
+plan's limits stays readable.
 
 | Part | What it does |
 |---|---|
-| `services/planRules.ts` | Pure rules shared by the screens and checks: prices, the free month, the stores' products (Play's `essential`/`plus` with base plans; the App Store's `essential_monthly` and so on, from 1.15.1), `storeOf` and the stores' wording, `accessOf` (open, plus, essential, none), what Plus opens, Essential's limits (`historyStart`: this month and the 11 before; `essentialAccount`: the account with the earliest statement), `editable`, `takesAccount`, `changeOf` (each change's Play replacement mode; the App Store's group ranking gives the same), code formats. |
+| `services/planRules.ts` | Pure rules shared by the screens and checks: prices, the free month, the stores' products (Play's `essential`/`plus` with base plans; the App Store's `essential_monthly` and so on, from 1.15.1), `storeOf` and the stores' wording, `accessOf` (open, plus, essential, free), `PLAN_LIMITS` (Free: 1 bank account, no cards or wallets, 3 months, 3 category limits, 3 shares; Essential: 2 bank accounts, 2 cards, 2 wallets, 12 months; Plus: every one, 10 shares, 5 profiles), `FEATURE_PLAN` (each feature's cheapest plan) and `opens`, `limitsFor` (`historyStart`, `keptAccounts`: the accounts and cards with the earliest statements), `editable`, `takesAccount`, `nextPlanFor`, `changeOf` (each change's Play replacement mode; the App Store's group ranking gives the same), code formats. |
 | `services/plan.ts` | `watchPlan(uid)` reads `config/app.plansLive`, `planTesters/{uid}` and follows `entitlements/{uid}`; `usePlan()`, `useLimits()`. Until the plan is read with plans on, nothing locks. Test builds: Self → About → Preview a plan. |
 | `services/billing.ts` | `@capgo/native-purchases`: Google Play Billing on Android, the App Store (StoreKit 2) on iPhone from 1.15.1 (`billingStore()`). Offers, buying with the free month or a change, restore, the store's subscriptions page. Every Play purchase goes to `verifyPlayPurchase`, which acknowledges it; every App Store purchase to `verifyApplePurchase` as StoreKit's signed transaction, finished by the app only after the check (`autoFinishTransactions: false` in `capacitor.config.ts`). On iPhone, StoreKit's updates (renewals, purchases outside the app) are followed once plans are on. A plan billed by one store isn't bought again in the other. The stores' screens don't trigger the app lock (`utils/externalFlow.ts`). `scripts/check-billing.mjs`. |
-| Screens | `PlansSheet` (monthly/yearly, Essential/Plus, the terms of the change in the store's words; on iPhone Apple's renewal terms; Terms of Use and privacy links in both apps), `PlanLock` and `PlanGate` (Recurring, Rewind, New entry and Import without a plan), `YourPlan` (Self → Your plan: status, invite code, codes, students, help; codes and students not on iPhone, Apple's guideline 3.1.1), read-only entries in Vault and accounts in Accounts, Pulse's 12 months, the import's account and older-rows checks, bell notes (free month ending from day 25, a failed payment, a plan that won't renew; bills due and price rises only where Recurring is open). |
+| Screens | `PlansSheet` (Free, then monthly/yearly, Essential/Plus, the terms of the change in the store's words; on iPhone Apple's renewal terms; Terms of Use and privacy links in both apps), `PlanLock` (each lock names the cheapest plan that opens it and its price; `lockInfo`) and `PlanGate` (Trends), `YourPlan` (Self → Your plan: status, invite code, codes, students, help; codes and students not on iPhone, Apple's guideline 3.1.1), read-only entries in Vault and accounts in Accounts, Pulse's 12 months, the import's account and older-rows checks, bell notes (free month ending from day 25, a failed payment, a plan that won't renew; bills due and price rises only where Recurring is open). |
 | Server (`functions/src`) | `verifyPlayPurchase`, `refreshPlan` (Play, and the App Store with its key), `playNotifications` (Pub/Sub `play-billing`); from 1.15.1 `verifyApplePurchase` and `appleNotifications` (App Store Server Notifications v2), with Apple's signatures checked back to Apple Root CA - G3 (`apple.ts`, `appleVerify.ts`; `scripts/check-apple-server.mjs`; set-up in docs/IOS.md); `myInviteCode`, `redeemCode`, `studentEmailStart`/`studentEmailConfirm`/`studentReview`, `referralRewards` (daily 06:30 IST), `tidyStudentChecks` (daily 04:30 IST: unused student codes and their emails go after a day), `forgetPlan` (account deletion). Grants (`play`, `apple`, `gift`, `student`, `reward`, `early`, `web`) are summed up into `entitlements/{uid}`: Plus over Essential, then the later end. A referral month goes to the Play subscription (deferral) or the App Store subscription (renewal-date extension, with the key), else as a grant. |
 | Firestore | Owner-read only: `entitlements/{uid}` and `grants/`, `referrals/{uid}`, `planTesters/{uid}`. Server only: `codes`, `playTokens`, `appleTransactions` (from 1.15.1), `config/apple`, `studentChecks`, `studentEmails` (hashes), `studentRequests`, `mail`. Nothing about a plan is written from the app (`scripts/check-plan-rules.mjs`). |
 | Owner's tool | `scripts/plans-admin.mjs`: gift and institution codes, approving a student review, early-member grants, plan testers, a member's grants, `config/apple`. |
@@ -622,8 +627,11 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   likely when both are Transfer Out/In of ₹1,000 or more within a day and nothing else could
   be the match), and both halves are money moved ("My accounts") unless a payee rule or a
   reversal says else; "Not a transfer between my accounts" in Vault records the entry in
-  `notPaired`. The name you give Wall-ette is `profileName` in settings. Essential holds one
-  bank account; Cash is on every plan. Checked by `check-accounts`, `check-own-transfers`,
+  `notPaired`. The name you give Wall-ette is `profileName` in settings. Free holds one bank
+  account and Essential two (and two cards, two wallets); Cash is on every plan. On a plan
+  without card statements (Free), with none in the wallet, a card bill paid from the bank is
+  card spending, not itemised (`X-CARD`, `cardBills` in `services/ledger/wallet.ts`), instead
+  of waiting in Card Bills for a statement that can't come. Checked by `check-accounts`, `check-own-transfers`,
   `check-spend` and `check-notifications`.
 - **Set-up** (1.8.0, `components/app/Onboarding.tsx`, `components/app/SetupHost.tsx`,
   `services/onboarding.ts`) — a new member's empty wallet gets eight short steps after the

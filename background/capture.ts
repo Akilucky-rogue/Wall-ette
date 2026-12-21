@@ -28,7 +28,6 @@ import { askFirst, getInbox, loadInbox, loadSeen, removeToCheck, saveSeen, setTo
 import { MONTH_DOC_ID, monthOf, planChanges, readMonths, type MonthDoc } from '../services/months';
 import { commitChanges } from '../services/monthStore';
 import { accountByDigits, asAccountAnchors } from '../services/accounts';
-import { accessOf, canAdd, type Entitlement } from '../services/planRules';
 import { addedNote, checkNote } from '../services/captureText';
 import type { Notice } from '../services/paymentAlerts';
 
@@ -49,10 +48,11 @@ export type Job =
 export interface Result {
   /**
    * `ok`: done; `retry`: offline or not confirmed in time, try again later;
-   * `signed-out`: nobody to add for; `paused`: no plan (with paid plans on),
-   * so the payments wait on the phone, as in the app.
+   * `signed-out`: nobody to add for. (Until Free, `paused` meant no plan with
+   * paid plans on; Free adds payments from apps on every plan, so it's never
+   * sent now, and CaptureJob.java's check of it stays harmless.)
    */
-  status: 'ok' | 'retry' | 'signed-out' | 'paused';
+  status: 'ok' | 'retry' | 'signed-out';
   /** The notices read: the phone forgets them. */
   read?: string[];
   /** The notification for what was added, with the ids and days Undo needs. */
@@ -98,7 +98,6 @@ async function run(job: Job, notices: () => Notice[]): Promise<Result> {
 /** The phone's notices, as PaymentIntake reads them: added, to check, or in the wallet already. */
 async function intake(uid: string, notices: Notice[]): Promise<Result> {
   if (notices.length === 0) return { status: 'ok', read: [] };
-  if (!(await mayAdd(uid))) return { status: 'paused' };
   // Around each notice: a bank alert's own day can be some days before it arrived.
   const days = notices.flatMap(n => [localDay(n.posted - 7 * DAY_MS), localDay(n.posted + DAY_MS)]);
   const [{ entries, layout }, accounts] = await Promise.all([readMonthsOf(uid, days), readAccounts(uid)]);
@@ -133,26 +132,12 @@ async function addChecked(uid: string, ids: string[]): Promise<Result> {
   const list = getInbox().toCheck.filter(w => ids.includes(w.entry.id));
   // Answered in the app meanwhile: nothing left to do.
   if (list.length === 0) return { status: 'ok' };
-  if (!(await mayAdd(uid))) return { status: 'paused' };
   const { entries, layout } = await readMonthsOf(uid, list.map(w => w.entry.date));
   const have = new Set(entries.map(t => t.id));
   const fresh: Transaction[] = list.map(w => w.entry).filter(t => !have.has(t.id));
   if (fresh.length > 0) await commit(uid, planChanges(layout, fresh));
   removeToCheck(ids);
   return { status: 'ok' };
-}
-
-/** As usePlan: everything is open until paid plans are on; then a plan is needed to add. */
-async function mayAdd(uid: string): Promise<boolean> {
-  const [config, tester, entitlement] = await Promise.all([
-    getDoc(doc(db, 'config', 'app')).catch(() => null),
-    getDoc(doc(db, 'planTesters', uid)).catch(() => null),
-    getDoc(doc(db, 'entitlements', uid)).catch(() => null),
-  ]);
-  const live = config?.get('plansLive') === true || tester?.exists() === true;
-  if (!live) return true;
-  const ent = entitlement?.exists() ? (entitlement.data() as Entitlement) : null;
-  return canAdd(accessOf({ live, entitlement: ent, now: Date.now() }));
 }
 
 /** The month documents covering `days` (YYYY-MM-DD), with every part of each month. */

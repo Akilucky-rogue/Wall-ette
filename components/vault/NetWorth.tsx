@@ -16,6 +16,9 @@ import { useMonthStatus, useNetWorth } from './useReports';
 import { dayName, monthShort, useVaultMonth } from './vaultMonth';
 import { printStatement, useStatementSetup } from './printStatement';
 import { netWorthStatementHtml } from '../../services/ledger/statements';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 
 /**
  * Vault › Net worth (the owner's 1.15.0 design): what you own and owe at the
@@ -29,6 +32,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const { transactions, book, formatWhole, formatAmountCompact } = useWallet();
   // Vault › Family or Shared: their net worth, read only (vaultScope.ts).
   const other = useScopeStatements();
+  const worthOpen = opens(usePlan().access, 'net-worth');
   const [month, step] = useVaultMonth(other ? scopeEntries(other) : transactions);
   const r = useNetWorth(month);
   const status = useMonthStatus(month);
@@ -47,6 +51,16 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
     who: setup.who, view: setup.view, period: `As of ${dayName(r.asOf)}`, generated: setup.generated(), monthState: monthStateWords(status, r.running),
   }, setup.f), `wall-ette-net-worth-${r.asOf}`);
 
+  // Your own net worth (investments, loans, things you own, and its
+  // statement) is Plus's; what a family or a share shows you stays open.
+  if (!other && !worthOpen) {
+    return (
+      <VaultFrame view="networth" onNavigate={onNavigate} scope>
+        <ViewTitle title="Net worth" />
+        <PlanLock reason="net-worth" />
+      </VaultFrame>
+    );
+  }
   if (other && !r.shown) {
     return (
       <VaultFrame view="networth" onNavigate={onNavigate} scope>

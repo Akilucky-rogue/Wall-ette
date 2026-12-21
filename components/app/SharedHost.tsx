@@ -19,6 +19,8 @@ import { periodWaits } from '../../services/ledger/reviewQueue';
 import { monthStatements, type MonthStatements } from '../../services/ledger/snapshots';
 import { ledgerTaxPack, type EventText } from '../../services/ledger/taxYear';
 import type { TaxPack } from '../../services/taxPack';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 
 /** Changes settle this long before the copies are written again. */
 const SETTLE_MS = 3000;
@@ -37,6 +39,8 @@ interface Inputs {
   /** From 1.15.0: a month's statements at a level, and a year's tax pack, from the ledger. */
   statements: (month: string, level: Level) => MonthStatements | null;
   taxPack: (fyStart: string, months: readonly string[]) => TaxPack | null;
+  /** The tax pack for a CA is Plus's (services/planRules.ts). */
+  taxPackOpen: boolean;
 }
 
 /**
@@ -66,6 +70,7 @@ const SharedHost: React.FC = () => {
     [type, does, form, gst],
   );
   const uid = user?.uid ?? null;
+  const taxPackOpen = opens(usePlan().access, 'tax-pack');
 
   // The shares of the wallet that's open, still running (one past its end waits for the server to end it).
   const shares = useMemo(() => owned.filter(s => s.ownerUid === uid && (s.profile ?? null) === (profileOpen ?? null) && isLive(s)), [owned, uid, profileOpen]);
@@ -125,7 +130,7 @@ const SharedHost: React.FC = () => {
 
   useEffect(() => {
     if (!uid || !walletLoaded || !keysLoaded || shares.length === 0) { latest.current = null; return; }
-    latest.current = { shares, keys, ledger, counted, flowOf, anchors: accounts, unassignedOpening, pairs, wallet, statements, taxPack };
+    latest.current = { shares, keys, ledger, counted, flowOf, anchors: accounts, unassignedOpening, pairs, wallet, statements, taxPack, taxPackOpen };
     const timer = window.setTimeout(() => { void sync(); }, SETTLE_MS);
     return () => window.clearTimeout(timer);
 
@@ -142,7 +147,7 @@ const SharedHost: React.FC = () => {
         running.current = false;
       }
     }
-  }, [uid, walletLoaded, keysLoaded, shares, keys, ledger, counted, flowOf, accounts, unassignedOpening, pairs, wallet, statements, taxPack]);
+  }, [uid, walletLoaded, keysLoaded, shares, keys, ledger, counted, flowOf, accounts, unassignedOpening, pairs, wallet, statements, taxPack, taxPackOpen]);
 
   async function syncShare(share: Share, i: Inputs): Promise<void> {
     // A share of some accounts: none written until this device knows which.
@@ -169,6 +174,7 @@ const SharedHost: React.FC = () => {
         wallet: i.wallet,
         statements: i.statements,
         taxPack: i.taxPack,
+        taxPackOpen: i.taxPackOpen,
         today: indiaDay(),
         updatedAt: new Date().toISOString(),
       });

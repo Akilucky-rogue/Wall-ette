@@ -15,6 +15,9 @@ import { scopeEntries, useScopeStatements } from './vaultScope';
 import { dayName, monthName, monthShort, useVaultMonth } from './vaultMonth';
 import { awaitingNotes, printStatement, useStatementSetup } from './printStatement';
 import { cashFlowStatementHtml } from '../../services/ledger/statements';
+import PlanLock from '../account/PlanLock';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 
 /**
  * Vault › Cash flow (the owner's 1.15.0 design): the month's money in and
@@ -28,6 +31,7 @@ const CashFlow: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const { transactions, bookingOf, formatWhole, formatAmountCompact } = useWallet();
   // Vault › Family or Shared: their statements, read only (vaultScope.ts).
   const other = useScopeStatements();
+  const statementsOpen = opens(usePlan().access, 'statements');
   const [month, step] = useVaultMonth(other ? scopeEntries(other) : transactions);
   const r = useCashFlow(month);
   const cf = r.cf;
@@ -47,6 +51,15 @@ const CashFlow: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const pct = (x: number | null) => (x === null ? '—' : `${(Math.round(x * 1000) / 10).toLocaleString('en-IN')}%`);
   const when = r.running ? 'this month' : `in ${monthShort(month)}`;
 
+  // Your own Cash flow statement is Plus's; what a family or a share shows you stays open.
+  if (!other && !statementsOpen) {
+    return (
+      <VaultFrame view="cashflow" onNavigate={onNavigate} scope>
+        <ViewTitle title="Cash flow" />
+        <PlanLock reason="statements" />
+      </VaultFrame>
+    );
+  }
   if (!other && transactions.length === 0) {
     return (
       <VaultFrame view="cashflow" onNavigate={onNavigate} scope>

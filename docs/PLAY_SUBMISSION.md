@@ -114,9 +114,10 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 **Play Console (after the payments profile, and after a build with the BILLING permission is uploaded to a track):**
 
 1. Monetize with Play → Products → **Subscriptions** → Create subscription, twice. Product IDs can never be reused, so type them exactly:
-   - `essential`, name "Wall·ette Essential", with base plans `essential-monthly` (auto-renewing, 1 month, ₹49) and `essential-yearly` (auto-renewing, 1 year, ₹449).
-   - `plus`, name "Wall·ette Plus", with base plans `plus-monthly` (₹99) and `plus-yearly` (₹899).
-   - Prices are what people pay, as on wall-ette.com. Set India; check the buyer price Play shows for India matches before activating.
+   - `essential`, name "Wall·ette Essential", with base plans `essential-monthly` (auto-renewing, 1 month, ₹49) and `essential-yearly` (auto-renewing, 1 year, ₹699).
+   - `plus`, name "Wall·ette Plus", with base plans `plus-monthly` (₹79) and `plus-yearly` (₹899).
+   - Prices are what people pay, as on wall-ette.com (the owner's prices of 21 Dec 2026: "Plan Free, Essential and Plus"). Play Console rounds rupee prices to ₹10, so set the four prices exactly through the Play Developer API (monetization.subscriptions.patch, regional config for IN), then check the buyer price Play shows for India matches before activating. From paid plans' second year, `essential-monthly` is ₹69 for new members.
+   - Free needs no product: it's every member without a paid plan.
 2. On each of the four base plans, add an offer with ID `free-month`: eligibility **New customer acquisition → Never had any subscription** (the free month is for new members only; a restart pays from day one), one phase **Free trial, 30 days**. Activate the base plans and the offers.
 3. Keep Play's **grace period** and **account hold** on (the defaults). The app tells members when Google Play couldn't take a payment.
 4. Settings → **License testing**: add the testers' Google accounts. Their purchases are free and renew in minutes; the server marks them as tests.

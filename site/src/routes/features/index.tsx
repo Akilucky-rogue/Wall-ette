@@ -30,7 +30,7 @@ const FAQ = [
   { q: "What happens if I import the same statement twice?", a: "Rows already recorded are skipped using the bank’s reference, so overlapping imports do not create a second copy. Unreadable rows are named rather than silently omitted." },
   { q: "Are categories and transfers always classified correctly?", a: "No classification should be treated as infallible. Review suggested categories and mark your own-account and investment payees. Money sent to family is a real outflow for you; you decide how it should count." },
   { q: "Is Left to spend my live bank balance?", a: "No. It is a planning figure: came in minus spent, bills still due and your savings goal. Missing entries or changed commitments can affect it, so check your bank before making a payment." },
-  { q: "Which features are in Essential and Plus?", a: "Essential includes statement imports, Vault, Pulse, categories, transfer classification, Left to spend and Split for splitting costs with friends, with 1 bank account and 12 months of history. Plus adds unlimited accounts, full history, Flow, Rewind, recurring tracking and priority support. Privacy and accuracy checks are identical." },
+  { q: "Which features are in Free, Essential and Plus?", a: "Free, for ever: statement imports for one bank account with the balance check, Cash and payments from your apps, Vault, categories, Review, Left to spend, a monthly budget, Splitz, and Pulse for the last 3 months. Essential adds 2 bank accounts, 2 cards and 2 wallets, 12 months, trends, Flow, Recurring with bill reminders and the budget plan. Plus adds every account, card and month, the statements, investments and loans, profiles and a household, the tax pack for a CA, your money story, Rewind and priority replies. Privacy and accuracy checks are the same on every plan; the pricing page maps every feature." },
 ];
 
 export const Route = createFileRoute("/features/")({
@@ -289,7 +289,7 @@ function FeaturesPage() {
           {FAQ.map((f) => <AccordionItem key={f.q} value={f.q}><AccordionTrigger className="py-5 text-left text-base font-semibold">{f.q}</AccordionTrigger><AccordionContent className="pb-5 text-[0.95rem] text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}
         </Accordion>
       </section>
-      <CtaBand title="Let your next statement explain itself." body="Start with 30 days at ₹0. Card or bank details are required. Then choose Essential at ₹49/month or ₹449/year, or Plus at ₹99/month or ₹899/year." cta="Start your first month" />
+      <CtaBand title="Let your next statement explain itself." body="Start free, for ever, with one bank account. Or choose Essential at ₹49/month or ₹699/year, or Plus at ₹79/month or ₹899/year, each with 30 days at ₹0; card or bank details required." cta="Start free" />
     </>
   );
 }

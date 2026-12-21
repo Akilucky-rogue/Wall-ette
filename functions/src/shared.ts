@@ -25,7 +25,7 @@
  * Invite codes, their 14 days and the reuse of a link with a week or more
  * left are Hub's (functions/src/hub.ts).
  */
-import { DAY_MS } from './plans.js';
+import { DAY_MS, SHARE_LIMITS } from './plans.js';
 import { cleanName, INVITE_REUSE_DAYS, inviteState } from './hub.js';
 
 /** People one account shares with, free (decided 2 December 2026). */
@@ -287,8 +287,13 @@ export function cleanShareChoice(c: ShareChoice, now: Date): { ok: true; share: 
   };
 }
 
-/** Whether one more share can be made: the owner's shares, waiting or opened, against the free number. */
-export const canMakeShare = (owned: number): boolean => owned < MAX_FREE_SHARES;
+/** Whether one more share can be made: the owner's shares, waiting or opened, against their plan's number. */
+export const canMakeShare = (owned: number, limit: number = MAX_FREE_SHARES): boolean => owned < limit;
+
+/** Why a share wasn't made at the limit: the most there can be, or a bigger plan's. */
+export const shareLimitMessage = (limit: number): string => (limit >= SHARE_LIMITS.plus
+  ? `You share with ${limit} people, the most there can be. Stop sharing with one of them to add someone else.`
+  : `You share with ${limit} people, the most on your plan. Plus shares with up to ${SHARE_LIMITS.plus}, or stop sharing with one of them to add someone else.`);
 
 /** The share's fields as the server writes them (Timestamps are the caller's). */
 export function newShareDoc(uid: string, s: CleanShare, now: Date): ShareDoc {

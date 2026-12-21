@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 /**
- * Essential and Plus (services/planRules.ts):
- *   - who can do what: paid plans switched off open everything; no plan
- *     keeps records readable but adds nothing; Plus-only features
- *   - Essential's limits: its 12 months, its one bank account, read-only
- *     entries outside them
+ * Free, Essential and Plus (services/planRules.ts; "Plan Free, Essential and
+ * Plus", 21 Dec 2026):
+ *   - who can do what: paid plans switched off open everything; Free when
+ *     there's no paid plan; each feature's cheapest plan
+ *   - each plan's limits: Free's one bank account and 3 months, Essential's
+ *     2 bank accounts, 2 cards, 2 wallets and 12 months, Plus's every one;
+ *     the accounts a plan keeps, read-only entries past them, the
+ *     statements a plan takes
  *   - moving between plans: up now, down at renewal and after year one,
  *     and Google Play's replacement mode for each
  *   - the same prices, trial and Spread terms as the website
  *     (site/src/lib/plans.ts, programs.ts) and the server
- *     (functions/src/plans.ts)
+ *     (functions/src/plans.ts), share limits included
  *   - codes: typed loosely, shown in groups of four
  *
  * Usage: node scripts/check-plans.mjs
@@ -51,37 +54,79 @@ const ent = (plan, extra = {}) => ({
 {
   const now = day('2026-11-28');
   eq('switched off: everything open, whatever the entitlement', [P.accessOf({ live: false, entitlement: null, now }), P.accessOf({ live: false, entitlement: ent(null), now })], ['open', 'open']);
-  eq('switched on with no plan: none', P.accessOf({ live: true, entitlement: null, now }), 'none');
+  eq('switched on with no paid plan: Free', [P.accessOf({ live: true, entitlement: null, now }), P.accessOf({ live: true, entitlement: ent(null), now })], ['free', 'free']);
   eq('a plan the server says is open', [P.accessOf({ live: true, entitlement: ent('plus'), now }), P.accessOf({ live: true, entitlement: ent('essential'), now })], ['plus', 'essential']);
   const ended = ent('plus', { expiresAt: '2026-11-20T00:00:00Z' });
-  eq('past its end by more than the renewal slack: none', P.accessOf({ live: true, entitlement: ended, now }), 'none');
+  eq('past its end by more than the renewal slack: Free', P.accessOf({ live: true, entitlement: ended, now }), 'free');
   const justEnded = ent('plus', { expiresAt: '2026-11-27T00:00:00Z' });
-  eq('a day past its end: still open while Play\'s notice may be late', P.accessOf({ live: true, entitlement: justEnded, now }), 'plus');
+  eq('a day past its end: still open while the store\'s notice may be late', P.accessOf({ live: true, entitlement: justEnded, now }), 'plus');
   eq('…and the app asks again', P.needsRefresh({ live: true, entitlement: justEnded, now }), true);
   eq('nothing to ask while it runs or when switched off', [P.needsRefresh({ live: true, entitlement: ent('plus', { expiresAt: '2026-12-28T00:00:00Z' }), now }), P.needsRefresh({ live: false, entitlement: justEnded, now })], [false, false]);
-  eq('Plus features: open and Plus only', ['open', 'plus', 'essential', 'none'].map(a => P.opens(a, 'rewind')), [true, true, false, false]);
-  eq('adding: every plan, not without one', ['open', 'plus', 'essential', 'none'].map(P.canAdd), [true, true, true, false]);
-  eq('Hub: splitting on every plan (and while plans are off), not without one', ['open', 'plus', 'essential', 'none'].map(P.canSplit), [true, true, true, false]);
+  const A = ['open', 'plus', 'essential', 'free'];
+  eq('at least: open, then Plus, Essential, Free', A.map(a => [P.atLeast(a, 'free'), P.atLeast(a, 'essential'), P.atLeast(a, 'plus')]),
+    [[true, true, true], [true, true, true], [true, true, false], [true, false, false]]);
+  eq('Plus features: open and Plus only', A.map(a => P.opens(a, 'rewind')), [true, true, false, false]);
+  eq('Essential features: open, Plus and Essential', A.map(a => P.opens(a, 'recurring')), [true, true, true, false]);
+  // The Features tab, row by row: each paid feature's cheapest plan.
+  eq('Essential\'s features', Object.entries(P.FEATURE_PLAN).filter(([, p]) => p === 'essential').map(([f]) => f).sort(),
+    ['accent', 'balance-trend', 'bill-reminders', 'budget-plan', 'display-currency', 'flow', 'recurring', 'split-extras', 'trends']);
+  eq('Plus\'s features', Object.entries(P.FEATURE_PLAN).filter(([, p]) => p === 'plus').map(([f]) => f).sort(),
+    ['ask', 'documents', 'household', 'net-worth', 'priority-support', 'rewind', 'statements', 'story', 'tax-pack']);
 }
 
-// ── Essential's limits ──
+// ── Each plan's limits ──
 {
-  eq('12 months: this month and the 11 before', [P.historyStart('2026-11-28'), P.historyStart('2026-01-15'), P.historyStart('2026-12-01')], ['2025-12-01', '2025-02-01', '2026-01-01']);
+  const L = P.PLAN_LIMITS;
+  eq('Free: one bank account, no cards or wallets, 3 months, 3 category limits, one goal, 3 shares, no profiles',
+    L.free, { bankAccounts: 1, cards: 0, wallets: 0, months: 3, categoryLimits: 3, goals: 1, shares: 3, profiles: 0 });
+  eq('Essential: 2 bank accounts, 2 cards, 2 wallets, 12 months, every limit and goal, 3 shares',
+    [L.essential.bankAccounts, L.essential.cards, L.essential.wallets, L.essential.months, L.essential.categoryLimits, L.essential.goals, L.essential.shares, L.essential.profiles],
+    [2, 2, 2, 12, null, null, 3, 0]);
+  eq('Plus: every account, card, wallet and month, 10 shares, 5 profiles',
+    [L.plus.bankAccounts, L.plus.cards, L.plus.wallets, L.plus.months, L.plus.shares, L.plus.profiles], [null, null, null, null, 10, 5]);
+  eq('switched off: as before, three shares', [P.limitsOf('open').shares, P.limitsOf('open').bankAccounts, P.limitsOf('open').profiles], [3, null, 5]);
+  eq('the next plan with more: a second bank account is Essential, a third Plus', [P.nextPlanFor('free', 'bankAccounts'), P.nextPlanFor('essential', 'bankAccounts'), P.nextPlanFor('plus', 'bankAccounts')], ['essential', 'plus', null]);
+  eq('…shares go straight to Plus, profiles too', [P.nextPlanFor('free', 'shares'), P.nextPlanFor('essential', 'shares'), P.nextPlanFor('free', 'profiles')], ['plus', 'plus', 'plus']);
+
+  eq('12 months: this month and the 11 before', [P.historyStart('2026-11-28', 12), P.historyStart('2026-01-15', 12), P.historyStart('2026-12-01', 12)], ['2025-12-01', '2025-02-01', '2026-01-01']);
+  eq('3 months: this month and the 2 before, across a year', [P.historyStart('2026-11-28', 3), P.historyStart('2026-02-10', 3)], ['2026-09-01', '2025-12-01']);
   eq('one month is this month', P.historyStart('2026-11-28', 1), '2026-11-01');
-  eq('Essential keeps the account with the earliest statement', P.essentialAccount({ 'hdfc-bank:1234': { asOf: '2026-03-01' }, 'equitas:5678': { asOf: '2025-11-01' } }), 'equitas:5678');
-  eq('an account with no known day comes last', P.essentialAccount({ 'a:1111': { asOf: null }, 'b:2222': { asOf: '2026-01-01' } }), 'b:2222');
-  eq('no accounts yet', P.essentialAccount({}), null);
-  const L = { access: 'essential', from: '2025-12-01', account: 'hdfc-bank:1234' };
+
+  const accounts = {
+    'hdfc-bank:1234': { asOf: '2026-03-01' }, 'equitas:5678': { asOf: '2025-11-01' }, 'sbi:9999': { asOf: null },
+    'card:hdfc-bank:4321': { asOf: '2026-05-01' }, 'card:axis-bank:1111': { asOf: '2026-02-01' }, 'card:sbi-card:2222': { asOf: '2026-06-01' },
+    cash: { asOf: '2025-01-01' },
+  };
+  eq('bank accounts kept: the earliest statements first, none with no known day before one with', P.keptAccounts(accounts, 'bank', 2), ['equitas:5678', 'hdfc-bank:1234']);
+  eq('cards kept, apart from bank accounts', P.keptAccounts(accounts, 'card', 2), ['card:axis-bank:1111', 'card:hdfc-bank:4321']);
+  eq('Cash is neither', [P.keptAccounts(accounts, 'bank', 9).includes('cash'), P.keptAccounts(accounts, 'card', 9).includes('cash')], [false, false]);
+  eq('none kept on a plan without any', P.keptAccounts(accounts, 'card', 0), []);
+
+  const today = '2026-11-28';
+  const free = P.limitsFor('free', accounts, today);
+  const ess = P.limitsFor('essential', accounts, today);
+  const plus = P.limitsFor('plus', accounts, today);
+  eq('Free\'s limits on a wallet', [free.from, free.banks, free.cards], ['2026-09-01', ['equitas:5678'], []]);
+  eq('Essential\'s', [ess.from, ess.banks, ess.cards], ['2025-12-01', ['equitas:5678', 'hdfc-bank:1234'], ['card:axis-bank:1111', 'card:hdfc-bank:4321']]);
+  eq('Plus\'s: none', [plus.from, plus.banks, plus.cards], [null, null, null]);
+  eq('switched off: none', [P.limitsFor('open', accounts, today).from, P.limitsFor('open', accounts, today).banks], [null, null]);
+
   const other = 'other';
-  eq('Essential: its account inside its 12 months can be changed', P.editable(L, { date: '2026-05-02', account: 'hdfc-bank:1234' }, other), true);
-  eq('Essential: older than 12 months is read-only', P.editable(L, { date: '2025-11-30', account: 'hdfc-bank:1234' }, other), false);
-  eq('Essential: a second account is read-only', P.editable(L, { date: '2026-05-02', account: 'equitas:5678' }, other), false);
-  eq('Essential: typed-in and app entries count in its account', P.editable(L, { date: '2026-05-02', account: other }, other), true);
-  eq('no plan: nothing changes', P.editable({ ...L, access: 'none' }, { date: '2026-05-02', account: other }, other), false);
-  eq('Plus and switched off: everything changes', [P.editable({ ...L, access: 'plus' }, { date: '2019-01-01', account: 'x:1' }, other), P.editable({ ...L, access: 'open' }, { date: '2019-01-01', account: 'x:1' }, other)], [true, true]);
-  eq('Essential takes its own account, the first, or an unnamed one', [P.takesAccount(L, 'hdfc-bank:1234'), P.takesAccount(L, null), P.takesAccount({ ...L, account: null }, 'equitas:5678')], [true, true, true]);
-  eq('…but not a second', P.takesAccount(L, 'equitas:5678'), false);
-  eq('Plus takes any', P.takesAccount({ ...L, access: 'plus' }, 'equitas:5678'), true);
+  const at = (account, date = '2026-11-02') => ({ date, account });
+  eq('Free: its account, Cash, and typed-in or app entries can be changed', [P.editable(free, at('equitas:5678'), other), P.editable(free, at('cash'), other), P.editable(free, at(other), other)], [true, true, true]);
+  eq('Free: another bank account and any card are read-only', [P.editable(free, at('hdfc-bank:1234'), other), P.editable(free, at('card:axis-bank:1111'), other)], [false, false]);
+  eq('an entry of any date can be changed', P.editable(free, at('equitas:5678', '2019-01-01'), other), true);
+  eq('Essential: its 2 accounts and 2 cards; not a third of either', [P.editable(ess, at('hdfc-bank:1234'), other), P.editable(ess, at('card:hdfc-bank:4321'), other), P.editable(ess, at('sbi:9999'), other), P.editable(ess, at('card:sbi-card:2222'), other)], [true, true, false, false]);
+  eq('Plus: everything', [P.editable(plus, at('sbi:9999'), other), P.editable(plus, at('card:sbi-card:2222'), other)], [true, true]);
+
+  eq('Free takes its own account, Cash, or one not known yet', [P.takesAccount(free, 'equitas:5678'), P.takesAccount(free, 'cash'), P.takesAccount(free, null)], [true, true, true]);
+  eq('…not a second account, nor a card', [P.takesAccount(free, 'hdfc-bank:1234'), P.takesAccount(free, 'card:new:1')], [false, false]);
+  const fresh = P.limitsFor('free', {}, today);
+  eq('Free with no accounts yet takes the first', P.takesAccount(fresh, 'icici-bank:3333'), true);
+  const one = P.limitsFor('essential', { 'hdfc-bank:1234': { asOf: '2026-03-01' } }, today);
+  eq('Essential takes a second account while there\'s room, and a first card', [P.takesAccount(one, 'equitas:5678'), P.takesAccount(one, 'card:new:1')], [true, true]);
+  eq('…not a third', P.takesAccount(ess, 'icici-bank:3333'), false);
+  eq('Plus takes any', [P.takesAccount(plus, 'icici-bank:3333'), P.takesAccount(plus, 'card:new:1')], [true, true]);
 }
 
 // ── Moving between plans ──
@@ -100,7 +145,9 @@ const ent = (plan, extra = {}) => ({
   eq('Plus to Essential within the first year: not yet, and when', P.changeOf(cur('plus', 'monthly', '2026-03-31'), t('essential', 'yearly'), today), { kind: 'not-yet', opensOn: '2027-03-31' });
   eq('…on the anniversary itself it opens', P.changeOf(cur('plus', 'monthly', '2025-11-28'), t('essential', 'monthly'), today).kind, 'at-renewal');
   eq('months added keep the day where the month has it', [P.addMonths('2026-01-31', 1), P.addMonths('2024-01-31', 1), P.addMonths('2026-11-28', 12), P.addMonths('2026-03-15', -3)], ['2026-02-28', '2024-02-29', '2027-11-28', '2025-12-15']);
-  eq('a year against twelve months: Essential 23%, Plus 24%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [23, 24]);
+  // The first year's prices (21 Dec): Essential's ₹699 year is more than 12 × ₹49, so it saves nothing; Plus's ₹899 saves 5%.
+  eq('a year against twelve months: Essential 0%, Plus 5%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [0, 5]);
+  eq('the first year\'s prices', P.PRICES, { essential: { monthly: 49, yearly: 699 }, plus: { monthly: 79, yearly: 899 } });
 }
 
 // ── Play ids ──
@@ -139,6 +186,9 @@ const ent = (plan, extra = {}) => ({
     eq('server: App Store products', [appleOf('essential'), appleOf('plus')], [[P.APPLE_PRODUCTS.essential.monthly, P.APPLE_PRODUCTS.essential.yearly], [P.APPLE_PRODUCTS.plus.monthly, P.APPLE_PRODUCTS.plus.yearly]]);
     eq('server: referral reward, gift and recheck months', [Number(grab(/REFERRAL_REWARD_MONTHS\s*=\s*(\d+)/)), Number(grab(/GIFT_MONTHS\s*=\s*(\d+)/)), Number(grab(/STUDENT_RECHECK_MONTHS\s*=\s*(\d+)/))], [P.REFERRAL_REWARD_MONTHS, P.GIFT_MONTHS, P.STUDENT_RECHECK_MONTHS]);
     eq('server: referral window and code alphabet', [Number(grab(/REFERRAL_WINDOW_DAYS\s*=\s*(\d+)/)), grab(/CODE_ALPHABET\s*=\s*'([^']+)'/)], [P.REFERRAL_WINDOW_DAYS, P.CODE_ALPHABET]);
+    const shares = /SHARE_LIMITS[^=]*=\s*\{\s*free:\s*(\d+),\s*essential:\s*(\d+),\s*plus:\s*(\d+)\s*\}/.exec(text);
+    eq('server: people each plan shares with', shares ? shares.slice(1).map(Number) : null, [P.PLAN_LIMITS.free.shares, P.PLAN_LIMITS.essential.shares, P.PLAN_LIMITS.plus.shares]);
+    eq('server: the renewal slack', /RENEWAL_SLACK_MS\s*=\s*3\s*\*\s*DAY_MS/.test(text) && P.RENEWAL_SLACK_MS === 3 * 24 * 60 * 60 * 1000, true);
   } else {
     eq('the server keeps a copy of the plan constants (functions/src/plans.ts)', false, true);
   }

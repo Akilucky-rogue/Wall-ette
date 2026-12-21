@@ -7,7 +7,7 @@ import { billingStore, manageSubscription } from '../../services/billing';
 import { usePlan } from '../../services/plan';
 import { openPlans } from '../../services/planSheet';
 import {
-  CANCEL_IN, looksLikeCode, PAYMENT_IN, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
+  CANCEL_IN, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
 } from '../../services/planRules';
 import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, studentReview } from '../../services/spread';
 import { SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
@@ -15,13 +15,22 @@ import { Card } from '../ui/Paper';
 import Garden from '../ui/Garden';
 
 const NAME = { essential: 'Essential', plus: 'Plus' } as const;
+/**
+ * Student access is future scope (the owner, 21 Dec 2026): its section and
+ * the age check for student codes stay hidden at launch, as on wall-ette.com.
+ */
+const STUDENTS_OPEN = false;
 const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 /** One line on where the plan stands. */
 function statusLine(e: Entitlement | null): string {
   const store = e?.source === 'apple' ? 'apple' : 'play';
   const Store = storeTitle(store);
-  if (!e?.plan) return e?.state === 'pending' ? `${Store} is waiting for a payment to go through.` : 'No plan. Your records stay readable, and you can export or delete them any time.';
+  if (!e?.plan) {
+    return e?.state === 'pending'
+      ? `${Store} is waiting for a payment to go through.`
+      : `Free, for ever: one bank account, Cash and payments from your apps, with Pulse for the last ${PLAN_LIMITS.free.months} months. Nothing you've added is ever deleted.`;
+  }
   const until = day(e.expiresAt);
   const from = e.source === 'gift' ? 'A gift' : e.source === 'student' ? 'Student access' : e.source === 'reward' ? 'A month from a friend\'s invite' : e.source === 'early' ? 'Early-member access' : null;
   if (from) return `${from}${until ? `, until ${until}` : ''}.`;
@@ -84,7 +93,6 @@ const BANK_REQUEST = 'Bank:\nStatement format (PDF or Excel):\nCan you share a s
 const SOON = [
   { icon: 'group_add', title: 'Invite a friend', text: 'Your own code. When a friend joins with it, you each get a month of your plan once their first paid month is done.', iphone: true },
   { icon: 'redeem', title: 'Codes', text: 'Gift and institution codes. Keep any code you\'re sent: it will still work.', iphone: false },
-  { icon: 'school', title: 'Students', text: 'Essential at no cost until your course ends, for students aged 18 or older.', iphone: false },
 ] as const;
 
 /**
@@ -97,11 +105,11 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
     <Garden />
     <Header onNavigate={onNavigate} />
     <div className="px-6 pt-2 space-y-4">
-      <Section icon="workspace_premium" title="Free for now">
+      <Section icon="workspace_premium" title="Everything is open for now">
         <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
           Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.
-          When they start, Essential is ₹{PRICES.essential.monthly} a month and Plus ₹{PRICES.plus.monthly}, and new members get
-          their first {TRIAL_DAYS} days at ₹0. We'll tell you before anything changes.
+          When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
+          and Plus at ₹{PRICES.plus.monthly}, with new members' first {TRIAL_DAYS} days at ₹0. We'll tell you before anything changes.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           <button onClick={() => openPlans()} className={primary}>See the plans</button>
@@ -229,14 +237,14 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
       <div className="px-6 pt-2 space-y-4">
         {preview && (
           <p className="text-[12px] text-sand-ink bg-sand-light/70 rounded-2xl px-4 py-3 leading-relaxed">
-            Test build: previewing {preview === 'none' ? 'no plan' : preview.replace(/-/g, ' ')}. Change it in Account → About.
+            Test build: previewing {preview === 'free' ? 'Free' : preview.replace(/-/g, ' ')}. Change it in Account → About.
           </p>
         )}
 
-        <Section icon="workspace_premium" title={entitlement?.plan ? `${NAME[entitlement.plan]}${entitlement.cycle ? ` · ${entitlement.cycle}` : ''}` : 'Plans'}>
+        <Section icon="workspace_premium" title={entitlement?.plan ? `${NAME[entitlement.plan]}${entitlement.cycle ? ` · ${entitlement.cycle}` : ''}` : 'Free'}>
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{statusLine(entitlement)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
-            <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See plans'}</button>
+            <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>
             {native && billedBy === store && !preview && (
               <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
             )}
@@ -262,7 +270,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
         </Section>
 
         {codesHere && <Section icon="redeem" title="Have a code?">
-          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">A friend's invite code, a gift, or a code from your institution.</p>
+          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{STUDENTS_OPEN ? 'A friend\'s invite code, a gift, or a code from your institution.' : 'A friend\'s invite code or a gift.'}</p>
           <div className="mt-3 flex gap-2">
             <input
               value={code}
@@ -276,14 +284,16 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             />
             <button onClick={() => { void redeem(); }} disabled={busy || !code.trim()} className={primary}>Use</button>
           </div>
-          <label className="mt-2.5 flex items-center gap-2 text-[12px] text-muted-taupe">
-            <input type="checkbox" checked={adult} onChange={e => setAdult(e.target.checked)} className="accent-sage" />
-            I'm 18 or older (needed for student codes)
-          </label>
+          {STUDENTS_OPEN && (
+            <label className="mt-2.5 flex items-center gap-2 text-[12px] text-muted-taupe">
+              <input type="checkbox" checked={adult} onChange={e => setAdult(e.target.checked)} className="accent-sage" />
+              I'm 18 or older (needed for student codes)
+            </label>
+          )}
           <Note text={codeNote?.text ?? null} bad={codeNote?.bad} />
         </Section>}
 
-        {codesHere && <Section icon="school" title="Students">
+        {codesHere && STUDENTS_OPEN && <Section icon="school" title="Students">
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
             Aged 18 or older and studying? Essential until your course ends, checked again each year, with no card needed.
           </p>

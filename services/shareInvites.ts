@@ -181,6 +181,8 @@ export const LEVEL_DETAIL: Record<Level, string> = {
   summary: 'Balances, and each month: money in and out by kind, income, spending by category.',
   entries: "The summary, and each entry: its day, payee, category and amount, with a tax pack for a CA. Never account numbers.",
 };
+/** Every entry, on a plan without the tax pack (Plus's). */
+export const ENTRIES_WITHOUT_TAX_PACK = 'The summary, and each entry: its day, payee, category and amount. Never account numbers. The tax pack for a CA is in Plus.';
 
 /** What the owner sends with a link. It goes from their own phone, so it needn't say who it's from. */
 export function shareLinkMessage(o: { link: string; levelName: string; period: string }): string {

@@ -19,6 +19,7 @@ import {
 import { exportFile } from '../../utils/exportFile';
 import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
+import PlanLock from '../account/PlanLock';
 import { monthText, shareLine, StopShareSheet, untilText } from './SharedSheets';
 
 type Tab = 'balances' | 'summary' | 'entries' | 'books' | 'tax';
@@ -141,11 +142,17 @@ const SharedView: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
 
 const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; tabs: Tab[]; mine: boolean }> = ({ share, docs, tabs: levelTabs, mine }) => {
   // A business's or an HUF's wallet says so on its balances: at Every entry, its Books too.
-  const wallet = (docs.get('balances') as ShareBalances | undefined)?.wallet;
-  const tabs = useMemo<Tab[]>(
-    () => (wallet && levelTabs.includes('tax') ? [...levelTabs.filter(t => t !== 'tax'), 'books', 'tax'] : levelTabs),
-    [wallet, levelTabs],
-  );
+  const balances = docs.get('balances') as ShareBalances | undefined;
+  const wallet = balances?.wallet;
+  // The tax pack is the owner's Plus's: without it the person sees no Tax pack
+  // tab, and the owner, looking at what they see, sees what opens it.
+  const noTax = balances?.taxPack === false && !mine;
+  const tabs = useMemo<Tab[]>(() => {
+    const t = noTax ? levelTabs.filter(x => x !== 'tax') : levelTabs;
+    // At Every entry, a business's or an HUF's Books come before the tax pack.
+    if (!wallet || !levelTabs.includes('tax')) return t;
+    return [...t.filter(x => x !== 'tax'), 'books', ...(t.includes('tax') ? ['tax' as const] : [])];
+  }, [wallet, levelTabs, noTax]);
   const [picked, setTab] = useState<Tab>(levelTabs.includes('entries') ? 'entries' : levelTabs[levelTabs.length - 1]);
   const tab = tabs.includes(picked) ? picked : tabs.includes('entries') ? 'entries' : tabs[tabs.length - 1];
   const months = useMemo(() => copyMonths(docs).reverse(), [docs]);
@@ -187,7 +194,7 @@ const ShareBody: React.FC<{ share: Share; docs: ReadonlyMap<string, CopyDoc>; ta
       {tab === 'summary' && shown && <SummaryTab m={docs.get(`m_${shown}`) as ShareMonth} months={months.map(x => docs.get(`m_${x}`) as ShareMonth)} onPick={setMonth} />}
       {tab === 'entries' && shown && <EntriesTab share={share} month={shown} entries={monthEntries(docs, shown)} mine={mine} />}
       {tab === 'books' && wallet && <BooksTab share={share} docs={docs} wallet={wallet} />}
-      {tab === 'tax' && <TaxTab share={share} docs={docs} business={wallet?.type === 'business'} />}
+      {tab === 'tax' && (balances?.taxPack === false ? <PlanLock reason="tax-pack" /> : <TaxTab share={share} docs={docs} business={wallet?.type === 'business'} />)}
       {(tab === 'summary' || tab === 'entries') && (
         <Card className="space-y-2">
           <SectionTitle>Download</SectionTitle>

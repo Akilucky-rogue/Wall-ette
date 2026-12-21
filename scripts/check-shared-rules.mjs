@@ -231,6 +231,10 @@ await refused('a business that does something unknown', S.writeCopyDoc(A, 's1', 
 await refused('a business set up some other way', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'shop', form: 'company' } }));
 await refused('an HUF with a business\'s details', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'huf', does: 'shop' } }));
 await refused('GST as a word', S.writeCopyDoc(A, 's1', 'balances', { ...balances, wallet: { type: 'business', does: 'shop', form: 'llp', gst: 'yes' } }));
+// From the release with paid plans: a plan without the tax pack says so on the balances.
+await allowed('balances saying the tax pack is off', S.writeCopyDoc(A, 's1', 'balances', { ...balances, taxPack: false }));
+await refused('balances saying the tax pack is on', S.writeCopyDoc(A, 's1', 'balances', { ...balances, taxPack: true }));
+await refused('the tax pack as a word', S.writeCopyDoc(A, 's1', 'balances', { ...balances, taxPack: 'no' }));
 await allowed('and back to the personal copy', S.writeCopyDoc(A, 's1', 'balances', balances));
 await refused('a month under another month\'s name', S.writeCopyDoc(A, 's1', 'm_2026-10', monthDoc('2026-11')));
 await refused('a month with an amount in rupees', S.writeCopyDoc(A, 's1', 'm_2026-11', { ...nov, inflow: 900.5 }));

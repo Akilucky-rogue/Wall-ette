@@ -63,3 +63,27 @@ export function addMonths(at: Date, months: number): Date {
 }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * People one account shares with, by plan (services/planRules.ts
+ * PLAN_LIMITS.shares): three on Free and Essential, ten with Plus. Before
+ * plans are on for a member, three (MAX_FREE_SHARES in shared.ts).
+ */
+export const SHARE_LIMITS: Readonly<Record<'free' | PlanId, number>> = { free: 3, essential: 3, plus: 10 };
+
+/** A plan keeps working this long past its end date (RENEWAL_SLACK_MS in the app). */
+export const RENEWAL_SLACK_MS = 3 * DAY_MS;
+
+/**
+ * The plan a member is on by the server's summary (entitlements/{uid}), as
+ * the app's accessOf has it once plans are on: a paid plan until its end
+ * (with the slack for a late renewal notice), otherwise Free.
+ */
+export function tierOf(summary: { plan?: unknown; expiresAt?: unknown } | undefined, now: number): 'free' | PlanId {
+  if (!summary || !isPlanId(summary.plan)) return 'free';
+  if (typeof summary.expiresAt === 'string') {
+    const end = Date.parse(summary.expiresAt);
+    if (Number.isFinite(end) && now >= end + RENEWAL_SLACK_MS) return 'free';
+  }
+  return summary.plan;
+}

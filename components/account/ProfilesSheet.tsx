@@ -14,6 +14,9 @@ import { tick } from '../../utils/haptics';
 import { Avatar, secondaryButton, Sheet } from '../hub/common';
 import { ProfileEditor, ProfileTypePicker } from './ProfileEditor';
 import { HandoverPanel } from './HandoverSheets';
+import PlanLock from './PlanLock';
+import { usePlan } from '../../services/plan';
+import { limitsOf } from '../../services/planRules';
 
 /** A profile's mark: a family member's initial, a business's or an HUF's sign. */
 export const ProfileMark: React.FC<{ profile: Pick<Profile, 'name' | 'type'>; size?: number }> = ({ profile, size = 32 }) =>
@@ -47,7 +50,10 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const uid = user?.uid;
+  // Profiles you manage are Plus's (up to 5); ones made before stay, to open and change.
+  const most = Math.min(PROFILE_LIMITS.profiles, limitsOf(usePlan().access).profiles);
   const full = profiles.length >= PROFILE_LIMITS.profiles;
+  const planFull = !full && profiles.length >= most;
 
   const run = async (fn: () => Promise<unknown>, after?: () => void) => {
     setBusy(true);
@@ -111,6 +117,13 @@ export const ProfilesSheet: React.FC<{ onClose: () => void; startAdding?: boolea
     );
   }
 
+  if (adding && planFull) {
+    return (
+      <Sheet title="Add a profile" icon="person_add" onClose={() => (startAdding ? onClose() : setAdding(null))}>
+        <PlanLock reason="profiles" />
+      </Sheet>
+    );
+  }
   if (adding) {
     const type = adding.type;
     return (

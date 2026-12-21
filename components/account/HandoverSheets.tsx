@@ -11,6 +11,9 @@ import { tick } from '../../utils/haptics';
 import { log } from '../../utils/log';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { fieldClass, Label, primaryButton, secondaryButton, Sheet } from '../hub/common';
+import PlanLock from './PlanLock';
+import { usePlan } from '../../services/plan';
+import { atLeast } from '../../services/planRules';
 
 /**
  * Handing a family member's profile over to their own account (from 1.13.0,
@@ -54,6 +57,8 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
   }, [open]);
   const link = links.find(l => l.profile === profile.id && !l.done && (l.taken || Date.parse(l.expiresAt) > Date.now()));
   const answered = !childOk || under18 === false || (under18 === true && consent);
+  // Handing a profile over is Plus's, with profiles; a link already sent can still be stopped.
+  const handoverOpen = atLeast(usePlan().access, 'plus');
 
   const make = async (child = childOk && under18 === true) => {
     setBusy(true);
@@ -95,6 +100,8 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
             <button onClick={stop} disabled={busy} className="shrink-0 px-4 rounded-2xl text-[14px] font-semibold text-rose">Stop it</button>
           </div>
         </>
+      ) : !handoverOpen ? (
+        <PlanLock reason="profiles" compact />
       ) : open ? (
         <>
           <div>

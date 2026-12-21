@@ -19,7 +19,7 @@ import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { log } from '../utils/log';
 import {
-  accessOf, essentialAccount, historyStart, needsRefresh,
+  accessOf, limitsFor, needsRefresh, PRICES,
   type Access, type Entitlement, type Limits, type PlanId,
 } from './planRules';
 
@@ -49,11 +49,12 @@ export const getPlanState = (): PlanState => state;
 // ── Test builds: preview a plan ──────────────────────────────────────────────
 
 /**
- * What a test build can pretend: paid plans on with no plan, Essential,
- * Essential after Plus, Plus, or Essential's free month 5 days from its end.
+ * What a test build can pretend: paid plans on with Free (no paid plan),
+ * Essential, Essential after Plus, Plus, or Essential's free month 5 days
+ * from its end.
  */
-export type Preview = 'none' | 'essential' | 'essential-after-plus' | 'plus' | 'free-month';
-export const PREVIEWS: readonly Preview[] = ['none', 'essential', 'essential-after-plus', 'plus', 'free-month'];
+export type Preview = 'free' | 'essential' | 'essential-after-plus' | 'plus' | 'free-month';
+export const PREVIEWS: readonly Preview[] = ['free', 'essential', 'essential-after-plus', 'plus', 'free-month'];
 const PREVIEW_KEY = 'wallette.planPreview';
 
 export function getPreview(): Preview | null {
@@ -77,7 +78,7 @@ export function setPreview(p: Preview | null): void {
 
 function previewEntitlement(p: Preview, now: Date): Entitlement {
   const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString();
-  const plan: PlanId | null = p === 'none' ? null : p === 'plus' ? 'plus' : 'essential';
+  const plan: PlanId | null = p === 'free' ? null : p === 'plus' ? 'plus' : 'essential';
   return {
     plan,
     cycle: plan ? 'monthly' : null,
@@ -200,14 +201,26 @@ export function usePlan(): PlanView {
   return { access, live: s.live, entitlement: s.entitlement, preview: null };
 }
 
+/**
+ * Membership's line in Account and the menu from the top bar: the plan now,
+ * and on Free the price of the cheapest paid plan.
+ */
+export function membershipLine(v: PlanView): string {
+  if (!v.live) return 'Everything is open until paid plans start';
+  const e = v.entitlement;
+  if (e?.plan) return `${e.plan === 'plus' ? 'Plus' : 'Essential'}${e.trial ? ', free month' : ''}`;
+  if (v.access === 'free') return `Free · Essential from ₹${PRICES.essential.monthly} a month`;
+  return 'Your plan, invites and codes';
+}
+
 /** Today in this device's time zone, YYYY-MM-DD. */
 const today = (): string => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Essential's limits for this wallet (planRules.ts editable, takesAccount). */
+/** The plan's limits on this wallet (planRules.ts limitsFor: its months, the accounts and cards it keeps). */
 export function useLimits(accounts: Readonly<Record<string, { asOf: string | null }>>): Limits {
   const { access } = usePlan();
-  return useMemo(() => ({ access, from: historyStart(today()), account: essentialAccount(accounts) }), [access, accounts]);
+  return useMemo(() => limitsFor(access, accounts, today()), [access, accounts]);
 }

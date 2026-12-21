@@ -186,6 +186,8 @@ export interface CopyInput {
    * year's tax pack from the ledger, over the year's months the share holds.
    */
   taxPack?: (fyStart: string, months: readonly string[]) => TaxPack | null;
+  /** false: the owner's plan has no tax pack, so none is written and the balances say so. */
+  taxPackOpen?: boolean;
 }
 
 /** Plain data for Firestore: no undefined anywhere (it refuses them), numbers that aren't finite as null. */
@@ -300,6 +302,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
     updatedAt: i.updatedAt,
   };
   if (wallet) balances.wallet = wallet;
+  if (i.taxPackOpen === false) balances.taxPack = false;
   out.set('balances', balances);
 
   // ── Statements (1.15.0): only for a share of every account, as the ledger is the whole wallet's ──
@@ -309,7 +312,7 @@ export function buildCopy(i: CopyInput): Map<string, CopyDoc> {
       if (st) out.set(`s_${month}`, { kind: 'statements', month, st: plain(st), updatedAt: i.updatedAt });
     }
   }
-  if (i.share.allAccounts && i.taxPack && i.share.level === 'entries') {
+  if (i.share.allAccounts && i.taxPack && i.taxPackOpen !== false && i.share.level === 'entries') {
     for (const fy of [...new Set(months.map(fyStart))]) {
       const pack = i.taxPack(fy, months.filter(m => fyStart(m) === fy));
       if (pack) out.set(`tx_${fy.slice(0, 4)}`, { kind: 'tax', fy, pack: plain(pack), updatedAt: i.updatedAt });

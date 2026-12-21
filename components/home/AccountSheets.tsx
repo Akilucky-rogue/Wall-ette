@@ -12,6 +12,7 @@ import type { LedgerPlace } from '../../services/ledger/places';
 import { localDay, parseDay } from '../../utils/dates';
 import { useLimits } from '../../services/plan';
 import { openPlans } from '../../services/planSheet';
+import { lockInfo } from '../account/PlanLock';
 
 const OTHER_BANK = '__other';
 
@@ -78,7 +79,8 @@ export const AddAccountSheet: React.FC<{
   const key = kind === 'cash' ? CASH_KEY : bankName && /^\d{4}$/.test(last4) ? accountKey(bankName, last4) : null;
   const existing = key ? accounts[key] : undefined;
   // Essential holds one bank account (services/planRules.ts).
-  const atLimit = kind === 'bank' && limits.access === 'essential' && bankKeys(accounts).length >= 1 && !existing;
+  // Free holds one bank account and Essential two (services/planRules.ts).
+  const atLimit = kind === 'bank' && bankKeys(accounts).length >= limits.plan.bankAccounts && !existing;
   const value = toBase(parseFloat(amount || '0') || 0, shownRate);
 
   const add = () => {
@@ -133,9 +135,9 @@ export const AddAccountSheet: React.FC<{
       {kind === 'bank' ? (
         atLimit ? (
           <div className="bg-sand-light/50 rounded-2xl px-4 py-4">
-            <p className="text-[14px] font-semibold text-premium-charcoal">Essential holds one bank account</p>
-            <p className="text-[13px] text-muted-taupe mt-1 leading-relaxed">Plus holds as many as you have. Cash is on every plan.</p>
-            <button className={`${primaryButton} mt-4`} onClick={() => { onClose(); openPlans('second-account'); }}>See Plus</button>
+            <p className="text-[14px] font-semibold text-premium-charcoal">{lockInfo('bank-account', limits.access).title}</p>
+            <p className="text-[13px] text-muted-taupe mt-1 leading-relaxed">{lockInfo('bank-account', limits.access).plan === 'essential' ? 'Essential holds 2, and Plus every one.' : 'Plus holds every one.'} Cash is on every plan.</p>
+            <button className={`${primaryButton} mt-4`} onClick={() => { onClose(); openPlans('bank-account'); }}>See plans</button>
           </div>
         ) : (
           <form onSubmit={e => { e.preventDefault(); add(); }} className="space-y-4">

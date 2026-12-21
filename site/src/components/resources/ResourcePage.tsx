@@ -24,8 +24,8 @@ export function ResourceFooter() {
       </aside>
       <CtaBand
         title="A clearer picture, without the manual work."
-        body="First month free. Essential: ₹49/month or ₹449/year. Plus: ₹99/month or ₹899/year."
-        cta="Track this automatically — first month free"
+        body="Free for ever with one bank account. Essential: ₹49/month or ₹699/year. Plus: ₹79/month or ₹899/year, each with the first month free."
+        cta="Track this automatically, free"
       />
     </>
   );

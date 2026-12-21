@@ -156,6 +156,22 @@ eq('a financial year', await get(`shares/${s3.shareId}`).then(d => [d.from, d.to
 eq('three at most', await call('shareCreate', 'userA', { ...choice, label: 'Fourth' }), { ok: false, message: R.limit });
 eq('the fourth made nothing', (await all('shares')).filter(s => s.ownerUid === 'userA').length, 3);
 
+// With paid plans on (the release that turns them on): three on Free and Essential, ten with Plus.
+await put('planTesters/userP', { since: new Date().toISOString() });
+await put('entitlements/userP', { plan: 'plus', cycle: 'monthly', source: 'play', state: 'active', expiresAt: new Date(Date.now() + 20 * DAY).toISOString() });
+for (let i = 1; i <= 10; i++) await call('shareCreate', 'userP', { ...choice, label: `Person ${i}` });
+eq('Plus: ten people', (await all('shares')).filter(s => s.ownerUid === 'userP').length, 10);
+const eleventh = await call('shareCreate', 'userP', { ...choice, label: 'Eleventh' });
+ok('…and no more, the most there can be', eleventh.ok === false && /the most there can be/.test(eleventh.message), JSON.stringify(eleventh));
+await put('planTesters/userF', { since: new Date().toISOString() });
+for (let i = 1; i <= 3; i++) await call('shareCreate', 'userF', { ...choice, label: `Person ${i}` });
+const fourthOnFree = await call('shareCreate', 'userF', { ...choice, label: 'Fourth' });
+ok('Free: three, then what Plus holds', fourthOnFree.ok === false && /Plus shares with up to 10/.test(fourthOnFree.message), JSON.stringify(fourthOnFree));
+await put('entitlements/userE', { plan: 'plus', cycle: 'monthly', source: 'play', state: 'expired', expiresAt: new Date(Date.now() - 10 * DAY).toISOString() });
+await put('planTesters/userE', { since: new Date().toISOString() });
+for (let i = 1; i <= 4; i++) await call('shareCreate', 'userE', { ...choice, label: `Person ${i}` });
+eq('a Plus that ended past the slack: Free\'s three', (await all('shares')).filter(s => s.ownerUid === 'userE').length, 3);
+
 // A wallet the owner manages.
 await put('users/userK/profiles/dad', { name: 'Dad', createdAt: new Date().toISOString() });
 const sk = await call('shareCreate', 'userK', { label: 'Dad\'s CA', ownerName: 'Kiran', level: 'summary', period: 'last12', profile: 'dad' });

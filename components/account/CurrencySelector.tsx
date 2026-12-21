@@ -4,6 +4,9 @@ import { useWallet } from '../../context/WalletContext';
 import { currencyChoices, currencyName, getSymbol, POPULAR_CURRENCIES } from '../../utils/currencyUtils';
 import { tick } from '../../utils/haptics';
 import { useBackHandler } from '../../utils/backStack';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
 
 /**
  * The currency amounts are shown in: any of the ~160 the rate service knows.
@@ -11,7 +14,11 @@ import { useBackHandler } from '../../utils/backStack';
  * screens). Amounts stay saved in INR; only the display changes.
  */
 const CurrencySelector: React.FC<{ variant?: 'pill' | 'field' }> = ({ variant = 'pill' }) => {
-  const { currency, setCurrency, exchangeRates } = useWallet();
+  const { currency: chosen, shownCurrency, setCurrency, exchangeRates } = useWallet();
+  // Another display currency is Essential's: without it the pill shows rupees
+  // and opens the plans (the choice made before stays for when it opens).
+  const locked = !opens(usePlan().access, 'display-currency');
+  const currency = locked ? shownCurrency : chosen;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -72,15 +79,15 @@ const CurrencySelector: React.FC<{ variant?: 'pill' | 'field' }> = ({ variant = 
     <>
       <button
         ref={buttonRef}
-        onClick={() => setOpen(true)}
+        onClick={() => (locked ? openPlans('display-currency') : setOpen(true))}
         aria-haspopup="dialog"
-        aria-label={`Show amounts in ${currencyName(currency)}. Change currency`}
+        aria-label={locked ? `Show amounts in ${currencyName(currency)}. Another currency is in Essential` : `Show amounts in ${currencyName(currency)}. Change currency`}
         className={variant === 'pill'
           ? 'flex items-center gap-1.5 bg-white border border-premium-charcoal/[0.08] rounded-full px-3 py-1.5 shadow-sm hover:bg-white/80 transition-all min-w-[64px] min-h-[40px]'
           : 'flex items-center gap-2 bg-zen-bg shadow-pressed rounded-xl pl-3 pr-2 py-2 min-h-[40px]'}
       >
         <span className="text-[12px] font-bold text-premium-charcoal">{currency}</span>
-        <span className="material-symbols-outlined text-[16px] text-muted-taupe" aria-hidden="true">expand_more</span>
+        <span className="material-symbols-outlined text-[16px] text-muted-taupe" aria-hidden="true">{locked ? 'lock' : 'expand_more'}</span>
       </button>
 
       {open && createPortal(

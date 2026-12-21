@@ -85,7 +85,8 @@ import {
   REFERRAL_CODE_LENGTH, type CodeDoc,
 } from './codes.js';
 import {
-  addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, STUDENT_RECHECK_MONTHS,
+  addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, SHARE_LIMITS, STUDENT_RECHECK_MONTHS,
+  tierOf,
 } from './plans.js';
 import {
   cleanName, cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
@@ -97,7 +98,7 @@ import {
   type FamilyDoc, type FamilyInviteDoc, type FamilyMemberDoc, type LeavePlan,
 } from './family.js';
 import {
-  applyChange, canMakeShare, cleanShareChoice, docAllowedNow, logEntry, newShareDoc, planAccept, reusableShareInvite,
+  applyChange, canMakeShare, cleanShareChoice, shareLimitMessage, MAX_FREE_SHARES, docAllowedNow, logEntry, newShareDoc, planAccept, reusableShareInvite,
   shareInviteState, SHARE_REFUSALS, sharePeek, stopper, type LogEvent, type ShareChoice, type ShareDoc, type ShareInviteDoc,
 } from './shared.js';
 import {
@@ -140,6 +141,16 @@ async function plansLive(): Promise<boolean> {
 /** planTesters/{uid} (scripts/plans-admin.mjs tester): on for this member before everyone. */
 async function isTester(uid: string): Promise<boolean> {
   return (await db.doc(`planTesters/${uid}`).get()).exists;
+}
+/**
+ * How many people this member can share with, and what to say at the limit:
+ * three until plans are on for them, then by their plan (Plus: ten), with
+ * the summary's end of a plan.
+ */
+async function shareLimitFor(uid: string): Promise<{ limit: number; message: string }> {
+  if (!(await plansLive()) && !(await isTester(uid))) return { limit: MAX_FREE_SHARES, message: SHARE_REFUSALS.limit };
+  const limit = SHARE_LIMITS[tierOf((await summaryRef(uid).get()).data(), now().getTime())];
+  return { limit, message: shareLimitMessage(limit) };
 }
 async function requireLive(uid: string): Promise<void> {
   if (!(await plansLive()) && !(await isTester(uid))) {
@@ -1311,7 +1322,7 @@ async function shareInviteFor(id: string, uid: string): Promise<{ code: string; 
 /**
  * Starts sharing: who it's for, how much they see (Balances, Summary or
  * Every entry), which accounts and months, until when; and a link to send
- * them. Up to three shares an account, waiting or opened.
+ * them. Up to three shares an account, waiting or opened; ten with Plus.
  */
 export const shareCreate = onCall(async request => {
   const uid = signedIn(request);
@@ -1323,16 +1334,17 @@ export const shareCreate = onCall(async request => {
     return { ok: false, message: SHARE_REFUSALS['bad-profile'] };
   }
   const ref = db.collection('shares').doc();
+  const most = await shareLimitFor(uid);
   const made = await db.runTransaction(async tx => {
     const owned = await tx.get(db.collection('shares').where('ownerUid', '==', uid));
-    if (!canMakeShare(owned.size)) return false;
+    if (!canMakeShare(owned.size, most.limit)) return false;
     const doc = newShareDoc(uid, s, at);
     tx.set(ref, doc);
     if (!s.allAccounts) tx.set(shareAccountsRef(uid), { [ref.id]: s.accountKeys }, { merge: true });
     tx.set(shareLogCol(uid).doc(), logEntry('created', ref.id, doc, at));
     return true;
   });
-  if (!made) return { ok: false, message: SHARE_REFUSALS.limit };
+  if (!made) return { ok: false, message: most.message };
   const invite = await shareInviteFor(ref.id, uid);
   logger.info('share create', { level: s.level, period: s.period });
   return { ok: true, shareId: ref.id, ...invite };

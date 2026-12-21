@@ -18,6 +18,8 @@ import { scopeEntries, useScopeStatements } from './vaultScope';
 import { dayName, monthName, monthShort, stepMonth, useVaultMonth } from './vaultMonth';
 import { printStatement, useStatementSetup } from './printStatement';
 import { budgetReportHtml } from '../../services/ledger/statements';
+import { usePlan } from '../../services/plan';
+import { opens } from '../../services/planRules';
 
 /**
  * Vault › Budget (the owner's 1.15.0 design; Goals until then): the month's
@@ -32,6 +34,11 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
   // Vault › Family or Shared: their budget against their spending, read only (vaultScope.ts).
   const other = useScopeStatements();
   const savingsGoal = other ? 0 : ownGoal;
+  // Free and Essential keep a budget; next month's suggestions are the budget
+  // plan's (Essential) and the printable Budget statement is Plus's.
+  const { access } = usePlan();
+  const planOpen = opens(access, 'budget-plan');
+  const printOpen = !!other || opens(access, 'statements');
   const [month, step] = useVaultMonth(other ? scopeEntries(other) : transactions);
   const b = useBudget(month);
   const status = useMonthStatus(month);
@@ -78,7 +85,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
     <VaultFrame view="budget" onNavigate={onNavigate} scope>
       <ViewTitle title="Budget" subtitle={other?.who}>
         {!other && <ViewButton icon="tune" onClick={() => setEditing(true)}>{planned ? 'Edit limits' : 'Set limits'}</ViewButton>}
-        <PrintButton make={print} />
+        {printOpen && <PrintButton make={print} />}
       </ViewTitle>
       <MonthStepper month={month} onStep={step} badge={monthBadge(status)} />
       <MonthStatusLine month={month} status={status} asOf={b.asOf} />
@@ -155,7 +162,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
             </p>
           </Card>}
           {b.alerts.length > 0 && <Alerts alerts={b.alerts} money={money} />}
-          {!other && b.suggestions.length > 0 && (
+          {!other && planOpen && b.suggestions.length > 0 && (
             <Suggestions suggestions={b.suggestions} next={b.over ? stepMonth(month, 1) : month} money={money} onApply={apply} onEdit={() => setEditing(true)} />
           )}
           {!other && <GoalsAndLimits month={month} saved={b.cf.surplus} />}

@@ -536,10 +536,11 @@ function AppContent() {
   if (!user) {
       return (
         <>
+          {/* At the top of the page on phones, in the space Auth leaves for it; in the corner on wide screens. */}
           {IS_WEB && (
             <a
               href={WEBSITE_URL}
-              className="fixed left-4 top-[calc(var(--sat)_+_1rem)] z-50 flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-2 text-[13px] font-medium text-zen-charcoal shadow-soft backdrop-blur hover:text-premium-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage"
+              className="absolute left-4 top-[calc(var(--sat)_+_0.75rem)] z-50 md:fixed md:top-4 flex items-center gap-1 rounded-full bg-white/80 px-3.5 py-2 text-[13px] font-medium text-zen-charcoal shadow-soft backdrop-blur hover:text-premium-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
               About Wall·ette

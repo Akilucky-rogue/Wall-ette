@@ -10,6 +10,7 @@ import { sendResetLink } from '../../services/passwordReset';
 import { onPendingHandover, pendingHandover } from '../../services/handover';
 import { isEmailLike, suggestEmail } from '../../utils/emailHints';
 import { log } from '../../utils/log';
+import { IS_WEB } from '../../utils/platform';
 import { ACCOUNT_EMAIL_FROM, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../../utils/site';
 import { Mascot, TAGLINE, Wordmark } from '../ui/Brand';
 import { GoogleButton } from '../ui/GoogleButton';
@@ -256,7 +257,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
   );
 
   return (
-    <div className="relative flex min-h-page w-full flex-col max-w-[430px] mx-auto bg-zen-bg px-8 justify-center overflow-hidden">
+    <div className={`relative flex min-h-page w-full flex-col max-w-[430px] mx-auto bg-zen-bg px-8 justify-center overflow-hidden ${IS_WEB ? 'pt-[calc(var(--sat)_+_3.75rem)] md:pt-0' : ''}`}>
       {/* The splash's garden (components/ui/Decor.tsx) */}
       <SplashGarden />
 

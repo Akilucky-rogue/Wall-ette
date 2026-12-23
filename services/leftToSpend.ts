@@ -11,8 +11,9 @@
  *   came in      every credit except money from your own accounts and,
  *                from 1.13.0, money borrowed (a loan paid out isn't pay)
  *   spent        your spending
- *   moved        money sent to family, invested, or repaid on loans and
- *                cards (it has left the account)
+ *   moved        money that left without being spent: sent to family,
+ *                invested, repaid on loans and cards, lent, or not sorted
+ *                yet (movedWords names what it holds)
  *   bills        recurring charges expected after today and before the period ends
  *   to set aside the savings goal, less what you already invested this period
  *   left         came in − spent − moved − bills − to set aside
@@ -23,7 +24,7 @@
  */
 import { Transaction, TransactionType } from '../types';
 import { analyzeIncome, detectRecurringCharges } from './analyticsService';
-import type { FlowInfo } from './spend';
+import type { FlowInfo, MovedKind } from './spend';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 
 export interface UpcomingBill {
@@ -52,8 +53,10 @@ export interface LeftToSpend {
   pay: number | null;
   cameIn: number;
   spent: number;
-  /** Sent to family, invested and repaid. */
+  /** What left without being spent. */
   moved: number;
+  /** `moved` by what it was. */
+  movedBy: Partial<Record<MovedKind, number>>;
   /** The invested part of `moved`. */
   invested: number;
   /** The part of `moved` repaid on loans and cards (from 1.13.0). */
@@ -91,6 +94,25 @@ export interface LeftToSpendInput {
    */
   from?: 'month' | 'payday';
   now?: Date;
+}
+
+/** What left without being spent, in the order it's said. */
+const MOVED_WORDS: readonly (readonly [kinds: readonly MovedKind[], words: string])[] = [
+  [['family'], 'sent to family'],
+  [['investment'], 'invested'],
+  [['loan'], 'repaid'],
+  [['lent', 'hub'], 'lent'],
+  [['owner'], 'taken out by the owner'],
+  [['reversal'], 'reversed'],
+  [['pending'], 'awaiting evidence'],
+  [['unsorted'], 'still to sort'],
+];
+
+/** "Invested and still to sort": what `moved` holds, and nothing it doesn't. */
+export function movedWords({ movedBy }: Pick<LeftToSpend, 'movedBy'>): string {
+  const parts = MOVED_WORDS.filter(([kinds]) => kinds.some(k => (movedBy[k] ?? 0) > 0)).map(([, words]) => words);
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? '';
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -173,6 +195,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
   }
 
   let cameIn = 0, spent = 0, moved = 0, invested = 0, repaid = 0;
+  const movedBy: LeftToSpend['movedBy'] = {};
   let newest = '';
   for (const { t, info } of kept) {
     const day = dayOf(t);
@@ -181,6 +204,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
     if (t.type === TransactionType.INCOME) { cameIn += t.amount; continue; }
     if (info.flow === 'moved') {
       moved += t.amount;
+      if (info.moved) movedBy[info.moved] = (movedBy[info.moved] ?? 0) + t.amount;
       if (info.moved === 'investment') invested += t.amount;
       if (info.moved === 'loan') repaid += t.amount;
     } else {
@@ -215,7 +239,7 @@ export function leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay 
   const daysLeft = Math.max(1, daysBetween(today, until));
   return {
     basis, from, until, daysLeft, pay,
-    cameIn, spent, moved, invested, repaid, bills, billsTotal, toSetAside, left,
+    cameIn, spent, moved, movedBy, invested, repaid, bills, billsTotal, toSetAside, left,
     perDay: left > 0 ? left / daysLeft : 0,
     used: (spent + moved + billsTotal + toSetAside) / cameIn,
     newest,

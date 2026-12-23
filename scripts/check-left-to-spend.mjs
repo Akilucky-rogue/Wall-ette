@@ -15,6 +15,8 @@
  *   - a figure from entries several days old says so
  *   - (1.13.0) a loan paid out isn't what came in; a repayment has left the
  *     account, and an EMI still to come is set aside as a bill
+ *   - (24 Dec 2026) money that left without being spent is named by what it
+ *     was: payments nobody has sorted yet were called "sent to family"
  *
  * Usage (after `npm ci`):
  *   node scripts/check-left-to-spend.mjs
@@ -36,7 +38,7 @@ await build({
   entryPoints: [join(root, 'services', 'leftToSpend.ts')],
   outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
 });
-const { leftToSpend } = await import(pathToFileURL(bundle).href);
+const { leftToSpend, movedWords } = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
 let failures = 0, checks = 0;
@@ -191,6 +193,28 @@ const rent = d => out(d, 22000, 'Rent', 'IMPS/P2A/512000000005/SUNRISE HOMES/ICI
   eq('loan: the next EMI is a bill still to come (in December, after this pay period)', r.bills.length, 0);
   const early = leftToSpend({ transactions: list.filter(t => t.date !== '2026-11-07'), flowOf: lenderFlow, savingsGoal: 0, now: new Date(2026, 10, 5, 12) });
   eq('loan: an EMI due before the period ends is set aside as a bill', early.bills.map(b => [b.name.includes('LENDER') || b.amount === 9000, b.amount]), [[true, 9000]]);
+}
+
+// ── What left without being spent, in the right words (24 Dec 2026) ─────────
+{
+  // As the wallet's books say it (services/ledger/counting.ts): the kind is in the category here.
+  const kindFlow = t => (t.category.startsWith('kind:') ? { flow: 'moved', moved: t.category.slice(5), rule: null } : flowOf(t));
+  const of = (...kinds) => leftToSpend({
+    transactions: [inc('2026-11-01', 100000, 'Salary', 'SAMPLE PAY'), ...kinds.map(([k, a], i) => out(`2026-11-${String(10 + i).padStart(2, '0')}`, a, `kind:${k}`, `PAYEE ${i}`))],
+    flowOf: kindFlow, savingsGoal: 0, from: 'month', now: NOW,
+  });
+  const invested = of(['investment', 10000], ['unsorted', 7300], ['unsorted', 2400], ['unsorted', 1800]);
+  eq('moved: how much of each kind', invested.movedBy, { investment: 10000, unsorted: 11500 });
+  eq('moved: the kinds add up to what moved', Object.values(invested.movedBy).reduce((s, v) => s + v, 0), invested.moved);
+  eq('moved: unsorted payments are not family', movedWords(invested), 'Invested and still to sort');
+  eq('moved: only unsorted', movedWords(of(['unsorted', 500])), 'Still to sort');
+  eq('moved: to family', movedWords(of(['family', 5000])), 'Sent to family');
+  eq('moved: family, invested and repaid, as before', movedWords(of(['loan', 9000], ['investment', 5000], ['family', 5000])), 'Sent to family, invested and repaid');
+  eq('moved: lent, and paid for friends, are one', movedWords(of(['hub', 800], ['lent', 2000])), 'Lent');
+  eq('moved: a business owner\'s drawings', movedWords(of(['owner', 20000])), 'Taken out by the owner');
+  eq('moved: an EMI waiting for the lender\'s split', movedWords(of(['pending', 9000])), 'Awaiting evidence');
+  eq('moved: a payment the bank reversed', movedWords(of(['reversal', 700])), 'Reversed');
+  eq('moved: nothing', [of().movedBy, movedWords(of())], [{}, '']);
 }
 
 console.log(`${checks - failures}/${checks} left-to-spend checks passed`);

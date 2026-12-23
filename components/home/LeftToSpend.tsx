@@ -2,6 +2,7 @@ import React from 'react';
 import { AppScreen } from '../../types';
 import { useWallet } from '../../context/WalletContext';
 import { prettyMerchant } from '../../services/analyticsService';
+import { movedWords } from '../../services/leftToSpend';
 import { addDays, localDay, ordinal, parseDay } from '../../utils/dates';
 import { leftCountsFrom, shortDay, UsageBar, useLeftToSpend } from './LeftToSpendCard';
 import Garden from '../ui/Garden';
@@ -24,18 +25,10 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
   // The calendar month or from pay day, as set in Vault › Budget (1.15.0).
   const counting = leftCountsFrom(budgetPlan.leftFrom, payDay);
   const money = formatWhole;
-  // What left the account without being spent: to family, invested, repaid
-  // on loans and cards (from 1.13.0), named by the parts it holds.
-  const movedLabel = (() => {
-    if (!left) return 'Sent to family';
-    const parts = [
-      left.moved - left.invested - left.repaid > 0 ? 'sent to family' : '',
-      left.invested > 0 ? 'invested' : '',
-      left.repaid > 0 ? 'repaid' : '',
-    ].filter(Boolean);
-    const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'sent to family';
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  })();
+  // What left the account without being spent, named by what it was: until
+  // 24 Dec 2026 payments nobody had sorted yet were called "sent to family".
+  const movedLabel = left ? movedWords(left) : '';
+  const unsorted = left?.movedBy.unsorted ?? 0;
   const goals = () => onNavigate(AppScreen.GOALS);
 
   return (
@@ -162,7 +155,15 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
               </div>
               {left.moved > 0 && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-muted-taupe">{movedLabel}</dt>
+                  <dt className="text-muted-taupe min-w-0">
+                    <span className="block">{movedLabel}</span>
+                    {unsorted > 0 && (
+                      <span className="block text-[12px] mt-0.5">
+                        {unsorted < left.moved && <>{money(unsorted)} still to sort. </>}
+                        <button onClick={() => onNavigate(AppScreen.MONEY_MOVED)} className="text-sage font-semibold hover:underline">Sort now</button>
+                      </span>
+                    )}
+                  </dt>
                   <dd className="whitespace-nowrap tabular-nums text-premium-charcoal">−{money(left.moved)}</dd>
                 </div>
               )}

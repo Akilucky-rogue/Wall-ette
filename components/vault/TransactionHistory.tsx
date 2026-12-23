@@ -1,7 +1,7 @@
 import React, { useCallback, useState, useMemo } from 'react';
 import { AppScreen, Transaction, TransactionType } from '../../types';
 import CategoryPicker from '../home/CategoryPicker';
-import { categoryIcon } from '../../utils/categoryIcon';
+import { categoryIcon, fieldIcon } from '../../utils/categoryIcon';
 import { chartWith } from '../../services/ledger/ownFields';
 import { fieldLabel } from '../../services/ledger/fields';
 import { clearingDetail, entryStatus, periodTotals, type StatusTone } from '../../services/ledger/entryView';
@@ -95,6 +95,12 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
   // Clearings by id: an entry a clearing explained shows its parts (1.15.0).
   const clearingById = useMemo(() => new Map(ledgerSettings.clearings.map(c => [c.id, c])), [ledgerSettings]);
   const chart = useMemo(() => chartWith(ownFields), [ownFields]);
+  // An entry's icon: its field's, as the category picker shows it (the person's own
+  // fields included), else by its category's name (a field the chart no longer has).
+  const iconOf = (field: string | undefined, category: string): string => {
+    const f = field ? chart.get(field) : undefined;
+    return f ? fieldIcon(f) : categoryIcon(category);
+  };
   // A saved amount as the edit box and the amount filter see it: as typed
   // when typed in the currency shown, else converted, to the decimals that
   // currency can hold.
@@ -1010,7 +1016,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                             className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${expanded ? 'bg-zen-cream' : 'active:bg-zen-cream'}`}
                         >
                             <span className={`shrink-0 w-9 h-9 rounded-2xl flex items-center justify-center ${chip?.icon ? chip.tint : isExpense ? 'bg-rose-light text-rose' : 'bg-sage-light text-sage'}`}>
-                                <span className="material-symbols-outlined icon-fill text-[18px]" aria-hidden="true">{chip?.icon ?? getIconForCategory(t.category)}</span>
+                                <span className="material-symbols-outlined icon-fill text-[18px]" aria-hidden="true">{chip?.icon ?? iconOf(booking?.field, t.category)}</span>
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className="block text-[14px] font-semibold text-premium-charcoal truncate" title={t.merchant || undefined}>
@@ -1389,7 +1395,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
                             aria-describedby="edit-category-value"
                             className="w-full flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-premium-charcoal/[0.08] bg-white text-left text-[14px] text-premium-charcoal focus:outline-none focus:ring-2 focus:ring-sage/30"
                         >
-                            <span className="material-symbols-outlined text-[18px] text-sage" aria-hidden="true">{categoryIcon(editForm.category)}</span>
+                            <span className="material-symbols-outlined text-[18px] text-sage" aria-hidden="true">{iconOf(editForm.field, editForm.category)}</span>
                             <span id="edit-category-value" className="flex-1 min-w-0 truncate">{editForm.category || 'Choose a category'}</span>
                             <span className="material-symbols-outlined text-[20px] text-muted-taupe" aria-hidden="true">expand_more</span>
                         </button>
@@ -1505,35 +1511,5 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({ onNavigate }) =
     </div>
   );
 };
-
-const getIconForCategory = (category: string) => {
-    const normalize = category.toLowerCase().trim();
-
-    // Standard Application Categories
-    if (normalize === 'groceries') return 'shopping_basket';
-    if (normalize === 'transport') return 'commute';
-    if (normalize === 'housing') return 'home';
-    if (normalize === 'dining') return 'restaurant';
-    if (normalize === 'health') return 'medical_services';
-    if (normalize === 'entertainment') return 'movie';
-    if (normalize === 'salary') return 'work';
-    if (normalize === 'freelance') return 'laptop_mac';
-    if (normalize === 'investment') return 'trending_up';
-    
-    // Derived/Broad Categories (for imported/inferred data)
-    if (normalize.includes('shop') || normalize.includes('store')) return 'shopping_bag';
-    if (normalize.includes('food') || normalize.includes('eat')) return 'fastfood';
-    if (normalize.includes('coffee') || normalize.includes('cafe')) return 'coffee';
-    if (normalize.includes('bill') || normalize.includes('utility') || normalize.includes('electric')) return 'receipt';
-    if (normalize.includes('school') || normalize.includes('edu')) return 'school';
-    if (normalize.includes('gym') || normalize.includes('fitness')) return 'fitness_center';
-    if (normalize.includes('travel') || normalize.includes('flight')) return 'flight';
-    if (normalize.includes('car') || normalize.includes('fuel')) return 'directions_car';
-    if (normalize.includes('tech') || normalize.includes('app')) return 'smartphone';
-    if (normalize.includes('pet')) return 'pets';
-    if (normalize.includes('gift')) return 'card_giftcard';
-
-    return 'category'; // Default fallback
-}
 
 export default TransactionHistory;

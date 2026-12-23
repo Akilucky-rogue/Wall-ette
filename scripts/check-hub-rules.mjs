@@ -253,6 +253,41 @@ try {
     await deleteApp(fresh.app);
   }
 
+  // A group made with Splitz open on a device that has saved nothing for a
+  // while: its listeners reach the server before the group does, and the
+  // server refuses them. It must come live all the same (24 Dec 2026: such a
+  // group showed ₹0 and no expenses until the app was opened again).
+  const quiet = client('u1', 'u1-quiet');
+  try {
+    let latest = { groups: [], loading: true, error: null };
+    let changed = () => {};
+    const stop = store.listenHub(quiet.db, 'u1', (s) => { latest = s; changed(); });
+    const shows = (label, test) => new Promise((done) => {
+      const timer = setTimeout(() => { changed = () => {}; done(`never: ${label}`); }, 8000);
+      changed = () => { if (test(latest)) { clearTimeout(timer); changed = () => {}; done('shown'); } };
+      changed();
+    });
+    eq('a quiet device: its groups are in', await shows('groups', s => !s.loading && s.groups.every(g => g.ready)), 'shown');
+    const flat = store.createGroup(quiet.db, 'u1', { name: 'Flat 4B', kind: 'group', yourName: 'Asha', friends: ['Ravi'] });
+    const itsState = s => s.groups.find(g => g.group.id === flat.id);
+    eq('…a group made on it shows at once, with its friend', await shows('the new group', s => Object.keys(itsState(s)?.group.members ?? {}).length === 2), 'shown');
+    await allowed('…and is saved', flat.saved);
+    eq('…it is ready', await shows('ready', s => itsState(s)?.ready === true), 'shown');
+    const [you, friend] = itsState(latest).group.order;
+    await allowed('…an expense is added to it', store.saveExpense(quiet.db, 'u1', flat.id, {
+      title: 'Dinner', amount: 90000, date: today, paidBy: you, split: { how: 'equal', parts: { [you]: 1, [friend]: 1 } }, owed: { [you]: 45000, [friend]: 45000 },
+    }));
+    eq('…which shows without opening the app again', await shows('your expense', s => itsState(s)?.items.some(i => i.title === 'Dinner')), 'shown');
+    await serverSets(`hubGroups/${flat.id}/items/fromFriend`, {
+      kind: 'expense', title: 'Wi-Fi', amount: 100000, date: today, paidBy: friend, owed: { [you]: 50000, [friend]: 50000 }, createdBy: 'u2', createdAt: at, updatedAt: at,
+    });
+    eq('…as does one a friend adds', await shows('a friend\'s expense', s => itsState(s)?.items.some(i => i.title === 'Wi-Fi')), 'shown');
+    eq('…with no error to show', latest.error, null);
+    stop();
+  } finally {
+    await deleteApp(quiet.app);
+  }
+
   // The person who made the group adds friends one after another, later, and
   // their own UPI ID, while Hub is open: the open listener shows all of it.
   const later = await new Promise((done, fail) => {

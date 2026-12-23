@@ -68,6 +68,11 @@ function lastActive(s: HubGroupState): string {
 export const byNewest = (a: HubItem, b: HubItem): number =>
   b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id);
 
+/** What's kept live inside each group. */
+type Part = 'members' | 'items' | 'repeats' | 'nudges';
+/** The waits (ms) before asking again for what the server refused; after the last, it's left alone. */
+const ASK_AGAIN_AFTER = [0, 1000, 5000, 20000] as const;
+
 /**
  * Keeps your groups, their members and their items live. `onChange` gets the
  * whole picture each time any of it changes. Returns the unsubscribe.
@@ -87,6 +92,12 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     itemsSeen: boolean;
     /** The first answer for its members came from the cache: this device has had the group. */
     hadIt: boolean;
+    /** The server has the group itself; until then it refuses what's in it. */
+    saved: boolean;
+    /** What the server refused, to be asked for again. */
+    refused: Set<Part>;
+    asks: number;
+    again: ReturnType<typeof setTimeout> | null;
     stop: Unsubscribe[];
   }
   const live = new Map<string, Live>();
@@ -121,55 +132,83 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     error = e instanceof Error ? e.message : String(e);
     emit();
   };
-  // Leaving a group (or its deletion) can end its members' and items'
-  // listeners with permission-denied before the group list catches up:
-  // that group is on its way out, not an error.
-  const failIn = (e: unknown) => {
-    if ((e as { code?: string })?.code === 'permission-denied') return;
-    fail(e);
+  // The server refuses what's in a group in two cases, neither an error. A
+  // group made on this phone is asked for at once, so it shows offline too,
+  // and the question can reach the server before the group does: once the
+  // group is saved it's asked again. And leaving a group (or its deletion)
+  // can end its listeners before the group list catches up: that one is on
+  // its way out, so it's asked a few times at most.
+  const failIn = (id: string, g: Live, part: Part) => (e: unknown) => {
+    if ((e as { code?: string })?.code !== 'permission-denied') { fail(e); return; }
+    g.refused.add(part);
+    askAgain(id, g);
+  };
+  const askAgain = (id: string, g: Live) => {
+    if (!g.saved || g.again || g.refused.size === 0 || g.asks >= ASK_AGAIN_AFTER.length) return;
+    g.again = setTimeout(() => {
+      g.again = null;
+      const parts = [...g.refused];
+      g.refused.clear();
+      parts.forEach(part => watch[part](id, g));
+    }, ASK_AGAIN_AFTER[g.asks++]);
+  };
+  const unwatch = (g: Live) => {
+    if (g.again) clearTimeout(g.again);
+    g.again = null;
+    g.refused.clear();
+    g.stop.forEach(u => u());
   };
 
   // Metadata changes are on so the server's answer counts as arrived even
   // when the cache already held all of it (no data change, so no snapshot
   // otherwise, and a group that never says it's ready). Snapshots that
   // change nothing here are skipped.
-  const watch = (id: string, g: Live) => {
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/members`), { includeMetadataChanges: true }, (snap) => {
-      const arrived = g.membersIn || !snap.metadata.fromCache;
-      if (g.membersSeen && arrived === g.membersIn && snap.docChanges().length === 0) return;
-      if (!g.membersSeen) g.hadIt = snap.metadata.fromCache && !snap.empty;
-      g.membersSeen = true;
-      const members: Record<MemberId, HubMember> = {};
-      snap.forEach(d => { members[d.id] = d.data() as HubMember; });
-      g.members = members;
-      g.membersIn = arrived;
-      emit();
-    }, failIn));
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/items`), { includeMetadataChanges: true }, (snap) => {
-      const arrived = g.itemsIn || !snap.metadata.fromCache;
-      if (g.itemsSeen && arrived === g.itemsIn && snap.docChanges().length === 0) return;
-      g.itemsSeen = true;
-      const items: HubItem[] = [];
-      snap.forEach(d => { items.push({ ...(d.data() as Omit<HubItem, 'id'>), id: d.id }); });
-      g.items = items.sort(byNewest);
-      g.itemsIn = arrived;
-      emit();
-    }, failIn));
-    // From the 3 Dec 2026 review. Until the rules for them are deployed these
-    // are refused (permission-denied, so failIn says nothing) and stay empty.
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/repeats`), (snap) => {
-      const repeats: HubRepeat[] = [];
-      snap.forEach(d => { repeats.push({ ...(d.data() as Omit<HubRepeat, 'id'>), id: d.id }); });
-      g.repeats = repeats.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-      emit();
-    }, failIn));
-    g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/nudges`), (snap) => {
-      const nudges: HubNudge[] = [];
-      snap.forEach(d => { nudges.push({ ...(d.data() as Omit<HubNudge, 'id'>), id: d.id }); });
-      g.nudges = nudges.sort((a, b) => b.at.localeCompare(a.at));
-      emit();
-    }, failIn));
+  const watch: Record<Part, (id: string, g: Live) => void> = {
+    members: (id, g) => {
+      g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/members`), { includeMetadataChanges: true }, (snap) => {
+        const arrived = g.membersIn || !snap.metadata.fromCache;
+        if (g.membersSeen && arrived === g.membersIn && snap.docChanges().length === 0) return;
+        if (!g.membersSeen) g.hadIt = snap.metadata.fromCache && !snap.empty;
+        g.membersSeen = true;
+        const members: Record<MemberId, HubMember> = {};
+        snap.forEach(d => { members[d.id] = d.data() as HubMember; });
+        g.members = members;
+        g.membersIn = arrived;
+        emit();
+      }, failIn(id, g, 'members')));
+    },
+    items: (id, g) => {
+      g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/items`), { includeMetadataChanges: true }, (snap) => {
+        const arrived = g.itemsIn || !snap.metadata.fromCache;
+        if (g.itemsSeen && arrived === g.itemsIn && snap.docChanges().length === 0) return;
+        g.itemsSeen = true;
+        const items: HubItem[] = [];
+        snap.forEach(d => { items.push({ ...(d.data() as Omit<HubItem, 'id'>), id: d.id }); });
+        g.items = items.sort(byNewest);
+        g.itemsIn = arrived;
+        emit();
+      }, failIn(id, g, 'items')));
+    },
+    // From the 3 Dec 2026 review, with their rules: where those aren't
+    // deployed, refused each time it's asked, and empty.
+    repeats: (id, g) => {
+      g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/repeats`), (snap) => {
+        const repeats: HubRepeat[] = [];
+        snap.forEach(d => { repeats.push({ ...(d.data() as Omit<HubRepeat, 'id'>), id: d.id }); });
+        g.repeats = repeats.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+        emit();
+      }, failIn(id, g, 'repeats')));
+    },
+    nudges: (id, g) => {
+      g.stop.push(onSnapshot(collection(db, `hubGroups/${id}/nudges`), (snap) => {
+        const nudges: HubNudge[] = [];
+        snap.forEach(d => { nudges.push({ ...(d.data() as Omit<HubNudge, 'id'>), id: d.id }); });
+        g.nudges = nudges.sort((a, b) => b.at.localeCompare(a.at));
+        emit();
+      }, failIn(id, g, 'nudges')));
+    },
   };
+  const PARTS = Object.keys(watch) as Part[];
 
   const stopGroups = onSnapshot(groupsOf(db, uid), { includeMetadataChanges: true }, (snap: QuerySnapshot) => {
     // An empty answer from the cache isn't the server's word yet (1.6.1's lesson).
@@ -177,21 +216,25 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
     const seen = new Set<string>();
     snap.forEach(d => {
       seen.add(d.id);
+      const saved = !d.metadata.hasPendingWrites;
       const g = live.get(d.id);
-      if (g) g.data = d.data();
-      else {
+      if (g) {
+        g.data = d.data();
+        if (saved && !g.saved) { g.saved = true; askAgain(d.id, g); }
+      } else {
         const fresh: Live = {
           data: d.data(), members: {}, items: [], repeats: [], nudges: [],
-          membersIn: false, itemsIn: false, membersSeen: false, itemsSeen: false, hadIt: false, stop: [],
+          membersIn: false, itemsIn: false, membersSeen: false, itemsSeen: false, hadIt: false,
+          saved, refused: new Set(), asks: 0, again: null, stop: [],
         };
         live.set(d.id, fresh);
-        watch(d.id, fresh);
+        PARTS.forEach(part => watch[part](d.id, fresh));
       }
     });
     // Groups you left (or that were deleted) stop being watched.
     for (const [id, g] of live) {
       if (!seen.has(id)) {
-        g.stop.forEach(u => u());
+        unwatch(g);
         live.delete(id);
       }
     }
@@ -202,7 +245,7 @@ export function listenHub(db: Firestore, uid: string, onChange: (state: HubState
   return () => {
     stopped = true;
     stopGroups();
-    for (const g of live.values()) g.stop.forEach(u => u());
+    for (const g of live.values()) unwatch(g);
     live.clear();
   };
 }

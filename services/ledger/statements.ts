@@ -12,6 +12,7 @@
 // Pure (no React, no DOM): the check scripts build each from made-up books.
 
 import type { CashFlowReport, LineStatus, MixSlice, NetWorthReport, ReportLine, WorthBridge } from './reports';
+import { worthChange } from './reports';
 import type { BudgetAlert, BudgetReport, BudgetRow } from './budget';
 
 export interface StatementMeta {
@@ -259,10 +260,11 @@ const basisOf = (key: string, basis: string) =>
 /** The Net Worth Statement: each line with its day, basis and status; how it changed; the mix; the year. */
 export function netWorthStatementHtml(p: NetWorthPaper, m: StatementMeta, f: Formatting): string {
   const { nw, bridge: b } = p;
-  const change = b.closing - b.opening;
+  const change = worthChange(b);
   const gains = b.realised + b.unrealised;
   const lead = `Net worth is <b>${f.money(nw.total)}</b>${nw.provisional ? ' [P]' : ''}, ${change >= 0 ? 'up' : 'down'} ${f.money(Math.abs(change))} in ${esc(p.monthName)}: `
-    + `${f.money(Math.abs(b.surplus))} ${b.surplus >= 0 ? 'saved' : 'more spent than came in'}${gains !== 0 ? ` and ${f.money(Math.abs(gains))} in ${gains > 0 ? 'gains' : 'losses'}` : ''}${b.added !== 0 ? `, ${f.money(Math.abs(b.added))} in balances ${b.added > 0 ? 'added' : 'taken out'}` : ''}.`;
+    + `${f.money(Math.abs(b.surplus))} ${b.surplus >= 0 ? 'saved' : 'more spent than came in'}${gains !== 0 ? ` and ${f.money(Math.abs(gains))} in ${gains > 0 ? 'gains' : 'losses'}` : ''}.`
+    + (b.added !== 0 ? ` Not counted: ${b.added > 0 ? '+' : '−'}${f.money(Math.abs(b.added))} of balances added.` : '');
   const rows: string[] = [];
   rows.push(row('sec', [td('Assets'), td(f.num(nw.assets.total), 'n'), td(''), td(''), td('')]));
   for (const l of nw.assets.lines) rows.push(row('sub', [td(esc(l.label)), td(f.num(l.amount), 'n'), td(l.asOf ? esc(p.day(l.asOf)) : ''), td(esc(basisOf(l.key, l.basis))), td(STATUS_WORD[l.status], 'st')]));

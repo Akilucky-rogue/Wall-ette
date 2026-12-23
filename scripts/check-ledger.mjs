@@ -397,6 +397,14 @@ const EXPECTED = {
   const br = L.worthBridge(b, '2026-11-01', '2026-12-31');
   eq('bridge: opening + surplus + gains + balances added = closing', [br.opening, br.surplus, br.realised, br.unrealised, br.added, br.closing, br.holds], [0, 109931, 500, 2000, 5295, 117726, true]);
   eq('bridge: month by month', [L.worthBridge(b, '2026-11-01', '2026-11-30').holds, L.worthBridge(b, '2026-12-01', '2026-12-31').holds, L.worthBridge(b, '2026-12-01', '2026-12-31').opening], [true, true, L.worthTrend(b, ['2026-11'])[0].total]);
+  // The headline (24 Dec 2026): adding a home loan someone already had read "Down ₹37.6L this month".
+  const short = n => `₹${n}`;
+  eq('change: kept, gains and values, without the balances added', [L.worthChange(br), L.worthChange(br) + br.added], [112431, br.closing - br.opening]);
+  eq('change: said with what it leaves out', L.worthChangeWords(br, 'this month', short), 'Up ₹112431 this month, not counting +₹5295 of balances added');
+  const loanAdded = { ...br, opening: 7126412, surplus: 40497, realised: 0, unrealised: 36400, added: -3838150, closing: 3365159 };
+  eq('change: a loan you already had doesn\'t make it down', L.worthChangeWords(loanAdded, 'this month', short), 'Up ₹76897 this month, not counting −₹3838150 of balances added');
+  eq('change: down', L.worthChangeWords({ ...br, surplus: -5000, realised: 0, unrealised: 1000.25, added: 0 }, 'in November', short), 'Down ₹3999.75 in November');
+  eq('change: none', L.worthChangeWords({ ...br, surplus: 0, realised: 0, unrealised: 0, added: 0 }, 'this month', short), 'No change this month');
   eq('trend: each month\'s end', L.worthTrend(b, ['2026-10', '2026-11', '2026-12']).map(t => t.total), [0, R(L.worth(b, '2026-11-30').total), 117726]);
   eq('trend: the last twelve months', L.lastMonths('2026-03', 4), ['2025-12', '2026-01', '2026-02', '2026-03']);
   eq('months: ranges', [L.monthRange('2026-02'), L.monthRange('2024-02'), L.monthRange('2026-12'), L.prevMonth('2026-01'), L.dayBefore('2026-03-01')],

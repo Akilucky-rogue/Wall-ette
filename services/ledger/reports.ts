@@ -558,6 +558,22 @@ export function worthBridge(b: ReportBook, from: string, to: string): WorthBridg
   };
 }
 
+/**
+ * How much net worth went up or down: what was kept, gains, and values. Not
+ * the balances added: a loan or a flat someone already had changes what the
+ * books know about, not what they're worth (24 Dec 2026: adding an old home
+ * loan read "Down ₹37.6L this month").
+ */
+export const worthChange = (b: Pick<WorthBridge, 'surplus' | 'realised' | 'unrealised'>): number =>
+  Math.round((b.surplus + b.realised + b.unrealised) * 100) / 100;
+
+/** "Up ₹76.9K this month, not counting −₹38.4L of balances added". */
+export function worthChangeWords(b: WorthBridge, when: string, money: (n: number) => string): string {
+  const change = worthChange(b);
+  const said = change === 0 ? `No change ${when}` : `${change > 0 ? 'Up' : 'Down'} ${money(Math.abs(change))} ${when}`;
+  return b.added === 0 ? said : `${said}, not counting ${b.added > 0 ? '+' : '−'}${money(Math.abs(b.added))} of balances added`;
+}
+
 /** Net worth at each month's end, oldest first (rupees). */
 export function worthTrend(b: ReportBook, months: readonly string[]): { month: string; total: number }[] {
   const w = { postings: b.postings as Posting[], accounts: b.accounts as Map<string, LedgerAccount> };

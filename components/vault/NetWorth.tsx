@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AppScreen } from '../../types';
 import { useWallet } from '../../context/WalletContext';
-import type { MixSlice, NetWorthReport, WorthBridge, WorthLine } from '../../services/ledger/reports';
+import { worthChangeWords, type MixSlice, type NetWorthReport, type WorthBridge, type WorthLine } from '../../services/ledger/reports';
 import type { LedgerAccount } from '../../services/ledger/accounts';
 import { Card } from '../ui/Paper';
 import { Denim, DenimFigure, DenimLabel } from '../ui/Denim';
@@ -13,7 +13,7 @@ import {
 } from './parts';
 import { scopeEntries, useScopeStatements } from './vaultScope';
 import { useMonthStatus, useNetWorth } from './useReports';
-import { dayName, monthShort, useVaultMonth } from './vaultMonth';
+import { dayName, monthShort, thisMonth, useVaultMonth } from './vaultMonth';
 import { printStatement, useStatementSetup } from './printStatement';
 import { netWorthStatementHtml } from '../../services/ledger/statements';
 import PlanLock from '../account/PlanLock';
@@ -39,7 +39,6 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const [updating, setUpdating] = useState<string | null | false>(false);
   const money = formatWhole;
   const nw = r.nw;
-  const change = r.bridge.closing - r.bridge.opening;
   const when = r.running ? 'this month' : `in ${monthShort(month)}`;
   const big = Math.abs(nw.total) >= 1e7;
   const setup = useStatementSetup();
@@ -106,7 +105,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             <DenimFigure className="mt-3">{big ? formatAmountCompact(nw.total) : money(nw.total)}</DenimFigure>
             {big && <p className="mt-1.5 text-[13px] font-medium text-denim-mut tabular-nums">{money(nw.total)}</p>}
             <p className="mt-2 text-[12px] font-medium text-denim-mut">
-              {change === 0 ? `No change ${when}` : `${change > 0 ? 'Up' : 'Down'} ${formatAmountCompact(Math.abs(change))} ${when}`}
+              {worthChangeWords(r.bridge, when, formatAmountCompact)}
             </p>
             <Sparkline points={r.trend.map(t => t.total)} />
           </Denim>
@@ -265,7 +264,8 @@ const Trend: React.FC<{ trend: { month: string; total: number }[]; money: (n: nu
   return (
     <ChartCard
       title="12 months"
-      subtitle={first && first !== last ? `${last.total >= first.total ? 'Up' : 'Down'} ${compact(Math.abs(last.total - first.total))} since ${name(first.month)} ${first.month.slice(0, 4)}.` : undefined}
+      // The two ends, not "up" or "down": a balance added on the way would count as one (24 Dec 2026).
+      subtitle={first && first !== last ? `${compact(first.total)} in ${name(first.month)} ${first.month.slice(0, 4)}, ${compact(last.total)} ${last.month === thisMonth() ? 'now' : `in ${name(last.month)}`}.` : undefined}
       table={{ head: ['Month', 'Net worth'], rows: trend.map(t => [`${name(t.month)} ${t.month.slice(0, 4)}`, money(t.total)]) }}
     >
       <div ref={ref} className="relative select-none">

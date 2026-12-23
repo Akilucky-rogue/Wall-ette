@@ -821,6 +821,9 @@ const one = (t, input = {}) => {
   const bridge = L.worthBridge(wb, '2026-11-01', '2026-11-30');
   const nHtml = L.netWorthStatementHtml({ nw, bridge, mix: L.assetMix(nw), trend: L.worthTrend(wb, L.lastMonths('2026-11', 12)), awaitingCount: 1, monthName: 'November', day: x => x, compact: n => String(n) }, { ...meta, period: 'As of 30 November 2026', through: undefined }, f);
   ok('statements: net worth lines with day, basis and status', ['Net Worth Statement', 'Property', '5,000,000'.replace('5,000,000', f.num(5000000)), 'Your estimate', 'Estimated', 'Cash and bank', 'Ties to statements'].every(x => nHtml.includes(x)));
+  ok('statements: how much it went up or down leaves out balances added, and says so', bridge.added !== 0
+    && nHtml.includes(`${L.worthChange(bridge) >= 0 ? 'up' : 'down'} ${f.money(Math.abs(L.worthChange(bridge)))} in November`)
+    && nHtml.includes(`Not counted: ${bridge.added > 0 ? '+' : '−'}${f.money(Math.abs(bridge.added))} of balances added.`));
   ok('statements: the total Provisional with money awaiting evidence, and the change in the month', nHtml.includes(`<b>${f.money(nw.total)}</b> [P]`) && nHtml.includes('Change in November') && nHtml.includes(f.num(bridge.closing)) && bridge.holds);
 }
 

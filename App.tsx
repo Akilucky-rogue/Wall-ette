@@ -16,12 +16,16 @@ import type { AuthType } from './components/app/Auth';
 import Dashboard from './components/home/Dashboard';
 import Navigation from './components/app/Navigation';
 import SplashScreen, { SplashVariant } from './components/app/SplashScreen';
+import { ErrorBoundary } from './components/app/ErrorBoundary';
+import { Part, ScreenFailed } from './components/app/Failed';
+import { lazyScreen } from './components/app/lazyScreen';
 import { setSignOutHandler } from './utils/signOut';
 import { AppScreen } from './types';
 import { WalletProvider } from './context/WalletContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { consumeQuietStart, signOutOfDevice } from './services/session';
 import { breadcrumb } from './services/crashReports';
+import { nowShowing, screenAfterReload } from './services/screenFiles';
 import { onPhoneNoteTap } from './services/phoneNotifier';
 import { openAt } from './utils/screenSection';
 import { lockHeld, resumed } from './utils/externalFlow';
@@ -43,34 +47,34 @@ import { Capacitor } from '@capacitor/core';
 // Lazy Load Non-Critical Screens
 // Loaded once needed, so phones parse less at start (1.15.0): sign-in (only when signed out), and
 // the hosts that keep the family's and shares' copies and take a handed-over wallet, which work in the background.
-const Auth = React.lazy(() => import('./components/app/Auth'));
-const FamilyShareHost = React.lazy(() => import('./components/app/FamilyShareHost'));
-const SharedHost = React.lazy(() => import('./components/app/SharedHost'));
-const HandoverHost = React.lazy(() => import('./components/account/HandoverSheets').then(m => ({ default: m.HandoverHost })));
-const TransactionHistory = React.lazy(() => import('./components/vault/TransactionHistory'));
-const NewEntry = React.lazy(() => import('./components/home/NewEntry'));
-const SpendAnalysis = React.lazy(() => import('./components/pulse/SpendAnalysis'));
-const IncomeInsights = React.lazy(() => import('./components/pulse/IncomeInsights'));
-const AskWallette = React.lazy(() => import('./components/home/AskWallette'));
-const MoneyMoved = React.lazy(() => import('./components/vault/MoneyMoved'));
-const CashFlow = React.lazy(() => import('./components/vault/CashFlow'));
-const Budget = React.lazy(() => import('./components/vault/Budget'));
-const NetWorth = React.lazy(() => import('./components/vault/NetWorth'));
-const BankAccounts = React.lazy(() => import('./components/home/BankAccounts'));
-const PaymentsFromApps = React.lazy(() => import('./components/data/PaymentsFromApps'));
-const YourPlan = React.lazy(() => import('./components/account/YourPlan'));
-const ImportStatement = React.lazy(() => import('./components/data/ImportStatement'));
-const ExportReports = React.lazy(() => import('./components/data/ExportReports'));
-const Rewind = React.lazy(() => import('./components/home/Rewind'));
-const LeftToSpend = React.lazy(() => import('./components/home/LeftToSpend'));
-const Books = React.lazy(() => import('./components/vault/Books'));
-const Profile = React.lazy(() => import('./components/account/Profile'));
-const Hub = React.lazy(() => import('./components/hub/Hub'));
-const FamilyPage = React.lazy(() => import('./components/family/FamilyPage'));
-const SharedPage = React.lazy(() => import('./components/shared/SharedPage'));
-const SharedView = React.lazy(() => import('./components/shared/SharedView'));
-const Calculators = React.lazy(() => import('./components/home/Calculators'));
-const Resources = React.lazy(() => import('./components/account/Resources'));
+const Auth = lazyScreen(() => import('./components/app/Auth'));
+const FamilyShareHost = lazyScreen(() => import('./components/app/FamilyShareHost'));
+const SharedHost = lazyScreen(() => import('./components/app/SharedHost'));
+const HandoverHost = lazyScreen(() => import('./components/account/HandoverSheets').then(m => ({ default: m.HandoverHost })));
+const TransactionHistory = lazyScreen(() => import('./components/vault/TransactionHistory'));
+const NewEntry = lazyScreen(() => import('./components/home/NewEntry'));
+const SpendAnalysis = lazyScreen(() => import('./components/pulse/SpendAnalysis'));
+const IncomeInsights = lazyScreen(() => import('./components/pulse/IncomeInsights'));
+const AskWallette = lazyScreen(() => import('./components/home/AskWallette'));
+const MoneyMoved = lazyScreen(() => import('./components/vault/MoneyMoved'));
+const CashFlow = lazyScreen(() => import('./components/vault/CashFlow'));
+const Budget = lazyScreen(() => import('./components/vault/Budget'));
+const NetWorth = lazyScreen(() => import('./components/vault/NetWorth'));
+const BankAccounts = lazyScreen(() => import('./components/home/BankAccounts'));
+const PaymentsFromApps = lazyScreen(() => import('./components/data/PaymentsFromApps'));
+const YourPlan = lazyScreen(() => import('./components/account/YourPlan'));
+const ImportStatement = lazyScreen(() => import('./components/data/ImportStatement'));
+const ExportReports = lazyScreen(() => import('./components/data/ExportReports'));
+const Rewind = lazyScreen(() => import('./components/home/Rewind'));
+const LeftToSpend = lazyScreen(() => import('./components/home/LeftToSpend'));
+const Books = lazyScreen(() => import('./components/vault/Books'));
+const Profile = lazyScreen(() => import('./components/account/Profile'));
+const Hub = lazyScreen(() => import('./components/hub/Hub'));
+const FamilyPage = lazyScreen(() => import('./components/family/FamilyPage'));
+const SharedPage = lazyScreen(() => import('./components/shared/SharedPage'));
+const SharedView = lazyScreen(() => import('./components/shared/SharedView'));
+const Calculators = lazyScreen(() => import('./components/home/Calculators'));
+const Resources = lazyScreen(() => import('./components/account/Resources'));
 // On the web the app lives at wall-ette.com/app; the website around it
 // (site/) is the product page. Visitors who aren't signed in see sign-in,
 // with a way back to the website. Only the Android app plays the launch splash.
@@ -149,6 +153,9 @@ const DOCKLESS = new Set<AppScreen>([AppScreen.NEW_ENTRY, AppScreen.IMPORT]);
 // that start-up skips the launch splash (services/session.ts). Read once per
 // page load, outside React.
 const QUIET_START = consumeQuietStart();
+// The page reloaded itself for a new version while a screen was opening: that
+// screen (services/screenFiles.ts). Home on any other start.
+const FIRST_SCREEN = screenAfterReload() ?? AppScreen.DASHBOARD;
 
 // A Hub invite link opened the web app (wall-ette.com/app/join/<CODE>): Hub
 // shows it once the person is signed in (services/hubInvites.ts).
@@ -175,9 +182,9 @@ function AppContent() {
   // The test build (__QA_BUILD__) opens unlocked and never locks: it holds a
   // made-up account and is driven from a computer while it's tried out.
   const [isLocked, setIsLocked] = useState(() => Capacitor.isNativePlatform() && !__QA_BUILD__);
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>(AppScreen.DASHBOARD);
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>(FIRST_SCREEN);
   // The screen before this one, for the entrance motion.
-  const shownScreenRef = useRef<AppScreen>(AppScreen.DASHBOARD);
+  const shownScreenRef = useRef<AppScreen>(FIRST_SCREEN);
   // Where Money moved and Category split were opened from, for their Back
   // (Pulse's Dive deep opens both, from 1.10.0 in the Android app too).
   // Where Flow or Money moved was opened from (Vault, or a link elsewhere): Back returns there.
@@ -284,6 +291,7 @@ function AppContent() {
   // re-registering on every navigation (audit Phase 6.2).
   const currentScreenRef = useRef(currentScreen);
   currentScreenRef.current = currentScreen;
+  nowShowing(currentScreen);
 
   // The screens leading up to a crash, in its report (Android).
   useEffect(() => { breadcrumb(`screen ${currentScreen}`); }, [currentScreen]);
@@ -537,12 +545,14 @@ function AppContent() {
               About Wall·ette
             </a>
           )}
-          <Suspense fallback={<div className="min-h-page bg-zen-bg" />}>
-            <Auth
-              onAuthSuccess={handleAuthSuccess}
-              notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
-            />
-          </Suspense>
+          <ErrorBoundary where="sign-in" fallback={(retry, error) => <ScreenFailed error={error} onRetry={retry} />}>
+            <Suspense fallback={<div className="min-h-page bg-zen-bg" />}>
+              <Auth
+                onAuthSuccess={handleAuthSuccess}
+                notice={invite ? "You've been invited to split costs in a group. Sign in or create an account to join it." : undefined}
+              />
+            </Suspense>
+          </ErrorBoundary>
           <AndroidInstallBanner />
         </>
       );
@@ -650,28 +660,42 @@ function AppContent() {
                 in over the one it opens from, going back slides the other way,
                 tabs rise into place (tailwind animations; off with reduced motion). */}
             <div key={currentScreen} className={screenMotion}>
-              {renderScreen()}
+              {/* A screen that fails leaves the bar, the rail and every other screen working. */}
+              <ErrorBoundary where={`screen ${currentScreen}`} fallback={(retry, error) => {
+                const atHome = currentScreen === AppScreen.DASHBOARD;
+                return (
+                  <ScreenFailed
+                    error={error}
+                    onRetry={retry}
+                    to={atHome ? 'Open Vault' : 'Go to Home'}
+                    onGo={() => handleNavigate(atHome ? AppScreen.HISTORY : AppScreen.DASHBOARD)}
+                  />
+                );
+              }}>
+                {renderScreen()}
+              </ErrorBoundary>
             </div>
           </Suspense>
         </div>
         <Navigation currentScreen={currentScreen} onNavigate={handleNavigate} showDock={!DOCKLESS.has(currentScreen)} />
         <AndroidInstallBanner />
       </div>
-      {/* Outside the shell so swipes on its sheet or screen don't change tabs. */}
-      <AppUpdates signedInThisRun={signedInThisRun} />
-      <CloudSaveBanner />
-      <PhoneNotifications />
-      <PaymentIntake />
-      <PlansHost />
+      {/* Outside the shell so swipes on its sheet or screen don't change tabs.
+          Each is a Part: one that fails takes nothing else with it. */}
+      <Part name="updates"><AppUpdates signedInThisRun={signedInThisRun} /></Part>
+      <Part name="save banner"><CloudSaveBanner /></Part>
+      <Part name="phone notifications"><PhoneNotifications /></Part>
+      <Part name="payment intake"><PaymentIntake /></Part>
+      <Part name="plans"><PlansHost /></Part>
       {/* Set-up for a new member's empty wallet (from 1.8.0) */}
-      <SetupHost onNavigate={handleNavigate} />
+      <Part name="set-up"><SetupHost onNavigate={handleNavigate} /></Part>
       <Suspense fallback={null}>
         {/* What this member shares with their family (from 1.9.0) */}
-        <FamilyShareHost />
+        <Part name="family copies"><FamilyShareHost /></Part>
         {/* What this account shares with others: their copies, from this device */}
-        <SharedHost />
+        <Part name="shared copies"><SharedHost /></Part>
         {/* A wallet someone kept for this person, handed over by link (from 1.13.0) */}
-        <HandoverHost onNavigate={handleNavigate} />
+        <Part name="hand-over"><HandoverHost onNavigate={handleNavigate} /></Part>
       </Suspense>
       </SharedProvider>
      </FamilyProvider>

@@ -3,8 +3,9 @@ import { AppScreen } from '../../types';
 import { useWallet } from '../../context/WalletContext';
 import { decide, ONBOARDING_VERSION, type FirstStop } from '../../services/onboarding';
 import { onPendingHandover, pendingHandover } from '../../services/handover';
+import { lazyScreen } from './lazyScreen';
 
-const Onboarding = React.lazy(() => import('./Onboarding'));
+const Onboarding = lazyScreen(() => import('./Onboarding'));
 
 const STOP: Record<FirstStop | 'hub' | 'family', AppScreen> = {
   import: AppScreen.IMPORT,

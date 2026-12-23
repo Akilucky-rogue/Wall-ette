@@ -2,6 +2,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { ErrorBoundary } from './components/app/ErrorBoundary';
+import { AppFailed } from './components/app/Failed';
 // The brand's type, bundled with the app so it shows offline and never
 // holds up the first paint (brand kit: Manrope headings, Inter text).
 import '@fontsource-variable/inter';
@@ -30,6 +32,8 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary where="app" fallback={() => <AppFailed />}>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 );

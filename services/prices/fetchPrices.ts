@@ -15,6 +15,7 @@
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { HoldingSnapshot } from '../ledger/holdings';
+import { personal } from '../thisComputer';
 import { log } from '../../utils/log';
 import { AMFI_NAV_URL, bseBhavcopyUrl, captnemoUrl, readAmfiNavAll, readBhavcopy, readCaptnemo } from './sources';
 import { historyWanted, monthEndsBetween, wantedIsins, withPrices, type PriceBook } from './priceBook';
@@ -43,14 +44,14 @@ const EMPTY: StoredPrices = { book: {}, fetched: {} };
 export function loadPrices(uid: string | null): StoredPrices {
   if (!uid) return EMPTY;
   try {
-    const raw = JSON.parse(localStorage.getItem(`${KEY}_${uid}`) ?? 'null');
+    const raw = JSON.parse(personal().getItem(`${KEY}_${uid}`) ?? 'null');
     if (raw && typeof raw === 'object' && raw.book && typeof raw.book === 'object') return { book: raw.book, fetched: raw.fetched ?? {} };
   } catch { /* unreadable: start again */ }
   return EMPTY;
 }
 
 export function savePrices(uid: string, p: StoredPrices): void {
-  try { localStorage.setItem(`${KEY}_${uid}`, JSON.stringify(p)); } catch { /* storage full: prices are fetched again tomorrow */ }
+  try { personal().setItem(`${KEY}_${uid}`, JSON.stringify(p)); } catch { /* storage full: prices are fetched again tomorrow */ }
 }
 
 const native = () => Capacitor.isNativePlatform();

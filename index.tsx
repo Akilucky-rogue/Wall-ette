@@ -13,6 +13,8 @@ import { initTheme } from './utils/theme';
 import { markPlatform } from './utils/platform';
 import { initCrashReports, reportProblem } from './services/crashReports';
 import { onRefused } from './services/cloudSaves';
+import { askBeforeLosingChanges } from './services/session';
+import { clearLeftovers, KEEPING } from './services/thisComputer';
 
 // Apply the stored theme before first paint (no flash of default palette).
 initTheme();
@@ -30,10 +32,17 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
-root.render(
+const start = () => root.render(
   <React.StrictMode>
     <ErrorBoundary where="app" fallback={() => <AppFailed />}>
       <App />
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// On a computer that isn't theirs, what earlier versions left goes first
+// (services/thisComputer.ts). Only a start that found something waits for it.
+const cleared = clearLeftovers().then(again => { if (again) window.location.reload(); return again; });
+if (KEEPING === 'waiting') void cleared.then(again => { if (!again) start(); });
+else start();
+askBeforeLosingChanges();

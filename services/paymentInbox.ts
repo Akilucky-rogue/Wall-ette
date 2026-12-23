@@ -38,7 +38,7 @@ const set = (patch: Partial<Inbox>): void => {
   for (const fn of listeners) fn();
 };
 
-// Keys end _<uid>, so signing out removes them (services/session.ts removeUserKeys).
+// Keys end _<uid>, so signing out removes them (services/session.ts).
 const KEY_TO_CHECK = (uid: string) => `wallette_toCheck_${uid}`;
 const KEY_SEEN = (uid: string) => `wallette_alertsSeen_${uid}`;
 const KEY_ASK_FIRST = 'wallette.paymentsAskFirst';

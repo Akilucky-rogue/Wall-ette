@@ -14,6 +14,7 @@
 import {
   collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, query, setDoc, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore';
+import { personal } from './thisComputer';
 import { asProfile, cutName, detailsToStore, PROFILE_LIMITS, type Profile, type ProfileDetails } from './profileTypes';
 
 export { PROFILE_LIMITS, type Profile } from './profileTypes';
@@ -103,7 +104,7 @@ const activeKey = (uid: string): string => `activeProfile_${uid}`;
 /** The profile this device last showed for the account, or null for its own wallet. */
 export function savedActiveProfile(uid: string): string | null {
   try {
-    const v = localStorage.getItem(activeKey(uid));
+    const v = personal().getItem(activeKey(uid));
     return v && /^[A-Za-z0-9]{1,40}$/.test(v) ? v : null;
   } catch {
     return null;
@@ -112,7 +113,7 @@ export function savedActiveProfile(uid: string): string | null {
 
 export function saveActiveProfile(uid: string, profileId: string | null): void {
   try {
-    if (profileId) localStorage.setItem(activeKey(uid), profileId);
-    else localStorage.removeItem(activeKey(uid));
+    if (profileId) personal().setItem(activeKey(uid), profileId);
+    else personal().removeItem(activeKey(uid));
   } catch { /* storage unavailable */ }
 }

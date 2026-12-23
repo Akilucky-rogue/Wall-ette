@@ -19,6 +19,7 @@ import {
 import { authenticateBiometric, isBiometricAvailable, isBiometricEnabled, isNative, setBiometricEnabled } from '../../utils/biometric';
 import { readerSupported } from '../../services/paymentAlertsBridge';
 import { lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../../utils/lockAfter';
+import { personal } from '../../services/thisComputer';
 import { toBase } from '../../utils/currencyUtils';
 import { ordinal } from '../../utils/dates';
 import { useBackHandler } from '../../utils/backStack';
@@ -40,12 +41,12 @@ const POSE: Record<StepId, MascotPose> = {
 const stepKey = (uid: string) => `wallette_setupStep_${uid}`;
 const readStep = (uid: string): StepId => {
   try {
-    const s = localStorage.getItem(stepKey(uid));
+    const s = personal().getItem(stepKey(uid));
     return (STEPS as readonly string[]).includes(s ?? '') ? (s as StepId) : 'welcome';
   } catch { return 'welcome'; }
 };
 const writeStep = (uid: string, step: StepId | null) => {
-  try { if (step) localStorage.setItem(stepKey(uid), step); else localStorage.removeItem(stepKey(uid)); } catch { /* non-fatal */ }
+  try { if (step) personal().setItem(stepKey(uid), step); else personal().removeItem(stepKey(uid)); } catch { /* non-fatal */ }
 };
 
 const MAX_BUDGETS = 3;

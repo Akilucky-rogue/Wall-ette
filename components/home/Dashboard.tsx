@@ -26,6 +26,7 @@ import { showAccountInVault } from '../../utils/vaultAccount';
 import { ProfileChip } from '../account/ProfilesSheet';
 import { useProfiles } from '../../context/ProfilesContext';
 import { keepsBooks } from '../../services/profileTypes';
+import { KEEPING } from '../../services/thisComputer';
 import { IS_WEB } from '../../utils/platform';
 import { useBudgetLines } from '../vault/useReports';
 
@@ -177,6 +178,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const status = refreshing ? 'Refreshing…'
     : isCloudSyncing ? 'Saved to your account'
     : isOnline ? "Can't reach your account · Retry"
+    : KEEPING === 'nothing' ? 'Offline · keep this tab open to save'
     : 'Offline · saved on this device';
   // Still on its way from the cloud (signed in on this device for the first
   // time, or after signing out): say so, rather than show an empty wallet.

@@ -1,24 +1,30 @@
 /**
  * Signing out and deleting the account, including this device's copy of the
- * data (audit M2).
+ * data (audit M2), and staying signed in on a computer that's their own.
  *
- * The device holds a user's data twice: WalletContext's localStorage mirror
- * (keys ending in `_<uid>`, with the fingerprint flag) and Firestore's offline
- * cache in IndexedDB. Both go on sign-out and after account deletion, with
- * any waiting or shown phone notifications (services/phoneNotifier.ts). The
- * cache also queues changes that haven't reached the cloud, so sign-out only
- * clears it once those have synced; offline, it stays, and they sync at this
- * user's next sign-in on the device.
+ * The device holds a user's data twice: WalletContext's mirror in the
+ * browser's storage (keys ending in `_<uid>`, with the fingerprint flag) and
+ * Firestore's offline cache in IndexedDB. In the web app that's so only on a
+ * computer they said is their own; elsewhere both live in the tab
+ * (services/thisComputer.ts). Both go on sign-out and after account deletion,
+ * with any waiting or shown phone notifications (services/phoneNotifier.ts).
+ * The cache also queues changes that haven't reached the cloud, so sign-out
+ * only clears it once those have synced; offline, it stays, and they sync at
+ * this user's next sign-in on the device (on the web, within a week).
  *
  * Clearing the cache stops Firestore for the rest of the page's life, so the
  * app reloads afterwards and skips the launch splash.
  */
-import { signOut } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, setPersistence, signOut } from 'firebase/auth';
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { forgetGoogleAccount, signsInWithGoogle } from './googleSignIn';
 import { forgetAppleSession, signsInWithApple } from './appleSignIn';
 import { clearPhoneNotes } from './phoneNotifier';
+import { removeCopies } from './browserCopies';
+import { changesOnTheWay } from './cloudSaves';
+import { claimComputer, KEEPING, leaveComputer } from './thisComputer';
+import { IS_WEB } from '../utils/platform';
 import { log } from '../utils/log';
 import { setReaderOn } from './paymentAlertsBridge';
 
@@ -26,17 +32,24 @@ const QUIET_START_KEY = 'walletQuietStart';
 /** How long sign-out waits for unsynced changes to reach the cloud. */
 const SYNC_WAIT_MS = 4000;
 
-/** Removes the localStorage keys that belong to `uid` (they end in `_<uid>`). */
-export function removeUserKeys(uid: string, storage: Storage = localStorage): void {
+/** Removes what belongs to `uid` from the browser's storage. On the web, whoever signs in next is asked whose computer it is. */
+async function removeUser(uid: string, synced: boolean): Promise<void> {
   try {
-    const suffix = `_${uid}`;
-    const keys: string[] = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      if (key?.endsWith(suffix)) keys.push(key);
-    }
-    keys.forEach(key => storage.removeItem(key));
+    removeCopies(localStorage, uid);
+    removeCopies(sessionStorage, uid);
+    leaveComputer(synced);
   } catch { /* storage unavailable */ }
+  if (IS_WEB) await setPersistence(auth, browserSessionPersistence).catch(() => {});
+}
+
+/** "Yes, it's my own computer": they stay signed in, and what this tab had is kept. */
+export async function keepOnThisComputer(): Promise<void> {
+  claimComputer();
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch (e) {
+    log.warn('Could not keep the sign-in', e);
+  }
 }
 
 /** Whether every queued change reaches the cloud within `ms`. */
@@ -65,7 +78,16 @@ export async function clearOfflineCache(): Promise<void> {
   }
 }
 
+let reloading = false;
+
+/** Where nothing is kept, a change still on its way is only in this tab, so closing the tab asks first. */
+export function askBeforeLosingChanges(): void {
+  if (KEEPING !== 'nothing') return;
+  window.addEventListener('beforeunload', e => { if (!reloading && changesOnTheWay()) e.preventDefault(); });
+}
+
 function reloadQuietly(): void {
+  reloading = true;
   try { sessionStorage.setItem(QUIET_START_KEY, '1'); } catch { /* storage unavailable */ }
   window.location.reload();
 }
@@ -90,7 +112,7 @@ export async function signOutOfDevice(): Promise<void> {
   // Payments from your apps stops, and forgets notifications not read yet:
   // they'd go to whoever signs in next.
   await setReaderOn(false).catch(() => {});
-  if (uid) removeUserKeys(uid);
+  if (uid) await removeUser(uid, synced);
   if (synced) {
     await clearOfflineCache();
     reloadQuietly();
@@ -101,7 +123,7 @@ export async function signOutOfDevice(): Promise<void> {
 export async function forgetDeletedAccount(uid: string): Promise<void> {
   await clearPhoneNotes();
   await setReaderOn(false).catch(() => {});
-  removeUserKeys(uid);
+  await removeUser(uid, true);
   await clearOfflineCache();
   reloadQuietly();
 }

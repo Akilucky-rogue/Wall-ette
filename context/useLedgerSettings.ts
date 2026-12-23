@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
 import { sendToCloud } from '../services/cloudSaves';
+import { personal } from '../services/thisComputer';
 import { asLedgerSettings, EMPTY_LEDGER, type LedgerSettings } from '../services/ledger/ledgerSettings';
 import { log } from '../utils/log';
 
@@ -23,7 +24,7 @@ export function useLedgerSettings(uid: string | null, path: string | null, tag: 
     ref.current = next;
     setLedger(next);
     if (!key || !uid || auth.currentUser?.uid !== uid) return;
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* full or private: the cloud has it */ }
+    try { personal().setItem(key, JSON.stringify(next)); } catch { /* full or private: the cloud has it */ }
   }, [key, uid]);
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export function useLedgerSettings(uid: string | null, path: string | null, tag: 
     setLoaded(false);
     if (!key) return;
     try {
-      const saved = localStorage.getItem(key);
+      const saved = personal().getItem(key);
       if (saved) { const s = asLedgerSettings(JSON.parse(saved)); ref.current = s; setLedger(s); }
     } catch { /* unreadable: the cloud's copy follows */ }
     if (!path || !live) return;

@@ -164,7 +164,7 @@ const documents = {
         paragraphs: [
           "Your data is kept for as long as your account exists. To delete everything yourself: in the app open Account → Delete account (before version 1.15.0, Account → Account and security → Delete account and all data), type DELETE and enter your password (or confirm with Google or Apple, if you sign in with one of them). Your transactions, settings, security log and account are removed at once from our live database and from that device. To remove only transactions, use Account → Clear all history (Vault → Clear all history before version 1.15.0).",
           "If you can no longer use the app, email us from your registered address with the subject “Data deletion request” and we will delete everything within 30 days. See the data-deletion page for details.",
-          "Each device keeps an offline copy of your wallet so the app works without a connection. Signing out (once your changes have synced), deleting your account or uninstalling the app removes it from that device.",
+          "Each phone with the app keeps an offline copy of your wallet so the app works without a connection. The web app keeps a copy only on a computer you’ve said is your own; on any other, your wallet goes when you close the tab. Signing out (once your changes have synced), deleting your account or uninstalling the app removes the copy from that device.",
           "Contact messages are kept while we need them to answer you. Newsletter addresses are kept until you unsubscribe. Crash reports are deleted after 90 days.",
           "Deleted data doesn’t vanish from every copy at the same moment. Google, which runs our database, then removes it from its active systems and backups on its own deletion timeline, which it states takes no more than about six months; until then those copies can’t be opened in Wall·ette.",
           "Records are never deleted because a plan ends, lapses or moves down. Only you delete them, or we do when you ask us to.",
@@ -379,8 +379,8 @@ const documents = {
         id: "necessary-storage",
         title: "What we keep in your browser",
         paragraphs: [
-          "Sign-in: when you sign in on this website or in the web app, Firebase Authentication keeps your session in this tab’s session storage. It ends when you close the tab.",
-          "Your wallet (web app): so the web app works offline and opens quickly, it keeps a copy of your entries and settings in your browser’s local storage and local database. Signing out (once your changes have synced) removes it.",
+          "Sign-in: when you sign in on this website or in the web app, Firebase Authentication keeps your session in this tab’s session storage. It ends when you close the tab. If you tell the web app that the computer is your own, it’s kept in your browser’s local storage instead, and you stay signed in until you sign out.",
+          "Your wallet (web app): your entries and settings are in this tab’s session storage while it’s open, and go when you close it. If you tell the web app that the computer is your own, it keeps a copy in your browser’s local storage and local database, so it opens faster. Signing out removes it. If some changes haven’t synced by then, they stay for up to a week, so your next sign-in can save them.",
           "Light or dark: the website remembers your choice of theme in local storage.",
         ],
       },
@@ -403,7 +403,7 @@ const documents = {
         id: "your-controls",
         title: "Your browser controls",
         paragraphs: [
-          "Your browser’s site-data settings let you see and remove what this site keeps. Clearing it signs you out and removes the offline copy; it doesn’t delete your account or data on our servers, cancel anything or unsubscribe you from email. Use the app or contact us for those.",
+          "Your browser’s site-data settings let you see and remove what this site keeps. Clearing it signs you out and removes any copy of your wallet in this browser; it doesn’t delete your account or data on our servers, cancel anything or unsubscribe you from email. Use the app or contact us for those.",
         ],
       },
     ],
@@ -675,7 +675,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           >
             <p className="text-sm text-muted-foreground">
               Last updated:{" "}
-              <time dateTime="2026-12-06">6 December 2026</time>
+              <time dateTime="2026-12-24">24 December 2026</time>
             </p>
 
             <div

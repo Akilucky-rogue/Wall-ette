@@ -18,11 +18,12 @@ import { done } from '../../utils/haptics';
 import Garden from '../ui/Garden';
 import AccountPicker from './AccountPicker';
 import { CASH_KEY } from '../../services/accounts';
+import { LAST_ACCOUNT } from '../../services/browserCopies';
+import { personal } from '../../services/thisComputer';
 
 // The account New entry starts on: the one used last on this device.
-const LAST_ACCOUNT = 'wallette_entryAccount';
-const lastAccount = (): string => { try { return localStorage.getItem(LAST_ACCOUNT) ?? ''; } catch { return ''; } };
-const rememberAccount = (key: string) => { try { localStorage.setItem(LAST_ACCOUNT, key); } catch { /* private mode */ } };
+const lastAccount = (): string => { try { return personal().getItem(LAST_ACCOUNT) ?? ''; } catch { return ''; } };
+const rememberAccount = (key: string) => { try { personal().setItem(LAST_ACCOUNT, key); } catch { /* private mode */ } };
 
 interface NewEntryProps {
   onNavigate: (screen: AppScreen) => void;

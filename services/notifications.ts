@@ -22,6 +22,7 @@ import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { CANCEL_IN, PAYMENT_IN, PRICES, storeTitle, type Entitlement, type Store } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
 import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
+import { personal } from './thisComputer';
 
 export type NotificationTone = 'alert' | 'warn' | 'good' | 'info';
 
@@ -652,7 +653,7 @@ export const emptyState = (): NotificationState => ({ seen: {}, dismissed: {} })
 /** Ends in `_<uid>`, so sign-out removes it (services/session.ts). */
 export const storageKey = (uid: string): string => `walletNotifications_${uid}`;
 
-export function loadState(uid: string, storage: Pick<Storage, 'getItem'> = localStorage): NotificationState {
+export function loadState(uid: string, storage: Pick<Storage, 'getItem'> = personal()): NotificationState {
   try {
     const raw = JSON.parse(storage.getItem(storageKey(uid)) ?? 'null');
     if (raw && typeof raw.seen === 'object' && typeof raw.dismissed === 'object') {
@@ -662,7 +663,7 @@ export function loadState(uid: string, storage: Pick<Storage, 'getItem'> = local
   return emptyState();
 }
 
-export function saveState(uid: string, state: NotificationState, storage: Pick<Storage, 'setItem'> = localStorage): void {
+export function saveState(uid: string, state: NotificationState, storage: Pick<Storage, 'setItem'> = personal()): void {
   try { storage.setItem(storageKey(uid), JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 

@@ -39,6 +39,7 @@ import { useHub } from '../components/hub/useHub';
 import { asImportReceipts, withReceipt, type ImportReceipt } from '../services/importReceipt';
 import type { BackupSettings } from '../services/backup';
 import { changesSynced } from '../services/session';
+import { personal } from '../services/thisComputer';
 import { emptyLayout, MONTH_DOC_ID, readMonths, type MonthLayout } from '../services/months';
 import {
   clearOldEntries, deleteMonths, deleteOldEntries, listOldEntries, monthsCollection, moveToMonths, saveToMonths, walletPath,
@@ -575,14 +576,14 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       // a late mirror write can't put back a key services/session.ts removed.
       if (!user || auth.currentUser?.uid !== user.uid) return;
       try {
-        localStorage.setItem(`${key}${cacheTag}_${user.uid}`, JSON.stringify(data));
+        personal().setItem(`${key}${cacheTag}_${user.uid}`, JSON.stringify(data));
       } catch (e) { log.error('Local storage save error'); }
   }, [user, cacheTag]);
 
   const loadFromLocal = useCallback((key: string) => {
       if (!user) return null;
       try {
-        const data = localStorage.getItem(`${key}${cacheTag}_${user.uid}`);
+        const data = personal().getItem(`${key}${cacheTag}_${user.uid}`);
         return data ? JSON.parse(data) : null;
       } catch (e) { return null; }
   }, [user, cacheTag]);

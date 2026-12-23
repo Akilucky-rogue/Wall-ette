@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore, Susp
 
 import SecurityLock from './components/app/SecurityLock';
 import AndroidInstallBanner from './components/app/AndroidInstallBanner';
+import OwnComputer from './components/app/OwnComputer';
 import AppUpdates from './components/app/AppUpdates';
 import CloudSaveBanner from './components/app/CloudSaveBanner';
 import PhoneNotifications from './components/app/PhoneNotifications';
@@ -679,7 +680,9 @@ function AppContent() {
           </Suspense>
         </div>
         <Navigation currentScreen={currentScreen} onNavigate={handleNavigate} showDock={!DOCKLESS.has(currentScreen)} />
-        <AndroidInstallBanner />
+        {/* The web app: whose computer is this? Then "Get the Android app", on
+            Android. Only above the bottom bar: elsewhere it would cover the keypad. */}
+        {!DOCKLESS.has(currentScreen) && <Part name="own computer"><OwnComputer /></Part>}
       </div>
       {/* Outside the shell so swipes on its sheet or screen don't change tabs.
           Each is a Part: one that fails takes nothing else with it. */}

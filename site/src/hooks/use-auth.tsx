@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase";
+import { forgetComputer } from "@/lib/browser-copies";
 
 type AuthContextValue = {
   user: User | null;
@@ -37,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       const [auth, m] = await Promise.all([firebaseAuth(), import("firebase/auth")]);
       await m.signOut(auth);
+      // The web app's copy of the wallet in this browser goes too, as with its own Sign out.
+      await forgetComputer().catch(() => {});
     },
   }), [loading, user]);
 

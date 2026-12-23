@@ -7,6 +7,7 @@ import { openPlans } from '../../services/planSheet';
 import { getCurrencyFormatter } from '../../utils/currencyUtils';
 import { parseDay, localDay } from '../../utils/dates';
 import type { HubGroup, MemberId } from '../../services/hub';
+import { onItsWay } from '../../services/cloudSaves';
 
 /**
  * Groups, splitting, invites and settling up are on every plan (Free too).
@@ -226,6 +227,7 @@ export function writeError(e: unknown): string {
  * keeps it and the screen already shows it. Throws if the server refused it.
  */
 export function written(p: Promise<unknown>): Promise<'saved' | 'queued'> {
+  void onItsWay(p);
   p.catch(() => { /* a refusal after the moment has passed shows as the item reverting */ });
   return Promise.race([
     p.then(() => 'saved' as const),

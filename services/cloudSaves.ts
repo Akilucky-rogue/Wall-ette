@@ -60,6 +60,22 @@ export function onRefused(listener: (key: string, code: string) => void): () => 
   return () => { refusalListeners.delete(listener); };
 }
 
+/**
+ * Changes sent and not answered yet: offline, every one of them until the
+ * connection is back. On a computer that keeps nothing (services/thisComputer.ts)
+ * they're only in this tab, so closing it asks first (services/session.ts).
+ */
+let onTheWay = 0;
+
+export function onItsWay<T>(change: Promise<T>): Promise<T> {
+  onTheWay++;
+  const answered = () => { onTheWay--; };
+  change.then(answered, answered);
+  return change;
+}
+
+export const changesOnTheWay = (): boolean => onTheWay > 0;
+
 /** The signed-in user (null when signed out). Refusals kept for anyone else are dropped. */
 export function setCloudOwner(uid: string | null): void {
   if (uid === owner) return;
@@ -79,7 +95,7 @@ export function setCloudOwner(uid: string | null): void {
 export function sendToCloud(key: string, items: number, send: () => Promise<unknown>): Promise<boolean> {
   const by = owner;
   // A write Firestore rejects before sending (invalid data) throws instead.
-  return new Promise<unknown>(resolve => resolve(send())).then(
+  return onItsWay(new Promise<unknown>(resolve => resolve(send()))).then(
     () => {
       if (by === owner && refused.delete(key)) publish();
       return true;

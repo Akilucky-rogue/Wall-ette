@@ -35,11 +35,18 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
 
 ### 2.1 App shell & navigation
 - **Single-shell state machine** — `App.tsx` switches screens via an `AppScreen` enum; no router
-  library. Every screen but Home is a `React.lazy` chunk, and from 1.15.0 so are sign-in
+  library. Every screen but Home is a lazy chunk, and from 1.15.0 so are sign-in
   (loaded only when signed out) and the hosts that work in the background (the family's and
   shares' copies, a handed-over wallet), so the initial bundle stays lean (1.15.0: main
   ~730 kB, Firebase ~517 kB; largest lazy chunks: ImportStatement ~501 kB incl. parsers and
   readers, pdf.js ~459 kB, Hub ~77 kB).
+- **When something fails** (after 1.15.1, `scripts/check-screen-failures.mjs`) — each screen,
+  each part above the screens, sign-in and the app itself has an `ErrorBoundary`
+  (`components/app/`), which shows what happened with Try again and tells the crash reports.
+  Screens load through `lazyScreen` and `services/screenFiles.ts`: a file that won't load is
+  asked for once more, and if a deploy replaced it the page reloads once for that version and
+  comes back to the same screen. A failed file stays failed until its message has shown;
+  swapped sooner, React's own retry loads it for ever.
 - **Product page (web only)** — visitors who aren't signed in see `components/Landing.tsx`
   (hero demo in `components/landing/StatementDemo.tsx`, screenshots in `public/landing/`, all
   sample data). "Sign in" sets `#signin` and shows the Auth screen, so Back returns to the page;
@@ -128,9 +135,10 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
 Plain React context — no Redux/Zustand.
 - **`AuthContext`** — Firebase Auth session state. `services/firebase.ts` starts Auth with
   `initializeAuth` on Android/iOS (IndexedDB, then localStorage; no popup/redirect helper,
-  since sign-in is email + password and TOTP) and `getAuth` with session persistence on the
-  web. With `getAuth`, Firebase on Android loads `apis.google.com/js/api.js` and an auth
-  iframe before it reports the signed-in user, which held start-up on a bad connection.
+  since sign-in is email + password and TOTP) and `getAuth` on the web, for the tab only
+  unless the computer is their own (see "Whose computer", below). With `getAuth`, Firebase on
+  Android loads `apis.google.com/js/api.js` and an auth iframe before it reports the
+  signed-in user, which held start-up on a bad connection.
   **Sign in with Google** (`services/googleSignIn.ts`): on Android, Android's account picker
   (Credential Manager, through `@capgo/capacitor-social-login`, built with Google only) returns
   an ID token for the project's web client and Firebase signs in with
@@ -155,9 +163,26 @@ Plain React context — no Redux/Zustand.
   docs/PLAY_SUBMISSION.md §5a (Google) and docs/IOS.md (Apple, Google on iPhone).
   Signing out and account deletion go
   through `services/session.ts`, which also removes the user's data from the device: the
-  `localStorage` mirror (keys ending in `_<uid>`) and Firestore's offline cache, then
+  mirror in the browser's storage (keys ending in `_<uid>`) and Firestore's offline cache, then
   reloads. On sign-out the cache is only cleared once unsynced changes reach the cloud
   (up to 4 s); offline, it stays so they sync at the next sign-in.
+- **Whose computer** (after 1.15.1, `services/thisComputer.ts`, `services/browserCopies.ts`,
+  `scripts/check-this-computer.mjs`) — the web app keeps nothing on a computer until the
+  person says it's their own (`components/app/OwnComputer.tsx`, asked once signed in, above
+  the bottom bar). `KEEPING` is decided as the app starts, because Firestore's cache is:
+  - `own`: the sign-in and the mirror (`personal()`) in `localStorage`, and Firestore's cache
+    in IndexedDB. The phone apps always are, with the sign-in in IndexedDB.
+  - `nothing`: the sign-in and the mirror in `sessionStorage`, Firestore's cache in memory.
+    Closing the tab with changes still on their way asks first (`changesOnTheWay`).
+  - `waiting`: a copy an earlier version left. It's removed before the app starts, which then
+    starts again as `nothing`; a cache holding changes the cloud never got (its `mutations`
+    store) stays for a week at most, for the next sign-in to send them.
+
+  Browsers reopen a closed tab with its `sessionStorage`, so `startTab()` runs before the
+  sign-in is read and empties a tab that was closed: opened as if by Back (`back_forward`,
+  in Chrome, Edge and Firefox), more than 2 s after its last page went. The website's sign-in
+  and Sign out follow the same rules, from the same file word for word
+  (`site/src/lib/browser-copies.ts`).
 - **`WalletContext`** — transactions, opening balance (+ `openingBalanceAsOf` anchor),
   budgets, savings goal, daily spend limit, currency. Money is always saved in rupees; from
   1.5.6 amounts can be shown in any currency the rate feed knows (`utils/currencyUtils.ts`,
@@ -176,7 +201,7 @@ Plain React context — no Redux/Zustand.
   background).
 - **Cloud writes** (audit M4) — every change, settings included, goes to Firestore whether
   online or not (settings used to skip the cloud offline and lose the change at the next
-  sync), and also while the listeners have fallen back to the `localStorage` mirror. An
+  sync), and also while the listeners have fallen back to the device's mirror. An
   import hands Firestore all its 500-row batches at once, so its offline queue holds the
   whole statement across restarts. Writes go through `services/cloudSaves.ts`, which keeps
   each one the server refuses (rules, daily quota) for `CloudSaveBanner`: "N changes didn't
@@ -207,7 +232,9 @@ Plain React context — no Redux/Zustand.
   `MainActivity` handles it: reports a `RendererGone` non-fatal, takes the dead WebView out
   and recreates the activity (it opens locked, as after a restart). A second loss within 30
   seconds lets the app close, so a renderer that dies on load can't loop.
-- Device-local prefs (theme, biometric opt-in, banner dismissals) live in `localStorage`.
+- Device-local prefs (theme, biometric opt-in, banner dismissals) live in `localStorage`; on
+  the web, a person's own (set-up's step, the profile on show, seen notifications) go where
+  `personal()` says.
 
 ---
 
@@ -395,8 +422,10 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   are recurring charges expected from today to the end of the period (up to 7 days late still
   counts; weekly and fortnightly ones repeat). When this month's pay day has passed with no pay
   (a pay up to 5 days early counts), it covers today only. Checked by
-  `scripts/check-left-to-spend.mjs`; shown on Home (`components/home/LeftToSpendCard.tsx`) and on its
-  own page (`components/home/LeftToSpend.tsx`).
+  `scripts/check-left-to-spend.mjs`. The page names money moved for what it was
+  (`movedWords`: "Invested and still to sort"), with a way to sort what isn't. Shown on Home
+  (`components/home/LeftToSpendCard.tsx`) and on its own page
+  (`components/home/LeftToSpend.tsx`).
 - **Pulse** (`services/pulseAnalysis.ts`, from 1.5.6) — one pure analysis of a month that every
   Pulse page, the hub's wallet and the statement report draw from: six months of money in and
   out; spending added up day by day; bills (fixed-cost categories, and payees that charge on a
@@ -530,7 +559,9 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   `cashFlow`: money in and spending by line, where the surplus went, and whether the closing
   ties to the bank statements (`statementTies`). `netWorth` and `worthBridge`: opening +
   surplus + realised and unrealised gains + opening adjustments = closing, each line with how
-  it's known (statement, estimate, at prices) and its day; `assetMix`. `budgetReport`: the
+  it's known (statement, estimate, at prices) and its day; `assetMix`. The headline's change
+  is what the month did (`worthChange`: surplus and gains); balances added for what was there
+  already are named beside it, not counted. `budgetReport`: the
   plan's groups (fixed ones Paid or Due), category limits, alerts at 90% and over the pace,
   suggestions (`planFromBudgets` reads 1.14's budgets). `monthState`: Closed when every
   account's statements reach the month's end (Reopen is logged), Reopened, Revised. Printed
@@ -883,7 +914,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   newest entry is 30 days old, last month's savings against the goal (once the data reaches
   this month), a downloaded update and this version's release notes. Each notification's id
   names its subject (`budget:Dining:2026-11:over`, `due:<payee>:<day>`), so new ones stand out;
-  seen and dismissed ids are kept in `localStorage` under `walletNotifications_<uid>`, which
+  seen and dismissed ids are kept on the device under `walletNotifications_<uid>`, which
   sign-out removes. Tapping one opens its screen: `utils/screenSection.ts` opens Flow on Goals,
   and price rises and bills due open Pulse's Recurring page. Nothing new is collected or sent, so the Data safety
   answers don't change. Checked by `scripts/check-notifications.mjs`.
@@ -952,7 +983,8 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
 ## 8. Security posture
 
 - Per-UID Firestore rules; offline cache cleared on uninstall, sign-out and account deletion,
-  and kept out of Android backups and device transfers. Release builds block screen capture.
+  kept out of Android backups and device transfers, and, on the web, kept only on a computer
+  they've said is their own. Release builds block screen capture.
 - Biometric unlock (fingerprint/face, PIN/pattern fallback) at cold start and session re-lock;
   unlock attempts recorded to a per-user security log.
 - Account recovery: password-reset panel on the login screen (says when no account uses the

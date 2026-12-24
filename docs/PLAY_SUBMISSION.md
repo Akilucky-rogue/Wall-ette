@@ -317,6 +317,32 @@ IST). Then `npm run deploy`: the web app, and the site's privacy policy and
 terms dated 6 December 2026 (App Store billing) and its pricing with Free and
 the new prices.
 
+## 5m. 1.15.2: fixes from the 24 December review
+
+versionCode 32, versionName 1.15.2 (set 24 Dec 2026). Fixes only. In all
+three apps: a new Splitz group updates at once, Vault's icons and tabs, net
+worth's headline and Left to spend's label, and one failure no longer blanks
+the app. On the web: whose computer it is, the lock after 15 minutes, and the
+sign-in page on a phone's browser. Paid plans stay off. What changes for Play:
+
+| Question | Answer |
+|---|---|
+| Data safety | Unchanged. What the web app keeps in a browser changed, not what any app collects or shares. |
+| Deletion | Unchanged URL and steps. |
+| Permissions | None new: nothing under `android/` changed but the version. |
+| Financial features | Unchanged: record-keeping. |
+
+Release notes: services/releaseNotes.ts's 1.15.2 entry (`node
+scripts/check-app-updates.mjs`): five lines for Android and the iPhone, 415
+of Play's 500 characters, and three more for the web, where they open from
+the bell.
+
+No rules or functions changed, so nothing to deploy first. `npm run deploy`
+also puts the privacy policy and the cookies page dated 24 December 2026
+live: the lawyer sees the changed paragraphs before it. If this is the build
+for Production, `BLOCK_SCREEN_CAPTURE` goes on in it first, with a release
+note (section 8).
+
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
 The app signs in with Google through Android's own account picker (Credential Manager), then Firebase (`services/googleSignIn.ts`); the web app and website use Firebase's Google popup. Nothing here is a secret.

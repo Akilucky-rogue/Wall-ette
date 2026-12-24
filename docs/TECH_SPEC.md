@@ -40,7 +40,7 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   shares' copies, a handed-over wallet), so the initial bundle stays lean (1.15.0: main
   ~730 kB, Firebase ~517 kB; largest lazy chunks: ImportStatement ~501 kB incl. parsers and
   readers, pdf.js ~459 kB, Hub ~77 kB).
-- **When something fails** (after 1.15.1, `scripts/check-screen-failures.mjs`) — each screen,
+- **When something fails** (1.15.2, `scripts/check-screen-failures.mjs`) — each screen,
   each part above the screens, sign-in and the app itself has an `ErrorBoundary`
   (`components/app/`), which shows what happened with Try again and tells the crash reports.
   Screens load through `lazyScreen` and `services/screenFiles.ts`: a file that won't load is
@@ -77,7 +77,7 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   under Import's plan lock; budgets, the savings goal and the daily limit are Vault › Budget's.
   Vault (1.15.0, `components/vault/VaultTabs.tsx`) is Entries · Cash flow · Budget · Net
   worth · Review, one month shared by all (§5, The ledger); Story is one of Pulse's pages.
-  All five fit a phone from 353 px with Review's count (after 1.15.1: 12 px labels under
+  All five fit a phone from 353 px with Review's count (1.15.2: 12 px labels under
   375 px); on narrower ones and with large text the pill scrolls. Resources (1.13.0, `components/account/Resources.tsx`): `SELF_RESOURCES` lists the
   website's guides but its calculators (those are Home → Calculate), and `SELF_RESOURCE` shows
   the one chosen (`chooseResource` in `services/resources.ts`): a bank's statement steps with
@@ -96,7 +96,7 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   The wait is per device and account (`utils/lockAfter.ts`, like biometric unlock); `App.tsx`
   checks the time away on return, since timers can sleep in the background. The test build
   also offers Never and starts there, its old behaviour.
-  On the web the 15-minute lock is kept (after 1.15.1, `services/webLock.ts`,
+  On the web the 15-minute lock is kept (1.15.2, `services/webLock.ts`,
   `scripts/check-web-lock.mjs`), so a refresh doesn't open it: `walletLocked_<uid>` goes in
   `personal()` (below, Whose computer) as the app locks, for this tab, or on their own
   computer for new tabs and the next start too. Unlocking, signing in (the website's goes
@@ -177,7 +177,7 @@ Plain React context — no Redux/Zustand.
   mirror in the browser's storage (keys ending in `_<uid>`) and Firestore's offline cache, then
   reloads. On sign-out the cache is only cleared once unsynced changes reach the cloud
   (up to 4 s); offline, it stays so they sync at the next sign-in.
-- **Whose computer** (after 1.15.1, `services/thisComputer.ts`, `services/browserCopies.ts`,
+- **Whose computer** (1.15.2, `services/thisComputer.ts`, `services/browserCopies.ts`,
   `scripts/check-this-computer.mjs`) — the web app keeps nothing on a computer until the
   person says it's their own (`components/app/OwnComputer.tsx`, asked once signed in, above
   the bottom bar). `KEEPING` is decided as the app starts, because Firestore's cache is:

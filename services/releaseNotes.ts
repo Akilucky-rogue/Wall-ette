@@ -39,6 +39,20 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseEntry[] = [
   {
+    versionCode: 32,
+    version: '1.15.2',
+    items: [
+      'Splitz: a new group shows its expenses and balance straight away.',
+      "Vault: every entry has its own category's icon, and all five tabs fit on most phones.",
+      'Net worth: adding a loan or savings you already had no longer looks like a fall or a rise.',
+      "Left to spend: payments you haven't sorted yet are called that, with Sort now beside them.",
+      "If a screen can't open, you can try again, and the rest of the app keeps working.",
+      { text: 'Wall·ette asks if the computer is your own. On a shared one, nothing of your wallet stays once you close the tab.', only: ['web'] },
+      { text: 'Once the web app locks itself after 15 minutes, refreshing the page no longer opens it.', only: ['web'] },
+      { text: 'The Privacy Policy and the Cookies page now say what the web app keeps in your browser.', only: ['web'] },
+    ],
+  },
+  {
     versionCode: 31,
     version: '1.15.1',
     items: [

@@ -26,10 +26,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// The app switcher shows the splash screen, not the wallet: the cover goes
     /// up as the app stops being active (the app switcher, Control Center, a
-    /// call, Face ID's sheet) and comes down when it's active again. Android's
-    /// FLAG_SECURE (BLOCK_SCREEN_CAPTURE in MainActivity.java) also stops
-    /// screenshots, so it waits for the production release; iPhones can't stop
-    /// screenshots, so this gets in no tester's way and is on from 1.13.0.
+    /// call, Face ID's sheet) and comes down when it's active again. On from
+    /// 1.13.0. Android's FLAG_SECURE (BLOCK_SCREEN_CAPTURE in
+    /// MainActivity.java, on from 1.15.2) also stops screenshots, which
+    /// iPhones don't let an app do.
     private static let coverInAppSwitcher = true
     private var cover: UIView?
 

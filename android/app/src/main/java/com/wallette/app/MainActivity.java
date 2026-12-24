@@ -38,20 +38,19 @@ public class MainActivity extends BridgeActivity {
     /** Debug and test builds: a notices job's answer to post once the app leaves the front (takeTestHooks). */
     private JSONObject fakeCapture;
 
-    // Off while the app is being developed and tested, so testers can take
-    // screenshots of the Play app too (agreed 29 Nov 2026; 1.11.0 turned it
-    // on and 1.11.1 off again, the owner asking on 1 Dec 2026 to wait until
-    // testing is done). Set it back to true in the build for the Production
-    // release (docs/PLAY_SUBMISSION.md, section 8).
-    private static final boolean BLOCK_SCREEN_CAPTURE = false;
+    // On from 1.15.2, the launch build (the owner, 24 Dec 2026), as the
+    // privacy policy says. Off from 1.7.0 to 1.15.1, but for a day in 1.11.0,
+    // so testers could take screenshots of the Play app. A new screenshot
+    // comes from a debug or test build. scripts/check-app-updates.mjs fails
+    // if this goes off again.
+    private static final boolean BLOCK_SCREEN_CAPTURE = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Balances and statements stay out of screenshots, screen recordings
-        // and the recent-apps preview (audit M11), once BLOCK_SCREEN_CAPTURE
-        // is on again. Set before the WebView is created so no frame is shown
-        // without it. Debug builds leave screen capture on, so test and store
-        // screenshots can still be taken there.
+        // and the recent-apps preview (audit M11). Set before the WebView is
+        // created so no frame is shown without it. Debug builds leave screen
+        // capture on, so test and store screenshots can still be taken there.
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (BLOCK_SCREEN_CAPTURE && !debuggable) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

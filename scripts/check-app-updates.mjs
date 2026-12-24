@@ -20,6 +20,8 @@
  *     otherwise everything since the last version shown, newest first, at most 3
  *   - the release notes are well formed, fit Play's 500-character release notes,
  *     and are never for a versionCode above android/app/build.gradle
+ *   - from 1.15.2, the launch build, the Play app blocks screenshots, as the
+ *     privacy policy says; only debug and test builds allow them
  *
  * Usage (after `npm ci`):
  *   node scripts/check-app-updates.mjs
@@ -230,6 +232,12 @@ if (!RELEASE_NOTES.some(n => n.versionCode === gradleCode)) {
     lines.forEach(line => console.log(`    ${line}`));
   }
 }
+
+// ── Screenshots ────────────────────────────────────────────────────────────
+// Allowed from 1.7.0 to 1.15.1, while testers needed them.
+const activity = readFileSync(join(root, 'android', 'app', 'src', 'main', 'java', 'com', 'wallette', 'app', 'MainActivity.java'), 'utf8');
+eq('the Play app blocks screenshots', gradleCode < 32 || /boolean BLOCK_SCREEN_CAPTURE = true;/.test(activity), true);
+eq('…and only debug and test builds allow them', /if \(BLOCK_SCREEN_CAPTURE && !debuggable\) \{\s*getWindow\(\)\.addFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\);/.test(activity), true);
 
 console.log(failures ? `\n${failures} of ${checks} checks failed` : `\nAll ${checks} checks passed`);
 process.exit(failures ? 1 : 0);

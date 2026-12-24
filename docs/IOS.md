@@ -99,9 +99,9 @@ in the project doc "Plan iPhone launch".
   the wallet. `SceneDelegate.swift` covers the window as the app stops being
   active (the app switcher, Control Center, a call, Face ID's sheet) and
   fades the cover out when it's active again, after a moment for the lock
-  screen to draw. Unlike Android's FLAG_SECURE (`BLOCK_SCREEN_CAPTURE`, off
-  while testing) it doesn't stop screenshots, so it's on now
-  (`coverInAppSwitcher`).
+  screen to draw (`coverInAppSwitcher`). Android's FLAG_SECURE
+  (`BLOCK_SCREEN_CAPTURE`, on from 1.15.2) also stops screenshots, which
+  iPhones don't let an app do.
 - **Sign in with Apple and Google** (from 1.12.0, below): both or neither.
   Google shows on iPhone only beside Apple (App Review Guideline 4.8), so
   until Sign in with Apple is set up (`APPLE_SIGN_IN_ON`) and Google's iOS

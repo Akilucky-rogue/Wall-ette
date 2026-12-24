@@ -47,6 +47,7 @@ export const RELEASE_NOTES: ReleaseEntry[] = [
       'Net worth: adding a loan or savings you already had no longer looks like a fall or a rise.',
       "Left to spend: payments you haven't sorted yet are called that, with Sort now beside them.",
       "If a screen can't open, you can try again, and the rest of the app keeps working.",
+      { text: 'Screenshots, recordings and the recent-apps view no longer show your wallet.', only: ['android'] },
       { text: 'Wall·ette asks if the computer is your own. On a shared one, nothing of your wallet stays once you close the tab.', only: ['web'] },
       { text: 'Once the web app locks itself after 15 minutes, refreshing the page no longer opens it.', only: ['web'] },
       { text: 'The Privacy Policy and the Cookies page now say what the web app keeps in your browser.', only: ['web'] },

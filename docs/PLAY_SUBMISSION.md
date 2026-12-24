@@ -317,31 +317,31 @@ IST). Then `npm run deploy`: the web app, and the site's privacy policy and
 terms dated 6 December 2026 (App Store billing) and its pricing with Free and
 the new prices.
 
-## 5m. 1.15.2: fixes from the 24 December review
+## 5m. 1.15.2: fixes from the 24 December review, and the launch build
 
-versionCode 32, versionName 1.15.2 (set 24 Dec 2026). Fixes only. In all
+versionCode 32, versionName 1.15.2 (set 24 Dec 2026). **The version to launch
+with on Google Play and the App Store** (the owner, 24 Dec). Fixes only. In all
 three apps: a new Splitz group updates at once, Vault's icons and tabs, net
 worth's headline and Left to spend's label, and one failure no longer blanks
 the app. On the web: whose computer it is, the lock after 15 minutes, and the
-sign-in page on a phone's browser. Paid plans stay off. What changes for Play:
+sign-in page on a phone's browser. In the Android app, screenshots are blocked
+again, as the privacy policy says. Paid plans stay off. What changes for Play:
 
 | Question | Answer |
 |---|---|
 | Data safety | Unchanged. What the web app keeps in a browser changed, not what any app collects or shares. |
 | Deletion | Unchanged URL and steps. |
-| Permissions | None new: nothing under `android/` changed but the version. |
+| Permissions | None new: under `android/`, only the version and `BLOCK_SCREEN_CAPTURE` changed. |
 | Financial features | Unchanged: record-keeping. |
 
 Release notes: services/releaseNotes.ts's 1.15.2 entry (`node
-scripts/check-app-updates.mjs`): five lines for Android and the iPhone, 415
-of Play's 500 characters, and three more for the web, where they open from
-the bell.
+scripts/check-app-updates.mjs`): five lines for every app, one more for
+Android (screenshots; 492 of Play's 500 characters) and three more for the
+web, where they open from the bell.
 
 No rules or functions changed, so nothing to deploy first. `npm run deploy`
 also puts the privacy policy and the cookies page dated 24 December 2026
-live: the lawyer sees the changed paragraphs before it. If this is the build
-for Production, `BLOCK_SCREEN_CAPTURE` goes on in it first, with a release
-note (section 8).
+live: the lawyer sees the changed paragraphs before it.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 
@@ -427,7 +427,7 @@ A new personal account can't release to Production until a closed test has had *
 - [ ] **Closed testing:** add the testers by email list or Google Group and send them the opt-in link. They must stay opted in for 14 days in a row (leaving restarts their count). Keep notes of their feedback.
 - [ ] Dashboard → **Apply for production**. It asks about the closed test (recruiting, engagement, feedback), the app (audience, value, expected installs) and readiness (what you changed after testing). Review usually takes up to 7 days.
 - [ ] Before the Production release: tidy the test accounts in Firebase console → Authentication. Keep the made-up `@example.com` ones in use (the test app on the phone and the test emulator) and whichever login Play Console → App content → App access gives the reviewers; delete the `@gmail.com` test accounts nobody uses (real mailboxes that may belong to someone else). Deleting is permanent.
-- [ ] Before the Production release: block screenshots again. Set `BLOCK_SCREEN_CAPTURE = true` in `android/app/src/main/java/com/wallette/app/MainActivity.java` in the build that goes to Production, with a release note (off from 1.7.0 so testers can take screenshots, agreed 29 Nov 2026; on in 1.11.0 for a day, off again in 1.11.1 at the owner's request until testing is done). Debug and test builds always allow them, for store screenshots.
+- [x] Before the Production release: block screenshots again. Done in 1.15.2 (32), the launch build (the owner, 24 Dec 2026): `BLOCK_SCREEN_CAPTURE = true` in `android/app/src/main/java/com/wallette/app/MainActivity.java`, with a release note. Off from 1.7.0 to 1.15.1, but for a day in 1.11.0, so testers could take screenshots. Debug and test builds always allow them, for store screenshots; `scripts/check-app-updates.mjs` fails if it goes off again.
 - [ ] **Production:** create the release and submit it for review (typically 1–7 days).
 - [ ] Once Production is live: set `PLAY_LISTING_PUBLIC = true` in `utils/site.ts` and deploy the website, so wall-ette.com shows Android visitors a banner that opens Google Play.
 

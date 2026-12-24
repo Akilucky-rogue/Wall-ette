@@ -20,9 +20,11 @@ import { tick } from '../../utils/haptics';
  * - Review: what payments were, and what's waiting for evidence, with a
  *   count of the questions waiting.
  * Each is its own screen, as Home's modes are, and the pill switches between
- * them in place (App.tsx's VAULT_VIEWS). Five don't always fit a phone's
- * width (large text), so there the pill scrolls, its edge fading where
- * there's more. Story moved to Pulse.
+ * them in place (App.tsx's VAULT_VIEWS). All five fit a phone from 353px, with
+ * Review's count (24 Dec 2026; until then the count, and on the narrowest
+ * phones Review itself, was past the edge up to 412px). On narrower ones, and
+ * with large text, the pill scrolls, its edge fading where there's more.
+ * Story moved to Pulse.
  */
 export type VaultView = 'entries' | 'cashflow' | 'budget' | 'networth' | 'review';
 
@@ -45,9 +47,11 @@ export const VaultTabs: React.FC<{ view: VaultView; onNavigate: (screen: AppScre
       value={view}
       onPick={key => onNavigate(VAULT_VIEWS.find(v => v.view === key)!.screen)}
       scroll
-      // A phone: 4px past the page's edges, so all five fit from 393px (no Review count).
-      className={`-mx-1 w-[calc(100%+0.5rem)] md:mx-0 md:w-full md:max-w-xl ${className}`}
-      itemClassName="px-2 min-[400px]:px-2.5 text-[13px] min-h-[36px]"
+      // A phone: 8px past the page's edges and the least room each choice can
+      // do with, so all five fit from 353px, Review's count too; wider
+      // phones share out what's spare.
+      className={`-mx-2 w-[calc(100%+1rem)] md:mx-0 md:w-full md:max-w-xl ${className}`}
+      itemClassName="px-1 text-[12px] leading-5 min-[375px]:text-[13px] min-h-[36px]"
     />
   );
 };

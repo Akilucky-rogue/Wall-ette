@@ -76,7 +76,9 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   (`components/import/PaymentsOption.tsx`, `components/data/BankSetups.tsx`) and stay open
   under Import's plan lock; budgets, the savings goal and the daily limit are Vault › Budget's.
   Vault (1.15.0, `components/vault/VaultTabs.tsx`) is Entries · Cash flow · Budget · Net
-  worth · Review, one month shared by all (§5, The ledger); Story is one of Pulse's pages. Resources (1.13.0, `components/account/Resources.tsx`): `SELF_RESOURCES` lists the
+  worth · Review, one month shared by all (§5, The ledger); Story is one of Pulse's pages.
+  All five fit a phone from 353 px with Review's count (after 1.15.1: 12 px labels under
+  375 px); on narrower ones and with large text the pill scrolls. Resources (1.13.0, `components/account/Resources.tsx`): `SELF_RESOURCES` lists the
   website's guides but its calculators (those are Home → Calculate), and `SELF_RESOURCE` shows
   the one chosen (`chooseResource` in `services/resources.ts`): a bank's statement steps with
   Import, the payment codes or money terms with a search, or the monthly budget sheet saved

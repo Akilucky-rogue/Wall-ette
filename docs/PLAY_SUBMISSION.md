@@ -131,6 +131,7 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 3. Pub/Sub topic `play-billing`: **created 28 Nov 2026**, with the **Pub/Sub Publisher** role on it for `google-play-developer-notifications@system.gserviceaccount.com`, so Google Play can send to it.
 4. `firebase deploy --only functions,firestore:rules,firestore:indexes` (functions in us-central1, next to the database in nam5): **deployed 28 Nov 2026** from commit 103fd2c, 11 functions and the 1.6.0 rules and indexes. The first deploy of 2nd gen functions on a project fails while Google sets up its service agents: retry after a few minutes. If a callable function then answers 403 to a request without sign-in, its Cloud Run service lacks the public invoker that `firebase deploy` adds on create: `gcloud run services add-iam-policy-binding <name> --region us-central1 --member=allUsers --role=roles/run.invoker` (the functions check sign-in themselves; a working one answers 401).
    Old container images are deleted after 1 day (`firebase functions:artifacts:setpolicy --location us-central1 --days 1`, **set 28 Nov 2026**); running functions don't need them.
+   From 1.15.2 the functions are in asia-south1, beside the database `mumbai` (§5m), so both commands above name `asia-south1`.
 5. Only for student checks by email: install the **Trigger Email from Firestore** extension on the `mail` collection with an email service, name that service in the privacy policy, then set `config/students` → `emailChecks: true` and `domains` (for example `["ac.in", "edu.in", "edu"]`).
 
 **Try it, then switch on:**
@@ -320,28 +321,34 @@ the new prices.
 ## 5m. 1.15.2: fixes from the 24 December review, and the launch build
 
 versionCode 32, versionName 1.15.2 (set 24 Dec 2026). **The version to launch
-with on Google Play and the App Store** (the owner, 24 Dec). Fixes only. In all
-three apps: a new Splitz group updates at once, Vault's icons and tabs, net
-worth's headline and Left to spend's label, and one failure no longer blanks
-the app. On the web: whose computer it is, the lock after 15 minutes, and the
-sign-in page on a phone's browser. In the Android app, screenshots are blocked
-again, as the privacy policy says. Paid plans stay off. What changes for Play:
+with on Google Play and the App Store** (the owner, 24 Dec). **The database and
+the server move to Mumbai** (the owner, 24 Dec; docs/TECH_SPEC.md §3). The rest
+is fixes. In all three apps: a new Splitz group updates at once, Vault's icons
+and tabs, net worth's headline and Left to spend's label, and one failure no
+longer blanks the app. On the web: whose computer it is, the lock after 15
+minutes, and the sign-in page on a phone's browser. In the Android app,
+screenshots are blocked again, as the privacy policy says. Paid plans start on
+the day of the public launch, not with this build. What changes for Play:
 
 | Question | Answer |
 |---|---|
-| Data safety | Unchanged. What the web app keeps in a browser changed, not what any app collects or shares. |
+| Data safety | Unchanged. Where the data is kept changed (Play doesn't ask), and what the web app keeps in a browser, not what any app collects or shares. |
 | Deletion | Unchanged URL and steps. |
 | Permissions | None new: under `android/`, only the version and `BLOCK_SCREEN_CAPTURE` changed. |
 | Financial features | Unchanged: record-keeping. |
 
 Release notes: services/releaseNotes.ts's 1.15.2 entry (`node
-scripts/check-app-updates.mjs`): five lines for every app, one more for
-Android (screenshots; 492 of Play's 500 characters) and three more for the
+scripts/check-app-updates.mjs`): six lines for every app, one more for
+Android (screenshots; 497 of Play's 500 characters) and three more for the
 web, where they open from the bell.
 
-No rules or functions changed, so nothing to deploy first. `npm run deploy`
-also puts the privacy policy and the cookies page dated 24 December 2026
-live: the lawyer sees the changed paragraphs before it.
+**Not to be released before the wallets are in Mumbai.** The database, its
+rules and the functions go there first, then the copy, then the web app and
+the stores, in the order of the project's plan ("Plan move to Mumbai"). A phone
+that updates too early says its wallet is on its way; the web app can't tell,
+and would start afresh. `npm run deploy` also puts the privacy policy and the
+cookies page dated 24 December 2026 live: the lawyer sees the changed
+paragraphs before it.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle
 

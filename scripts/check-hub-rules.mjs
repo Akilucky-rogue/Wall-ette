@@ -60,7 +60,7 @@ const refused = async (label, p) => {
 };
 
 // The emulator's owner (no rules) stands in for the server.
-const base = `http://${host}/v1/projects/${projectId}/databases/(default)/documents`;
+const base = `http://${host}/v1/projects/${projectId}/databases/mumbai/documents`;
 const value = v => {
   if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
@@ -77,11 +77,11 @@ const serverSets = async (path, fields) => {
   });
   if (!res.ok) throw new Error(`server write ${path}: ${res.status} ${await res.text()}`);
 };
-await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
 const client = (uid, name = uid) => {
   const app = initializeApp({ projectId, apiKey: 'demo' }, name);
-  const db = F.initializeFirestore(app, {});
+  const db = F.initializeFirestore(app, {}, 'mumbai');
   F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
   return { app, db };
 };

@@ -19,3 +19,13 @@ export const firebaseConfig = {
   appId: "1:881370415293:web:46ddaf1f8ae83fcd1877d4",
   measurementId: "G-59W9LNWQ0K"
 };
+
+/**
+ * Where the data is and the server runs, from 1.15.2: Google's Mumbai region.
+ * Every piece names the same two (functions/src/place.ts for the server's own;
+ * scripts/check-database-place.mjs). Versions before used the database Firebase
+ * calls (default), in the US; what one of them left on this device to send is
+ * sent here (services/moveHome.ts).
+ */
+export const DATABASE = 'mumbai';
+export const REGION = 'asia-south1';

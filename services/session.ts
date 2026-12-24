@@ -86,7 +86,8 @@ export function askBeforeLosingChanges(): void {
   window.addEventListener('beforeunload', e => { if (!reloading && changesOnTheWay()) e.preventDefault(); });
 }
 
-function reloadQuietly(): void {
+/** Starts the page again without the launch splash. */
+export function reloadQuietly(): void {
   reloading = true;
   try { sessionStorage.setItem(QUIET_START_KEY, '1'); } catch { /* storage unavailable */ }
   window.location.reload();

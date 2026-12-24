@@ -36,7 +36,7 @@ const refused = async (label, p) => {
 };
 
 // Seed as the emulator's owner, which the rules don't apply to.
-const base = `http://${host}/v1/projects/${projectId}/databases/(default)/documents`;
+const base = `http://${host}/v1/projects/${projectId}/databases/mumbai/documents`;
 const value = v => (typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : v === null ? { nullValue: null } : { stringValue: String(v) });
 const seed = async (path, fields) => {
   const res = await fetch(`${base}/${path}`, {
@@ -45,7 +45,7 @@ const seed = async (path, fields) => {
   });
   if (!res.ok) throw new Error(`seed ${path}: ${res.status}`);
 };
-await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 await seed('config/app', { plansLive: false });
 await seed('entitlements/u1', { plan: 'plus', source: 'gift' });
 await seed('entitlements/u1/grants/gift', { plan: 'plus', open: true });
@@ -60,7 +60,7 @@ await seed('planTesters/u1', { addedAt: '2026-11-28T00:00:00Z' });
 
 const client = (uid, name) => {
   const app = initializeApp({ projectId, apiKey: 'demo' }, name);
-  const db = F.initializeFirestore(app, {});
+  const db = F.initializeFirestore(app, {}, 'mumbai');
   F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
   return { app, db };
 };

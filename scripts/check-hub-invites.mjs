@@ -58,7 +58,7 @@ const refusedWith = async (label, p, code) => {
   try { await p; eq(`${label} (should be refused)`, 'allowed', code); } catch (e) { eq(label, e?.code, code); }
 };
 
-const base = `http://${firestoreHost}/v1/projects/${projectId}/databases/(default)/documents`;
+const base = `http://${firestoreHost}/v1/projects/${projectId}/databases/mumbai/documents`;
 const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const serverSet = async (path, fields) => {
   const body = { fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : v === null ? { nullValue: null } : { stringValue: String(v) }])) };
@@ -84,7 +84,7 @@ const serverList = async (path) => {
   const body = await res.json();
   return (body.documents ?? []).map(d => ({ id: d.name.split('/').pop(), name: d.fields?.name?.stringValue, uid: d.fields?.uid?.stringValue ?? null, upi: d.fields?.upi?.stringValue ?? null, left: d.fields?.left?.booleanValue ?? false }));
 };
-await fetch(`http://${firestoreHost}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${firestoreHost}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
 const apps = [];
 const person = async (name) => {
@@ -93,10 +93,10 @@ const person = async (name) => {
   const auth = A.getAuth(app);
   A.connectAuthEmulator(auth, `http://${authHost}`, { disableWarnings: true });
   const { user } = await A.signInAnonymously(auth);
-  const db = F.initializeFirestore(app, {});
+  const db = F.initializeFirestore(app, {}, 'mumbai');
   const [h, p] = firestoreHost.split(':');
   F.connectFirestoreEmulator(db, h, Number(p));
-  const fns = Fn.getFunctions(app, 'us-central1');
+  const fns = Fn.getFunctions(app, 'asia-south1');
   const [fh, fp] = functionsHost.split(':');
   Fn.connectFunctionsEmulator(fns, fh, Number(fp));
   const call = async (fn, data) => (await Fn.httpsCallable(fns, fn)(data)).data;
@@ -140,7 +140,7 @@ try {
   await refusedWith('signed out, nothing', (async () => {
     const app = initializeApp({ projectId, apiKey: 'demo-key' }, 'signed-out');
     apps.push(app);
-    const fns = Fn.getFunctions(app, 'us-central1');
+    const fns = Fn.getFunctions(app, 'asia-south1');
     const [fh, fp] = functionsHost.split(':');
     Fn.connectFunctionsEmulator(fns, fh, Number(fp));
     return Fn.httpsCallable(fns, 'hubInvite')({ groupId: gid });

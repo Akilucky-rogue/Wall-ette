@@ -5,6 +5,7 @@ import AndroidInstallBanner from './components/app/AndroidInstallBanner';
 import OwnComputer from './components/app/OwnComputer';
 import AppUpdates from './components/app/AppUpdates';
 import CloudSaveBanner from './components/app/CloudSaveBanner';
+import WalletMoving from './components/app/WalletMoving';
 import PhoneNotifications from './components/app/PhoneNotifications';
 import PaymentIntake from './components/data/PaymentIntake';
 import PlanGate from './components/account/PlanGate';
@@ -173,7 +174,7 @@ takeShareFromAddress();
 takeHandoverFromAddress();
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { user, loading, waiting, tryAgain } = useAuth();
   // The wallet shown: the account's own, or a profile it manages (1.9.0).
   // Switching mounts the wallet again, so every screen reads the one chosen.
   const { active: activeProfile } = useProfiles();
@@ -520,6 +521,9 @@ function AppContent() {
       ? <WalletProvider key={walletKey} profileId={activeProfile}>{splash}</WalletProvider>
       : splash;
   }
+
+  // The first start after an update, with no connection yet (services/moveHome.ts).
+  if (waiting) return <WalletMoving why={waiting} onRetry={tryAgain} />;
 
   if (loading || signingOut) {
       return <LoadingFallback />;

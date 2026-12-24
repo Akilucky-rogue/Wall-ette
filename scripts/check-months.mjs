@@ -207,7 +207,7 @@ ok('reserved ids stay out', !M.storableId('__name__') && !M.storableId('') && M.
 // ── The old documents, in Firestore's REST format ───────────────────────────
 {
   const restDoc = {
-    name: 'projects/p/databases/(default)/documents/users/u1/transactions/import-abc',
+    name: 'projects/p/databases/mumbai/documents/users/u1/transactions/import-abc',
     fields: {
       id: { stringValue: 'import-abc' },
       amount: { doubleValue: 1234.56 },
@@ -264,7 +264,7 @@ if (host) {
 
   const client = (uid, name) => {
     const app = initializeApp({ projectId, apiKey: 'demo' }, name);
-    const db = F.initializeFirestore(app, {});
+    const db = F.initializeFirestore(app, {}, 'mumbai');
     F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
     return { app, db };
   };
@@ -288,7 +288,7 @@ if (host) {
 
   const sortedKeys = o => Object.fromEntries(Object.entries(o ?? {}).sort(([x], [y]) => (x < y ? -1 : 1)));
   // A clean emulator, so the script can run again against one left running.
-  await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+  await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
   const a = client('u1', 'a');
   const b = client('u1', 'b');

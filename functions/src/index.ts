@@ -88,6 +88,7 @@ import {
   addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, SHARE_LIMITS, STUDENT_RECHECK_MONTHS,
   tierOf,
 } from './plans.js';
+import { DATABASE, REGION } from './place.js';
 import {
   cleanName, cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
   normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
@@ -109,11 +110,9 @@ import {
 
 const PACKAGE = BUNDLE_ID;
 
-// Next to the Firestore database (nam5), as Firebase advises: each call reads
-// and writes it several times. The app calls this region (services/billing.ts).
-setGlobalOptions({ region: 'us-central1', maxInstances: 5 });
+setGlobalOptions({ region: REGION, maxInstances: 5 });
 initializeApp();
-const db = getFirestore();
+const db = getFirestore(DATABASE);
 
 const play = androidpublisher({
   version: 'v3',
@@ -788,7 +787,7 @@ export const tidyStudentChecks = onSchedule({ schedule: 'every day 04:30', timeZ
 
 // ── Deleting the account ─────────────────────────────────────────────────────
 
-export const forgetPlan = onDocumentDeleted('users/{uid}', async event => {
+export const forgetPlan = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
   const [tokens, appleSubs, grants, ownCodes, studentEmails, usedCodes, mail] = await Promise.all([
     db.collection('playTokens').where('uid', '==', uid).get(),
@@ -978,7 +977,7 @@ export const hubRevokeInvite = onCall(async request => {
  * its name, marked as left (no account, no UPI ID), so the others keep their
  * history. Invites it made go too.
  */
-export const forgetHub = onDocumentDeleted('users/{uid}', async event => {
+export const forgetHub = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
   const [groups, invites] = await Promise.all([
     db.collection('hubGroups').where('memberUids', 'array-contains', uid).get(),
@@ -1233,7 +1232,7 @@ export const familyRemove = onCall(async request => {
  * 1.15.0: the preferences and the ledger's). The app deletes them first; this
  * catches any left.
  */
-export const forgetProfiles = onDocumentDeleted('users/{uid}', async event => {
+export const forgetProfiles = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/profiles`));
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/bankProfiles`));
   await db.recursiveDelete(db.collection(`users/${event.params.uid}/settings`));
@@ -1243,7 +1242,7 @@ export const forgetProfiles = onDocumentDeleted('users/{uid}', async event => {
  * A deleted profile leaves its family, with what it shared. The app takes it
  * out first; this catches a profile deleted any other way.
  */
-export const forgetProfileInFamily = onDocumentDeleted('users/{uid}/profiles/{pid}', async event => {
+export const forgetProfileInFamily = onDocumentDeleted({ document: 'users/{uid}/profiles/{pid}', database: DATABASE }, async event => {
   const { uid, pid } = event.params;
   const key = `${uid}~${pid}`;
   const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();
@@ -1254,7 +1253,7 @@ export const forgetProfileInFamily = onDocumentDeleted('users/{uid}/profiles/{pi
 });
 
 /** Deleting the account is leaving its family (its profiles with it); links it made anywhere go too. */
-export const forgetFamily = onDocumentDeleted('users/{uid}', async event => {
+export const forgetFamily = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
   const families = await db.collection('families').where('memberUids', 'array-contains', uid).get();
   for (const f of families.docs) await leaveFamily(f.id, uid);
@@ -1507,7 +1506,7 @@ export const tidyShares = onSchedule({ schedule: 'every day 05:30', timeZone: 'A
  * Deleting an account ends every share it made (their copies go) and every
  * share it could see (the owner's record says so), and its record goes.
  */
-export const forgetShares = onDocumentDeleted('users/{uid}', async event => {
+export const forgetShares = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
   const at = now();
   const [owned, seen] = await Promise.all([

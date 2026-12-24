@@ -11,8 +11,9 @@ import {
 import { initializeFirestore, memoryLocalCache, memoryLruGarbageCollector, persistentLocalCache } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
 import { log } from '../utils/log';
-import { firebaseConfig } from './firebaseConfig';
+import { DATABASE, firebaseConfig } from './firebaseConfig';
 import { startTab } from './browserCopies';
+import type { RestTarget } from './monthStore';
 import { KEEPING } from './thisComputer';
 
 const app = initializeApp(firebaseConfig);
@@ -48,13 +49,16 @@ if (!isNativePlatform) {
 // and keeps what it has read for as long (up to its usual 40 MB).
 export const db = initializeFirestore(app, {
   localCache: KEEPING === 'nothing' ? memoryLocalCache({ garbageCollector: memoryLruGarbageCollector() }) : persistentLocalCache(),
-});
+}, DATABASE);
 
-/**
- * Firestore's REST API, for the one-time move to month storage
- * (services/monthStore.ts); undefined means Firestore's own address. The
- * browser checks point it at the emulator.
- */
-export const firestoreRestBase: string | undefined = undefined;
+/** Firestore's own address for its REST API, unless this says another. The browser checks point it at the emulator. */
+const firestoreRestBase: string | undefined = undefined;
+
+/** That API as the signed-in person: the move to month storage (services/monthStore.ts) and the move to Mumbai (services/moveHome.ts). */
+export const restTarget = (): RestTarget => ({
+  projectId: firebaseConfig.projectId,
+  base: firestoreRestBase,
+  token: () => (auth.currentUser ? auth.currentUser.getIdToken() : Promise.reject(new Error('Signed out'))),
+});
 
 export default app;

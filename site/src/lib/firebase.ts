@@ -20,6 +20,8 @@ const CONFIG = {
   messagingSenderId: "881370415293",
   appId: "1:881370415293:web:46ddaf1f8ae83fcd1877d4",
 };
+/** The database, in Google's Mumbai region (services/firebaseConfig.ts). */
+const DATABASE = "mumbai";
 
 let appPromise: Promise<FirebaseApp> | undefined;
 let authPromise: Promise<Auth> | undefined;
@@ -46,7 +48,7 @@ export function firebaseAuth(): Promise<Auth> {
 }
 
 export function firestore(): Promise<Firestore> {
-  dbPromise ??= Promise.all([app(), import("firebase/firestore")]).then(([a, m]) => m.getFirestore(a));
+  dbPromise ??= Promise.all([app(), import("firebase/firestore")]).then(([a, m]) => m.getFirestore(a, DATABASE));
   return dbPromise;
 }
 

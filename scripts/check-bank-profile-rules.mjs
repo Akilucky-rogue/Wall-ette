@@ -56,12 +56,12 @@ const allowed = async (label, p) => {
 const refused = async (label, p) => {
   try { await p; eq(`${label} (should be refused)`, 'allowed', 'permission-denied'); } catch (e) { eq(`${label} refused`, e?.code ?? e?.message, 'permission-denied'); }
 };
-await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
 let apps = 0;
 const as = uid => {
   const app = initializeApp({ projectId, apiKey: 'demo' }, `bank-profiles-${uid}-${apps++}`);
-  const db = F.getFirestore(app);
+  const db = F.getFirestore(app, 'mumbai');
   F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
   return db;
 };

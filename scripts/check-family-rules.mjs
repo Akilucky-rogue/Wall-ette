@@ -64,7 +64,7 @@ const refused = async (label, p) => {
 };
 
 // The emulator's owner (no rules) stands in for the server.
-const base = `http://${host}/v1/projects/${projectId}/databases/(default)/documents`;
+const base = `http://${host}/v1/projects/${projectId}/databases/mumbai/documents`;
 const value = v => {
   if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
@@ -79,12 +79,12 @@ const server = async (path, data, mask) => {
   if (!r.ok) throw new Error(`server ${path}: ${r.status} ${await r.text()}`);
 };
 const serverDelete = path => fetch(`${base}/${path}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
-await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${host}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
 let apps = 0;
 const as = uid => {
   const app = initializeApp({ projectId, apiKey: 'demo' }, `family-${uid}-${apps++}`);
-  const db = F.getFirestore(app);
+  const db = F.getFirestore(app, 'mumbai');
   F.connectFirestoreEmulator(db, hostname, Number(port), { mockUserToken: { sub: uid, user_id: uid } });
   return db;
 };

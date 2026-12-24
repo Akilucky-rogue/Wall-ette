@@ -98,16 +98,18 @@ export interface Cache {
   drop: () => Promise<void>;
 }
 
-/** Firestore's own name for this project's cache. */
-const CACHE = 'firestore/[DEFAULT]/wall-e-7a113/main';
+/** What Firestore called this project's cache before 1.15.2, when the database was in the US. */
+export const OLD_CACHE = 'firestore/[DEFAULT]/wall-e-7a113/main';
+/** And since, in Mumbai. */
+const CACHE = 'firestore/[DEFAULT]/wall-e-7a113.mumbai/main';
 /** Some browsers never answer; the app starts anyway. */
 const ANSWER_MS = 2000;
 
-export const browserCache: Cache = {
+const cacheNamed = (name: string): Cache => ({
   waiting: () => new Promise(resolve => {
     setTimeout(() => resolve(null), ANSWER_MS);
     try {
-      const open = indexedDB.open(CACHE);
+      const open = indexedDB.open(name);
       // There isn't one, and opening it would make one.
       open.onupgradeneeded = () => open.transaction?.abort();
       open.onerror = () => resolve(open.error?.name === 'AbortError' ? false : null);
@@ -124,11 +126,23 @@ export const browserCache: Cache = {
   drop: () => new Promise(resolve => {
     setTimeout(resolve, ANSWER_MS);
     try {
-      const gone = indexedDB.deleteDatabase(CACHE);
+      const gone = indexedDB.deleteDatabase(name);
       gone.onsuccess = () => resolve();
       gone.onerror = () => resolve();
     } catch { resolve(); }
   }),
+});
+
+export const oldCache = cacheNamed(OLD_CACHE);
+const newCache = cacheNamed(CACHE);
+
+/** Both: kept while either holds changes, and gone together. */
+export const browserCache: Cache = {
+  waiting: async () => {
+    const answers = await Promise.all([oldCache.waiting(), newCache.waiting()]);
+    return answers.includes(true) || (answers.includes(null) ? null : false);
+  },
+  drop: async () => { await Promise.all([oldCache.drop(), newCache.drop()]); },
 };
 
 /** Whether the cache is still being kept for changes the cloud never got. */

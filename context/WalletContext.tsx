@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef, ReactNode } from 'react';
 import { Transaction, TransactionType, CurrencyCode, PayeeKind, PayeeRule, CATEGORIES, canonicalCategory, fromStoredRule, toStoredRule } from '../types';
-import app, { auth, db, firestoreRestBase } from '../services/firebase';
+import { auth, db, restTarget } from '../services/firebase';
 import { collection, query, onSnapshot, doc, setDoc, getDoc, getDocFromServer, getDocsFromServer, serverTimestamp, writeBatch, getDocs, orderBy, DocumentReference, deleteField } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
 import { useProfiles } from './ProfilesContext';
@@ -43,7 +43,7 @@ import { personal } from '../services/thisComputer';
 import { emptyLayout, MONTH_DOC_ID, readMonths, type MonthLayout } from '../services/months';
 import {
   clearOldEntries, deleteMonths, deleteOldEntries, listOldEntries, monthsCollection, moveToMonths, saveToMonths, walletPath,
-  type Moved, type RestTarget,
+  type Moved,
 } from '../services/monthStore';
 
 export interface ImportOptions {
@@ -415,13 +415,6 @@ const withMinus = (s: string): string => (s.startsWith('-') ? `\u2212${s.slice(1
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('timeout')), ms);
   p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
-});
-
-// Firestore's REST API as the signed-in user, for the move to month storage.
-const restTarget = (): RestTarget => ({
-  projectId: app.options.projectId ?? '',
-  base: firestoreRestBase,
-  token: () => (auth.currentUser ? auth.currentUser.getIdToken() : Promise.reject(new Error('Signed out'))),
 });
 
 /**

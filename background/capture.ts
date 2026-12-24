@@ -22,7 +22,7 @@ import {
   collection, doc, documentId, getDoc, getDocs, initializeFirestore, memoryLocalCache, query, where,
 } from 'firebase/firestore';
 import type { Transaction } from '../types';
-import { firebaseConfig } from '../services/firebaseConfig';
+import { DATABASE, firebaseConfig } from '../services/firebaseConfig';
 import { planIntake } from '../services/captured';
 import { askFirst, getInbox, loadInbox, loadSeen, removeToCheck, saveSeen, setToCheck } from '../services/paymentInbox';
 import { MONTH_DOC_ID, monthOf, planChanges, readMonths, type MonthDoc } from '../services/months';
@@ -78,7 +78,7 @@ async function main(b: Bridge): Promise<void> {
 const app = initializeApp(firebaseConfig);
 // The app's own sign-in, from this device's storage (as services/firebase.ts on Android).
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
-const db = initializeFirestore(app, { localCache: memoryLocalCache() });
+const db = initializeFirestore(app, { localCache: memoryLocalCache() }, DATABASE);
 
 async function run(job: Job, notices: () => Notice[]): Promise<Result> {
   await auth.authStateReady();

@@ -12,6 +12,7 @@ import {
   type CollectionReference, type Firestore,
 } from 'firebase/firestore';
 import type { Transaction } from '../types';
+import { DATABASE } from './firebaseConfig';
 import {
   entryFromRest, layOut, MONTH_DOC_ID, planChanges,
   type MonthChange, type MonthLayout, type RestDoc,
@@ -133,7 +134,7 @@ const REST_BASE = 'https://firestore.googleapis.com/v1';
 const REST_TIMEOUT_MS = 30_000;
 
 const documentsUrl = (t: RestTarget): string =>
-  `${t.base ?? REST_BASE}/projects/${encodeURIComponent(t.projectId)}/databases/(default)/documents`;
+  `${t.base ?? REST_BASE}/projects/${encodeURIComponent(t.projectId)}/databases/${DATABASE}/documents`;
 
 /** An HTTP error from the REST API; `code` is its status name, as the SDK's errors have. */
 export class RestError extends Error {
@@ -172,13 +173,15 @@ export async function listOldEntries(t: RestTarget, uid: string): Promise<RestDo
   return out;
 }
 
+/** Saves up to 500 writes, all of them or none. */
+export async function commitWrites(t: RestTarget, writes: readonly object[]): Promise<void> {
+  await call(t, `${documentsUrl(t)}:commit`, { method: 'POST', body: JSON.stringify({ writes }) });
+}
+
 /** Deletes old documents by their full names, 500 to a request. */
 export async function deleteOldEntries(t: RestTarget, names: readonly string[]): Promise<void> {
   for (let i = 0; i < names.length; i += 500) {
-    await call(t, `${documentsUrl(t)}:commit`, {
-      method: 'POST',
-      body: JSON.stringify({ writes: names.slice(i, i + 500).map(name => ({ delete: name })) }),
-    });
+    await commitWrites(t, names.slice(i, i + 500).map(name => ({ delete: name })));
   }
 }
 

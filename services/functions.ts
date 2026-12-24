@@ -3,12 +3,7 @@
  * invites. firebase/functions loads with the first call.
  */
 import { getApp } from 'firebase/app';
-
-/**
- * Where the functions run (functions/src/index.ts setGlobalOptions): next to
- * the Firestore database (nam5), as Firebase advises.
- */
-const REGION = 'us-central1';
+import { REGION } from './firebaseConfig';
 
 export async function callFunction<T>(name: string, data?: unknown): Promise<T> {
   const { getFunctions, httpsCallable } = await import('firebase/functions');

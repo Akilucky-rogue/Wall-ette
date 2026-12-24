@@ -45,6 +45,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { summarize, extendedGrant } = await import(pathToFileURL(join(lib, 'grants.js')).href);
 const { newCode, courseEndsAt, validCourseEnd, GIFT_CODE_LENGTH } = await import(pathToFileURL(join(lib, 'codes.js')).href);
 const { isPlanId, GIFT_MONTHS, STUDENT_RECHECK_MONTHS } = await import(pathToFileURL(join(lib, 'plans.js')).href);
+const { DATABASE } = await import(pathToFileURL(join(lib, 'place.js')).href);
 
 const [command, ...rest] = process.argv.slice(2);
 const opt = name => {
@@ -56,7 +57,7 @@ const positional = rest.find(a => !a.startsWith('--') && !rest.some((b, i) => b.
 const fail = msg => { console.error(msg); process.exit(1); };
 
 initializeApp();
-const db = getFirestore();
+const db = getFirestore(DATABASE);
 const now = new Date();
 
 async function writeGrant(uid, grant, extra = {}) {

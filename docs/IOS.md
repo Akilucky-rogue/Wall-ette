@@ -416,8 +416,9 @@ member signs in to, whichever store bills it.
    failed payment doesn't end the plan at once. Play's grace period stays on
    too (5c).
 7. App Information → **App Store Server Notifications**: Production and
-   Sandbox URL `https://us-central1-wall-e-7a113.cloudfunctions.net/appleNotifications`
+   Sandbox URL `https://asia-south1-wall-e-7a113.cloudfunctions.net/appleNotifications`
    (or the URL `firebase deploy` prints for appleNotifications), **Version 2**.
+   Until the move to Mumbai (1.15.2) it was the same address on `us-central1`.
    The first sandbox purchase on TestFlight then shows in the function's
    logs; a TEST notification (App Store Server API, "Request a Test
    Notification", with the key) logs "App Store test notification received".

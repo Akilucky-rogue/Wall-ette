@@ -73,8 +73,8 @@ const eq = (label, actual, expected) => {
 const { redact, stackFrames, describe } = await load('crashFormat.ts', 'format');
 
 eq('email', redact('No account for akshat.v+test@example.co.in'), 'No account for <email>');
-eq('Firestore path', redact('No document to update: projects/p/databases/(default)/documents/users/Xy3kP9qL2mN8rT5vW1zA7bC4dE6f/transactions/import-9f86d081884c7d659a2feaa0c55ad015'),
-  'No document to update: projects/p/databases/(default)/documents/users/<uid>/transactions/<id>');
+eq('Firestore path', redact('No document to update: projects/p/databases/mumbai/documents/users/Xy3kP9qL2mN8rT5vW1zA7bC4dE6f/transactions/import-9f86d081884c7d659a2feaa0c55ad015'),
+  'No document to update: projects/p/databases/mumbai/documents/users/<uid>/transactions/<id>');
 eq('a bare user id', redact('uid Xy3kP9qL2mN8rT5vW1zA7bC4dE6f signed out'), 'uid <id> signed out');
 eq('uuid', redact('txn 3f2a8c1e-9b7d-4e6f-a5c3-1d2e3f4a5b6c failed'), 'txn <id> failed');
 eq('amount with decimals', redact('Amount 1,23,456.78 is over the limit'), 'Amount <n> is over the limit');

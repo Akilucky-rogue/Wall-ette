@@ -38,7 +38,7 @@ const { CODE_ALPHABET } = await import(pathToFileURL(join(root, 'functions', 'li
 const { FAMILY_REFUSALS: R } = await import(pathToFileURL(join(root, 'functions', 'lib', 'family.js')).href);
 
 // ── The emulator over REST, as its owner (no rules) ──
-const base = `http://${host}/v1/projects/${project}/databases/(default)/documents`;
+const base = `http://${host}/v1/projects/${project}/databases/mumbai/documents`;
 const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const toRest = v => {
   if (v === null || v === undefined) return { nullValue: null };
@@ -74,7 +74,7 @@ const ids = async path => {
   const j = await r.json();
   return (j.documents || []).map(d => d.name.split('/').pop()).sort();
 };
-await fetch(`http://${host}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`http://${host}/emulator/v1/projects/${project}/databases/mumbai/documents`, { method: 'DELETE' });
 
 // ── Calling the handlers ──
 const call = async (name, uid, data) => {

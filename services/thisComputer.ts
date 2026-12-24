@@ -17,7 +17,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import {
-  browserCache, copiesIn, doneWaiting, dropCache, keepForChanges, LAST_ACCOUNT, OWN, ownComputer, removeCopies, SHARED, stillWaiting,
+  browserCache, copiesIn, doneWaiting, dropCache, forgetLock, keepForChanges, LAST_ACCOUNT, OWN, ownComputer, removeCopies, SHARED, stillWaiting,
   type Cache, type Store,
 } from './browserCopies';
 
@@ -38,6 +38,8 @@ const browserStorage = (): Store | null => { try { return localStorage; } catch 
 export const KEEPING: Keeping = keepingAt(!Capacitor.isNativePlatform(), browserStorage(), Date.now());
 
 let own = KEEPING === 'own';
+
+export const isOwn = (): boolean => own;
 
 /** Where a person's own things are kept: for good on their own computer and in the phone apps, else only while the tab is open. */
 export const personal = (): Storage => (own ? localStorage : sessionStorage);
@@ -71,6 +73,8 @@ export function saidOwn(local: Store, tab: Store): void {
       const value = tab.getItem(key);
       if (value !== null) local.setItem(key, value);
     }
+    // The time this tab would lock isn't theirs to keep (services/webLock.ts).
+    forgetLock(local);
   } catch { /* storage full: the cloud has it */ }
   removeCopies(tab);
 }

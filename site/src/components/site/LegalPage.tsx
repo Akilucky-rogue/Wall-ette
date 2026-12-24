@@ -380,7 +380,7 @@ const documents = {
         title: "What we keep in your browser",
         paragraphs: [
           "Sign-in: when you sign in on this website or in the web app, Firebase Authentication keeps your session in this tab’s session storage. It ends when you close the tab. If you tell the web app that the computer is your own, it’s kept in your browser’s local storage instead, and you stay signed in until you sign out.",
-          "Your wallet (web app): your entries and settings are in this tab’s session storage while it’s open, and go when you close it. If you tell the web app that the computer is your own, it keeps a copy in your browser’s local storage and local database, so it opens faster. Signing out removes it. If some changes haven’t synced by then, they stay for up to a week, so your next sign-in can save them.",
+          "Your wallet (web app): your entries and settings, and whether the app is locked, are in this tab’s session storage while it’s open, and go when you close it. If you tell the web app that the computer is your own, it keeps a copy in your browser’s local storage and local database, so it opens faster. Signing out removes it. If some changes haven’t synced by then, they stay for up to a week, so your next sign-in can save them.",
           "Light or dark: the website remembers your choice of theme in local storage.",
         ],
       },

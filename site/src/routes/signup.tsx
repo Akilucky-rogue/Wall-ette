@@ -6,7 +6,7 @@ import { AuthLayout } from "@/components/site/AuthLayout";
 import { AuthField, PasswordField } from "@/components/site/AuthFields";
 import { SignInButtons } from "@/components/site/SignInButtons";
 import { useAuth } from "@/hooks/use-auth";
-import { APP_URL, firebaseAuth, firestore } from "@/lib/firebase";
+import { APP_URL, firebaseAuth, firestore, openApp } from "@/lib/firebase";
 import { PASSWORD_HINT, PASSWORD_RULE, TERMS_VERSION, authMessage, errorCode } from "@/lib/auth-rules";
 import { continueWith, type Provider } from "@/lib/provider-sign-in";
 import { COMPANY } from "@/lib/site";
@@ -52,7 +52,7 @@ function SignUp() {
     setProviderPending(via);
     const outcome = await continueWith(via);
     if (outcome.status === "signed-in") {
-      window.location.assign(APP_URL);
+      openApp();
       return;
     }
     // An existing account with two-step sign-in: its code is asked on Sign in.
@@ -87,7 +87,7 @@ function SignUp() {
       } catch {
         // The account exists either way; the app asks nothing further.
       }
-      window.location.assign(APP_URL);
+      openApp();
     } catch (e) {
       const code = errorCode(e);
       setError({ text: authMessage(code), signIn: code === "auth/email-already-in-use" });

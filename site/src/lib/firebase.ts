@@ -7,7 +7,7 @@
 import type { FirebaseApp } from "firebase/app";
 import type { Auth } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
-import { ownComputer, startTab } from "./browser-copies";
+import { forgetLock, ownComputer, startTab } from "./browser-copies";
 
 // Public web configuration (the same as the app's services/firebase.ts).
 // authDomain is wall-ette.com, so the Google popup runs on the site's own
@@ -52,3 +52,14 @@ export function firestore(): Promise<Firestore> {
 
 /** Where people go once signed in: the web app, beside this site. */
 export const APP_URL = "/app";
+
+/** Signed in: on to the web app, unlocked if it had locked itself. */
+export function openApp(): void {
+  try {
+    forgetLock(sessionStorage);
+    forgetLock(localStorage);
+  } catch {
+    // Storage is blocked, so no lock was kept.
+  }
+  window.location.assign(APP_URL);
+}

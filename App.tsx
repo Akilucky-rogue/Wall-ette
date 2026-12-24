@@ -31,6 +31,7 @@ import { onPhoneNoteTap } from './services/phoneNotifier';
 import { openAt } from './utils/screenSection';
 import { lockHeld, resumed } from './utils/externalFlow';
 import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
+import { keepLocked, wasLocked, watchIdle } from './services/webLock';
 import { watchPlan } from './services/plan';
 import { closeNewestPanel } from './utils/backStack';
 import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
@@ -182,7 +183,8 @@ function AppContent() {
   // what makes "biometric login" real — open app → fingerprint → in.
   // The test build (__QA_BUILD__) opens unlocked and never locks: it holds a
   // made-up account and is driven from a computer while it's tried out.
-  const [isLocked, setIsLocked] = useState(() => Capacitor.isNativePlatform() && !__QA_BUILD__);
+  // The web app opens locked only if it was (services/webLock.ts).
+  const [isLocked, setIsLocked] = useState(() => (IS_WEB ? wasLocked() : !__QA_BUILD__));
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(FIRST_SCREEN);
   // The screen before this one, for the entrance motion.
   const shownScreenRef = useRef<AppScreen>(FIRST_SCREEN);
@@ -400,39 +402,28 @@ function AppContent() {
     });
   }, [user]);
 
-  // Inactivity Lock Timer (throttled — mousemove fires continuously, so only
-  // reset the countdown at most once per second; audit Phase 6.2)
+  // Locked after 15 minutes without a touch (services/webLock.ts).
   useEffect(() => {
-    if (!user) return; // Don't lock if not logged in
-
-    let timer: ReturnType<typeof setTimeout>;
-    let lastReset = 0;
-    const resetTimer = () => {
-      const now = Date.now();
-      if (now - lastReset < 1000) return;
-      lastReset = now;
-      if (timer) clearTimeout(timer);
-      if (!isLocked) {
-        timer = setTimeout(() => {
-          setIsLocked(true);
-        }, 15 * 60 * 1000); // 15 minutes as per spec
-      }
-    };
-
-    window.addEventListener('mousemove', resetTimer);
-    window.addEventListener('click', resetTimer);
-    window.addEventListener('keypress', resetTimer);
-    window.addEventListener('touchstart', resetTimer);
-
-    resetTimer();
-
+    if (!user || isLocked) return;
+    const idle = watchIdle({
+      lock: () => setIsLocked(true),
+      // Another tab, left idle, may have locked this computer meanwhile.
+      inUse: () => { if (IS_WEB) keepLocked(false, user.uid); },
+      byClock: IS_WEB,
+    });
+    const inFront = () => { if (document.visibilityState === 'visible') idle.back(); };
+    const touches = ['mousemove', 'click', 'keypress', 'touchstart'];
+    touches.forEach(touch => window.addEventListener(touch, idle.touched));
+    document.addEventListener('visibilitychange', inFront);
     return () => {
-      clearTimeout(timer);
-      window.removeEventListener('mousemove', resetTimer);
-      window.removeEventListener('click', resetTimer);
-      window.removeEventListener('keypress', resetTimer);
-      window.removeEventListener('touchstart', resetTimer);
+      idle.stop();
+      touches.forEach(touch => window.removeEventListener(touch, idle.touched));
+      document.removeEventListener('visibilitychange', inFront);
     };
+  }, [isLocked, user]);
+  // On the web a refresh doesn't open it.
+  useEffect(() => {
+    if (IS_WEB && user) keepLocked(isLocked, user.uid);
   }, [isLocked, user]);
 
   const handleUnlock = () => {

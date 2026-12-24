@@ -96,6 +96,15 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
   The wait is per device and account (`utils/lockAfter.ts`, like biometric unlock); `App.tsx`
   checks the time away on return, since timers can sleep in the background. The test build
   also offers Never and starts there, its old behaviour.
+  On the web the 15-minute lock is kept (after 1.15.1, `services/webLock.ts`,
+  `scripts/check-web-lock.mjs`), so a refresh doesn't open it: `walletLocked_<uid>` goes in
+  `personal()` (below, Whose computer) as the app locks, for this tab, or on their own
+  computer for new tabs and the next start too. Unlocking, signing in (the website's goes
+  through `openApp`) and signing out remove it, and a tab in use undoes the lock of one left
+  idle. The 15 minutes go by the clock there, because timers wait while a computer sleeps.
+  On a computer that isn't theirs the tab keeps the time they run out, so a page the browser
+  dropped meanwhile (phones do) comes back locked. Opening the app again on their own
+  computer doesn't lock it by itself.
 
 ### 2.2 Theme engine (`utils/theme.ts`)
 - Every color in the app resolves through **CSS variables** set on `<html>`:

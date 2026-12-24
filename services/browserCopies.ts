@@ -46,6 +46,20 @@ export function removeCopies(storage: Store, uid?: string): void {
   } catch { /* storage unavailable */ }
 }
 
+// ── The 15-minute lock ───────────────────────────────────────────────────────
+
+/** The web app is locked (services/webLock.ts). One of the person's own keys, so it goes with them. */
+const LOCKED = 'walletLocked_';
+export const lockKey = (uid: string): string => LOCKED + uid;
+
+/** The locks kept here: one at most, as one person at a time is signed in. */
+export const locksIn = (storage: Store): string[] => copiesIn(storage).filter(key => key.startsWith(LOCKED));
+
+/** Takes the lock off, whoever put it on. */
+export function forgetLock(storage: Store): void {
+  for (const key of locksIn(storage)) storage.removeItem(key);
+}
+
 // ── A closed tab, opened again ───────────────────────────────────────────────
 
 /** When this tab last had one of our pages open (ms). */

@@ -7,7 +7,7 @@ import { AuthLayout } from "@/components/site/AuthLayout";
 import { AuthField, PasswordField } from "@/components/site/AuthFields";
 import { SignInButtons } from "@/components/site/SignInButtons";
 import { useAuth } from "@/hooks/use-auth";
-import { APP_URL, firebaseAuth } from "@/lib/firebase";
+import { APP_URL, firebaseAuth, openApp } from "@/lib/firebase";
 import { authMessage, errorCode } from "@/lib/auth-rules";
 import { continueWith, type Provider } from "@/lib/provider-sign-in";
 import { COMPANY } from "@/lib/site";
@@ -48,7 +48,7 @@ function SignIn() {
     setProviderPending(via);
     const outcome = await continueWith(via);
     if (outcome.status === "signed-in") {
-      window.location.assign(APP_URL);
+      openApp();
       return;
     }
     if (outcome.status === "second-factor") setResolver(outcome.resolver);
@@ -71,7 +71,7 @@ function SignIn() {
     const [auth, m] = await Promise.all([firebaseAuth(), import("firebase/auth")]);
     try {
       await m.signInWithEmailAndPassword(auth, parsed.data.email.toLowerCase(), parsed.data.password);
-      window.location.assign(APP_URL);
+      openApp();
     } catch (e) {
       if (errorCode(e) === "auth/multi-factor-auth-required") setResolver(m.getMultiFactorResolver(auth, e as Parameters<typeof m.getMultiFactorResolver>[1]));
       else setError(authMessage(errorCode(e)));
@@ -89,7 +89,7 @@ function SignIn() {
     try {
       if (!hint) throw Object.assign(new Error("No authenticator app"), { code: "auth/invalid-verification-code" });
       await resolver.resolveSignIn(m.TotpMultiFactorGenerator.assertionForSignIn(hint.uid, code.trim()));
-      window.location.assign(APP_URL);
+      openApp();
     } catch (e) {
       setError(authMessage(errorCode(e)));
       setCode("");

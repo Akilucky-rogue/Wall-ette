@@ -56,7 +56,7 @@ export function Newsletter({ source = "footer", className }: { source?: string; 
       </div>
       <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 size-4 accent-[var(--forest)]" />
-        <span>Email me Wall·ette’s monthly money tips. Unsubscribe anytime.</span>
+        <span>Email me Wall·ette’s monthly money tips once they start. Unsubscribe anytime.</span>
       </label>
       {state === "error" && <p className="mt-2 text-sm text-destructive" role="alert">{msg}</p>}
     </form>

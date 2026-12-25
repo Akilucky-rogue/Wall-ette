@@ -245,6 +245,7 @@ const ent = (plan, extra = {}) => ({
   eq('pricing: what the free month asks for is as easy to read as the rest of the card', [/<p className="[^"]*\bfont-semibold\b[^"]*">Card or bank details required for the 30 days\.<\/p>/.test(paid), /text-xs|opacity-/.test(/<p className="([^"]*)">Card or bank details/.exec(paid)?.[1] ?? 'text-xs')], [true, false]);
   const letters = [page('components', 'site', 'Newsletter.tsx'), page('components', 'site', 'Footer.tsx'), page('components', 'blog', 'BlogNewsletter.tsx')];
   eq('the monthly email: its form says the first one is still to come', letters.map(t => /still to come/.test(t)), [true, true, true]);
+  eq('…and so does the box to tick, which every form has', /Email me Wall·ette’s monthly money tips once they start\./.test(letters[0]), true);
   // "Get the Android app": closing it is as easy as getting it.
   const banner = readFileSync(join(root, 'components', 'app', 'AndroidInstallBanner.tsx'), 'utf8');
   const close = /onClick=\{dismiss\}\s*className="([^"]*)"/.exec(banner)?.[1] ?? '';

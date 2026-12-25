@@ -12,6 +12,7 @@ import { ProductProof } from "@/components/site/ProductProof";
 import { Doodle, IconBadge, Mark, Shape, ShapeStage } from "@/components/site/Decor";
 import { ZoomShot } from "@/components/site/ZoomShot";
 import { BANKS, COMPANY } from "@/lib/site";
+import { FREE_PLAN, PLANS } from "@/lib/plans";
 import { BANK_LOGOS } from "@/lib/bank-logos";
 import { inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,12 @@ const FAQ = [
   { q: "Does Wall·ette give financial advice?", a: "No. Wall·ette is a tracking tool that helps you read your own banking data. It isn't an investment adviser or research analyst, and it never tells you what to buy or sell." },
   { q: "Are there ads or AI reading my money?", a: "No ads, ever. No advertiser or AI service sees your transactions, and crash reports carry none of your money data." },
 ];
+
+/** The plans' prices, for search engines. */
+const OFFERS = [
+  { name: FREE_PLAN.name as string, rupees: 0 },
+  ...PLANS.flatMap((plan) => [{ name: `${plan.name}, monthly`, rupees: plan.monthly }, { name: `${plan.name}, yearly`, rupees: plan.yearly }]),
+].map(({ name, rupees }) => ({ "@type": "Offer", name, price: String(rupees), priceCurrency: "INR" }));
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -52,10 +59,7 @@ export const Route = createFileRoute("/")({
           name: "Wall·ette",
           applicationCategory: "FinanceApplication",
           operatingSystem: "Web",
-          offers: [
-            { "@type": "Offer", name: "Monthly", price: "49", priceCurrency: "INR" },
-            { "@type": "Offer", name: "Monthly", price: "99", priceCurrency: "INR" },
-          ],
+          offers: OFFERS,
         }),
       },
       {

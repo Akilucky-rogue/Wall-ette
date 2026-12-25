@@ -6,26 +6,28 @@ Wall·ette reads supported statement files on the user's device. Original statem
 
 ## Plans
 
-- Essential: ₹49/month or ₹449/year after the first 30 days at ₹0. Core tracking, 1 bank account and 12 months of history.
-- Plus: ₹99/month or ₹899/year after the first 30 days at ₹0. Unlimited bank accounts, full history, Money flow/Rewind, recurring tracking and priority support.
-- Paid plans haven't started: until they do, Wall·ette is free and no card is asked for. When they start, card or bank details will be required for the 30-day trial, the first charge will be on day 31 at the full chosen price, and there will be no permanent free plan.
-- Monthly/yearly switches mid-term apply immediately with the price difference charged. After a downgrade nothing is deleted; extra accounts and older history become read-only. Records are kept when a plan ends unless the user deletes them; export and deletion stay available.
+- Paid plans haven't started: until they do, every part of Wall·ette is free and no card is asked for. These are the plans when they start.
+- Free: ₹0, for ever, with no card. Statement imports for 1 bank account with the balance check, Cash, a monthly budget, Splitz, and the last 3 months in Pulse.
+- Essential: ₹49/month (₹69/month after paid plans' first year) or ₹699/year. 2 bank accounts, 2 cards and 2 wallets, 12 months, trends, Flow, recurring bills with reminders and the budget plan.
+- Plus: ₹79/month or ₹899/year. Every account, card and month, printable statements, investments and loans, profiles and a household, the tax pack for a CA, Rewind and priority replies.
+- New members get 30 days at ₹0 on either paid plan. Card or UPI/bank details are required to start it, and the first charge is on day 31 at the full price of the chosen plan and billing period.
+- Upgrade to Plus anytime, straight away, paying the difference; move down to Essential after the first year, from the next renewal. Monthly to yearly starts straight away at the full yearly price, with the unused part of the month added on; yearly to monthly starts when the paid year ends. A stopped subscription restarts as a paid month one: the free month is for new members only.
+- When a paid plan ends the member is on Free and nothing is deleted: what is beyond the plan stays readable. Export and deletion stay available.
 - Left to spend is an estimate from recorded entries for a stated period, not a live bank balance.
-- Upgrade to Plus anytime; downgrade to Essential only after the first year. A paused/stopped subscription restarts as a paid month one — the free month is for new memberships only.
-- Privacy, accuracy checks, no ads and data export/deletion are the same on both plans.
+- Privacy, accuracy checks, no ads and data export/deletion are the same on every plan.
 - Referrals (open with paid plans): after the friend’s first paid month, each person receives one month of their own current Essential or Plus plan; no extra trial month and no self-referrals.
-- Students (open with paid plans): verified students aged 18+ receive Essential until their verified course end date, with eligibility checks every 12 months and no card during approved access. Institution-issued email, single-use institution codes and assisted review are supported application routes; approval is not automatic.
+- Student access opens later, not with paid plans.
 - Gifts (open with paid plans): prepaid annual Essential or Plus; 5% off 1–4 gifts, 10% off 5–19 and 15% off 20+, before applicable taxes. Requests are not purchases until final price, payment and delivery are confirmed.
 
 ## Main pages
 
 - [Home](https://wall-ette.com/): Product overview and supported banks.
 - [Features](https://wall-ette.com/features): Statement imports, expense tracking, money flow and left-to-spend planning.
-- [Pricing](https://wall-ette.com/pricing): Essential and Plus prices, trial and comparison.
+- [Pricing](https://wall-ette.com/pricing): Free, Essential and Plus: prices, the free month and every feature plan by plan.
 - [Compare money apps](https://wall-ette.com/compare): Wall·ette plus two selected peers from 21 researched names; official sources for pricing, tracking methods, country support, storage and needs-based fit. Mint is historical and discontinued; unverified details are explicitly labelled. Research checked 26 November 2026. Prices are regional, in their original currencies, not converted estimates.
 - [Resources](https://wall-ette.com/resources): Free browser calculators, statement guides, glossaries and a CSV budget sheet.
 - [Blog](https://wall-ette.com/blog): Ten plain-language guides about statements, cash flow, budgeting and money tracking in India.
-- [Spread](https://wall-ette.com/spread): Referral codes, verified-student Essential access, institution partnerships and annual gift subscriptions.
+- [Spread](https://wall-ette.com/spread): Referral codes and annual gift subscriptions.
 - [Status](https://wall-ette.com/status): Team-published technical service reports and incident history.
 - [Roadmap](https://wall-ette.com/roadmap): Web is live; Android is coming soon; iPhone is planned.
 - [About](https://wall-ette.com/about): Company and product principles.

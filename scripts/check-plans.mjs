@@ -13,12 +13,14 @@
  *   - the same prices, trial and Spread terms as the website
  *     (site/src/lib/plans.ts, programs.ts) and the server
  *     (functions/src/plans.ts), share limits included
+ *   - the website's words: no old price, no page that speaks of two plans,
+ *     and each feature's tag names the plans that have it
  *   - codes: typed loosely, shown in groups of four
  *
  * Usage: node scripts/check-plans.mjs
  */
 import { build } from 'esbuild'; // installed with Vite
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -172,6 +174,32 @@ const ent = (plan, extra = {}) => ({
   eq('moving down opens after the same months', P.MOVE_DOWN_AFTER_MONTHS, P.SITE_RULES.downgradeAfterMonths);
   eq('referral reward', P.REFERRAL_REWARD_MONTHS, P.SITE_REFERRAL.freeMonths);
   eq('student age and recheck', [P.STUDENT_MIN_AGE, P.STUDENT_RECHECK_MONTHS], [P.SITE_STUDENT.minimumAge, P.SITE_STUDENT.verificationIntervalMonths]);
+}
+
+// ── The website's words ──
+{
+  // Every page and part, and llms.txt; not the tests, nor the other apps' own prices.
+  const src = join(root, 'site', 'src');
+  const pages = readdirSync(src, { recursive: true }).map(String)
+    .filter(f => /\.tsx?$/.test(f) && !/\.test\.tsx?$|comparison-catalog\.ts$|routeTree\.gen\.ts$/.test(f))
+    .map(f => ({ file: f, text: readFileSync(join(src, f), 'utf8') }));
+  const llms = readFileSync(join(root, 'site', 'public', 'llms.txt'), 'utf8');
+  const where = re => [...pages, { file: 'llms.txt', text: llms }]
+    .flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (re.test(line) ? [`${file}:${i + 1}`] : [])));
+  eq('no page speaks of two plans', where(/\bboth plans\b/i), []);
+  eq('no old price (₹449, ₹99)', where(/₹449\b|₹99\b/), []);
+  eq('no price typed into the pages\' data for search engines', where(/price: "\d/), []);
+  eq('no page denies the Free plan', where(/no permanent free plan/i), []);
+  eq('llms.txt has each plan at its prices', Object.entries(P.PRICES).filter(([, p]) => !new RegExp(`₹${p.monthly}/month.*₹${p.yearly}/year`).test(llms)).map(([plan]) => plan), []);
+
+  const features = pages.find(p => p.file === join('routes', 'features', 'index.tsx'))?.text ?? '';
+  const with_ = { free: 'Every plan', essential: 'Essential and Plus', plus: 'Plus' };
+  const tag = title => (new RegExp(`title: "${title}"[^}]*plan: "([^"]+)"`).exec(features) ?? [])[1] ?? null;
+  eq('features page: recurring bills', tag('Recurring bills'), with_[P.FEATURE_PLAN.recurring]);
+  eq('features page: more than one account', tag('Multiple accounts'), with_.essential);
+  eq('features page: what every plan has', ['Own-account transfers', 'Notes on entries', 'Export anytime', 'Split: share costs with friends'].map(tag), Array(4).fill(with_.free));
+  const chip = title => (new RegExp(`${title} <span [^>]*>([^<]+)</span>`).exec(features) ?? [])[1] ?? null;
+  eq('features page: Flow and Rewind', [chip('03 · Money flow'), chip('Step back with Rewind')], [with_[P.FEATURE_PLAN.flow], with_[P.FEATURE_PLAN.rewind]]);
 }
 
 // ── …and the server's copy ──

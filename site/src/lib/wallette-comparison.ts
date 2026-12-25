@@ -11,7 +11,7 @@ export const WALLETTE_COMPARISON: ComparisonApp = {
   countries: "Built for India and INR; not positioned as a global bank-sync service.",
   india: "IDFC FIRST, HDFC, SBI, Kotak, Union Bank and Saraswat statement formats. Support varies by PDF / Excel format.",
   tracking: "Import supported PDF / Excel statements, review transactions and categorisation. No Account Aggregator connection or SMS access claimed.",
-  storage: "Statement extraction stays on-device; saved transactions sync to a private account. This is not local-only storage. Export and deletion on both plans.",
+  storage: "Statement extraction stays on-device; saved transactions sync to a private account. This is not local-only storage. Export and deletion on every plan.",
   platforms: "Web available; Android coming soon, iPhone planned. Future mobile features are not counted as available.",
   price: `Free: ₹0, for ever. ${PLANS.map(plan => `${plan.name}: ${inr(plan.monthly)}/month or ${inr(plan.yearly)}/year`).join(". ")}`,
   trial: "Everything open while paid plans are set up. Then a permanent Free plan (one bank account, the last 3 months), and 30 days at ₹0 on Essential or Plus for new memberships, with card / bank details required.",

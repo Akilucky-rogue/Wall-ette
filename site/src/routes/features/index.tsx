@@ -137,8 +137,8 @@ function ExpensesChapter() {
           <p className="text-eyebrow">02 · Expense tracker</p>
           <h2 className="text-section mt-4">Find one payment. Understand the whole <Mark>pattern</Mark>.</h2>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">Vault keeps every recorded entry searchable. Pulse turns those entries into a category-by-category view, with the numbers behind every chart.</p>
-          <Points items={["Search by payee, category or note; filter, edit and export.", "Review category suggestions instead of trusting a merchant name blindly.", "Keep recurring bills and subscriptions visible with Plus."]} />
-          <div className="mt-8 flex flex-wrap gap-2 text-sm font-semibold"><span className="rounded-full bg-accent px-3 py-1.5 text-forest">Vault · both plans</span><span className="rounded-full bg-accent px-3 py-1.5 text-forest">Pulse · both plans</span><span className="rounded-full bg-sand px-3 py-1.5">Recurring · Plus</span></div>
+          <Points items={["Search by payee, category or note; filter, edit and export.", "Review category suggestions instead of trusting a merchant name blindly.", "Keep recurring bills and subscriptions visible with Essential or Plus."]} />
+          <div className="mt-8 flex flex-wrap gap-2 text-sm font-semibold"><span className="rounded-full bg-accent px-3 py-1.5 text-forest">Vault · every plan</span><span className="rounded-full bg-accent px-3 py-1.5 text-forest">Pulse · every plan</span><span className="rounded-full bg-sand px-3 py-1.5">Recurring · Essential and Plus</span></div>
         </Reveal>
       </div>
     </section>
@@ -154,7 +154,7 @@ function FlowChapter() {
       <div className="container-site">
         <div className="grid items-center gap-14 lg:grid-cols-[1fr_.9fr]">
           <Reveal>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-on-forest/70">03 · Money flow <span className="ml-2 rounded-full bg-on-forest/10 px-2 py-1 normal-case tracking-normal text-on-forest">Plus</span></p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-on-forest/70">03 · Money flow <span className="ml-2 rounded-full bg-on-forest/10 px-2 py-1 normal-case tracking-normal text-on-forest">Essential and Plus</span></p>
             <h2 className="text-section mt-4">Not every debit is spending. See what actually happened.</h2>
             <p className="mt-5 max-w-xl text-lg text-on-forest/80">Flow separates what came in, what was consumed and what you moved. Rewind then places the month in your longer recorded history.</p>
             <Points inverse items={["Mark own-account and investment payees so movement is not mistaken for shopping.", "Family payments remain real outflows; you choose what they represent.", "Compare months only after filling missing statement periods."]} />
@@ -162,7 +162,7 @@ function FlowChapter() {
           <Reveal delay={100} direction="right" className="relative"><ShapeStage kind="leaf" tone="--forest-deep"><PhoneShot src={flow.url} alt="Flow screen showing sample income, spending and money moved" /></ShapeStage><StickerRow><Sticker inline className="text-foreground" tilt={-4}><span className="text-xs text-muted-foreground">Moved to savings</span><span className="money block font-semibold">₹15,000 · not spent</span></Sticker></StickerRow></Reveal>
         </div>
         <Reveal className="mt-16 grid items-center gap-6 border-t border-on-forest/20 pt-10 md:grid-cols-[1fr_auto]">
-          <div><p className="font-display text-2xl font-bold">Step back with Rewind</p><p className="mt-2 max-w-2xl text-on-forest/75">A wider view of your recorded history, yearly records and streaks—always grounded in the statements you have actually imported.</p></div>
+          <div><p className="font-display text-2xl font-bold">Step back with Rewind <span className="ml-1 rounded-full bg-on-forest/10 px-2 py-1 align-middle font-sans text-xs font-semibold">Plus</span></p><p className="mt-2 max-w-2xl text-on-forest/75">A wider view of your recorded history, yearly records and streaks—always grounded in the statements you have actually imported.</p></div>
           <img src={rewind.url} alt="Rewind yearly money history with sample data" loading="lazy" width={640} height={1138} className="h-44 w-full rounded-[2.5rem_1rem_2.5rem_1rem] object-cover object-top md:w-80 md:-rotate-2" />
         </Reveal>
       </div>
@@ -217,19 +217,19 @@ function MonthStrip() {
   );
 }
 const EXTRAS = [
-  { icon: Repeat, title: "Recurring bills", body: "Subscriptions and EMIs kept in view.", plan: "Plus" },
-  { icon: ArrowLeftRight, title: "Own-account transfers", body: "Moving money isn’t counted as spending.", plan: "Both" },
-  { icon: StickyNote, title: "Notes on entries", body: "Remember why a payment happened.", plan: "Both" },
-  { icon: Download, title: "Export anytime", body: "Your records leave with you.", plan: "Both" },
-  { icon: Landmark, title: "Multiple accounts", body: "Every bank account in one picture.", plan: "Plus" },
-  { icon: Users, title: "Split: share costs with friends", body: "Trips, flats and dinners: who owes whom, settled in cash or by UPI.", plan: "Both" },
+  { icon: Repeat, title: "Recurring bills", body: "Subscriptions and EMIs kept in view.", plan: "Essential and Plus" },
+  { icon: ArrowLeftRight, title: "Own-account transfers", body: "Moving money isn’t counted as spending.", plan: "Every plan" },
+  { icon: StickyNote, title: "Notes on entries", body: "Remember why a payment happened.", plan: "Every plan" },
+  { icon: Download, title: "Export anytime", body: "Your records leave with you.", plan: "Every plan" },
+  { icon: Landmark, title: "Multiple accounts", body: "Two bank accounts on Essential, every one on Plus.", plan: "Essential and Plus" },
+  { icon: Users, title: "Split: share costs with friends", body: "Trips, flats and dinners: who owes whom, settled in cash or by UPI.", plan: "Every plan" },
 ];
 function Extras() {
   return (
     <section className="container-site py-20 sm:py-24">
       <Reveal><p className="text-eyebrow">Also built in</p><h2 className="text-section mt-3">The small things that keep it <Mark>tidy</Mark>.</h2></Reveal>
       <div className="mt-10 grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-        {EXTRAS.map((e, i) => <Reveal key={e.title} delay={i * 50} className="flex gap-4 py-2"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-forest" style={{ rotate: `${i % 2 ? 5 : -5}deg` }}><e.icon className="size-5" aria-hidden /></span><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-semibold">{e.title}<span className={e.plan === "Plus" ? "rounded-full bg-sand px-2 py-0.5 text-xs" : "rounded-full bg-accent px-2 py-0.5 text-xs text-forest"}>{e.plan === "Plus" ? "Plus" : "Both plans"}</span></p><p className="mt-1 text-sm text-muted-foreground">{e.body}</p></div></Reveal>)}
+        {EXTRAS.map((e, i) => <Reveal key={e.title} delay={i * 50} className="flex gap-4 py-2"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-forest" style={{ rotate: `${i % 2 ? 5 : -5}deg` }}><e.icon className="size-5" aria-hidden /></span><div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-semibold">{e.title}<span className={e.plan === "Every plan" ? "rounded-full bg-accent px-2 py-0.5 text-xs text-forest" : "rounded-full bg-sand px-2 py-0.5 text-xs"}>{e.plan}</span></p><p className="mt-1 text-sm text-muted-foreground">{e.body}</p></div></Reveal>)}
       </div>
       <Reveal className="mt-12 grid gap-4 rounded-3xl bg-accent p-6 text-sm sm:grid-cols-3 sm:p-8">
         <p className="flex items-start gap-3"><Lock className="mt-0.5 size-5 shrink-0 text-forest" /> Statements are processed on your device; no bank login needed.</p>
@@ -278,8 +278,8 @@ function FeaturesPage() {
 
       <section className="edge edge-scallop relative z-[3] bg-card py-16">
         <Reveal className="container-site grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
-          <div><p className="text-eyebrow">Same care on every plan</p><h2 className="text-section mt-3">Accuracy and privacy are not upgrades.</h2><p className="mt-4 max-w-3xl text-muted-foreground">Both plans include statement checks, editable categories, no ads, data export and deletion. Essential covers the core month; Plus adds unlimited accounts, full history, Flow, Rewind and recurring tracking.</p></div>
-          <Button asChild variant="soft" size="xl"><Link to="/pricing">Compare Essential and Plus</Link></Button>
+          <div><p className="text-eyebrow">Same care on every plan</p><h2 className="text-section mt-3">Accuracy and privacy are not upgrades.</h2><p className="mt-4 max-w-3xl text-muted-foreground">Every plan has the statement checks, editable categories, no ads, data export and deletion. Free covers one bank account and the last 3 months in Pulse. Essential adds a second bank account, cards, 12 months, Flow and recurring bills; Plus adds every account and month, the statements, investments and Rewind.</p></div>
+          <Button asChild variant="soft" size="xl"><Link to="/pricing">Compare the plans</Link></Button>
         </Reveal>
       </section>
 

@@ -176,7 +176,9 @@ const list = [
   const soon = plan({ expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() });
   allowed = 'prompt'; globalThis.__phone.says = 'granted';
   const on = await N.startPlanReminder(soon);
-  eq('phone: starting a free month asks, plans the reminder and says its day', [asked, titles().length, Math.round((new Date(soon.expiresAt) - on) / 86_400_000)], [1, 1, 6]);
+  // Counted in days of the calendar: the reminder is for 10:00, whatever the hour the free month began.
+  const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  eq('phone: starting a free month asks, plans the reminder and says its day', [asked, titles().length, Math.round((midnight(new Date(soon.expiresAt)) - midnight(on)) / 86_400_000)], [1, 1, 6]);
   await N.clearPhoneNotes();
   allowed = 'prompt'; globalThis.__phone.says = 'denied';
   eq('phone: …refused, nothing is planned or promised', [await N.startPlanReminder(soon), titles()], [null, []]);

@@ -21,6 +21,7 @@ import { log } from '../../utils/log';
 import PlanLock from '../account/PlanLock';
 import { usePlan } from '../../services/plan';
 import { opens } from '../../services/planRules';
+import { useNotices } from '../../services/notices';
 import { openPlans } from '../../services/planSheet';
 import {
   FamilySettingsSheet, InviteFamilySheet, JoinFamilySheet, longMonth, monthsBack, shareTitle, StartFamilySheet,
@@ -52,6 +53,8 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
   // Starting a household and its budgets are Plus's; joining one, and a
   // household started before, stay open on every plan.
   const householdOpen = opens(usePlan().access, 'household');
+  // A child's account (under 18) is only in a family its parent or guardian is in; the server checks it.
+  const { child } = useNotices();
   const budgets = () => (householdOpen ? setSheet('budgets') : openPlans('household'));
 
   return (
@@ -85,7 +88,9 @@ const FamilyPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
             <p className="text-[14px] text-muted-taupe mt-1.5 max-w-[320px] mx-auto">
               What the family spent, earned and kept this month, by person and by category. Each of you chooses what to share; nobody sees a wallet.
             </p>
-            {householdOpen ? (
+            {child ? (
+              <p className="mt-5 text-[14px] font-semibold text-premium-charcoal max-w-[320px] mx-auto">Your parent or guardian can send you a link to their family.</p>
+            ) : householdOpen ? (
               <button onClick={() => { tick(); setSheet('start'); }} className="mt-5 w-full bg-sage text-white py-3 rounded-2xl font-semibold shadow-soft active:scale-[0.98] transition-all">
                 Start a family
               </button>

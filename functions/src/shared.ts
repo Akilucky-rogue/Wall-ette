@@ -82,7 +82,7 @@ export interface ShareInviteDoc {
 
 export type ShareRefusal =
   | 'malformed' | 'not-found' | 'revoked' | 'expired' | 'gone' | 'own' | 'taken' | 'no-name'
-  | 'no-label' | 'limit' | 'bad-level' | 'bad-period' | 'bad-until' | 'bad-accounts' | 'bad-profile';
+  | 'no-label' | 'limit' | 'bad-level' | 'bad-period' | 'bad-until' | 'bad-accounts' | 'bad-profile' | 'child';
 
 /** What the app shows when a share can't be made, changed or opened. */
 export const SHARE_REFUSALS: Record<ShareRefusal, string> = {
@@ -101,6 +101,7 @@ export const SHARE_REFUSALS: Record<ShareRefusal, string> = {
   'bad-until': 'Choose a day after today, within two years, or no end date.',
   'bad-accounts': 'Choose at least one account, or all of them.',
   'bad-profile': "That wallet isn't one you manage.",
+  child: "A child's account can't show its entries to anyone through Shared.",
 };
 
 export const cleanLevel = (raw: unknown): Level | null =>

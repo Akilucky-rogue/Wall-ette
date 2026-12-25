@@ -11,6 +11,7 @@ import type { Share } from '../../services/shareStore';
 import PlanLock from '../account/PlanLock';
 import { usePlan } from '../../services/plan';
 import { atLeast, limitsOf } from '../../services/planRules';
+import { useNotices } from '../../services/notices';
 import { onPendingShare, pendingShare } from '../../services/shareInvites';
 import { tick } from '../../utils/haptics';
 import {
@@ -41,6 +42,8 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
   // Three people on Free and Essential, ten with Plus (services/planRules.ts);
   // the server checks it too (functions/src/index.ts shareCreate).
   const { access } = usePlan();
+  // A child's account (under 18) shows its entries to nobody here; the server refuses it too.
+  const { child } = useNotices();
   const most = limitsOf(access).shares;
   const full = owned.length >= most;
   const more = full && !atLeast(access, 'plus');
@@ -154,21 +157,25 @@ const SharedPage: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onN
                 <IconChip icon="share_reviews" tint="bg-sage-light text-sage" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[14px] font-semibold text-premium-charcoal">
-                    {owned.length ? 'Share with someone else' : 'Share with your CA, an adviser or family'}
+                    {child ? "A child's account can't show its entries" : owned.length ? 'Share with someone else' : 'Share with your CA, an adviser or family'}
                   </p>
                   <p className="text-[13px] text-muted-taupe mt-0.5">
-                    {full
+                    {child
+                      ? 'Your parent or guardian can see your money in your family, if you choose to show it there.'
+                      : full
                       ? `You share with ${most} people, the most ${more ? 'on your plan' : 'there can be'}. Stop one to add someone else.`
                       : `They see what you choose: balances, a monthly summary or every entry, for the accounts and months you pick, until you stop it. Up to ${most} people.`}
                   </p>
-                  <button
-                    onClick={() => { tick(); setSheet({ kind: 'new' }); }}
-                    disabled={full}
-                    className="mt-3 px-3.5 py-2 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft disabled:opacity-50"
-                  >
-                    Share with someone
-                  </button>
-                  {more && <PlanLock reason="shares" compact className="mt-3" />}
+                  {!child && (
+                    <button
+                      onClick={() => { tick(); setSheet({ kind: 'new' }); }}
+                      disabled={full}
+                      className="mt-3 px-3.5 py-2 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft disabled:opacity-50"
+                    >
+                      Share with someone
+                    </button>
+                  )}
+                  {more && !child && <PlanLock reason="shares" compact className="mt-3" />}
                 </div>
               </Card>
             </div>

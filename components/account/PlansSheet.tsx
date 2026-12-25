@@ -56,12 +56,13 @@ const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Andro
  * line under it say exactly what a change does (planRules.ts changeOf): up
  * now, down at the renewal. A plan billed by the other store is changed
  * there. On iPhone the terms Apple asks for are spelled out, with the Terms
- * of Use and the privacy policy.
+ * of Use and the privacy policy. A child's account sees the plans and buys
+ * nothing.
  */
 const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const uid = useAuth().user?.uid ?? null;
   const { entitlement, preview, live, access } = usePlan();
-  const { startsOn } = useNotices();
+  const { startsOn, child } = useNotices();
   const store = billingStore();
   const native = store !== null;
   const storeName = STORE_NAME[store ?? 'play'];
@@ -86,13 +87,13 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   }, []);
 
   useEffect(() => {
-    if (!native || preview || soon) return;
+    if (!native || preview || soon || child) return;
     let gone = false;
     loadOffers()
       .then(found => { if (!gone) { setOffers(found); setStatus(found.length ? { kind: 'ready' } : { kind: 'error', text: `${StoreName} has no Wall·ette plans for this phone yet.` }); } })
       .catch(() => { if (!gone) setStatus({ kind: 'error', text: `Couldn't load prices from ${storeName}. Check your connection and try again.` }); });
     return () => { gone = true; };
-  }, [native, preview, soon, storeName, StoreName]);
+  }, [native, preview, soon, child, storeName, StoreName]);
 
   const offer = offers.find(o => o.plan === choice && o.cycle === cycle);
   const offerOf = (p: PlanId, c: Cycle) => offers.find(o => o.plan === p && o.cycle === c);
@@ -107,12 +108,15 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.${later ? ` ${later}` : ''}`;
   };
   const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }), [current, choice, cycle]);
-  const trial = offer?.trial ?? '';
+  // A test build's preview buys nothing, so it shows the free month every new member gets.
+  const trial = offer?.trial ?? (preview ? (store === 'apple' ? '1 month' : `${TRIAL_DAYS} days`) : '');
   const busy = status.kind === 'buying' || status.kind === 'restoring';
 
   const apple = store === 'apple';
-  const terms = (): string => {
+  const terms = (): string | null => {
     const p = `${price(choice)} ${per(cycle)}`;
+    // Whether the first charge is now or in a month is the store's to say.
+    if (change.kind === 'start' && !offer && !preview && !otherStore) return null;
     if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
       case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay() });
@@ -270,6 +274,10 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
               ? `Paid plans start on ${longDay(startsOn)}. Until then everything is free.`
               : "Paid plans open soon. Until then everything is free, and we'll tell you before anything changes."}
           </p>
+        ) : child ? (
+          <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
+            A plan can't be bought from a child's account. Everything in Free stays open, and nothing you've added is deleted.
+          </p>
         ) : status.kind === 'web' ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
             Choose a plan in the Wall·ette app on Android or iPhone. Paying here on the web opens soon; your plan works everywhere you sign in once chosen.
@@ -291,15 +299,17 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         {status.kind === 'done' && <p role="status" className="mt-3 text-[13px] text-sage font-semibold text-center">{status.text}</p>}
         {status.kind === 'error' && <p role="alert" className="mt-3 text-[13px] text-rose bg-rose-light/40 rounded-2xl p-3 leading-relaxed">{status.text}</p>}
 
-        {native && !preview && !soon && (
+        {native && !preview && !soon && !child && (
           <button onClick={() => { void restorePurchases(); }} disabled={busy} className="mt-3 w-full text-[13px] font-semibold text-sage py-2 disabled:opacity-50">
             {status.kind === 'restoring' ? `Checking ${storeName}…` : 'Restore purchases'}
           </button>
         )}
-        <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
-          New members get {apple ? '1 month' : `${TRIAL_DAYS} days`} at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
-        </p>
-        {apple && !soon && (
+        {!child && (
+          <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
+            New members get {apple ? '1 month' : `${TRIAL_DAYS} days`} at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
+          </p>
+        )}
+        {apple && !soon && !child && (
           <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
             Payment is charged to your Apple Account when you confirm. A plan renews automatically at the same price and period unless you cancel it at least 24 hours before the period ends.
           </p>

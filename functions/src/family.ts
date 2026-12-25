@@ -59,7 +59,7 @@ export interface FamilyInviteDoc {
 }
 
 export type FamilyRefusal =
-  | 'malformed' | 'not-found' | 'revoked' | 'expired' | 'gone' | 'full' | 'other-family' | 'no-name' | 'bad-share';
+  | 'malformed' | 'not-found' | 'revoked' | 'expired' | 'gone' | 'full' | 'other-family' | 'no-name' | 'bad-share' | 'child';
 
 /** What the app shows when a family link can't be used. */
 export const FAMILY_REFUSALS: Record<FamilyRefusal, string> = {
@@ -72,6 +72,7 @@ export const FAMILY_REFUSALS: Record<FamilyRefusal, string> = {
   'other-family': "You're in another family. Leave it first (Family → Settings), then open this link again.",
   'no-name': 'Add your name to join.',
   'bad-share': 'Choose what you share with the family.',
+  child: "A child's account can only be in a family its parent or guardian is in.",
 };
 
 export const cleanShare = (raw: unknown): Share | null =>

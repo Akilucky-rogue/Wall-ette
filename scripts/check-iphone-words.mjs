@@ -16,6 +16,8 @@
  *   - the notice names the day, what stays free, what changes, the prices
  *     and how to take a copy of the records; new terms can be put off, and
  *     are accepted by a parent or guardian on a child's account
+ *   - a child's account is offered nothing to buy, nobody to share its money
+ *     with, and no family of its own to start
  *
  * Not drawn here: a plan billed by Google Play. Its member is told so on an
  * iPhone too, because that's where they cancel it.
@@ -39,6 +41,9 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   import ExportReports from ${at('components', 'data', 'ExportReports.tsx')};
   import YourPlan from ${at('components', 'account', 'YourPlan.tsx')};
   import PlansSheet from ${at('components', 'account', 'PlansSheet.tsx')};
+  import SharedPage from ${at('components', 'shared', 'SharedPage.tsx')};
+  import FamilyPage from ${at('components', 'family', 'FamilyPage.tsx')};
+  import PlanLock from ${at('components', 'account', 'PlanLock.tsx')};
   import { NewTermsSheet, PlansNoticeSheet } from ${at('components', 'account', 'NoticeSheets.tsx')};
   const go = () => {};
   const read = el => renderToStaticMarkup(el).replace(/<span[^>]*material-symbols-outlined[^>]*>[^<]*<\\/span>/g, ' ').replace(/<[^>]+>/g, ' ')
@@ -49,6 +54,9 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const plans = () => read(<PlansSheet reason={null} />);
   export const notice = () => read(<PlansNoticeSheet onNavigate={go} />);
   export const terms = () => read(<NewTermsSheet />);
+  export const shared = () => read(<SharedPage onNavigate={go} />);
+  export const family = () => read(<FamilyPage onNavigate={go} />);
+  export const lock = () => read(<PlanLock reason="trends" />);
   // What each group of choices has picked: the words of its checked radio.
   export const picked = reason => [...renderToStaticMarkup(<PlansSheet reason={reason} />).matchAll(/<button role="radio" aria-checked="true"[^>]*>(.*?)<\\/button>/gs)]
     .map(m => m[1].replace(/<ul.*$/s, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim());
@@ -65,13 +73,21 @@ const stubs = {
   notices: 'exports.useNotices = () => globalThis.__notices; exports.askTerms = () => false; exports.acceptTerms = exports.closeNotice = exports.showPlansNotice = () => {};',
   wallet: `exports.useWallet = () => new Proxy({ transactions: [], ledger: [], storedTransactions: [], accounts: {}, currency: 'INR', shownCurrency: 'INR' }, {
     get: (t, name) => (name in t ? t[name] : typeof name === 'string' && /^(open|un|savings|daily)/.test(name) ? 0 : () => '') });`,
+  shared: 'exports.useShared = () => ({ owned: [], seen: [], loaded: true, error: null, questions: {}, setViewing() {} }); exports.isLive = () => true;',
+  profiles: 'exports.useProfiles = () => ({ profiles: [], active: null });',
+  family: 'exports.useFamily = () => ({ family: null, members: {}, me: null, loaded: true, ready: true, isOwner: false, error: null });',
   // Drawing to text reads a store once; nothing subscribes.
   react: "module.exports = { ...require('react'), useSyncExternalStore: (_subscribe, get) => get() };",
+  signIn: 'exports.onAuthStateChanged = () => () => {};',
+  // The bar at the top of Home, with the bell: not what's read here.
+  bar: 'module.exports = () => null;',
   anything,
 };
 const stand = [
-  [/^react$/, 'react'], [/^@capacitor\/core$/, 'capacitor'], [/^react-dom$/, 'portal'], [/\/AuthContext$/, 'auth'], [/\/WalletContext$/, 'wallet'], [/\/services\/plan$/, 'plan'], [/\/services\/notices$/, 'notices'],
-  [/^(@capacitor|@capgo|@capawesome|@capacitor-firebase|firebase)\//, 'anything'], [/\/services\/firebase$|^\.\/firebase$/, 'anything'],
+  [/^react$/, 'react'], [/^@capacitor\/core$/, 'capacitor'], [/^react-dom$/, 'portal'], [/\/AuthContext$/, 'auth'], [/\/WalletContext$/, 'wallet'],
+  [/\/SharedContext$/, 'shared'], [/\/ProfilesContext$/, 'profiles'], [/\/FamilyContext$/, 'family'], [/\/home\/HomeBar$/, 'bar'],
+  [/\/services\/plan$/, 'plan'], [/\/services\/notices$/, 'notices'],
+  [/^firebase\/auth$/, 'signIn'], [/^(@capacitor|@capgo|@capawesome|@capacitor-firebase|firebase)\//, 'anything'], [/\/services\/firebase$|^\.\/firebase$/, 'anything'],
 ];
 await build({
   entryPoints: [join(tmp, 'entry.tsx')], outfile: join(tmp, 'screens.mjs'), bundle: true, platform: 'node', format: 'esm', logLevel: 'error', jsx: 'automatic',
@@ -116,9 +132,17 @@ async function screens(platform) {
   const before = { ...told, ...asked, 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
   on(true);
   const drawn = { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
+  const grown = { shared: s.shared(), lock: s.lock() };
+  say({ child: true });
+  const child = { 'Plans': s.plans(), 'Membership': s.membership(), 'Shared': s.shared(), 'A lock': s.lock() };
+  on(false);
+  Object.assign(child, { 'Family': s.family() });
+  say({});
+  Object.assign(grown, { family: s.family() });
+  on(true);
   const picked = s.picked(null), pickedForNetWorth = s.picked('net-worth');
   globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: 'yearly', source: platform === 'ios' ? 'apple' : 'play', state: 'active', expiresAt: null, trial: false, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null) }).map(([k, value]) => [k, { value }])));
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null), grown, child }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -136,6 +160,10 @@ ok('iPhone: a month at ₹0', /New members get 1 month at ₹0/.test(ios.Plans) 
 // The terms themselves are planRules.ts startTerms (scripts/check-plans.mjs).
 const sheet = readFileSync(join(root, 'components', 'account', 'PlansSheet.tsx'), 'utf8');
 ok("the buy button and its terms say the store's own free time", /Start \$\{trial\} at ₹0/.test(sheet) && /startTerms\(\{[^}]*\btrial\b/.test(sheet) && !/\$\{trialDays\} days/.test(sheet), near(sheet, /\$\{trialDays\} days/));
+
+for (const [name, s] of [['iPhone', ios], ['Android', android]]) {
+  ok(`${name}: until the store has answered, nothing is said about when they'd be charged`, /Loading prices from/.test(s.Plans) && !/charged now|First charge/.test(s.Plans), near(s.Plans, /charged now|First charge/));
+}
 
 // ── How the plans sheet opens ──
 for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
@@ -167,6 +195,14 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
 }
 ok('iPhone: the first month at ₹0', /The first month on either is ₹0/.test(ios['The notice']), near(ios['The notice'], /₹0/));
 ok('Android: the first 30 days at ₹0', /The first 30 days on either are ₹0/.test(android['The notice']), near(android['The notice'], /₹0/));
+
+// ── A child's account ──
+for (const [name, { grown, child }] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  ok(`${name}: a child sees the plans, and can't buy one`, /A plan can't be bought from a child's account/.test(child.Plans) && !/Restore purchases|Choose Essential|Loading prices|Start 30 days/.test(child.Plans), child.Plans.slice(-420));
+  ok(`${name}: …nor is asked to, in Membership or at a lock`, !/See Essential and Plus|Invite a friend/.test(child.Membership) && !/See Essential/.test(child['A lock']) && /See Essential/.test(grown.lock), near(child.Membership, /See Essential|Invite a friend/) ?? child['A lock']);
+  ok(`${name}: a child can't show their money through Shared, and still sees what's shared with them`, /A child's account can't show its entries/.test(child.Shared) && !/Share with someone/.test(child.Shared) && /Shared with you/.test(child.Shared) && /Share with someone/.test(grown.shared), child.Shared.slice(-300));
+  ok(`${name}: nor start a family; their parent or guardian sends a link`, /parent or guardian can send you a link/.test(child.Family) && !/Start a family/.test(child.Family) && /Start a family/.test(grown.family), child.Family.slice(0, 500));
+}
 
 // ── Export says what happens on this device ──
 for (const [name, text] of [['iPhone', ios.Export], ['Android', android.Export]]) ok(`${name}: Export opens the share sheet`, /The share sheet opens, so you can pick where a file goes\./.test(text), near(text, /share sheet/));

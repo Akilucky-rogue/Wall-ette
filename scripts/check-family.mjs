@@ -129,7 +129,7 @@ eq('who sent it has left', F.familyPeek(family(['b']), { b: members.b }, invite,
 // Every refusal has words for the app.
 eq('every refusal says something', Object.values(F.FAMILY_REFUSALS).every(t => typeof t === 'string' && t.length > 10), true);
 eq('a refusal for each reason', Object.keys(F.FAMILY_REFUSALS).sort(),
-  ['bad-share', 'expired', 'full', 'gone', 'malformed', 'no-name', 'not-found', 'other-family', 'revoked']);
+  ['bad-share', 'child', 'expired', 'full', 'gone', 'malformed', 'no-name', 'not-found', 'other-family', 'revoked']);
 
 console.log(failures ? `\n${failures} of ${checks} family server checks failed` : `\nAll ${checks} family server checks passed`);
 process.exit(failures ? 1 : 0);

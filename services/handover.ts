@@ -13,7 +13,7 @@
  *
  * A child's (under 18) wallet: once config/app.childAccounts is on, the
  * person making the link says whether it's for someone under 18 and, if so,
- * that they are 18 or over and the child's parent or legal guardian and
+ * that they are 18 or over and the child's parent or lawful guardian and
  * agree; the server records that consent with the link (functions/src/
  * handover.ts). It's the only way a child's account starts.
  */

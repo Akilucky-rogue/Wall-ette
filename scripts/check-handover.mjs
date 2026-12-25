@@ -22,12 +22,15 @@
  *     tidied; a taken child's link outlives its maker's account (the
  *     consent record), nothing else does; what a link says includes
  *     whether a parent agreed for the person taking it
+ *   - "parent or lawful guardian", as India's Digital Personal Data
+ *     Protection Act says it, in the app, the server's words and the website;
+ *     and the policies say what a child's account can't do
  *
  * Usage (after `npm ci`): node scripts/check-handover.mjs
  * Exits with code 1 if any check fails.
  */
 import { build } from 'esbuild'; // installed with Vite
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -101,6 +104,14 @@ eq('sent again: a week or more left, untaken, not stopped', [H.reusableHandover(
 eq('tidied before a child\'s: the adult\'s untaken link', H.spentHandovers([adult, kid, { ...adult, code: 'T', usedBy: 'x' }], true, NOW).map(l => l.code), ['A']);
 eq('tidied before an adult\'s: the child\'s, and stopped or expired ones', H.spentHandovers([adult, kid, { ...adult, code: 'R', revoked: true }, { ...adult, code: 'E', expiresAt: '2026-12-01T00:00:00Z' }], false, NOW).map(l => l.code), ['K', 'R', 'E']);
 eq('kept when its maker leaves: a taken child\'s only', [kid, { ...kid, usedBy: 'riyaNew' }, { ...adult, usedBy: 'riyaNew' }, adult].map(H.keptAfterMakerLeaves), [false, true, false, false]);
+
+// The words.
+const files = ['components', 'services', 'functions/src', 'site/src'].flatMap(d => readdirSync(join(root, d), { recursive: true }).map(f => join(d, String(f)))).filter(f => /\.tsx?$/.test(f));
+eq('"lawful guardian", never "legal guardian"', files.filter(f => /legal guardian/i.test(readFileSync(join(root, f), 'utf8'))), []);
+eq('the consent box says it', /parent or lawful guardian\. I agree to/.test(readFileSync(join(root, 'components/account/HandoverSheets.tsx'), 'utf8')), true);
+const policies = readFileSync(join(root, 'site/src/components/site/LegalPage.tsx'), 'utf8');
+eq('the terms: a child\'s account can\'t buy a plan, nor is told to ask first', [/a plan can’t be bought from your account/.test(policies), /ask your parent or guardian before buying a plan/.test(policies)], [true, false]);
+eq('the policy: what else it can\'t do', /A child’s account can’t buy a paid plan or show its entries to anyone through Shared, and can only be in a family that the parent or guardian who handed it over is in\./.test(policies), true);
 
 console.log(failures ? `\n${failures} of ${checks} hand-over checks failed` : `\n${checks}/${checks} hand-over checks passed`);
 process.exit(failures ? 1 : 0);

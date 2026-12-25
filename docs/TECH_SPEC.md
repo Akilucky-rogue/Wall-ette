@@ -843,13 +843,18 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   Set-up waits while a hand-over link is open. **Under-18s (3 Dec 2026 review; off until
   `config/app.childAccounts` is true, once the terms that allow them are live):** the panel
   asks whether the person is under 18; for a child, the person sending the link ticks that
-  they are 18 or over and the child's parent or legal guardian and agree, and the link
+  they are 18 or over and the child's parent or lawful guardian and agree, and the link
   records it (`child`, `consentAt`; sending it again confirms it again; an adult's link for
   the same profile replaces a child's and the other way round). The person taking an adult's
   link ticks "I'm 18 or over" (`over18`, recorded as `ageConfirmed: 'adult'`); a child's link
   needs no tick and records `ageConfirmed: 'child'`. A taken child's link stays when the
   parent's account is deleted, as the record of the consent, and goes with the child's
-  account (`keptAfterMakerLeaves`). The terms and privacy policy allow it (approved by a
+  account (`keptAfterMakerLeaves`). A child's account (1.15.2): the server refuses it a
+  share, and a family its parent isn't in, asked in or asking others in
+  (`childWithoutGuardian`, from the link it took, which the app can't change); taking the
+  wallet ends any share made before. The app reads `ageConfirmed` (`services/notices.ts`
+  `child`) and offers it no plan to buy, no share and no family to start; a gift code still
+  works. The terms and privacy policy allow it (approved by a
   lawyer on 3 Dec 2026; the draft and the lawyer's questions: the project doc "Under-18 users:
   terms and privacy draft"). Checked by `check-profile-types`, `check-books`,
   `check-presumptive`, `check-invoices`, `check-handover`, `check-profile-rules`,

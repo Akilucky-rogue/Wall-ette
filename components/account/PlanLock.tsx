@@ -1,5 +1,6 @@
 import React from 'react';
 import { openPlans } from '../../services/planSheet';
+import { useNotices } from '../../services/notices';
 import { usePlan } from '../../services/plan';
 import { FEATURE_PLAN, limitsOf, nextPlanFor, PLAN_LIMITS, PRICES, type Access, type Feature, type PlanId, type PlanLimits } from '../../services/planRules';
 import { Card } from '../ui/Paper';
@@ -101,10 +102,12 @@ export const planPriceLabel = (p: PlanId): string => `${PLAN_NAME[p]} · ₹${PR
 /**
  * Shown in place of what the member's plan doesn't open, once paid plans are
  * switched on: what it is, and the cheapest plan that has it. The button
- * opens the shared sheet (services/planSheet.ts) with that plan chosen.
+ * opens the shared sheet (services/planSheet.ts) with that plan chosen. A
+ * child's account can't buy one, so it isn't asked to.
  */
 const PlanLock: React.FC<{ reason: LockReason; compact?: boolean; className?: string }> = ({ reason, compact = false, className = '' }) => {
   const { access } = usePlan();
+  const { child } = useNotices();
   const w = lockInfo(reason, access);
   return (
     <Card flush className={`${compact ? 'p-4' : 'p-6 text-center'} ${className}`}>
@@ -115,12 +118,14 @@ const PlanLock: React.FC<{ reason: LockReason; compact?: boolean; className?: st
         <div className={compact ? 'flex-1 min-w-0' : ''}>
           <p className="text-[15px] font-display font-semibold text-premium-charcoal">{w.title}</p>
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-1">{w.line}</p>
-          <button
-            onClick={() => openPlans(reason)}
-            className={`${compact ? 'mt-3' : 'mt-4'} px-5 py-2.5 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft`}
-          >
-            See {planPriceLabel(w.plan)}
-          </button>
+          {!child && (
+            <button
+              onClick={() => openPlans(reason)}
+              className={`${compact ? 'mt-3' : 'mt-4'} px-5 py-2.5 rounded-full bg-sage text-white text-[13px] font-semibold shadow-soft`}
+            >
+              See {planPriceLabel(w.plan)}
+            </button>
+          )}
         </div>
       </div>
     </Card>

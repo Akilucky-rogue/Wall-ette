@@ -131,7 +131,7 @@ export const HandoverPanel: React.FC<{ profile: Profile }> = ({ profile }) => {
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[var(--sage)] shrink-0" />
               <span className="text-[12px] text-premium-charcoal leading-relaxed">
-                I'm 18 or over and {profile.name}'s parent or legal guardian. I agree to {profile.name} having their own Wall·ette account, under its{' '}
+                I'm 18 or over and {profile.name}'s parent or lawful guardian. I agree to {profile.name} having their own Wall·ette account, under its{' '}
                 <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className={legalLink} onClick={e => e.stopPropagation()}>Terms</a> and{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className={legalLink} onClick={e => e.stopPropagation()}>Privacy policy</a>,
                 and I'm responsible for their use of it until they turn 18.

@@ -160,6 +160,8 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
  */
 const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const { access, entitlement, preview, live } = usePlan();
+  // A child's account (under 18) can be given a plan, not buy one (services/notices.ts).
+  const { child } = useNotices();
   const store = billingStore();
   const native = store !== null;
   const billedBy = storeOf(entitlement);
@@ -252,7 +254,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
         <Section icon="workspace_premium" title={entitlement?.plan ? `${NAME[entitlement.plan]}${entitlement.cycle ? ` · ${entitlement.cycle}` : ''}` : 'Free'}>
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{statusLine(entitlement)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
-            <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>
+            {!child && <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>}
             {native && billedBy === store && !preview && (
               <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
             )}
@@ -262,7 +264,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
           )}
         </Section>
 
-        <Section icon="group_add" title="Invite a friend">
+        {!child && <Section icon="group_add" title="Invite a friend">
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
             When a friend joins with your code, you each get a month of your plan once their first paid month is done.
           </p>
@@ -275,10 +277,10 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             <button onClick={() => { void showInvite(); }} className={`${secondary} mt-3`}>Show my code</button>
           )}
           <Note text={inviteNote?.text ?? null} bad={inviteNote?.bad} />
-        </Section>
+        </Section>}
 
         {codesHere && <Section icon="redeem" title="Have a code?">
-          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{STUDENTS_OPEN ? 'A friend\'s invite code, a gift, or a code from your institution.' : 'A friend\'s invite code or a gift.'}</p>
+          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{child ? 'A gift.' : STUDENTS_OPEN ? 'A friend\'s invite code, a gift, or a code from your institution.' : 'A friend\'s invite code or a gift.'}</p>
           <div className="mt-3 flex gap-2">
             <input
               value={code}

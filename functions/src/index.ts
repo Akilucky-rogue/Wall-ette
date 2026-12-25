@@ -1024,6 +1024,18 @@ async function familyOfOwner(uid: string, familyId: unknown): Promise<{ id: stri
   return found;
 }
 
+/**
+ * Whether this is a child's account and none of these accounts is the parent
+ * or guardian who handed it its wallet. From the link it took, which only the
+ * server writes and which stays as the record of their consent (handover.ts),
+ * so the app can't change the answer.
+ */
+async function childWithoutGuardian(uid: string, accounts: readonly string[] = []): Promise<boolean> {
+  const taken = await db.collection('handovers').where('usedBy', '==', uid).get();
+  const link = taken.docs.map(d => d.data() as HandoverDoc).find(l => l.child);
+  return !!link && !accounts.includes(link.from);
+}
+
 async function familyMembers(id: string, tx?: Transaction): Promise<Record<string, FamilyMemberDoc>> {
   const query = familyRef(id).collection('members');
   const snap = tx ? await tx.get(query) : await query.get();
@@ -1051,11 +1063,13 @@ async function deleteAll(query: FirebaseFirestore.Query): Promise<number> {
 
 /**
  * A link to the family, for its owner to share. The same link comes back
- * while it has a week or more left, as Hub's do.
+ * while it has a week or more left, as Hub's do. A child's account can ask
+ * people in only to a family its parent or guardian is in.
  */
 export const familyInvite = onCall(async request => {
   const uid = signedIn(request);
-  const { id } = await familyOfOwner(uid, (request.data as { familyId?: unknown } | undefined)?.familyId);
+  const { id, family } = await familyOfOwner(uid, (request.data as { familyId?: unknown } | undefined)?.familyId);
+  if (await childWithoutGuardian(uid, family.memberUids)) return { ok: false, message: FAMILY_REFUSALS.child };
   const at = now();
   const existing = await db.collection('familyInvites').where('familyId', '==', id).get();
   const invites = existing.docs.map(d => ({ ...(d.data() as FamilyInviteDoc), code: d.id }));
@@ -1097,11 +1111,16 @@ export const familyInvitePeek = onCall(async request => {
   if (!state.ok || !invite) return { ok: false, message: FAMILY_REFUSALS[state.ok ? 'not-found' : state.reason] };
   const family = (await familyRef(invite.familyId).get()).data() as FamilyDoc | undefined;
   if (!family) return { ok: false, message: FAMILY_REFUSALS.gone };
+  if (await childWithoutGuardian(uid, family.memberUids)) return { ok: false, message: FAMILY_REFUSALS.child };
   const [members, others] = await Promise.all([familyMembers(invite.familyId), otherFamilies(uid, invite.familyId)]);
   return { ok: true, familyId: invite.familyId, ...familyPeek(family, members, invite, uid, others) };
 });
 
-/** Joins the family a link is for, with a name and what to share from which month. */
+/**
+ * Joins the family a link is for, with a name and what to share from which
+ * month. A child's account joins only the family its parent or guardian is
+ * in, since a member can show the others every entry.
+ */
 export const familyJoin = onCall(async request => {
   const uid = signedIn(request);
   const data = (request.data ?? {}) as { code?: unknown; name?: unknown; share?: unknown; shareFrom?: unknown };
@@ -1117,6 +1136,7 @@ export const familyJoin = onCall(async request => {
     const ref = familyRef(invite.familyId);
     const [snap, others] = await Promise.all([tx.get(ref), otherFamilies(uid, invite.familyId, tx)]);
     if (!snap.exists) return { ok: false, message: FAMILY_REFUSALS.gone };
+    if (await childWithoutGuardian(uid, (snap.data() as FamilyDoc).memberUids)) return { ok: false, message: FAMILY_REFUSALS.child };
     const decided = planFamilyJoin(snap.data() as FamilyDoc, uid, others, data, at);
     if (!decided.ok) return { ok: false, message: FAMILY_REFUSALS[decided.reason] };
     if (decided.plan.kind === 'already') return { ok: true, familyId: invite.familyId, already: true };
@@ -1328,6 +1348,7 @@ export const shareCreate = onCall(async request => {
   const at = now();
   const checked = cleanShareChoice((request.data ?? {}) as ShareChoice, at);
   if (!checked.ok) return { ok: false, message: SHARE_REFUSALS[checked.reason] };
+  if (await childWithoutGuardian(uid)) return { ok: false, message: SHARE_REFUSALS.child };
   const s = checked.share;
   if (s.profile && !(await db.doc(`users/${uid}/profiles/${s.profile}`).get()).exists) {
     return { ok: false, message: SHARE_REFUSALS['bad-profile'] };
@@ -1707,6 +1728,14 @@ export const handoverAccept = onCall({ timeoutSeconds: 300, memory: '512MiB' }, 
   }
   const from = db.doc(`users/${invite.from}/profiles/${invite.profile}`);
   const mine = db.doc(`users/${uid}`);
+
+  // A child's account shows its entries to nobody through Shared: anything it shared while its wallet was empty ends first.
+  if (invite.child) {
+    for (const d of (await db.collection('shares').where('ownerUid', '==', uid).get()).docs) {
+      const share = readShare(d.data());
+      if (share) await endShare(d.id, share, 'ended', at);
+    }
+  }
 
   // 1. The entries, then the settings (once: a second try leaves what this account has since changed).
   let moved = 0;

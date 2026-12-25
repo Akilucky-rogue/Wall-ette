@@ -19,6 +19,9 @@
  *   - a second try after a step failed carries on without copying again;
  *     after the profile went, it only finishes
  *   - an account already in a family takes the wallet but not the place
+ *   - a child's account shows its entries to nobody through Shared, not even
+ *     through a share made before it took the wallet, and only to a family
+ *     its parent is in: it can't invite people to one of its own
  *   - a child's wallet: refused until config/app.childAccounts is on, and
  *     without the consent box; the link records the consent, sending it
  *     again confirms it again, and an adult's link for the same profile
@@ -49,6 +52,8 @@ execSync('npx tsc -p functions', { cwd: root, stdio: 'inherit' });
 const fns = await import(pathToFileURL(join(root, 'functions', 'lib', 'index.js')).href);
 const { CODE_ALPHABET } = await import(pathToFileURL(join(root, 'functions', 'lib', 'plans.js')).href);
 const { HANDOVER_REFUSALS: R } = await import(pathToFileURL(join(root, 'functions', 'lib', 'handover.js')).href);
+const { SHARE_REFUSALS: SHARES } = await import(pathToFileURL(join(root, 'functions', 'lib', 'shared.js')).href);
+const { FAMILY_REFUSALS: FAMILIES } = await import(pathToFileURL(join(root, 'functions', 'lib', 'family.js')).href);
 
 // ── The emulator over REST, as its owner (no rules) ──
 const base = `http://${host}/v1/projects/${project}/databases/mumbai/documents`;
@@ -83,6 +88,7 @@ const get = async path => {
   const j = await r.json();
   return fromRest({ mapValue: { fields: j.fields || {} } });
 };
+const drop = path => fetch(`${base}/${path}`, { method: 'DELETE', headers });
 const ids = async path => {
   const r = await fetch(`${base}/${path}?pageSize=300`, { headers });
   const j = await r.json();
@@ -257,8 +263,27 @@ await new Promise(r => setTimeout(r, 5));
 const c2again = await call('handoverCreate', 'asha', { profile: 'tara', fromName: 'Amma', child: true, consent: true });
 eq('sending it again: the same link, the consent confirmed again', [c2again.code, (await get(`handovers/${c2.code}`)).consentAt > firstConsent], [c2.code, true]);
 eq('what she sees first: her parent agreed for her (and not on an adult\'s)', [(await call('handoverPeek', 'taraNew', { code: c2.code })).child, peek.child], [true, false]);
+const open = { label: 'A friend', ownerName: 'Tara', level: 'entries', period: 'from', from: '2026-01', accounts: [] };
+eq('before it, she could share her empty wallet', (await call('shareCreate', 'taraNew', open)).ok, true);
 eq('she takes it', (await call('handoverAccept', 'taraNew', { code: c2.code })).ok, true);
 eq('her account is a child\'s, with her parent\'s consent', (await get('users/taraNew')).ageConfirmed, 'child');
+eq('a share from before ends with it', (await all('shares')).filter(s => s.ownerUid === 'taraNew'), []);
+eq('she can\'t show her entries through Shared', await call('shareCreate', 'taraNew', open), { ok: false, message: SHARES.child });
+eq('…while her parent can', (await call('shareCreate', 'asha', { ...open, ownerName: 'Asha' })).ok, true);
+await put('families/fam3', { name: 'Mine', createdBy: 'taraNew', ownerUid: 'taraNew', memberUids: ['taraNew'], createdAt: AT, updatedAt: AT });
+eq('nor invite people to a family of her own', await call('familyInvite', 'taraNew', { familyId: 'fam3' }), { ok: false, message: FAMILIES.child });
+await drop('families/fam3');
+await put('families/fam4', { name: 'Strangers', createdBy: 'ravi', ownerUid: 'ravi', memberUids: ['ravi'], createdAt: AT, updatedAt: AT });
+await put('families/fam4/members/ravi', { name: 'Ravi', role: 'owner', share: 'none', shareFrom: '2026-09', joinedAt: AT, updatedAt: AT });
+const theirs = await call('familyInvite', 'ravi', { familyId: 'fam4' });
+const joining = { name: 'Tara', share: 'entries', shareFrom: '2026-11' };
+eq('nor join one her parent isn\'t in: she\'s told first', await call('familyInvitePeek', 'taraNew', { code: theirs.code }), { ok: false, message: FAMILIES.child });
+eq('…and it\'s refused', [await call('familyJoin', 'taraNew', { code: theirs.code, ...joining }), (await get('families/fam4')).memberUids], [{ ok: false, message: FAMILIES.child }, ['ravi']]);
+eq('an adult can', (await call('familyJoin', 'dadiNew', { code: theirs.code, ...joining })).ok, true);
+await put('families/fam1', { ...(await get('families/fam1')), memberUids: ['asha', 'riyaNew'] });
+await drop('families/fam1/members/taraNew');
+const ours = await call('familyInvite', 'asha', { familyId: 'fam1' });
+eq('her parent\'s family: she can join', [(await call('familyInvitePeek', 'taraNew', { code: ours.code })).ok, (await call('familyJoin', 'taraNew', { code: ours.code, ...joining })).ok], [true, true]);
 eq('the link keeps the consent', [(await get(`handovers/${c2.code}`)).state, (await get(`handovers/${c2.code}`)).child], ['done', true]);
 
 // ── Stopping, tidying, deleting ─────────────────────────────────────────────

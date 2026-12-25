@@ -23,6 +23,11 @@ export const ACCOUNT_EMAIL_FROM = 'noreply@wall-e-7a113.firebaseapp.com';
 /** Wall-ette on Google Play. */
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.wallette.app';
 
+/** Each store's own page for changing or cancelling a plan it bills, for a member who isn't on that phone. */
+export const playPlanUrl = (product: string): string =>
+  `https://play.google.com/store/account/subscriptions?sku=${product}&package=com.wallette.app`;
+export const APPLE_PLANS_URL = 'https://account.apple.com/account/manage/section/subscriptions';
+
 /**
  * Whether the Play listing is public. Until it is, the website's "Get the
  * Android app" banner stays hidden: the old APK download is retired, since a

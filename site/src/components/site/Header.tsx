@@ -79,7 +79,7 @@ export function Header() {
           </div>
         </nav>
         <div className="container-site border-t border-border py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {!loading && (user ? <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><p className="font-semibold">{displayName}</p><p className="truncate text-sm text-muted-foreground">{user.email}</p></div><Button asChild variant="hero"><a href={APP_URL}>Open</a></Button><Button type="button" variant="soft" onClick={() => void signOut()} aria-label="Sign out"><LogOut /></Button></div> : <Button asChild variant="hero" size="xl" className="w-full"><Link to="/signup">Start your free month</Link></Button>)}
+          {!loading && (user ? <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><p className="font-semibold">{displayName}</p><p className="truncate text-sm text-muted-foreground">{user.email}</p></div><Button asChild variant="hero"><a href={APP_URL}>Open</a></Button><Button type="button" variant="soft" onClick={() => void signOut()} aria-label="Sign out"><LogOut /></Button></div> : <Button asChild variant="hero" size="xl" className="w-full"><Link to="/signup">Start free</Link></Button>)}
         </div>
       </div>
     </>
@@ -100,5 +100,5 @@ export function MobileStickyCta() {
   // bar in the browser but not in the prerendered page, and React's hydration fails (#418).
   const path = pathname.replace(/\/+$/, "") || "/";
   if (["/signup", "/signin", "/forgot-password", "/reset-password"].includes(path) || user) return null;
-  return <div className={cn("fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-transform sm:hidden", show ? "translate-y-0" : "translate-y-full")}><Button asChild variant="hero" size="xl" className="w-full"><Link to="/signup">Start your free month</Link></Button></div>;
+  return <div className={cn("fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl transition-transform sm:hidden", show ? "translate-y-0" : "translate-y-full")}><Button asChild variant="hero" size="xl" className="w-full"><Link to="/signup">Start free</Link></Button></div>;
 }

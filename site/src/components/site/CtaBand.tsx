@@ -5,9 +5,9 @@ import { Reveal } from "./Reveal";
 import { Doodle, Shape } from "./Decor";
 
 export function CtaBand({
-  title = "Start your free month",
-  body = "Import your first statement and see where your money really went. Free for ever with one bank account; Essential is ₹69 a month, with 30 days at ₹0 for new members. Cancel anytime.",
-  cta = "Start your free month",
+  title = "Start free, with your own statement",
+  body = "Import your first statement and see where your money really went. Free for ever with one bank account; Essential is ₹69 a month, with 30 days at ₹0 for new members; card or bank details required. Cancel anytime.",
+  cta = "Start free",
 }: { title?: string; body?: string; cta?: string }) {
   return (
     <section className="container-site py-16 sm:py-24">

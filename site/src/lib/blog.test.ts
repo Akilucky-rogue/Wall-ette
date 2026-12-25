@@ -23,7 +23,7 @@ describe("static blog content", () => {
   });
   it("returns no article for unknown or inherited property names", () => {
     for (const slug of ["unknown", "toString", "__proto__", "READ-BANK-STATEMENT"]) expect(getArticle(slug)).toBeUndefined();
-    expect(ARTICLE_CTA).toBe("Track this automatically — first month free");
+    expect(ARTICLE_CTA).toBe("Track this automatically — start free");
   });
   it("provides absolute leaf metadata and valid structured data", () => {
     for (const article of articles) {

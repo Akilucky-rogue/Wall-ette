@@ -17,7 +17,7 @@ export type BlogArticle = {
   readonly sections: readonly BlogSection[];
 };
 type ArticleDraft = Omit<BlogArticle, "cover" | "readTimeMinutes" | "wordCount">;
-export const ARTICLE_CTA = "Track this automatically — first month free";
+export const ARTICLE_CTA = "Track this automatically — start free";
 export const EDUCATIONAL_NOTE = "Educational only, not financial advice. Wall·ette helps you understand your records; it does not recommend investments, credit products or a particular financial plan. For advice specific to your circumstances, consult a suitably qualified professional.";
 
 const drafts = [

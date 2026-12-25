@@ -265,7 +265,7 @@ function FeaturesPage() {
         eyebrow="One connected picture"
         title={<>One statement. <span className="text-forest">A month that makes sense.</span></>}
         lead="Import your entries, understand what happened and make room for what comes next. Four connected tools, without four different stories to piece together."
-        actions={<><Button asChild variant="hero" size="xl"><Link to="/signup">Start your first month <ArrowRight /></Link></Button><Button asChild variant="soft" size="xl"><a href="#import">Explore the features</a></Button></>}
+        actions={<><Button asChild variant="hero" size="xl"><Link to="/signup">Start free <ArrowRight /></Link></Button><Button asChild variant="soft" size="xl"><a href="#import">Explore the features</a></Button></>}
         aside={<FeatureHeroArt />}
       />
       <ChapterNav />

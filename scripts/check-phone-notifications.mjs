@@ -9,6 +9,9 @@
  *   - the same bill planned twice gets the same number, so it replaces itself
  *   - the bell's budget and daily-limit notes become alerts that open the
  *     same screens, each shown once; records of shown alerts are pruned
+ *   - the free month's first charge and a yearly renewal are planned ahead,
+ *     at 10 in the morning, on a channel of their own: with the switch off
+ *     too, and gone after sign-out
  *   - the switch and the record live under keys ending in `_<uid>`, which
  *     sign-out removes
  *
@@ -37,6 +40,27 @@ await build({
   logLevel: 'error',
 });
 const P = await import(pathToFileURL(bundle).href);
+// The part that posts them, with a phone that only remembers what it's told.
+const poster = join(tmp, 'poster.mjs');
+await build({
+  entryPoints: [join(root, 'services', 'phoneNotifier.ts')],
+  outfile: poster,
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  logLevel: 'error',
+  define: { 'import.meta.env': '{"PROD":true,"DEV":false}' },
+  plugins: [{
+    name: 'a-phone',
+    setup(b) {
+      b.onResolve({ filter: /^@capacitor\// }, a => ({ path: a.path, namespace: 'phone' }));
+      b.onLoad({ filter: /.*/, namespace: 'phone' }, a => ({ contents: a.path === '@capacitor/core'
+        ? 'export const Capacitor = { isNativePlatform: () => true, getPlatform: () => globalThis.__phone.os };'
+        : 'export const LocalNotifications = new Proxy({}, { get: (_t, name) => arg => globalThis.__phone[name](arg) });' }));
+    },
+  }],
+});
+const N = await import(pathToFileURL(poster).href);
 rmSync(tmp, { recursive: true, force: true });
 
 let failures = 0;
@@ -98,6 +122,66 @@ const list = [
   const many = Array.from({ length: 12 }, (_, k) =>
     ['2026-08-23', '2026-09-23', '2026-10-23'].map((d, i) => out(d, 100 + k, 'Bills', `NACH/DR/7${k}${i}/PAYEE ${String.fromCharCode(65 + k)} LTD`))).flat();
   eq('bills: at most 8 waiting', P.billReminders(many, now, money).length, 8);
+}
+
+// ── The plan's money ───────────────────────────────────────────────────────
+{
+  const now = new Date(2026, 10, 1, 12, 0);
+  // The period ends on 30 Nov 2026 at 14:20 IST.
+  const plan = (over = {}) => ({ plan: 'essential', cycle: 'monthly', source: 'play', state: 'active', trial: true, autoRenewing: true, expiresAt: '2026-11-30T08:50:00.000Z', pendingChange: null, ...over });
+  const [first, ...more] = P.planReminders(plan(), now);
+  eq('plan: six days before the first charge, at 10 in the morning', [first?.title, hhmm(first?.at), more.length], ['Your free month ends on 30 Nov', '24 10:00', 0]);
+  // They may have cancelled in the store since the app was last open.
+  eq('plan: …true for someone who has cancelled since', first?.body, "Unless you've cancelled, Google Play then charges ₹69 for Essential monthly. To pay nothing, cancel in Google Play before then.");
+  eq('plan: …opens Membership, under the bell\'s own name', [first?.kind, first?.screen, first?.key, first?.id], ['plan', 'SELF_PLAN', 'trial-end:2026-11-30', P.notificationNumber('trial-end:2026-11-30')]);
+  eq('plan: …on an iPhone, Apple\'s way', P.planReminders(plan({ source: 'apple' }), now)[0]?.body, "Unless you've cancelled, the App Store then charges ₹69 for Essential monthly. To pay nothing, cancel in Settings → your name → Subscriptions, at least 24 hours before then.");
+  const year = { trial: false, plan: 'plus', cycle: 'yearly', expiresAt: '2027-11-30T08:50:00.000Z' };
+  const [renewal] = P.planReminders(plan(year), now);
+  eq('plan: a week before a yearly plan renews, planned a year ahead', [renewal?.title, renewal?.at?.getFullYear(), hhmm(renewal?.at)], ['Plus renews on 30 Nov', 2027, '23 10:00']);
+  eq('plan: …what it costs and how to stop it', renewal?.body, "Unless you've cancelled, Google Play then charges ₹999 for Plus yearly. To stop it, cancel in Google Play before then.");
+  const none = { 'a monthly plan': { trial: false }, 'a cancelled free month': { autoRenewing: false }, 'a gift': { ...year, source: 'gift' }, 'Plus given for joining early': { ...year, cycle: null, source: 'early', autoRenewing: false }, 'a payment being retried': { ...year, state: 'grace' }, 'no plan': { plan: null }, 'no end': { expiresAt: null } };
+  eq('plan: nothing for anything else', Object.entries(none).filter(([, over]) => P.planReminders(plan(over), now).length).map(([name]) => name), []);
+  eq('plan: nor once its morning has passed: the phone showed it then, and the bell has it', P.planReminders(plan(), new Date(2026, 10, 24, 10, 1)), []);
+
+  // On the phone.
+  let waiting = [], channels = [], allowed = 'granted', asked = 0;
+  globalThis.__phone = {
+    os: 'android',
+    checkPermissions: async () => ({ display: allowed }),
+    requestPermissions: async () => { asked++; allowed = globalThis.__phone.says; return { display: allowed }; },
+    createChannel: async c => { channels.push(c); },
+    getPending: async () => ({ notifications: waiting }),
+    cancel: async ({ notifications }) => { waiting = waiting.filter(w => !notifications.some(n => n.id === w.id)); },
+    schedule: async ({ notifications }) => { waiting = [...waiting.filter(w => !notifications.some(n => n.id === w.id)), ...notifications]; },
+    removeAllDeliveredNotifications: async () => {},
+  };
+  const titles = () => waiting.map(w => w.title).sort();
+  const bills = P.billReminders(list, new Date(2026, 10, 20, 12), money);
+  await N.postPhoneNotes(bills, []);
+  await N.postPlanReminders([first]);
+  eq('phone: the plan\'s reminder waits beside the bills', titles(), ['Netflix is due tomorrow', 'Sunrise Homes is due tomorrow', 'Your free month ends on 30 Nov']);
+  eq('phone: …on its own channel, so the bills\' can be turned off without it', [waiting.find(w => w.extra.kind === 'plan')?.channelId, new Set(channels.map(c => c.id)).size, channels.every(c => c.visibility === 0)], ['your-plan', 2, true]);
+  await N.postPhoneNotes(bills.slice(0, 1), []);
+  await N.postPlanReminders([renewal]);
+  eq('phone: each is planned again without the other', titles(), ['Netflix is due tomorrow', 'Plus renews on 30 Nov']);
+  await N.clearPhoneNotes({ keepPlan: true });
+  eq('phone: with phone notifications switched off, the plan\'s stays', titles(), ['Plus renews on 30 Nov']);
+  await N.postPlanReminders([]);
+  eq('phone: cancelled, so no reminder', titles(), []);
+  await N.postPlanReminders([first]);
+  await N.clearPhoneNotes();
+  eq('phone: gone after sign-out', titles(), []);
+
+  // Starting a plan: the phone is asked once, if it hasn't answered yet.
+  const soon = plan({ expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() });
+  allowed = 'prompt'; globalThis.__phone.says = 'granted';
+  const on = await N.startPlanReminder(soon);
+  eq('phone: starting a free month asks, plans the reminder and says its day', [asked, titles().length, Math.round((new Date(soon.expiresAt) - on) / 86_400_000)], [1, 1, 6]);
+  await N.clearPhoneNotes();
+  allowed = 'prompt'; globalThis.__phone.says = 'denied';
+  eq('phone: …refused, nothing is planned or promised', [await N.startPlanReminder(soon), titles()], [null, []]);
+  allowed = 'prompt'; asked = 0;
+  eq('phone: …and a plan with nothing to remind about asks nothing', [await N.startPlanReminder(plan({ trial: false, expiresAt: soon.expiresAt })), asked], [null, 0]);
 }
 
 // ── Alerts ─────────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ export function ComingSoon({ title, lead }: { title: string; lead: string }) {
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">{lead}</p>
           <p className="mt-3 text-sm text-muted-foreground">This page is being written and will be live shortly.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button asChild variant="hero" size="xl"><Link to="/signup">Start your free month</Link></Button>
+            <Button asChild variant="hero" size="xl"><Link to="/signup">Start free</Link></Button>
             <Button asChild variant="soft" size="xl"><Link to="/">Back to home</Link></Button>
           </div>
         </div>

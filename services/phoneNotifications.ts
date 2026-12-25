@@ -12,16 +12,23 @@
  *     shown once, when it first appears. Switching phone notifications on
  *     counts the ones already there as shown, so turning it on doesn't bring a
  *     burst of old news.
+ *   - The plan's money: the free month's first charge, six days before, and a
+ *     yearly plan's renewal, a week before (notifications.ts nextCharge),
+ *     planned ahead so they come even if the app isn't opened again.
  *
- * Off until switched on in Account › Alerts. The switch and the
- * record of what was shown stay on this device under keys ending in `_<uid>`,
- * which sign-out removes (services/session.ts).
+ * Bills and alerts are off until switched on in Account › Alerts. The plan's
+ * two need only the phone's permission, asked for when a plan starts. The
+ * switch and the record of what was shown stay on this device under keys
+ * ending in `_<uid>`, which sign-out removes (services/session.ts).
  *
  * No React or Capacitor here, so scripts/check-phone-notifications.mjs runs it in Node.
  */
 import { AppScreen, Transaction } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant } from './analyticsService';
-import { budgetAlerts, reminderAlerts, type AppNotification, type BudgetLine, type NotificationInput } from './notifications';
+import {
+  budgetAlerts, nextCharge, reminderAlerts, type AppNotification, type BudgetLine, type NotificationInput, type PlanDates,
+} from './notifications';
+import { STORE_NAME } from './planRules';
 import { addDays, localDay, parseDay } from '../utils/dates';
 import type { ScreenSection } from '../utils/screenSection';
 
@@ -30,7 +37,7 @@ export interface PhoneNote {
   key: string;
   /** The number Android knows it by. */
   id: number;
-  kind: 'bill' | 'alert';
+  kind: 'bill' | 'alert' | 'plan';
   title: string;
   body: string;
   /** When to show it; null shows it now. */
@@ -46,6 +53,8 @@ const BILL_AHEAD_DAYS = 7;
 const MAX_BILLS = 8;
 const EVENING_HOUR = 18;
 const MORNING_HOUR = 9;
+/** The plan's reminders come at this hour. */
+const PLAN_HOUR = 10;
 /** Records of alerts already shown are kept this long. */
 const KEEP_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -97,6 +106,28 @@ export function billReminders(counted: Transaction[], now: Date, money: (n: numb
   return notes
     .sort((a, b) => a.at!.getTime() - b.at!.getTime())
     .slice(0, MAX_BILLS);
+}
+
+/**
+ * The reminder before the store's next charge: none once its morning has
+ * passed, because the phone showed it then and the bell has it. The plan may
+ * have been cancelled in the store since the app was last open, so it says
+ * "Unless you've cancelled".
+ */
+export function planReminders(plan: PlanDates | null | undefined, now: Date): PhoneNote[] {
+  const charge = nextCharge(plan);
+  if (!charge) return [];
+  const at = atHour(addDays(localDay(charge.day), -charge.ahead), PLAN_HOUR);
+  if (at <= now) return [];
+  return [{
+    key: charge.id,
+    id: notificationNumber(charge.id),
+    kind: 'plan',
+    title: charge.title,
+    body: `Unless you've cancelled, ${STORE_NAME[charge.store]} then ${charge.charges}. ${charge.stop}`,
+    at,
+    screen: AppScreen.SELF_PLAN,
+  }];
 }
 
 export interface AlertInput extends Partial<Pick<NotificationInput, 'transactions' | 'accounts' | 'cashMoves' | 'review'>> {

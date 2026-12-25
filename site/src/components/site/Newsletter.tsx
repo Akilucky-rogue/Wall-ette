@@ -32,7 +32,7 @@ export function Newsletter({ source = "footer", className }: { source?: string; 
     return (
       <div className={cn("rounded-2xl border border-border bg-card p-5", className)} role="status">
         <p className="font-display text-lg font-bold">You're on the list.</p>
-        <p className="mt-1 text-sm text-muted-foreground">The Monthly Check-in lands once a month. Unsubscribe anytime.</p>
+        <p className="mt-1 text-sm text-muted-foreground">The first Monthly Check-in is still to come; we’ll email you when it’s out. Unsubscribe anytime.</p>
       </div>
     );
 
@@ -56,7 +56,7 @@ export function Newsletter({ source = "footer", className }: { source?: string; 
       </div>
       <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 size-4 accent-[var(--forest)]" />
-        <span>Monthly money tips from Wall·ette. Unsubscribe anytime.</span>
+        <span>Email me Wall·ette’s monthly money tips. Unsubscribe anytime.</span>
       </label>
       {state === "error" && <p className="mt-2 text-sm text-destructive" role="alert">{msg}</p>}
     </form>

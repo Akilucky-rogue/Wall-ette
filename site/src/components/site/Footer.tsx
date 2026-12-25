@@ -64,7 +64,7 @@ export function Footer() {
           <p className="mt-3 max-w-sm text-muted-foreground">{COMPANY.promise}</p>
           <div className="mt-8 max-w-md">
             <p className="font-display text-lg font-bold">The Monthly Check-in</p>
-            <p className="mb-4 mt-1 text-sm text-muted-foreground">One email a month: new guides and money tips. No spam.</p>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">One email a month with new guides and money tips. The first one is still to come. No spam.</p>
             <Newsletter source="footer" />
           </div>
         </div>

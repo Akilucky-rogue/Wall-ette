@@ -18,11 +18,16 @@
  *     are accepted by a parent or guardian on a child's account
  *   - people who joined before paid plans are told until when Plus is free
  *     for them, before the day and after it, and are sold nothing meanwhile
+ *   - the free month never comes without what it asks for, no price says GST
+ *     is in it, and the web app doesn't say that paying there is coming
+ *   - a plan can be cancelled from where its member is: a link to the store's
+ *     own page on the web, and to Apple's on Android. An iPhone has no link
+ *     to Google Play
  *   - a child's account is offered nothing to buy, nobody to share its money
  *     with, and no family of its own to start
  *
- * Not drawn here: a plan billed by Google Play. Its member is told so on an
- * iPhone too, because that's where they cancel it.
+ * A plan billed by Google Play is left out of the first rule: its member is
+ * told so on an iPhone too, because that's where they cancel it.
  *
  * Usage: node scripts/check-iphone-words.mjs
  */
@@ -54,6 +59,8 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const importStart = () => read(<ChooseStatement m={{ format: null, importReceipts: [], formatAmount: String, chooseFormat: go }} onNavigate={go} />);
   export const exportPage = () => read(<ExportReports onNavigate={go} />);
   export const membership = () => read(<YourPlan onNavigate={go} />);
+  export const membershipLinks = () => [...renderToStaticMarkup(<YourPlan onNavigate={go} />).matchAll(/<a [^>]*?href="([^"]+)"[^>]*>(.*?)<\\/a>/gs)]
+    .map(m => [m[2].replace(/<span[^>]*material-symbols-outlined[^>]*>[^<]*<\\/span>/g, '').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").trim(), m[1].replace(/&amp;/g, '&')]);
   export const plans = () => read(<PlansSheet reason={null} />);
   export const notice = () => read(<PlansNoticeSheet onNavigate={go} />);
   export const terms = () => read(<NewTermsSheet />);
@@ -172,7 +179,14 @@ async function screens(platform) {
   globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'essential', cycle: 'monthly', source: store, state: 'active', expiresAt: '2027-02-14T12:00:00.000Z', trial: true, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'essential', limits: {} };
   const trial = s.membership();
   globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: 'yearly', source: store, state: 'active', expiresAt: null, trial: false, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null), pickedEarly, lines, trial, givenEssential, grown, child }).map(([k, value]) => [k, { value }])));
+  const pickedOnPlus = s.picked(null);
+  // The same plan, billed by each store, and one that was given.
+  const billed = globalThis.__plan;
+  const links = Object.fromEntries(['play', 'apple', 'gift'].map(source => {
+    globalThis.__plan = { ...billed, entitlement: { ...billed.entitlement, source } };
+    return [source, s.membershipLinks()];
+  }));
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -208,6 +222,21 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
 // ── Android and the web, as before ──
 ok('Android: payments from your apps, in Import and on Free', /Payments from your apps/.test(android.Import) && /Cash and payments from your apps/.test(android.Plans));
 ok('Android: 30 days at ₹0', /New members get 30 days at ₹0/.test(android.Plans));
+
+// ── Before a plan is chosen, and after ──
+for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  const offer = /(₹0[^.]*(1 month|30 days)|(1 month|30 days|first (month|30 days))[^.]*₹0)[^.]*\./g;
+  const bare = Object.entries(s).flatMap(([screen, text]) => (text.match(offer) ?? []).filter(line => !/payment details/.test(line)).map(line => `${screen}: ${line}`));
+  ok(`${name}: the free month never comes without what it asks for`, bare.length === 0 && /payment details/.test(s.Plans), bare.join('\n       '));
+  ok(`${name}: no price says GST is in it`, !Object.values(s).some(t => /GST/.test(t)), near(s['The notice'], /GST/));
+}
+ok("the web app says where plans are bought, and doesn't promise paying there", /Plans are bought in the Android and iPhone apps, and work here too\./.test(web.Plans) && !/opens soon|Paying here/.test(web.Plans), near(web.Plans, /Paying here|Plans are bought/));
+const GOOGLE = ['Manage in Google Play', 'https://play.google.com/store/account/subscriptions?sku=plus&package=com.wallette.app'];
+const APPLE = ["Manage on Apple's site", 'https://account.apple.com/account/manage/section/subscriptions'];
+ok('web: a plan is cancelled on its own store\'s page, one tap away', JSON.stringify([web.links.play, web.links.apple]) === JSON.stringify([[GOOGLE], [APPLE]]), JSON.stringify(web.links));
+ok('Android: a plan the App Store bills, on Apple\'s page; Google Play\'s opens from its own button', JSON.stringify([android.links.play, android.links.apple]) === JSON.stringify([[], [APPLE]]), JSON.stringify(android.links));
+ok('iPhone: no link to Google Play, whoever bills the plan', JSON.stringify([ios.links.play, ios.links.apple]) === '[[],[]]', JSON.stringify(ios.links));
+ok('a gift has nothing to cancel', [ios, android, web].every(s => s.links.gift.length === 0), JSON.stringify(web.links.gift));
 ok('the web app says that Import works in the Android app', /In the Android app/.test(web.Import));
 
 // ── The notice of paid plans, and new terms ──
@@ -216,7 +245,7 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: the notice names the day`, /Paid plans start on 15 January 2027/.test(n), n.slice(0, 120));
   ok(`${name}: …what stays free, with its limits`, /What stays free/.test(n) && /One bank account, with the balance check/.test(n) && /3 category limits/.test(n) && /Pulse for the last 3 months/.test(n), near(n, /What stays free/));
   ok(`${name}: …what changes`, /stay saved and readable/.test(n) && /Adding to them needs a paid plan/.test(n) && /need Essential/.test(n) && /need Plus/.test(n), near(n, /What changes/));
-  ok(`${name}: …the prices`, /Essential ₹69 a month, or ₹699 a year\./.test(n) && /Plus ₹89 a month, or ₹999 a year\./.test(n) && /GST/.test(n), near(n, /₹69/));
+  ok(`${name}: …the prices`, /Essential ₹69 a month, or ₹699 a year\./.test(n) && /Plus ₹89 a month, or ₹999 a year\./.test(n), near(n, /₹69/));
   ok(`${name}: …that nobody is charged without choosing a plan, and nothing is deleted`, /Nobody is charged unless they choose a plan/.test(n) && /Nothing you've added is deleted/.test(n), near(n, /charged/));
   ok(`${name}: …and how to take a copy`, /Export my records/.test(n));
   ok(`${name}: Membership and the plans name the day too`, /Everything is open until 15 January/.test(m) && /Paid plans start on 15 January 2027/.test(p) && !/open soon/.test(p), near(p, /Paid plans/));
@@ -236,9 +265,9 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: Membership and the plans say it before the day too`, [s['Membership, with the day set'], s['Plans, with the day set']].every(t => /Then Plus is free for you until 15 April 2027/.test(t)), near(s['Plans, with the day set'], /Until then/));
   const m = s['Membership, joined before'], p = s['Plans, joined before'], t = s['New terms, joined before'];
   ok(`${name}: once they've started, Membership says until when, and what comes after`, /Plus is free for you until 15 April 2027/.test(m) && /Nothing is charged and it doesn't renew/.test(m) && /After that you're on Free unless you choose a plan/.test(m) && !/Change plan|Cancel any time/.test(m), near(m, /Plus is free|Early-member/i) ?? m.slice(0, 300));
-  ok(`${name}: the plans sheet sells them nothing meanwhile, and says so`, /Plus is free for you until 15 April 2027/.test(p) && /nothing to buy/.test(p) && !/Loading prices|Restore purchases|Choose a plan in the Wall·ette app/.test(p), near(p, /Plus is free/) ?? p.slice(-400));
-  ok(`${name}: …nor someone given Plus as a gift, without saying they joined early`, /Plus is free for you until 15 April 2028, so there's nothing to buy yet/.test(s['Plans, given Plus']) && !/Loading prices|Restore purchases|Choose a plan in the Wall·ette app/.test(s['Plans, given Plus']) && /A gift, until 15 Apr 2028/.test(s['Membership, given Plus']) && !/Change plan/.test(s['Membership, given Plus']), near(s['Plans, given Plus'], /nothing to buy|Loading prices|Choose a plan in/) ?? near(s['Membership, given Plus'], /A gift/));
-  ok(`${name}: someone given Essential can still choose Plus`, !/nothing to buy/.test(s.givenEssential) && /Loading prices|Choose a plan in the Wall·ette app/.test(s.givenEssential), s.givenEssential.slice(-400));
+  ok(`${name}: the plans sheet sells them nothing meanwhile, and says so`, /Plus is free for you until 15 April 2027/.test(p) && /nothing to buy/.test(p) && !/Loading prices|Restore purchases|Plans are bought in/.test(p), near(p, /Plus is free/) ?? p.slice(-400));
+  ok(`${name}: …nor someone given Plus as a gift, without saying they joined early`, /Plus is free for you until 15 April 2028, so there's nothing to buy yet/.test(s['Plans, given Plus']) && !/Loading prices|Restore purchases|Plans are bought in/.test(s['Plans, given Plus']) && /A gift, until 15 Apr 2028/.test(s['Membership, given Plus']) && !/Change plan/.test(s['Membership, given Plus']), near(s['Plans, given Plus'], /nothing to buy|Loading prices|Plans are bought in/) ?? near(s['Membership, given Plus'], /A gift/));
+  ok(`${name}: someone given Essential can still choose Plus`, !/nothing to buy/.test(s.givenEssential) && /Loading prices|Plans are bought in/.test(s.givenEssential), s.givenEssential.slice(-400));
   ok(`${name}: …and marks Plus as their plan, not Free`, /^Plus Your plan/.test(s.pickedEarly[1] ?? '') && !/Free Your plan/.test(p), JSON.stringify(s.pickedEarly));
   ok(`${name}: Membership's line in Account: until the day, then until when Plus is free, then Free`, s.lines.join(' | ') === 'Everything is open until 15 January | Plus, free until 15 April | Free · Essential ₹69 a month', s.lines.join(' | '));
   ok(`${name}: the new terms remind them`, /Plus is free for you until 15 April 2027/.test(t) && !/April/.test(s['New terms']), near(t, /Paid plans have started/));

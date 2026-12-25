@@ -54,12 +54,12 @@ export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => voi
           ]}
         />
         <Points
-          title="What the plans cost, GST included"
+          title="What the plans cost"
           icon="sell"
           items={[
             `Essential ${money(PRICES.essential.monthly)} a month, or ${money(PRICES.essential.yearly)} a year.`,
             `Plus ${money(PRICES.plus.monthly)} a month, or ${money(PRICES.plus.yearly)} a year.`,
-            `${IS_IOS ? 'The first month on either is' : `The first ${TRIAL_DAYS} days on either are`} ₹0. A plan renews until you cancel, which you can do at any time.`,
+            `${IS_IOS ? 'The first month on either is' : `The first ${TRIAL_DAYS} days on either are`} ₹0, with payment details needed to start. A plan renews until you cancel, which you can do at any time.`,
           ]}
         />
         <Points title="Your records" items={["Nothing you've added is deleted, and exporting is open on every plan."]} />

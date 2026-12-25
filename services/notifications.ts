@@ -90,7 +90,7 @@ export interface NotificationInput {
    */
   recurring?: boolean;
   /** The member's plan (services/plan.ts), only while paid plans are on. */
-  plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source'>> | null;
+  plan?: PlanDates | null;
   /** The day paid plans start, while it's ahead (services/notices.ts). */
   plansStart?: string | null;
   /** The wallet's accounts, for Cash's count reminder (from 1.8.0; for everyone who takes out cash from 1.15.0). */
@@ -132,10 +132,12 @@ const SECURITY_DAYS = 14;
 const TYPO_GRACE_MS = 5 * 60 * 1000;
 /**
  * The free month's reminder shows from day 25 of its 30 (6 days left, the
- * charge falling on day 31), as wall-ette.com/pricing says. Google Play
- * and the App Store email one too.
+ * charge falling on day 31), as wall-ette.com/pricing says. Google Play says
+ * it emails one too.
  */
 const TRIAL_REMIND_DAYS = 6;
+/** A yearly plan's shows a week before it renews: a year is long enough to forget. */
+const RENEWAL_REMIND_DAYS = 7;
 /** A plan that won't renew is news this close to its end. */
 const ENDING_DAYS = 5;
 /** A budget this full is nearly used up (Vault › Budget's alerts say the same, from 1.15.0). */
@@ -409,6 +411,55 @@ function appNotes({ updateReady, updateAvailable = 0, release }: NotificationInp
 
 const PLAN_NAME = { essential: 'Essential', plus: 'Plus' } as const;
 
+/** What an entitlement says about its dates and its money. */
+export type PlanDates = Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source' | 'pendingChange'>>;
+
+/** The store's next charge that's worth a reminder, in the bell and on the phone. */
+export interface NextCharge {
+  /** The bell's id for it; the phone's reminder has the same. */
+  id: string;
+  /** The free month's first charge, or a yearly plan's renewal. */
+  first: boolean;
+  store: Store;
+  day: Date;
+  /** Reminded of from this many days before. */
+  ahead: number;
+  title: string;
+  /** "charges ₹69 for Essential monthly", after the store's name. */
+  charges: string;
+  /** "To pay nothing, cancel in Google Play before then." */
+  stop: string;
+}
+
+/**
+ * The free month's first charge, and a yearly plan's renewal: what the store
+ * will charge, when, and how to stop it. Null for a monthly renewal, a plan
+ * that won't renew or was given, and one whose payment is being retried. A
+ * move waiting for that day (Plus to Essential) is charged as what it moves to.
+ */
+export function nextCharge(plan: PlanDates | null | undefined): NextCharge | null {
+  if (!plan?.plan || !plan.expiresAt || !plan.autoRenewing || plan.state !== 'active') return null;
+  if (plan.source && plan.source !== 'play' && plan.source !== 'apple') return null;
+  if (!plan.trial && plan.cycle !== 'yearly') return null;
+  const day = new Date(plan.expiresAt);
+  if (!Number.isFinite(day.getTime())) return null;
+  const store: Store = plan.source === 'apple' ? 'apple' : 'play';
+  const next = plan.pendingChange ?? { plan: plan.plan, cycle: plan.cycle };
+  const name = PLAN_NAME[next.plan];
+  return {
+    id: `${plan.trial ? 'trial-end' : 'plan-renews'}:${plan.expiresAt.slice(0, 10)}`,
+    first: plan.trial,
+    store,
+    day,
+    ahead: plan.trial ? TRIAL_REMIND_DAYS : RENEWAL_REMIND_DAYS,
+    title: plan.trial ? `Your free month ends on ${shortDay(day)}`
+      : plan.pendingChange ? `Your plan moves to ${name} on ${shortDay(day)}`
+      : `${name} renews on ${shortDay(day)}`,
+    charges: next.cycle ? `charges ₹${PRICES[next.plan][next.cycle].toLocaleString('en-IN')} for ${name} ${next.cycle}` : `charges for ${name}`,
+    stop: `To ${plan.trial ? 'pay nothing' : 'stop it'}, cancel ${CANCEL_IN[store]} then.`,
+  };
+}
+
 /**
  * The plan's dates: the day paid plans start, while it's ahead; then the
  * free month ending, a payment the store couldn't take, a plan that won't
@@ -447,16 +498,14 @@ function planNotes({ plan, plansStart, now }: NotificationInput): AppNotificatio
   }
   const left = (end.getTime() - now.getTime()) / DAY_MS;
   if (left <= 0) return [];
-  if (plan.trial && plan.autoRenewing && left <= TRIAL_REMIND_DAYS) {
-    const price = plan.cycle ? PRICES[plan.plan][plan.cycle] : null;
+  const charge = nextCharge(plan);
+  if (charge && left <= charge.ahead) {
     return [{
-      id: `trial-end:${key}`,
-      tone: 'warn',
-      icon: 'event',
-      title: `Your free month ends on ${day}`,
-      body: price !== null
-        ? `${storeTitle(store)} then charges ₹${price.toLocaleString('en-IN')} for ${name} ${plan.cycle}. To pay nothing, cancel ${CANCEL_IN[store]} then.`
-        : `${storeTitle(store)} then charges for ${name}. To pay nothing, cancel ${CANCEL_IN[store]} then.`,
+      id: charge.id,
+      tone: charge.first ? 'warn' : 'info',
+      icon: charge.first ? 'event' : 'event_repeat',
+      title: charge.title,
+      body: `${storeTitle(charge.store)} then ${charge.charges}. ${charge.stop}`,
       action,
       rank: RANK.plan,
     }];

@@ -89,7 +89,7 @@ function ContactForm() {
         <img src={celebrate.url} alt="" width={306} height={332} className="mx-auto w-32" />
         <h2 className="mt-4 text-2xl">Thanks — we've got your message.</h2>
         <p className="mx-auto mt-2 max-w-md text-muted-foreground">We'll reply to {form.email} within two working days.</p>
-        <Button asChild variant="hero" size="xl" className="mt-8"><Link to="/signup">Meanwhile, start your free month</Link></Button>
+        <Button asChild variant="hero" size="xl" className="mt-8"><Link to="/signup">Meanwhile, start free</Link></Button>
       </div>
     );
 

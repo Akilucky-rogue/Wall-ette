@@ -174,7 +174,6 @@ export const FEATURE_MAP: readonly { area: string; rows: readonly FeatureRow[] }
     { name: "Opening what someone shares with you", free: true, essential: true, plus: true },
   ] },
   { area: "Tools", rows: [
-    { name: "Ask Wall·ette: questions about your money, on your phone", free: false, essential: false, plus: "When it ships" },
     { name: "Calculators: EMI, savings goal, emergency fund, 50/30/20, salary in hand and more", free: true, essential: true, plus: true },
   ] },
   { area: "Account and app", rows: [

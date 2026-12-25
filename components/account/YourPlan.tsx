@@ -9,10 +9,10 @@ import { openPlans } from '../../services/planSheet';
 import { longDay, shortDay } from '../../services/noticeRules';
 import { showPlansNotice, useNotices } from '../../services/notices';
 import {
-  CANCEL_IN, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
+  CANCEL_IN, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PLAY_PRODUCTS, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
 } from '../../services/planRules';
 import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, studentReview } from '../../services/spread';
-import { SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
+import { APPLE_PLANS_URL, playPlanUrl, SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
 import { Card } from '../ui/Paper';
 import Garden from '../ui/Garden';
 import { earlyEnd, freePlusUntil } from './planWords';
@@ -116,7 +116,7 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
             ? `Paid plans start on ${longDay(startsOn)}. Until then every part of Wall·ette is open, and nothing asks for a card.${earlyUntil ? ` Then Plus is free for you until ${longDay(earlyUntil)}.` : ''}`
             : 'Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.'}{' '}
           When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
-          and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0.{startsOn ? '' : " We'll tell you before anything changes."}
+          and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0 and payment details needed to start.{startsOn ? '' : " We'll tell you before anything changes."}
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           {startsOn && <button onClick={showPlansNotice} className={primary}>What changes</button>}
@@ -166,6 +166,10 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   const store = billingStore();
   const native = store !== null;
   const billedBy = storeOf(entitlement);
+  // Billed by the other store, or seen on the web: that store's own page. Not on an iPhone for Google Play: Apple's guideline 2.3.10.
+  const manageAt = billedBy === store || preview || !entitlement?.plan ? null
+    : billedBy === 'play' && !IS_IOS ? { text: 'Manage in Google Play', url: playPlanUrl(PLAY_PRODUCTS[entitlement.plan]) }
+    : billedBy === 'apple' ? { text: 'Manage on Apple\'s site', url: APPLE_PLANS_URL } : null;
   // Apple allows only its in-app purchase to open paid features on iPhone (3.1.1).
   const codesHere = store !== 'apple';
   const plus = access === 'plus';
@@ -267,6 +271,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
             {native && billedBy === store && !preview && (
               <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
             )}
+            {manageAt && <a href={manageAt.url} target="_blank" rel="noopener noreferrer" className={secondary}>{manageAt.text}</a>}
           </div>
           {billedBy && (
             <p className="mt-2.5 text-[11px] text-muted-taupe leading-relaxed">Cancel any time {CANCEL_IN[billedBy]} a renewal: the next charge stops, your plan runs to the end of what you've paid, and nothing is deleted.</p>

@@ -27,7 +27,7 @@ const FAQ = [
   { q: "Is my bank statement uploaded anywhere?", a: "No. The original statement is processed on your device. Extracted transaction records are stored in your private account to support synchronisation." },
   { q: "Which banks does Wall·ette support?", a: "IDFC FIRST (PDF and Excel), HDFC (Excel), SBI, Kotak Mahindra, Union Bank of India and Saraswat Bank (PDF). PDFs from other banks often work too, and any row Wall·ette can't read is named on the review screen." },
   { q: "What does “checked to the paisa” actually mean?", a: "Every row is checked against the statement's running balance, and against the bank's own totals where they're printed. That proves the numbers add up. Categories are a separate step: you review and correct them before anything is saved." },
-  { q: "How much does it cost?", a: "Free costs nothing, for ever, with one bank account. Essential is ₹69 a month or ₹699 a year, and Plus ₹89 a month or ₹999 a year, each with the first month free for new members. Cancel before day 31 and you pay nothing, and stay on Free. Upgrade or downgrade anytime." },
+  { q: "How much does it cost?", a: "Free costs nothing, for ever, with one bank account. Essential is ₹69 a month or ₹699 a year, and Plus ₹89 a month or ₹999 a year. New members' first 30 days on either are ₹0, with card or bank details needed to start. Cancel before day 31 and you pay nothing, and stay on Free. Upgrade or downgrade anytime." },
   { q: "Does Wall·ette give financial advice?", a: "No. Wall·ette is a tracking tool that helps you read your own banking data. It isn't an investment adviser or research analyst, and it never tells you what to buy or sell." },
   { q: "Are there ads or AI reading my money?", a: "No ads, ever. No advertiser or AI service sees your transactions, and crash reports carry none of your money data." },
 ];
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Wall·ette — Money Tracking & Budgeting for Indian bank statements" },
-      { name: "description", content: "Import your bank statement and Wall·ette sorts every line into spending, income and transfers, checked to the paisa. Statements are processed on your device. First month ₹0, card required." },
+      { name: "description", content: "Import your bank statement and Wall·ette sorts every line into spending, income and transfers, checked to the paisa. Statements are processed on your device. Free for ever with one bank account." },
       { property: "og:title", content: "Wall·ette — Money Tracking & Budgeting" },
       { property: "og:description", content: "Import your statement, check the numbers and understand your spending, transfers and commitments - all in one place. Backed by SERNET." },
       { property: "og:type", content: "website" },
@@ -88,15 +88,15 @@ function Hero() {
             Import your statement, check the numbers and understand your spending, transfers and commitments - all in one place.
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <Button asChild variant="hero" size="xl" className="plan-glow"><Link to="/signup">Start your free month <ArrowRight /></Link></Button>
+            <Button asChild variant="hero" size="xl" className="plan-glow"><Link to="/signup">Start free <ArrowRight /></Link></Button>
             <Button asChild variant="soft" size="xl"><Link to="/features">See features</Link></Button>
           </div>
           <p className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-            <span>First Month <span className="ml-1 rounded-md bg-mark/60 px-1.5 py-0.5 font-display text-base font-bold text-foreground">₹0</span></span>
+            <span>Free Plan <span className="ml-1 rounded-md bg-mark/60 px-1.5 py-0.5 font-display text-base font-bold text-foreground">₹0</span></span>
             <span className="text-sage" aria-hidden>·</span>
-            <span>Card Required</span>
+            <span>No Card Needed</span>
             <span className="text-sage" aria-hidden>·</span>
-            <span className="font-semibold text-forest underline decoration-sage decoration-wavy decoration-2 underline-offset-4">Cancel Anytime</span>
+            <span className="font-semibold text-forest underline decoration-sage decoration-wavy decoration-2 underline-offset-4">Free For Ever</span>
           </p>
         </div>
         <div className="hero-enter hero-aside mt-7"><DeviceTrio /></div>
@@ -141,7 +141,7 @@ function Steps() {
             </Reveal>
           ))}
         </ol>
-        <div className="mt-14 flex flex-wrap items-center justify-center gap-4"><Button asChild variant="hero" size="xl"><Link to="/signup">Start with your first statement <ArrowRight /></Link></Button><p className="text-sm text-muted-foreground">First month free for new members · card required</p></div>
+        <div className="mt-14 flex flex-wrap items-center justify-center gap-4"><Button asChild variant="hero" size="xl"><Link to="/signup">Start with your first statement <ArrowRight /></Link></Button><p className="text-sm text-muted-foreground">Free for ever with one bank account · no card needed</p></div>
       </div>
     </section>
   );

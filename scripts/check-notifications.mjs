@@ -15,8 +15,9 @@
  *   - an import reminder appears once the newest entry is a month old, and
  *     last month's savings goal only once that month is complete
  *   - once paid plans are on: the free month's reminder from day 25 with the
- *     first charge, a payment the store couldn't take, a plan that won't
- *     renew; nothing without a plan or after it ends
+ *     first charge, a yearly plan a week before it renews, a payment the
+ *     store couldn't take, a plan that won't renew; nothing without a plan
+ *     or after it ends
  *   - before they start: the day, until it comes
  *   - seen, dismissed and old records: "New", "Earlier", pruning, and a
  *     storage key that sign-out removes
@@ -269,6 +270,17 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('plan: after security, before budgets', trial?.rank, 5);
   eq('plan: a cancelled free month says nothing is charged', build_({ plan: plan(3, { autoRenewing: false }) })[0]?.title, 'Your free month ends on 23 Nov');
   eq('plan: a renewing paid plan is quiet', ids(build_({ plan: plan(2, { trial: false }) })), []);
+  // A year is long enough to forget: a week before it renews (docs/TECH_SPEC.md, "Selling plans plainly").
+  const yearly = (daysLeft, over = {}) => build_({ plan: plan(daysLeft, { trial: false, plan: 'plus', cycle: 'yearly', ...over }) });
+  eq('plan: eight days before a yearly plan renews, nothing yet', ids(yearly(8)), []);
+  const [renews] = yearly(7);
+  eq('plan: a week before a yearly plan renews', [renews?.id, renews?.title, renews?.tone], [`plan-renews:${plan(7).expiresAt.slice(0, 10)}`, 'Plus renews on 27 Nov', 'info']);
+  eq('plan: …what it costs and how to stop it', renews?.body, 'Google Play then charges ₹999 for Plus yearly. To stop it, cancel in Google Play before then.');
+  eq('plan: …opens Your plan', renews?.action, { kind: 'screen', screen: 'SELF_PLAN' });
+  eq('plan: …from the App Store, its 24 hours', yearly(7, { source: 'apple' })[0]?.body, 'The App Store then charges ₹999 for Plus yearly. To stop it, cancel in Settings → your name → Subscriptions, at least 24 hours before then.');
+  eq('plan: …moving down at that renewal, the plan and price it moves to', yearly(5, { pendingChange: { plan: 'essential', cycle: 'monthly' } }).map(n => [n.title, n.body]), [['Your plan moves to Essential on 25 Nov', 'Google Play then charges ₹69 for Essential monthly. To stop it, cancel in Google Play before then.']]);
+  eq('plan: a yearly plan that won\'t renew says so instead', ids(yearly(4, { autoRenewing: false })).map(id => id.split(':')[0]), ['plan-end']);
+  eq('plan: a gift doesn\'t renew, whatever it says', ids(yearly(4, { source: 'gift' })), []);
   const ending = build_({ plan: plan(4, { trial: false, autoRenewing: false, plan: 'plus' }) })[0];
   eq('plan: a paid plan that won\'t renew', [ending?.title, ending?.tone], ['Plus ends on 24 Nov', 'info']);
   // People who joined before paid plans started have Plus at ₹0 for three months (grants.ts earlyGrant).

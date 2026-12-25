@@ -17,6 +17,8 @@
  *     (functions/src/plans.ts), share limits included
  *   - the website's words: no old price, no page that speaks of two plans,
  *     and each feature's tag names the plans that have it
+ *   - before a plan is chosen: the free month says what it asks for, the
+ *     price is the whole price, and nothing is promised that isn't there
  *   - codes: typed loosely, shown in groups of four
  *
  * Usage: node scripts/check-plans.mjs
@@ -224,6 +226,30 @@ const ent = (plan, extra = {}) => ({
   eq('the Terms and the FAQ give Essential at its prices', [/Essential will cost ₹69 per month or ₹699 per year/.test(terms), /Essential will be ₹69 a month or ₹699 a year/.test(faq)], [true, true]);
   eq('…and what people who joined before paid plans have', [terms, llms].map(t => /join(ed)?[^.]*before[^.]*paid plans[^.]*Plus[^.]*(three|3) months/i.test(t) && /does(n[’']t| not) renew/.test(t)), [true, true]);
   eq('…as the FAQ and the pricing page do, in the same words', [faq, pricing].map(t => /\bEARLY_FAQ\b/.test(t)), [true, true]);
+  // Before a plan is chosen (docs/TECH_SPEC.md, "Selling plans plainly"): what the free month
+  // asks for, the whole price, and nothing promised that isn't there.
+  const plainly = [...pages, { file: 'llms.txt', text: llms }, ...app.filter(f => f.startsWith(join('components', 'account'))).map(f => ({ file: f, text: readFileSync(join(root, f), 'utf8') }))];
+  const inWords = (re, but) => plainly.flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (re.test(line) && !but?.test(line) ? [`${file}:${i + 1}`] : [])));
+  // Left out: another app's trial, a referral's month, the Terms' own row above "Payment details", and the pricing page's sticker under a line that says it.
+  eq('wherever the free month is offered, so is what it asks for', inWords(
+    /(30 days|first (30 days|month)|TRIAL_DAYS)[^.]*(₹0|\bfree\b)|(₹0|\bfree\b)[^.]{0,20}(30 days|first (30 days|month))/i,
+    /\b(card|bank|payment) details\b|card required|term: "Trial"|<Sticker |referral|so a restart is charged|startTerms|const trial = /i,
+  ), []);
+  // A button has no room for what it asks for, so it offers what sign-up gives: Free.
+  eq('no button offers the free month by itself', inWords(/start your free month/i), []);
+  eq('one whole price: no page says GST is in it, or that tax comes on top', inWords(/GST included|includ(es?|ing) GST|applicable tax/i, /Compare invoices for the same service/), []);
+  eq('nothing says that paying on the web is coming', inWords(/paying here|planned ways to pay|netbanking are planned/i), []);
+  const table = page('lib', 'plans.ts');
+  eq('the plan table lists what exists, so not Ask Wall·ette yet', [/name: "Ask Wall·ette/.test(table), /when it ships/i.test(table)], [false, false]);
+  const paid = pricing.split('\n').find(line => /Card or bank details required for the 30 days\./.test(line)) ?? '';
+  eq('pricing: what the free month asks for is as easy to read as the rest of the card', [/<p className="[^"]*\bfont-semibold\b[^"]*">Card or bank details required for the 30 days\.<\/p>/.test(paid), /text-xs|opacity-/.test(/<p className="([^"]*)">Card or bank details/.exec(paid)?.[1] ?? 'text-xs')], [true, false]);
+  const letters = [page('components', 'site', 'Newsletter.tsx'), page('components', 'site', 'Footer.tsx'), page('components', 'blog', 'BlogNewsletter.tsx')];
+  eq('the monthly email: its form says the first one is still to come', letters.map(t => /still to come/.test(t)), [true, true, true]);
+  // "Get the Android app": closing it is as easy as getting it.
+  const banner = readFileSync(join(root, 'components', 'app', 'AndroidInstallBanner.tsx'), 'utf8');
+  const close = /onClick=\{dismiss\}\s*className="([^"]*)"/.exec(banner)?.[1] ?? '';
+  eq('the Android banner\'s close button: 44 px, and as strong as the text beside it', [/\bw-11 h-11\b/.test(close), /\btext-white(?!\/)/.test(close)], [true, true]);
+
   // By place, a question added above moved the two along: one was asked twice and one not at all.
   eq('the FAQ picks the plans\' answers by their question', /PLAN_CHANGE_FAQ\[\d/.test(faq), false);
   eq('llms.txt has each plan at its prices', Object.entries(P.PRICES).filter(([, p]) => !new RegExp(`₹${p.monthly}/month.*₹${p.yearly}/year`).test(llms)).map(([plan]) => plan), []);

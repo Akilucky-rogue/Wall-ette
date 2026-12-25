@@ -77,6 +77,6 @@ function StatusPage() {
       {[{ icon: ShieldCheck, title: "Clear impact", text: "Which feature is affected, whether your saved data is at risk and any workaround you can use." }, { icon: Clock3, title: "Dated updates", text: "Investigating, identified, monitoring and resolved — with timestamps rather than vague assurances." }, { icon: Mail, title: "A human route", text: "If your experience differs from this page, contact support. Do not include passwords, OTPs or statements." }].map((item, index) => <Reveal key={item.title} delay={index * 80} className="rounded-3xl border border-border bg-card p-6"><item.icon className="size-6 text-forest" /><h3 className="mt-4 text-xl">{item.title}</h3><p className="mt-2 text-sm text-muted-foreground">{item.text}</p></Reveal>)}
     </section>
 
-    <CtaBand title="A clearer service, with a clear status." body={`Check this page whenever something seems wrong. If your experience differs, email ${COMPANY.supportEmail}; never include passwords, card details or unredacted statements.`} cta="Start your free month" />
+    <CtaBand title="A clearer service, with a clear status." body={`Check this page whenever something seems wrong. If your experience differs, email ${COMPANY.supportEmail}; never include passwords, card details or unredacted statements.`} cta="Start free" />
   </>;
 }

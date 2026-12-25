@@ -64,10 +64,10 @@ const AndroidInstallBanner: React.FC = () => {
         </a>
         <button
           onClick={dismiss}
-          className="w-7 h-7 rounded-full bg-white/10 text-white/60 flex items-center justify-center shrink-0 hover:bg-white/20"
-          aria-label="Dismiss"
+          className="w-11 h-11 rounded-2xl bg-white/20 text-white flex items-center justify-center shrink-0 active:scale-95 transition-transform hover:bg-white/30"
+          aria-label="Close"
         >
-          <span className="material-symbols-outlined text-[16px]">close</span>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
       </div>
     </div>

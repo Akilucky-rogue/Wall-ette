@@ -11,6 +11,7 @@ import {
 } from '../../services/planRules';
 import { longDay } from '../../services/noticeRules';
 import { askTerms, useNotices } from '../../services/notices';
+import { startPlanReminder } from '../../services/phoneNotifier';
 import { localDay } from '../../utils/dates';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
@@ -159,7 +160,10 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     const result = await buy(offer, uid, entitlement);
     if (result.kind === 'done') {
       applyEntitlement(result.entitlement);
-      setStatus({ kind: 'done', text: change.kind === 'at-renewal' ? `Done. ${NAME[choice]} ${cycle} starts at your next renewal.` : `You're on ${NAME[result.entitlement.plan ?? choice]}.` });
+      const done = change.kind === 'at-renewal' ? `Done. ${NAME[choice]} ${cycle} starts at your next renewal.` : `You're on ${NAME[result.entitlement.plan ?? choice]}.`;
+      setStatus({ kind: 'done', text: done });
+      const at = await startPlanReminder(result.entitlement);
+      if (at) setStatus({ kind: 'done', text: `${done} Your phone will remind you on ${longDay(localDay(at))}, before ${result.entitlement.trial ? 'the first charge' : 'it renews'}.` });
     } else if (result.kind === 'cancelled') setStatus({ kind: 'ready' });
     else if (result.kind === 'pending') setStatus({ kind: 'pending' });
     else if (result.kind === 'elsewhere') setStatus({ kind: 'error', text: "Your subscription is on another Google account. Change it in Google Play on that account, or sign this phone's Play Store into it." });
@@ -283,12 +287,12 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         ) : free ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
             {entitlement?.source === 'early'
-              ? `Plus is free for you until ${longDay(free)}, because you joined before paid plans started, so there's nothing to buy yet. If you choose a plan after that, your first ${apple ? 'month is' : `${TRIAL_DAYS} days are`} still ₹0.`
+              ? `Plus is free for you until ${longDay(free)}, because you joined before paid plans started, so there's nothing to buy yet. If you choose a plan after that, your first ${apple ? 'month is' : `${TRIAL_DAYS} days are`} still ₹0, with payment details needed to start.`
               : `Plus is free for you until ${longDay(free)}, so there's nothing to buy yet.`}
           </p>
         ) : status.kind === 'web' ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
-            Choose a plan in the Wall·ette app on Android or iPhone. Paying here on the web opens soon; your plan works everywhere you sign in once chosen.
+            Plans are bought in the Android and iPhone apps, and work here too.
           </p>
         ) : (
           <>
@@ -314,7 +318,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         )}
         {!child && (
           <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
-            New members get {apple ? '1 month' : `${TRIAL_DAYS} days`} at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
+            New members get {apple ? '1 month' : `${TRIAL_DAYS} days`} at ₹0 on either paid plan, with payment details needed to start. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
           </p>
         )}
         {apple && !soon && !child && (

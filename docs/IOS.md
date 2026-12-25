@@ -84,7 +84,8 @@ in the project doc "Plan iPhone launch".
   The app doesn't ask on its own: the "Know when to update" sheet and
   Alerts → App updates are about Android's update notifications, so they
   don't show on iPhone (from 1.13.0), and Alerts → Phone notifications asks
-  iOS when it's switched on.
+  iOS when it's switched on. From 1.15.2 starting a plan asks too, when there's
+  a first charge or a yearly renewal to remind of.
 - **App lock:** on iPhone the app locks when it goes to the background
   (`pause`), not when it's only inactive, because Face ID, Control Center
   and banners make it inactive too.

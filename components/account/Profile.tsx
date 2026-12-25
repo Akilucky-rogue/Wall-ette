@@ -235,7 +235,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     if (phoneOn) {
       setPhoneNotificationsOn(uid, false);
       setPhoneMsg('');
-      void clearPhoneNotes();
+      // What the store will charge isn't one of these: its reminder stays.
+      void clearPhoneNotes({ keepPlan: true });
       return;
     }
     if (!(await askPhonePermission())) {

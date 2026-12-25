@@ -2,9 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useWallet } from '../../context/WalletContext';
 import { useAuth } from '../../context/AuthContext';
 import {
-  billReminders, currentAlerts, loadShown, markShown, newAlerts, phoneNotificationsOn, saveShown, subscribePhoneSwitch,
+  billReminders, currentAlerts, loadShown, markShown, newAlerts, phoneNotificationsOn, planReminders, saveShown, subscribePhoneSwitch,
 } from '../../services/phoneNotifications';
-import { postPhoneNotes } from '../../services/phoneNotifier';
+import { postPhoneNotes, postPlanReminders } from '../../services/phoneNotifier';
 import { useBudgetLines } from '../vault/useReports';
 import { useReviewSummary } from '../review/useReviewSummary';
 import { usePlan } from '../../services/plan';
@@ -17,7 +17,8 @@ const SETTLE_MS = 2500;
  * Keeps the phone's bill reminders, budget alerts and reminders (count your
  * cash, Review's questions) in step with the wallet
  * (services/phoneNotifications.ts), while phone notifications are switched
- * on. Renders nothing.
+ * on; and the reminder before the store's next charge in step with the plan,
+ * whenever the phone allows it. Renders nothing.
  */
 const PhoneNotifications: React.FC = () => {
   const { counted, transactions, accounts, cashMoves, dailyLimit, formatWhole } = useWallet();
@@ -25,8 +26,9 @@ const PhoneNotifications: React.FC = () => {
   const review = useReviewSummary();
   const uid = useAuth().user?.uid ?? null;
   const on = useSyncExternalStore(subscribePhoneSwitch, () => (uid ? phoneNotificationsOn(uid) : false));
+  const { access, entitlement, preview } = usePlan();
   // Bill reminders the evening before: Essential and Plus, or before plans start.
-  const recurring = opens(usePlan().access, 'bill-reminders');
+  const recurring = opens(access, 'bill-reminders');
 
   useEffect(() => {
     if (!uid || !on) return;
@@ -41,6 +43,11 @@ const PhoneNotifications: React.FC = () => {
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [uid, on, counted, transactions, accounts, cashMoves, review, budgetLines, dailyLimit, formatWhole, recurring]);
+
+  // Not known yet, or offline: what's planned stays planned.
+  useEffect(() => {
+    if (uid && entitlement && !preview) void postPlanReminders(planReminders(entitlement, new Date()));
+  }, [uid, entitlement, preview]);
 
   return null;
 };

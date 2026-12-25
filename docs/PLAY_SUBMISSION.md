@@ -356,8 +356,8 @@ characters) and four more for the web, where they open from the bell.
 rules and the functions go there first, then the copy, then the web app and
 the stores, in the order of the project's plan ("Plan move to Mumbai"). A phone
 that updates too early says its wallet is on its way; the web app can't tell,
-and would start afresh. `npm run deploy` also puts the privacy policy and the
-cookies page dated 24 December 2026 live: the lawyer sees the changed
+and would start afresh. `npm run deploy` also puts the policies dated 25
+December 2026 live (privacy, terms and cookies): the lawyer sees the changed
 paragraphs before it.
 
 ## 5a. Sign in with Google (from 1.5.9) — set up before building the 1.5.9 bundle

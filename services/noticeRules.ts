@@ -15,11 +15,12 @@
 
 /**
  * The terms this app was built with, recorded with each sign-up as the
- * version agreed to. Bump it when the website's terms or privacy policy
- * change materially; the website's sign-up records the same
- * (site/src/lib/auth-rules.ts).
+ * version agreed to: the date at the top of the website's policies. Change
+ * both when they change; the website's sign-up records the same
+ * (site/src/lib/auth-rules.ts). Members who signed up before are asked only
+ * when config/app names a version (termsDue).
  */
-export const TERMS_VERSION = '2026-12-03';
+export const TERMS_VERSION = '2026-12-25';
 
 /** What is kept about a member's agreement, in users/{uid}. */
 export interface MemberRecord {

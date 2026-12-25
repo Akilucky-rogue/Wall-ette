@@ -13,7 +13,7 @@
  *     before they changed too, and even if the connection drops
  *   - someone who has just signed up is asked nothing
  *   - a child's account is known, and a parent or guardian accepts for it
- *   - the app and the website record the same version
+ *   - the app and the website record the same version: the date on the policies
  *
  * The rules run as they are; the service runs against stand-ins for Firestore.
  *
@@ -26,6 +26,15 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 process.env.TZ = 'Asia/Kolkata';
+// The clock runs ten days ahead: the days below have to come after the terms
+// the app is built with, on the day those change too.
+{
+  const Real = Date, ahead = 10 * 86_400_000;
+  globalThis.Date = class extends Real {
+    constructor(...given) { super(...(given.length ? given : [Real.now() + ahead])); }
+    static now() { return Real.now() + ahead; }
+  };
+}
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = mkdtempSync(join(tmpdir(), 'wallette-notices-'));
 const at = (...path) => JSON.stringify(join(root, ...path));
@@ -115,6 +124,9 @@ eq('a real day, or nothing', ['2027-01-15', '2027-1-15', '15 Jan 2027', '2027-02
   // The launch-day build of the website takes the day from site/src/lib/launch.ts.
   const site = /TERMS_VERSION = (?:LAUNCH_DAY \|\| )?"([^"]+)"/.exec(readFileSync(join(root, 'site', 'src', 'lib', 'auth-rules.ts'), 'utf8'));
   eq('the website records the same version', site?.[1], R.TERMS_VERSION);
+  // The date at the top of the policies: a sign-up accepts what's on the page that day.
+  const shown = /(?:dateTime="|UPDATED = LAUNCH_DAY \|\| ")([^"]+)"/.exec(readFileSync(join(root, 'site', 'src', 'components', 'site', 'LegalPage.tsx'), 'utf8'));
+  eq('and it is the date on the policies', shown?.[1], R.TERMS_VERSION);
 }
 
 // ── The service ──

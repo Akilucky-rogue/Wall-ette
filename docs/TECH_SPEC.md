@@ -318,7 +318,7 @@ plan's limits stays readable.
 
 Statement files never leave the device.
 
-**Consent gate** — new registrations must accept Terms & Privacy (from 1.15.2 the version the website shows, `config/app.termsVersion`, or `TERMS_VERSION` in `services/noticeRules.ts` while that isn't set; `2026-12-03` from 1.15.0; `2026-12-02` from 1.13.0: Shared; `2026-12-01` from 1.10.0; `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
+**Consent gate** — new registrations must accept Terms & Privacy (from 1.15.2 the version the website shows, `config/app.termsVersion`, or `TERMS_VERSION` in `services/noticeRules.ts` while that isn't set: `2026-12-25`; `2026-12-03` from 1.15.0; `2026-12-02` from 1.13.0: Shared; `2026-12-01` from 1.10.0; `2026-11-30` from 1.9.0: the family and profiles; `2026-11-29` from 1.7.0);
 acceptance is recorded with a server timestamp for auditability. Existing members are asked only when the owner sets
 `config/app.termsVersion` (from 1.15.2; the notices' row above).
 

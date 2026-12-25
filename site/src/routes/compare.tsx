@@ -53,6 +53,6 @@ function ComparePage() {
       </div>} />
     </div>
     <ComparisonView wallette={WALLETTE_COMPARISON} peers={COMPARISON_PEERS} selected={[first, second]} onChange={(a, b) => { const [nextFirst, nextSecond] = comparisonSelection(PEER_IDS, a, b); void navigate({ search: { first: nextFirst, second: nextSecond }, replace: true, resetScroll: false }); }} />
-    <CtaBand title="Statement-first feels like your fit?" body="Start free, for ever, with one bank account. Essential ₹49/month or ₹699/year; Plus ₹79/month or ₹899/year, each with 30 days at ₹0 and card or bank details required; secure checkout is not connected on this site." cta="Start Wall·ette signup" />
+    <CtaBand title="Statement-first feels like your fit?" body="Start free, for ever, with one bank account. Essential ₹49/month (₹69 after 12 months) or ₹699/year; Plus ₹79/month or ₹899/year, each with 30 days at ₹0 and card or bank details required; secure checkout is not connected on this site." cta="Start Wall·ette signup" />
   </>;
 }

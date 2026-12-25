@@ -71,7 +71,7 @@ import {
   needsAcknowledging, ownership, playGrantOf, productOf, tokenKey,
   type Grant, type PlaySubscription,
 } from './entitlement.js';
-import { everPaid, extendedGrant, firstPaidMonthDone, rewardRoute, summarize, type Summary } from './grants.js';
+import { earlyGrant, everPaid, extendedGrant, firstPaidMonthDone, rewardRoute, summarize, type EarlyGrant, type Summary } from './grants.js';
 import {
   appleGrantOf, appleMembershipOf, appleOwnership, extensionDays, isOurSubscription, keptRenewal, keptTransaction,
   newerRenewal, newerTransaction, uuidOf, type AppleRenewal, type AppleTransaction,
@@ -248,8 +248,21 @@ async function refreshPlay(uid: string): Promise<Summary | null> {
 }
 
 /**
- * Asks the stores again about the member's subscriptions (the app found the
- * plan's end date passed): Play, and the App Store when its key is set up.
+ * Adds up a member's plans again. One that was given (a gift, a friend's
+ * invite, joining before paid plans) ends by the clock, with no store to say
+ * so: the best of the others takes its place, or Free.
+ */
+async function addUpAgain(uid: string): Promise<Summary | null> {
+  return db.runTransaction(async tx => {
+    const grants = await tx.get(grantsCol(uid));
+    return grants.empty ? null : saveGrants(tx, uid, grants.docs.map(d => d.data() as Grant), null);
+  });
+}
+
+/**
+ * The app found the plan's end date passed: asks the stores again about the
+ * member's subscriptions (Play, and the App Store when its key is set up),
+ * or, with none, adds up the plans they were given.
  */
 export const refreshPlan = onCall({ secrets: [APPLE_IAP_KEY] }, async request => {
   const uid = signedIn(request);
@@ -258,7 +271,7 @@ export const refreshPlan = onCall({ secrets: [APPLE_IAP_KEY] }, async request =>
     logger.warn('App Store subscription not read again', { uid, error: String(e) });
     return null;
   });
-  return apple ?? play;
+  return apple ?? play ?? addUpAgain(uid);
 });
 
 interface PlayNotification {
@@ -572,8 +585,8 @@ export const redeemCode = onCall(async request => {
       };
     }
     const grant = doc.kind === 'gift'
-      ? extendedGrant('gift', doc.plan!, doc.months!, grants.find(g => g.source === 'gift') ?? null, at)
-      : extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, null, at, courseEndsAt(doc.courseEnd!));
+      ? extendedGrant('gift', doc.plan!, doc.months!, grants, at)
+      : extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, [], at, courseEndsAt(doc.courseEnd!));
     tx.set(grantRef(uid, grant.source), { ...grant, code, ...(doc.institution ? { institution: doc.institution } : {}), updatedAt: FieldValue.serverTimestamp() });
     tx.update(codeRef, { usedBy: uid, usedAt: at.toISOString() });
     const summary = await saveGrants(tx, uid, grants, grant);
@@ -653,7 +666,7 @@ export const studentEmailConfirm = onCall(async request => {
       tx.delete(ref);
       return { ok: false, message: 'That institution email is already used by another Wall-ette account.' };
     }
-    const grant = extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, null, at, courseEndsAt(check.get('courseEnd') as string));
+    const grant = extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, [], at, courseEndsAt(check.get('courseEnd') as string));
     tx.set(emailRef, { uid, at: at.toISOString() });
     tx.set(grantRef(uid, 'student'), { ...grant, via: 'email', courseEnd: check.get('courseEnd'), updatedAt: FieldValue.serverTimestamp() });
     tx.delete(ref);
@@ -733,14 +746,76 @@ async function rewardMember(uid: string, forWhat: string): Promise<void> {
   const plan = route.kind === 'grant' ? route.plan : (grants.find(g => g.source === route.kind)?.plan ?? 'essential');
   await db.runTransaction(async tx => {
     const fresh = (await tx.get(grantsCol(uid))).docs.map(d => d.data() as Grant);
-    const grant = extendedGrant('reward', plan, REFERRAL_REWARD_MONTHS, fresh.find(g => g.source === 'reward') ?? null, now());
+    const grant = extendedGrant('reward', plan, REFERRAL_REWARD_MONTHS, fresh, now());
     tx.set(grantRef(uid, 'reward'), { ...grant, updatedAt: FieldValue.serverTimestamp() });
     await saveGrants(tx, uid, fresh, grant);
   });
 }
 
-/** Daily: both people get a month once the friend's first paid month is done. */
-export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZone: 'Asia/Kolkata', secrets: [APPLE_IAP_KEY] }, async () => {
+/** Nights the job goes on looking after paid plans start, in case one failed. */
+const EARLY_NIGHTS_AFTER = 7;
+
+/**
+ * Plus at ₹0 for three months for everyone who joined before paid plans
+ * start (grants.ts earlyGrant). It's written ahead, each night from the one
+ * config/app.plansStartOn is set, and shows once config/app.plansLive is on,
+ * so on launch day nobody meets a limit first. If the day moves, the next
+ * night works it out again.
+ *
+ * Plan testers buy before launch, so theirs waits until plans are on. An
+ * account marked `review` (scripts/plans-admin.mjs tester --review) never
+ * gets it: the stores' reviewers sign in with it to buy a plan.
+ */
+async function giveEarlyMembers(): Promise<void> {
+  const app = await db.doc('config/app').get();
+  const startsOn = app.get('plansStartOn') as unknown;
+  if (typeof startsOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return;
+  const start = Date.parse(`${startsOn}T00:00:00+05:30`);
+  if (!(now().getTime() < start + EARLY_NIGHTS_AFTER * DAY_MS)) return;
+  const live = app.get('plansLive') === true;
+  const testers = new Map((await db.collection('planTesters').get()).docs.map(d => [d.id, d.get('review') === true]));
+  let given = 0;
+  let failed = 0;
+  let page: string | undefined;
+  do {
+    const listed = await getAuth().listUsers(100, page);
+    page = listed.pageToken;
+    const people = listed.users.filter(u => !testers.has(u.uid) || (live && !testers.get(u.uid)));
+    if (people.length === 0) continue;
+    const [records, had] = await Promise.all([
+      // Only whether the member record is there: a deleted account's plan goes with it (forgetPlan).
+      db.getAll(...people.map(u => db.doc(`users/${u.uid}`)), { fieldMask: [] }),
+      db.getAll(...people.map(u => grantRef(u.uid, 'early'))),
+    ]);
+    // One at a time: it runs at night, and one member's failure is only theirs, until the next night.
+    for (const [i, u] of people.entries()) {
+      const grant = records[i].exists
+        ? earlyGrant(new Date(u.metadata.creationTime), startsOn, (had[i].data() as EarlyGrant | undefined) ?? null)
+        : null;
+      if (!grant) continue;
+      try {
+        await db.runTransaction(async tx => {
+          const others = (await tx.get(grantsCol(u.uid))).docs.map(d => d.data() as Grant);
+          tx.set(grantRef(u.uid, 'early'), { ...grant, updatedAt: FieldValue.serverTimestamp() });
+          await saveGrants(tx, u.uid, others, grant);
+        });
+        given++;
+      } catch (e) {
+        failed++;
+        logger.warn('An early member was not given Plus; tried again tomorrow', { uid: u.uid, error: String(e) });
+      }
+    }
+  } while (page);
+  if (given + failed > 0) logger.info('Plus given to people who joined before paid plans', { given, failed, startsOn });
+}
+
+/**
+ * Daily: plans that are given, not bought. First the early members'
+ * three months; then a month to both people once an invited friend's first
+ * paid month is done.
+ */
+export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZone: 'Asia/Kolkata', secrets: [APPLE_IAP_KEY], timeoutSeconds: 540 }, async () => {
+  await giveEarlyMembers().catch(e => logger.error('Early members were not given Plus; tried again tomorrow', { error: String(e) }));
   // Before plans are on for everyone, only invites between plan testers count.
   const testers = (await plansLive()) ? null : new Set((await db.collection('planTesters').get()).docs.map(d => d.id));
   if (testers && testers.size === 0) return;

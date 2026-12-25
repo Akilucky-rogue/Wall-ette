@@ -2,9 +2,9 @@
 /**
  * The owner's tool for the parts of Spread that a person confirms
  * (wall-ette.com/spread): gift codes once a gift order is paid, institution
- * code batches, approving a student review, an early-member grant at
- * launch, plan testers who see paid plans before config/app.plansLive is
- * on, and looking at a member's plan.
+ * code batches, approving a student review, Plus at ₹0 by hand, plan
+ * testers who see paid plans before config/app.plansLive is on, and looking
+ * at a member's plan.
  *
  * Runs with a service account that can write Firestore:
  *   npm --prefix functions run build
@@ -14,9 +14,17 @@
  *   institution-codes --institution "<name>" --course-end YYYY-MM-DD --count N --batch <id>
  *   approve-student   <uid> --course-end YYYY-MM-DD
  *   early             --plan plus|essential --until YYYY-MM-DD (--joined-before YYYY-MM-DD | --uids a,b,c) [--dry-run]
- *   tester            <email or uid> [--remove]
+ *   tester            <email or uid> [--review | --remove]
  *   show              <uid>
  *   apple             --app-id <the app's Apple ID> [--key-id <In-App Purchase key id> --issuer-id <issuer id>]
+ *
+ * `early` gives a plan at ₹0 by hand, to the end of a day. Everyone who joined
+ * before paid plans start gets their three months of Plus without it: the
+ * server gives them each night once config/app.plansStartOn is set
+ * (functions/src/index.ts), and leaves one given here as it is.
+ *
+ * `tester --review` is for the account the stores' reviewers sign in with:
+ * it never gets the three months, because they sign in to buy a plan.
  *
  * `apple` writes config/apple (server only): the app's Apple ID (App Store
  * Connect → App Information), which App Store purchases in Production must
@@ -112,7 +120,7 @@ switch (command) {
     const uid = positional;
     const courseEnd = opt('course-end');
     if (!uid || !validCourseEnd(courseEnd, now)) fail('approve-student <uid> --course-end YYYY-MM-DD');
-    const grant = extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, null, now, courseEndsAt(courseEnd));
+    const grant = extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, [], now, courseEndsAt(courseEnd));
     await writeGrant(uid, grant, { via: 'review', courseEnd });
     await db.doc(`studentRequests/${uid}`).set({ state: 'approved', decidedAt: now.toISOString() }, { merge: true });
     console.log(`Student access for ${uid}: Essential until ${grant.expiresAt.slice(0, 10)}.`);
@@ -133,26 +141,26 @@ switch (command) {
         list.push(...page.users.filter(u => Date.parse(u.metadata.creationTime) < cutoff).map(u => u.uid));
       } while (page.pageToken);
     }
-    const end = courseEndsAt(until);
+    const end = new Date(`${until}T23:59:59+05:30`);
     console.log(`${flag('dry-run') ? 'Would grant' : 'Granting'} ${plan} until ${until} to ${list.length} members.`);
     if (!flag('dry-run')) {
       for (const uid of list) {
-        await writeGrant(uid, { ...extendedGrant('early', plan, 1, null, now), expiresAt: end.toISOString() });
+        await writeGrant(uid, { ...extendedGrant('early', plan, 1, [], now), expiresAt: end.toISOString() });
       }
       console.log('Done.');
     }
     break;
   }
   case 'tester': {
-    if (!positional) fail('tester <email or uid> [--remove]');
+    if (!positional) fail('tester <email or uid> [--review | --remove]');
     const uid = positional.includes('@') ? (await getAuth().getUserByEmail(positional)).uid : positional;
     const ref = db.doc(`planTesters/${uid}`);
     if (flag('remove')) {
       await ref.delete();
       console.log(`${uid} no longer sees paid plans before launch.`);
     } else {
-      await ref.set({ addedAt: now.toISOString() });
-      console.log(`${uid} sees paid plans now (sign out and in, or restart the app).`);
+      await ref.set({ addedAt: now.toISOString(), ...(flag('review') ? { review: true } : {}) });
+      console.log(`${uid} sees paid plans now (sign out and in, or restart the app).${flag('review') ? ' It never gets the early members\' Plus, so it can buy one.' : ''}`);
     }
     break;
   }

@@ -27,7 +27,7 @@ const FAQ = [
   { q: "Is my bank statement uploaded anywhere?", a: "No. The original statement is processed on your device. Extracted transaction records are stored in your private account to support synchronisation." },
   { q: "Which banks does Wall·ette support?", a: "IDFC FIRST (PDF and Excel), HDFC (Excel), SBI, Kotak Mahindra, Union Bank of India and Saraswat Bank (PDF). PDFs from other banks often work too, and any row Wall·ette can't read is named on the review screen." },
   { q: "What does “checked to the paisa” actually mean?", a: "Every row is checked against the statement's running balance, and against the bank's own totals where they're printed. That proves the numbers add up. Categories are a separate step: you review and correct them before anything is saved." },
-  { q: "How much does it cost?", a: "Free costs nothing, for ever, with one bank account. Essential is ₹49 a month or ₹699 a year, and Plus ₹79 a month or ₹899 a year, each with the first month free for new members. Cancel before day 31 and you pay nothing, and stay on Free. Upgrade or downgrade anytime." },
+  { q: "How much does it cost?", a: "Free costs nothing, for ever, with one bank account. Essential is ₹49 a month (₹69 after 12 months) or ₹699 a year, and Plus ₹79 a month or ₹899 a year, each with the first month free for new members. Cancel before day 31 and you pay nothing, and stay on Free. Upgrade or downgrade anytime." },
   { q: "Does Wall·ette give financial advice?", a: "No. Wall·ette is a tracking tool that helps you read your own banking data. It isn't an investment adviser or research analyst, and it never tells you what to buy or sell." },
   { q: "Are there ads or AI reading my money?", a: "No ads, ever. No advertiser or AI service sees your transactions, and crash reports carry none of your money data." },
 ];
@@ -336,8 +336,8 @@ function Founder() {
 
 function PricingTeaser() {
   const plans = [
-    { name: "Essential", m: "₹49", y: "₹699", note: "2 bank accounts, 2 cards · 12 months" },
-    { name: "Plus", m: "₹79", y: "₹899", note: "Every account and month" },
+    { name: "Essential", m: "₹49", y: "₹699", later: "₹69 a month after 12 months", note: "2 bank accounts, 2 cards · 12 months" },
+    { name: "Plus", m: "₹79", y: "₹899", later: null, note: "Every account and month" },
   ];
   return (
     <section className="container-site pb-8">
@@ -355,6 +355,7 @@ function PricingTeaser() {
               <p className="text-sm font-semibold text-muted-foreground">{p.name}</p>
               <p className="money mt-1 font-display text-3xl font-bold">{p.m}<span className="text-base font-medium opacity-70">/mo</span></p>
               <p className="mt-1 text-sm text-muted-foreground">or {p.y} a year</p>
+              {p.later && <p className="mt-1 text-xs text-muted-foreground">{p.later}</p>}
               <p className="mt-3 text-xs text-muted-foreground">{p.note}</p>
             </div>
           ) : (

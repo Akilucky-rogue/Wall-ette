@@ -3,8 +3,8 @@
  * accept new terms. The owner sets two days in the Firestore document
  * config/app, as text like "2027-01-15" (docs/PLAY_SUBMISSION.md):
  *   - plansStartOn: the day paid plans start. Until then each member is told
- *     once: what stays free, what changes, the prices, and how to take a copy
- *     of their records.
+ *     once: their three months of Plus at ₹0, what stays free, what changes,
+ *     the prices, and how to take a copy of their records.
  *   - termsVersion: the day of the Terms and Privacy Policy on wall-ette.com.
  *     From that day on, a member who accepted earlier ones is asked for these.
  * With neither set, or something that isn't a day, nothing is shown.
@@ -12,6 +12,7 @@
  * Pure, so scripts/check-notices.mjs tests it in Node; services/notices.ts
  * reads and writes, components/account/NoticeSheets.tsx shows it.
  */
+import { addMonths, EARLY_MONTHS } from './planRules';
 
 /**
  * The terms this app was built with, recorded with each sign-up as the
@@ -43,6 +44,19 @@ export function configDay(value: unknown): string | null {
 /** The day paid plans start, while it's ahead (or today, until they're switched on). */
 export const upcomingStart = (o: { plansStartOn: string | null; plansLive: boolean; today: string }): string | null =>
   !o.plansLive && o.plansStartOn && o.today <= o.plansStartOn ? o.plansStartOn : null;
+
+/** The day of a moment by India's calendar, 'YYYY-MM-DD', wherever this phone is: the server counts by it (functions/src/grants.ts). */
+export function indiaDay(at: string | null | undefined): string | null {
+  const moment = new Date(at ?? NaN);
+  return Number.isNaN(moment.getTime()) ? null : moment.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/**
+ * The last day of Plus at ₹0 for a member who joined before the day paid
+ * plans start; null for anyone else, and when the join date isn't known.
+ */
+export const earlyUntil = (o: { plansStartOn: string | null; joinedOn: string | null }): string | null =>
+  o.plansStartOn && o.joinedOn && o.joinedOn < o.plansStartOn ? addMonths(o.plansStartOn, EARLY_MONTHS) : null;
 
 /** New terms are in force, and this member accepted earlier ones, or none on record. */
 export const termsDue = (o: { termsVersion: string | null; accepted: string | null; today: string }): boolean =>

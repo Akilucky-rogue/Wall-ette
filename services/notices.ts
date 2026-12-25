@@ -15,16 +15,18 @@
  */
 import { useSyncExternalStore } from 'react';
 import { arrayUnion, doc, getDoc, onSnapshot, serverTimestamp, setDoc, type Unsubscribe } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { localDay } from '../utils/dates';
 import { log } from '../utils/log';
 import {
-  configDay, plansStartedSince, TERMS_VERSION, termsDue, termsInForce, upcomingStart, type MemberRecord,
+  configDay, earlyUntil, indiaDay, plansStartedSince, TERMS_VERSION, termsDue, termsInForce, upcomingStart, type MemberRecord,
 } from './noticeRules';
 
 export interface Notices {
   /** The day paid plans start, while it's ahead. */
   startsOn: string | null;
+  /** …and the last day of the Plus this member then has at ₹0, because they joined before it. */
+  earlyUntil: string | null;
   /** New terms wait for this member's answer. */
   mustAgree: boolean;
   /** The terms in question, 'YYYY-MM-DD'. */
@@ -37,7 +39,7 @@ export interface Notices {
   open: 'notice' | 'terms' | null;
 }
 
-const NOTHING = { startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, open: null } as const satisfies Notices;
+const NOTHING = { startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, open: null } as const satisfies Notices;
 
 let uid: string | null = null;
 let config: { plansLive: boolean; plansStartOn: string | null; termsVersion: string | null } | null = null;
@@ -53,6 +55,12 @@ let view: Notices = NOTHING;
 const subscribers = new Set<() => void>();
 const subscribe = (fn: () => void): (() => void) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; };
 export const useNotices = (): Notices => useSyncExternalStore(subscribe, () => view);
+
+/** The day this member joined, from their account; null while it isn't known. */
+const joinedOn = (): string | null => {
+  const user = auth.currentUser;
+  return user && user.uid === uid ? indiaDay(user.metadata.creationTime) : null;
+};
 
 /** Works out what to show from what is known now, and tells the screens. */
 function settle(): void {
@@ -75,6 +83,7 @@ function settle(): void {
       child: record?.ageConfirmed === 'child',
       plansStarted: mustAgree && plansStartedSince({ ...config!, accepted }),
       termsVersion: mustAgree ? config!.termsVersion : null,
+      earlyUntil: earlyUntil({ plansStartOn: startsOn, joinedOn: joinedOn() }),
       open,
     };
   }

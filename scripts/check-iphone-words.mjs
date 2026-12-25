@@ -12,10 +12,12 @@
  *   - the App Store's free month is a calendar month, Google Play's 30 days
  *   - the plans sheet opens on monthly and on the cheapest plan, never on the
  *     dearest, and says what a year of each plan costs both ways, and
- *     Essential's price after paid plans' first year
+ *     Essential's price after a member's first 12 paid months
  *   - the notice names the day, what stays free, what changes, the prices
  *     and how to take a copy of the records; new terms can be put off, and
  *     are accepted by a parent or guardian on a child's account
+ *   - people who joined before paid plans are told until when Plus is free
+ *     for them, before the day and after it, and are sold nothing meanwhile
  *   - a child's account is offered nothing to buy, nobody to share its money
  *     with, and no family of its own to start
  *
@@ -45,6 +47,7 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   import FamilyPage from ${at('components', 'family', 'FamilyPage.tsx')};
   import PlanLock from ${at('components', 'account', 'PlanLock.tsx')};
   import { NewTermsSheet, PlansNoticeSheet } from ${at('components', 'account', 'NoticeSheets.tsx')};
+  import { membershipLine } from ${at('services', 'plan.ts')};
   const go = () => {};
   const read = el => renderToStaticMarkup(el).replace(/<span[^>]*material-symbols-outlined[^>]*>[^<]*<\\/span>/g, ' ').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\\s+/g, ' ');
@@ -57,6 +60,8 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const shared = () => read(<SharedPage onNavigate={go} />);
   export const family = () => read(<FamilyPage onNavigate={go} />);
   export const lock = () => read(<PlanLock reason="trends" />);
+  /** Membership's line in Account, for the plan and the notices as they stand. */
+  export const line = () => membershipLine(globalThis.__plan, globalThis.__notices.startsOn);
   // What each group of choices has picked: the words of its checked radio.
   export const picked = reason => [...renderToStaticMarkup(<PlansSheet reason={reason} />).matchAll(/<button role="radio" aria-checked="true"[^>]*>(.*?)<\\/button>/gs)]
     .map(m => m[1].replace(/<ul.*$/s, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim());
@@ -123,10 +128,13 @@ async function screens(platform) {
   globalThis.__platform = platform;
   const s = await import(`${pathToFileURL(join(tmp, 'screens.mjs')).href}?${platform}`);
   const on = live => { globalThis.__plan = { live, preview: null, entitlement: null, access: live ? 'free' : 'open', limits: {} }; };
-  const say = notices => { globalThis.__notices = { startsOn: null, mustAgree: false, termsVersion: null, plansStarted: false, child: false, open: null, ...notices }; };
+  const say = notices => { globalThis.__notices = { startsOn: null, earlyUntil: null, mustAgree: false, termsVersion: null, plansStarted: false, child: false, open: null, ...notices }; };
   on(false);
-  say({ startsOn: '2027-01-15' });
+  say({ startsOn: '2027-01-15', earlyUntil: '2027-04-15' });
   const told = { 'The notice': s.notice(), 'Membership, with the day set': s.membership(), 'Plans, with the day set': s.plans() };
+  const lines = [s.line()];
+  say({ startsOn: '2027-01-15' });
+  Object.assign(told, { 'The notice, joined on the day': s.notice(), 'Membership, joined on the day': s.membership(), 'Plans, joined on the day': s.plans() });
   say({ mustAgree: true, termsVersion: '2027-01-15', plansStarted: true });
   const asked = { 'New terms': s.terms() };
   say({ mustAgree: true, termsVersion: '2027-05-13', child: true });
@@ -135,6 +143,22 @@ async function screens(platform) {
   const before = { ...told, ...asked, 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
   on(true);
   const drawn = { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
+  // Paid plans have started, and this member joined before: Plus, given until 15 April.
+  globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: null, source: 'early', state: 'active', expiresAt: '2027-04-15T18:29:59.000Z', trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
+  const pickedEarly = s.picked(null);
+  lines.push(s.line());
+  Object.assign(drawn, { 'Membership, joined before': s.membership(), 'Plans, joined before': s.plans() });
+  const theirs = globalThis.__plan;
+  globalThis.__plan = { ...theirs, entitlement: { ...theirs.entitlement, source: 'gift', expiresAt: '2028-04-15T10:00:00.000Z' } };
+  Object.assign(drawn, { 'Membership, given Plus': s.membership(), 'Plans, given Plus': s.plans() });
+  globalThis.__plan = { ...theirs, access: 'essential', entitlement: { ...theirs.entitlement, plan: 'essential', source: 'gift', expiresAt: '2028-04-15T10:00:00.000Z' } };
+  const givenEssential = s.plans();
+  globalThis.__plan = theirs;
+  say({ mustAgree: true, termsVersion: '2027-01-15', plansStarted: true });
+  drawn['New terms, joined before'] = s.terms();
+  say({});
+  on(true);
+  lines.push(s.line());
   const grown = { shared: s.shared(), lock: s.lock() };
   say({ child: true });
   const child = { 'Plans': s.plans(), 'Membership': s.membership(), 'Shared': s.shared(), 'A lock': s.lock() };
@@ -144,8 +168,11 @@ async function screens(platform) {
   Object.assign(grown, { family: s.family() });
   on(true);
   const picked = s.picked(null), pickedForNetWorth = s.picked('net-worth');
-  globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: 'yearly', source: platform === 'ios' ? 'apple' : 'play', state: 'active', expiresAt: null, trial: false, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null), grown, child }).map(([k, value]) => [k, { value }])));
+  const store = platform === 'ios' ? 'apple' : 'play';
+  globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'essential', cycle: 'monthly', source: store, state: 'active', expiresAt: '2027-02-14T12:00:00.000Z', trial: true, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'essential', limits: {} };
+  const trial = s.membership();
+  globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: 'yearly', source: store, state: 'active', expiresAt: null, trial: false, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null), pickedEarly, lines, trial, givenEssential, grown, child }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -173,7 +200,9 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: with no plan, it opens on monthly and on Essential`, s.picked[0] === 'Monthly' && /^Essential ₹49 a month/.test(s.picked[1] ?? ''), JSON.stringify(s.picked));
   ok(`${name}: a lock opens the cheapest plan that has what it locks, by the month`, s.pickedForNetWorth[0] === 'Monthly' && /^Plus ₹79 a month/.test(s.pickedForNetWorth[1] ?? ''), JSON.stringify(s.pickedForNetWorth));
   ok(`${name}: a member's own plan and period stay chosen`, /^Yearly/.test(s.pickedOnPlus[0]) && /^Plus Your plan ₹899 a year/.test(s.pickedOnPlus[1] ?? ''), JSON.stringify(s.pickedOnPlus));
-  ok(`${name}: Essential names its price after paid plans' first year`, /₹49 a month is its price for the first year of paid plans; after that it's ₹69\./.test(s.Plans) && !/₹79 a month is its price/.test(s.Plans), near(s.Plans, /first year of paid plans/) ?? 'nothing');
+  ok(`${name}: Essential names its price after a member's first 12 paid months`, /₹49 a month is for your first 12 paid months; after that it's ₹69\./.test(s.Plans) && !/₹79 a month is for/.test(s.Plans), near(s.Plans, /first 12/) ?? 'nothing');
+  ok(`${name}: where only its first price fits, it's "from ₹49"`, /Essential · from ₹49 a month/.test(s.grown.lock) && /Essential from ₹49 a month and Plus at ₹79/.test(s['Membership, with the day set']), near(s.grown.lock, /₹49/) ?? near(s['Membership, with the day set'], /₹49/));
+  ok(`${name}: in the free month, Membership says what comes after it, both prices`, /Then (Google Play|the App Store) charges ₹49 a month \(₹69 after 12 months\) unless you cancel/.test(s.trial), near(s.trial, /Free month/));
   ok(`${name}: each plan says what a year costs, paid monthly and paid yearly`, /A year costs ₹588 paid monthly, or ₹699 paid yearly\./.test(s.Plans) && /A year costs ₹948 paid monthly, or ₹899 paid yearly\./.test(s.Plans), near(s.Plans, /A year costs/) ?? s.Plans.slice(0, 300));
 }
 
@@ -188,7 +217,7 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: the notice names the day`, /Paid plans start on 15 January 2027/.test(n), n.slice(0, 120));
   ok(`${name}: …what stays free, with its limits`, /What stays free/.test(n) && /One bank account, with the balance check/.test(n) && /3 category limits/.test(n) && /Pulse for the last 3 months/.test(n), near(n, /What stays free/));
   ok(`${name}: …what changes`, /stay saved and readable/.test(n) && /Adding to them needs a paid plan/.test(n) && /need Essential/.test(n) && /need Plus/.test(n), near(n, /What changes/));
-  ok(`${name}: …the prices, the later one too`, /Essential ₹49 a month, or ₹699 a year/.test(n) && /after that it's ₹69/.test(n) && /Plus ₹79 a month, or ₹899 a year/.test(n) && /GST/.test(n), near(n, /₹49/));
+  ok(`${name}: …the prices, the later one too`, /Essential ₹49 a month, or ₹699 a year\. ₹49 a month is for your first 12 paid months; after that it's ₹69\./.test(n) && /Plus ₹79 a month, or ₹899 a year/.test(n) && /GST/.test(n), near(n, /₹49/));
   ok(`${name}: …that nobody is charged without choosing a plan, and nothing is deleted`, /Nobody is charged unless they choose a plan/.test(n) && /Nothing you've added is deleted/.test(n), near(n, /charged/));
   ok(`${name}: …and how to take a copy`, /Export my records/.test(n));
   ok(`${name}: Membership and the plans name the day too`, /Everything is open until 15 January/.test(m) && /Paid plans start on 15 January 2027/.test(p) && !/open soon/.test(p), near(p, /Paid plans/));
@@ -198,6 +227,23 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
 }
 ok('iPhone: the first month at ₹0', /The first month on either is ₹0/.test(ios['The notice']), near(ios['The notice'], /₹0/));
 ok('Android: the first 30 days at ₹0', /The first 30 days on either are ₹0/.test(android['The notice']), near(android['The notice'], /₹0/));
+
+// ── Plus at ₹0 for people who joined before paid plans ──
+for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  const n = s['The notice'], late = s['The notice, joined on the day'];
+  ok(`${name}: the notice says until when Plus is free for them, that it asks for nothing and doesn't renew`, /Plus is free for you until 15 April 2027/.test(n) && /no payment details/.test(n) && /doesn't renew/.test(n), n.slice(0, 330));
+  ok(`${name}: …and that Free's limits come after that, not on the day`, /What changes after 15 April, on Free/.test(n) && !/What changes that day/.test(n), near(n, /What changes/));
+  ok(`${name}: someone who joined on the day isn't promised it`, !/April/.test(late) && /What changes that day, on Free/.test(late) && !/April/.test(s['Membership, joined on the day'] + s['Plans, joined on the day']), near(late, /April/) ?? near(late, /What changes/));
+  ok(`${name}: Membership and the plans say it before the day too`, [s['Membership, with the day set'], s['Plans, with the day set']].every(t => /Then Plus is free for you until 15 April 2027/.test(t)), near(s['Plans, with the day set'], /Until then/));
+  const m = s['Membership, joined before'], p = s['Plans, joined before'], t = s['New terms, joined before'];
+  ok(`${name}: once they've started, Membership says until when, and what comes after`, /Plus is free for you until 15 April 2027/.test(m) && /Nothing is charged and it doesn't renew/.test(m) && /After that you're on Free unless you choose a plan/.test(m) && !/Change plan|Cancel any time/.test(m), near(m, /Plus is free|Early-member/i) ?? m.slice(0, 300));
+  ok(`${name}: the plans sheet sells them nothing meanwhile, and says so`, /Plus is free for you until 15 April 2027/.test(p) && /nothing to buy/.test(p) && !/Loading prices|Restore purchases|Choose a plan in the Wall·ette app/.test(p), near(p, /Plus is free/) ?? p.slice(-400));
+  ok(`${name}: …nor someone given Plus as a gift, without saying they joined early`, /Plus is free for you until 15 April 2028, so there's nothing to buy yet/.test(s['Plans, given Plus']) && !/Loading prices|Restore purchases|Choose a plan in the Wall·ette app/.test(s['Plans, given Plus']) && /A gift, until 15 Apr 2028/.test(s['Membership, given Plus']) && !/Change plan/.test(s['Membership, given Plus']), near(s['Plans, given Plus'], /nothing to buy|Loading prices|Choose a plan in/) ?? near(s['Membership, given Plus'], /A gift/));
+  ok(`${name}: someone given Essential can still choose Plus`, !/nothing to buy/.test(s.givenEssential) && /Loading prices|Choose a plan in the Wall·ette app/.test(s.givenEssential), s.givenEssential.slice(-400));
+  ok(`${name}: …and marks Plus as their plan, not Free`, /^Plus Your plan/.test(s.pickedEarly[1] ?? '') && !/Free Your plan/.test(p), JSON.stringify(s.pickedEarly));
+  ok(`${name}: Membership's line in Account: until the day, then until when Plus is free, then Free`, s.lines.join(' | ') === 'Everything is open until 15 January | Plus, free until 15 April | Free · Essential from ₹49 a month', s.lines.join(' | '));
+  ok(`${name}: the new terms remind them`, /Plus is free for you until 15 April 2027/.test(t) && !/April/.test(s['New terms']), near(t, /Paid plans have started/));
+}
 
 // ── A child's account ──
 for (const [name, { grown, child }] of [['iPhone', ios], ['Android', android], ['web', web]]) {

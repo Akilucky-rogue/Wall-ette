@@ -114,11 +114,20 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 **Play Console (after the payments profile, and after a build with the BILLING permission is uploaded to a track):**
 
 1. Monetize with Play → Products → **Subscriptions** → Create subscription, twice. Product IDs can never be reused, so type them exactly:
-   - `essential`, name "Wall·ette Essential", with base plans `essential-monthly` (auto-renewing, 1 month, ₹49) and `essential-yearly` (auto-renewing, 1 year, ₹699).
+   - `essential`, name "Wall·ette Essential", with base plans `essential-monthly` (auto-renewing, 1 month, **₹69**; its first year's ₹49 is an offer, step 2) and `essential-yearly` (auto-renewing, 1 year, ₹699).
    - `plus`, name "Wall·ette Plus", with base plans `plus-monthly` (₹79) and `plus-yearly` (₹899).
-   - Prices are what people pay, as on wall-ette.com (the owner's prices of 21 Dec 2026: "Plan Free, Essential and Plus"). Play Console rounds rupee prices to ₹10, so set the four prices exactly through the Play Developer API (monetization.subscriptions.patch, regional config for IN), then check the buyer price Play shows for India matches before activating. From paid plans' second year, `essential-monthly` is ₹69 for new members.
+   - Prices are what people pay, as on wall-ette.com (the owner's prices of 21 Dec 2026: "Plan Free, Essential and Plus"). Play Console rounds rupee prices to ₹10, so set the four prices exactly through the Play Developer API (monetization.subscriptions.patch, regional config for IN), then check the buyer price Play shows for India matches before activating.
+   - **Essential by the month is ₹49 for a member's first 12 paid months, then ₹69** (the owner, 25 Dec 2026), and it has to be sold that way from the first sale. Google Play lets an app raise the price of a running subscription in India only for members who accept the rise, and cancels the plan of those who don't; two steps agreed to when buying need no second yes. `essential-monthly` was made at ₹49 on 21 Dec 2026: move it to ₹69 before anyone buys (nobody but testers has).
    - Free needs no product: it's every member without a paid plan.
-2. On each of the four base plans, add an offer with ID `free-month`: eligibility **New customer acquisition → Never had any subscription** (the free month is for new members only; a restart pays from day one), one phase **Free trial, 30 days**. Activate the base plans and the offers.
+2. Offers. The free month is for new members only (a restart pays from day one): eligibility **New customer acquisition → Never had any subscription**.
+   - On `essential-yearly`, `plus-monthly` and `plus-yearly`: `free-month`, one phase, **Free trial, 30 days**.
+   - On `essential-monthly`, two offers, both active (the app reads ₹49 and its 12 months from the second, because Play's plugin gives only the first phase of the first):
+     - `free-month-first-year`, for new members as above, two phases: **Free trial, 30 days**, then **Discounted recurring payment, ₹49, 12 billing periods**.
+     - `first-year`, eligibility **Developer determined**, one phase: **Discounted recurring payment, ₹49, 12 billing periods**. The app offers it to people who have had a plan before, and to a member moving down from Plus.
+   - Switch off the `free-month` made on `essential-monthly` before: with it alone, a new member would be sold a free month and then ₹69, and the app would say so.
+   - Set the ₹49 through the API too, exactly. Then check it with a licence tester: Google Play's own sheet must say free for 30 days, ₹49 a month for 12 months, then ₹69.
+   - **When paid plans' first year ends:** switch both off on `essential-monthly` and make `free-month` active there again, so people who start later pay ₹69 (members keep the steps they bought), and ship `PRICES.essential.monthly` = 69 in the app, the server's copy and the website.
+   Activate the base plans and the offers.
 3. Keep Play's **grace period** and **account hold** on (the defaults). The app tells members when Google Play couldn't take a payment.
 4. Settings → **License testing**: add the testers' Google accounts. Their purchases are free and renew in minutes; the server marks them as tests.
 5. Users and permissions → invite the Cloud Functions service account (`881370415293-compute@developer.gserviceaccount.com`, wall-e-7a113's default compute account) with access to Wall-ette: *View app information*, *View financial data, orders and cancellation survey responses* and *Manage orders and subscriptions*. Without it the server can't read or acknowledge purchases, and Google Play refunds purchases that aren't acknowledged within 3 days.
@@ -138,9 +147,10 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 
 - Testers: `node scripts/plans-admin.mjs tester <email>`, then sign out and in. Buy, move up, move to yearly, cancel and restore on the closed-test build; Self → Your plan shows the state.
 - Production: Firebase console → Firestore → database `mumbai` → `config/app`, three fields (from 1.15.2, `services/noticeRules.ts`). Each day is a **string** like `2027-01-15`; anything else, or no field, shows nothing:
-  1. **Before the launch** (30 days is the proposal, if the lawyer agrees): `plansStartOn` = the day paid plans start. Every member gets the notice once, with what stays free, what changes, the prices and a way to take a copy of their records; the bell and Account → Membership keep it.
+  0. **Before the first of them:** `node scripts/plans-admin.mjs tester <email> --review` for the account Google's and Apple's reviewers sign in with (App access). It never gets the free Plus below, so a reviewer can buy a plan.
+  1. **Before the launch** (30 days is the proposal, if the lawyer agrees; never later than the day before): `plansStartOn` = the day paid plans start. Every member gets the notice once, with their three months of Plus, what stays free, what changes, the prices and a way to take a copy of their records; the bell and Account → Membership keep it. The nightly job (`referralRewards`, 06:30 IST) then gives everyone who joined before that day **Plus at ₹0 for three months from it** (the owner, 25 Dec 2026): no payment details, no renewal, and it shows only once `plansLive` is on. It goes on for a week after the day, so nobody who joined the evening before is missed. If the day moves, change the field: the next night works it all out again. The functions with this in them must be deployed first; the log says "Plus given to people who joined before paid plans", with how many.
   2. **On the launch day**, once the website with the new Terms is live: `termsVersion` = the day on the new Terms and Privacy Policy. Members accept them on their next start (a parent or guardian for a child's account); until then adding an entry, importing and choosing a plan wait, while reading, exporting and deleting stay open. Never set it before the website shows that version.
-  3. Then boolean `plansLive` = true.
+  3. Then boolean `plansLive` = true, after 06:30 IST that morning, so people who joined the day before have their Plus already.
 
 ## 5d. Hub: splitting with friends (from 1.7.0)
 

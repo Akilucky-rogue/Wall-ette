@@ -9,16 +9,17 @@ import { CtaBand } from "@/components/site/CtaBand";
 import { COMPANY } from "@/lib/site";
 import { useState } from "react";
 import { inr } from "@/lib/money";
-import { FEATURE_MAP, FREE_PLAN, PLAN_CHANGE_FAQ, PLAN_TERMS_AT_A_GLANCE, PLANS, PRICE_LINE, SUBSCRIPTION_TERMS, yearlySaving, type PlanCell } from "@/lib/plans";
+import { EARLY_FAQ, FEATURE_MAP, FREE_PLAN, PLAN_CHANGE_FAQ, PLAN_TERMS_AT_A_GLANCE, PLANS, PRICE_LINE, SUBSCRIPTION_TERMS, yearlySaving, type PlanCell } from "@/lib/plans";
 
 const PATH = "/pricing";
 const [ESSENTIAL, PLUS] = PLANS;
 const FAQ = [
   { q: "What do Free, Essential and Plus include?", a: `Free, for ever: one bank account's statements with the balance check, Cash and payments from your apps, a monthly budget with 3 category limits, Splitz, and Pulse for the last 3 months. Essential adds 2 bank accounts, 2 cards and 2 wallets, 12 months, trends, Flow, Recurring with bill reminders, the budget plan, Splitz's extras, another display currency and your own accent colour. Plus adds every account, card and month, the Cash flow, Budget and Net worth statements, investments and loans, profiles and a household, the tax pack for a CA, sharing with up to 10 people, your money story, Rewind and priority replies. Accuracy checks, privacy, no ads and export or deletion are the same on every plan.` },
-  { q: "What happens after the first 30 days?", a: `Both paid plans start at ₹0 for 30 days, with card or bank details required. Day 31 is the first charge: Essential ₹${ESSENTIAL.monthly} monthly or ₹${ESSENTIAL.yearly} yearly; Plus ₹${PLUS.monthly} monthly or ₹${PLUS.yearly} yearly, according to the billing option you choose. Cancel before then and you pay nothing, and stay on Free.` },
+  { q: "What happens after the first 30 days?", a: `Both paid plans start at ₹0 for 30 days, with card or bank details required. Day 31 is the first charge: Essential ₹${ESSENTIAL.monthly} monthly (₹${ESSENTIAL.laterMonthly} after 12 months) or ₹${ESSENTIAL.yearly} yearly; Plus ₹${PLUS.monthly} monthly or ₹${PLUS.yearly} yearly, according to the billing option you choose. Cancel before then and you pay nothing, and stay on Free.` },
   { q: "How much do I save with yearly billing?", a: `Plus costs ₹${PLUS.yearly} a year rather than ₹${(PLUS.monthly * 12).toLocaleString("en-IN")} for twelve monthly payments, saving ₹${yearlySaving(PLUS)} (5%). ${SUBSCRIPTION_TERMS.launchPrice} Twelve months at ₹${ESSENTIAL.monthly} come to ₹${ESSENTIAL.monthly * 12}, less than the year, and at ₹${ESSENTIAL.laterMonthly} to ₹${ESSENTIAL.laterMonthly * 12}, so the year then saves 16%. The yearly amount is charged as one payment.` },
   { q: "Which payment methods are supported?", a: "In the Android app you'll pay through Google Play, with the payment methods it offers for subscriptions in India, such as UPI Autopay and cards. In the iPhone app you'll pay through the App Store, with the payment method on your Apple Account. This marketing site has no checkout of its own." },
   { q: "Will I get a reminder before the first charge?", a: "Yes. On day 25 the app will show a reminder with the date and amount of your first charge, and Google Play also emails a reminder before a free trial ends. Cancel before day 31 and nothing is charged." },
+  EARLY_FAQ,
   ...PLAN_CHANGE_FAQ,
 ];
 /** What each plan's card lists: the Features tab, said briefly. */
@@ -61,7 +62,7 @@ function Page() {
       <Sticker className="-bottom-2 right-0" tilt={4}><span className="font-semibold">Paid plans: 30 days at ₹0</span></Sticker>
     </Reveal>} />
     <section className="container-site pb-10" aria-label="Before paid plans start">
-      <p className="rounded-2xl border border-border bg-card p-5 text-muted-foreground shadow-soft"><strong className="text-foreground">Paid plans haven’t started yet.</strong> Until they do, every part of Wall·ette is open and no card is asked for. These are the plans and prices when they start, and we’ll tell members before anything changes.</p>
+      <p className="rounded-2xl border border-border bg-card p-5 text-muted-foreground shadow-soft"><strong className="text-foreground">Paid plans haven’t started yet.</strong> Until they do, every part of Wall·ette is open and no card is asked for. These are the plans and prices when they start, and we’ll tell members before anything changes. {SUBSCRIPTION_TERMS.early}</p>
     </section>
     <section className="edge edge-wave relative z-[4] overflow-hidden tint-sage py-16 sm:py-20" aria-labelledby="plans-title">
       <Shape kind="leaf" tone="--sage-soft" className="-left-24 bottom-0 size-80 opacity-70" />
@@ -83,7 +84,7 @@ function Page() {
         {plus && <span className="absolute -top-4 right-6 -rotate-3 rounded-full bg-sand px-3 py-1 text-sm font-bold text-forest shadow-lift">Everything</span>}
         <h3 className="text-2xl">{plan.name}</h3>
         <p className="money mt-6 font-display text-5xl font-bold">{inr(0)}<span className="ml-2 text-base font-normal opacity-70">for 30 days</span></p>
-        <div className="mt-4 min-h-24" aria-live="polite" aria-atomic="true"><p className="text-xl font-semibold">Then {inr(yearly ? plan.yearly : plan.monthly)}/{yearly ? "year" : "month"}</p><p className="mt-2 opacity-75">{yearly ? `About ${inr(plan.equivalent)}/month. Billed ${inr(plan.yearly)} once yearly.` : plan.laterMonthly !== plan.monthly ? `Launch price, for paid plans' first year; then ${inr(plan.laterMonthly)}/month.` : "Billed monthly after the trial."}</p>{yearly && saves > 0 && <p className={`mt-1 text-sm font-semibold ${plus ? "" : "text-forest"}`}>Save {inr(saves)} a year against monthly</p>}</div>
+        <div className="mt-4 min-h-24" aria-live="polite" aria-atomic="true"><p className="text-xl font-semibold">Then {inr(yearly ? plan.yearly : plan.monthly)}/{yearly ? "year" : "month"}</p><p className="mt-2 opacity-75">{yearly ? `About ${inr(plan.equivalent)}/month. Billed ${inr(plan.yearly)} once yearly.` : plan.laterMonthly !== plan.monthly ? `For your first 12 paid months; then ${inr(plan.laterMonthly)}/month.` : "Billed monthly after the trial."}</p>{yearly && saves > 0 && <p className={`mt-1 text-sm font-semibold ${plus ? "" : "text-forest"}`}>Save {inr(saves)} a year against monthly</p>}</div>
         <ul className="mt-4 space-y-2.5 text-sm">{HOLDS[plan.id].map(item => <li key={item} className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plus ? "bg-on-forest/15" : "bg-accent"}`}><Check className="size-3.5" aria-hidden /></span>{item}</li>)}</ul>
         <p className="mt-5 text-xs opacity-70">Card or bank details required for the 30 days. Accuracy checks, privacy, no ads and export or deletion are the same on every plan.</p>
         <div className="mt-6">{plus ? <Button asChild variant="ghostIvory" size="xl"><Link to="/signup">Start Plus signup</Link></Button> : <Start label="Start Essential signup" />}</div>

@@ -66,6 +66,13 @@ const ent = (plan, extra = {}) => ({
   eq('a day past its end: still open while the store\'s notice may be late', P.accessOf({ live: true, entitlement: justEnded, now }), 'plus');
   eq('…and the app asks again', P.needsRefresh({ live: true, entitlement: justEnded, now }), true);
   eq('nothing to ask while it runs or when switched off', [P.needsRefresh({ live: true, entitlement: ent('plus', { expiresAt: '2026-12-28T00:00:00Z' }), now }), P.needsRefresh({ live: false, entitlement: justEnded, now })], [false, false]);
+  // Given, not bought: no store's notice can be late, so it ends on its day, on every screen.
+  const given = ['gift', 'student', 'reward', 'early'].map(source => ent('plus', { source, cycle: null, autoRenewing: false, expiresAt: '2026-11-27T18:29:59Z' }));
+  const onDay = Date.parse('2026-11-27T18:29:00Z'), afterIt = Date.parse('2026-11-27T18:30:00Z');
+  eq('a plan that was given: until its end, and not a day more', given.map(e => [P.accessOf({ live: true, entitlement: e, now: onDay }), P.accessOf({ live: true, entitlement: e, now: afterIt })]), Array(4).fill(['plus', 'free']));
+  eq('…as every screen shows it, whatever the server\'s last word was', given.map(e => [P.planNow(e, onDay) === e, P.planNow(e, afterIt).plan, P.planNow(e, afterIt).source, P.planNow(e, afterIt).state]), Array(4).fill([true, null, null, 'expired']));
+  eq('…and the app asks the server to add up again', given.map(e => P.needsRefresh({ live: true, entitlement: e, now: afterIt })), [true, true, true, true]);
+  eq('a store\'s plan shows as it was until the store says otherwise', [P.planNow(ended, now), P.planNow(null, now)], [ended, null]);
   const A = ['open', 'plus', 'essential', 'free'];
   eq('at least: open, then Plus, Essential, Free', A.map(a => [P.atLeast(a, 'free'), P.atLeast(a, 'essential'), P.atLeast(a, 'plus')]),
     [[true, true, true], [true, true, true], [true, true, false], [true, false, false]]);
@@ -149,7 +156,7 @@ const ent = (plan, extra = {}) => ({
   eq('Plus to Essential: at the next renewal, on every period', [['monthly', 'monthly'], ['monthly', 'yearly'], ['yearly', 'monthly'], ['yearly', 'yearly']]
     .map(([from, to]) => P.changeOf({ ...t('plus', from), memberSince: today }, t('essential', to))), Array(4).fill(down));
   eq('months added keep the day where the month has it', [P.addMonths('2026-01-31', 1), P.addMonths('2024-01-31', 1), P.addMonths('2026-11-28', 12), P.addMonths('2026-03-15', -3)], ['2026-02-28', '2024-02-29', '2027-11-28', '2025-12-15']);
-  // The first year's prices (21 Dec): Essential's ₹699 year is more than 12 × ₹49, so it saves nothing; Plus's ₹899 saves 5%.
+  // Paid plans' first year (21 Dec): Essential's ₹699 year is more than 12 × ₹49, so it saves nothing; Plus's ₹899 saves 5%.
   eq('a year against twelve months: Essential 0%, Plus 5%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [0, 5]);
   eq('the first year\'s prices', P.PRICES, { essential: { monthly: 49, yearly: 699 }, plus: { monthly: 79, yearly: 899 } });
   eq('what a year costs, paid monthly and paid yearly', [P.yearCosts(P.PRICES.essential), P.yearCosts(P.PRICES.plus)], [{ monthly: 588, yearly: 699 }, { monthly: 948, yearly: 899 }]);
@@ -165,6 +172,16 @@ const ent = (plan, extra = {}) => ({
   const say = (store, trial) => P.startTerms({ store, trial, price: '₹79', cycle: 'monthly', today: '2026-12-25' });
   eq('Google Play: the free month\'s terms', say('play', '30 days'), '₹0 for 30 days, then ₹79 a month. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.');
   eq('the App Store: the free month\'s terms', say('apple', '1 month'), '₹0 for 1 month, then ₹79 a month, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.');
+  // Essential by the month costs more after a member's first 12 months, and says so before they start.
+  const steps = (store, trial) => P.startTerms({ store, trial, price: '₹49.00', cycle: 'monthly', today: '2026-12-25', later: { price: '₹69.00', months: 12 } });
+  eq('Google Play: ₹49 for 12 months, then ₹69', [steps('play', '30 days'), steps('play', '')], [
+    '₹0 for 30 days, then ₹49.00 a month for 12 months and ₹69.00 a month after that. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.',
+    '₹49.00 a month for 12 months and ₹69.00 a month after that, charged now and renewing until you cancel in Google Play.',
+  ]);
+  eq('the App Store: the same', [steps('apple', '1 month'), steps('apple', '')], [
+    '₹0 for 1 month, then ₹49.00 a month for 12 months and ₹69.00 a month after that, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.',
+    '₹49.00 a month for 12 months and ₹69.00 a month after that, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.',
+  ]);
   eq('no free month left', [say('play', ''), say('apple', '')], ['₹79 a month, charged now and renewing until you cancel in Google Play.', '₹79 a month, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.']);
 }
 
@@ -177,7 +194,7 @@ const ent = (plan, extra = {}) => ({
     ['essential_monthly', 'essential_yearly', 'plus_monthly', 'plus_yearly']);
   eq('App Store product back to plan and period', [P.planOfAppleProduct('plus_yearly'), P.planOfAppleProduct('plus-yearly'), P.planOfAppleProduct(undefined)], [{ plan: 'plus', cycle: 'yearly' }, null, null]);
   eq('where a plan is billed', [P.storeOf(ent('plus')), P.storeOf(ent('plus', { source: 'apple' })), P.storeOf(ent('plus', { source: 'gift' })), P.storeOf(ent(null))], ['play', 'apple', null, null]);
-  for (const id of ['essential-monthly', 'plus-yearly', P.FREE_MONTH_OFFER]) {
+  for (const id of ['essential-monthly', 'plus-yearly', P.FREE_MONTH_OFFER, P.FIRST_YEAR_OFFER, P.FREE_MONTH_FIRST_YEAR_OFFER]) {
     eq(`Play accepts the id ${id}`, /^[a-z0-9][a-z0-9-]{0,62}$/.test(id), true);
   }
 }
@@ -186,7 +203,8 @@ const ent = (plan, extra = {}) => ({
 {
   const site = Object.fromEntries(P.SITE_PLANS.map(p => [p.id, p]));
   eq('prices as on wall-ette.com', P.PRICES, { essential: { monthly: site.essential.monthly, yearly: site.essential.yearly }, plus: { monthly: site.plus.monthly, yearly: site.plus.yearly } });
-  eq('Essential\'s price after paid plans\' first year', P.LATER_MONTHLY, { essential: site.essential.laterMonthly, plus: site.plus.laterMonthly });
+  eq('Essential\'s price after a member\'s first 12 paid months', [P.LATER_MONTHLY, P.FIRST_PRICE_MONTHS], [{ essential: site.essential.laterMonthly, plus: site.plus.laterMonthly }, P.SITE_RULES.firstPriceMonths]);
+  eq('Plus at ₹0 for people who joined before paid plans', [P.EARLY_PLAN, P.EARLY_MONTHS], [P.SITE_RULES.earlyPlan, P.SITE_RULES.earlyMonths]);
   eq('the free month', [P.TRIAL_DAYS, P.TRIAL_DAYS], [site.essential.trialDays, site.plus.trialDays]);
   eq('moving down: at any time, from the next renewal', [P.SITE_RULES.downgradeAnytime, P.SITE_RULES.moveDownAtRenewal], [true, true]);
   eq('referral reward', P.REFERRAL_REWARD_MONTHS, P.SITE_REFERRAL.freeMonths);
@@ -210,6 +228,16 @@ const ent = (plan, extra = {}) => ({
   eq('no page makes a member wait a year to move down', where(/(mov(e|ing) down|downgrad)[^.;]*(after (the|your) first year|after year one|first year of your subscription)/i), []);
   const app = ['components', 'services'].flatMap(dir => readdirSync(join(root, dir), { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f)).map(f => join(dir, f)));
   eq('nor does the app', app.filter(f => /after your first year|not-yet/.test(readFileSync(join(root, f), 'utf8'))), []);
+  // ₹49 is each member's own first 12 paid months (25 Dec), not a year by the calendar.
+  eq('no page ends Essential\'s ₹49 with paid plans\' first year', where(/₹49[^.;]{0,80}(in|for|after|is its price for) (the first year of paid plans|paid plans['’] first year)|₹69\b[^.;]{0,30}after paid plans['’] first year/i), []);
+  eq('…and every page that says ₹49 a month says what it becomes', where(/(?<!from )₹49(\/| a )month(?!.{0,60}₹69\b)|m: "₹49"(?!.*₹69\b)/), []);
+  const page = (...path) => pages.find(p => p.file === join(...path))?.text ?? '';
+  const terms = page('components', 'site', 'LegalPage.tsx'), faq = page('routes', 'faq.tsx'), pricing = page('routes', 'pricing.tsx');
+  eq('the Terms, the FAQ and llms.txt say when it becomes ₹69', [terms, faq, llms].map(t => /₹49[^;]{0,40}\bfirst 12 paid months/.test(t) || /₹69\b[^;]{0,20}\bafter your first 12 paid months/.test(t)), [true, true, true]);
+  eq('…and what people who joined before paid plans have', [terms, llms].map(t => /join(ed)?[^.]*before[^.]*paid plans[^.]*Plus[^.]*(three|3) months/i.test(t) && /does(n[’']t| not) renew/.test(t)), [true, true]);
+  eq('…as the FAQ and the pricing page do, in the same words', [faq, pricing].map(t => /\bEARLY_FAQ\b/.test(t)), [true, true]);
+  // By place, a question added above moved the two along: one was asked twice and one not at all.
+  eq('the FAQ picks the plans\' answers by their question', /PLAN_CHANGE_FAQ\[\d/.test(faq), false);
   eq('llms.txt has each plan at its prices', Object.entries(P.PRICES).filter(([, p]) => !new RegExp(`₹${p.monthly}/month.*₹${p.yearly}/year`).test(llms)).map(([plan]) => plan), []);
 
   const features = pages.find(p => p.file === join('routes', 'features', 'index.tsx'))?.text ?? '';
@@ -234,6 +262,7 @@ const ent = (plan, extra = {}) => ({
     eq('server: App Store products', [appleOf('essential'), appleOf('plus')], [[P.APPLE_PRODUCTS.essential.monthly, P.APPLE_PRODUCTS.essential.yearly], [P.APPLE_PRODUCTS.plus.monthly, P.APPLE_PRODUCTS.plus.yearly]]);
     eq('server: referral reward, gift and recheck months', [Number(grab(/REFERRAL_REWARD_MONTHS\s*=\s*(\d+)/)), Number(grab(/GIFT_MONTHS\s*=\s*(\d+)/)), Number(grab(/STUDENT_RECHECK_MONTHS\s*=\s*(\d+)/))], [P.REFERRAL_REWARD_MONTHS, P.GIFT_MONTHS, P.STUDENT_RECHECK_MONTHS]);
     eq('server: referral window and code alphabet', [Number(grab(/REFERRAL_WINDOW_DAYS\s*=\s*(\d+)/)), grab(/CODE_ALPHABET\s*=\s*'([^']+)'/)], [P.REFERRAL_WINDOW_DAYS, P.CODE_ALPHABET]);
+    eq('server: Plus at ₹0 for people who joined before paid plans', [grab(/EARLY_PLAN[^=]*=\s*'(\w+)'/), Number(grab(/EARLY_MONTHS\s*=\s*(\d+)/))], [P.EARLY_PLAN, P.EARLY_MONTHS]);
     const shares = /SHARE_LIMITS[^=]*=\s*\{\s*free:\s*(\d+),\s*essential:\s*(\d+),\s*plus:\s*(\d+)\s*\}/.exec(text);
     eq('server: people each plan shares with', shares ? shares.slice(1).map(Number) : null, [P.PLAN_LIMITS.free.shares, P.PLAN_LIMITS.essential.shares, P.PLAN_LIMITS.plus.shares]);
     eq('server: the renewal slack', /RENEWAL_SLACK_MS\s*=\s*3\s*\*\s*DAY_MS/.test(text) && P.RENEWAL_SLACK_MS === 3 * 24 * 60 * 60 * 1000, true);

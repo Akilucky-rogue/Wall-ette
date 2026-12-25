@@ -271,6 +271,10 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('plan: a renewing paid plan is quiet', ids(build_({ plan: plan(2, { trial: false }) })), []);
   const ending = build_({ plan: plan(4, { trial: false, autoRenewing: false, plan: 'plus' }) })[0];
   eq('plan: a paid plan that won\'t renew', [ending?.title, ending?.tone], ['Plus ends on 24 Nov', 'info']);
+  // People who joined before paid plans started have Plus at ₹0 for three months (grants.ts earlyGrant).
+  const free = (daysLeft) => build_({ plan: plan(daysLeft, { plan: 'plus', cycle: null, source: 'early', trial: false, autoRenewing: false }) })[0];
+  eq('plan: an early member\'s Plus at ₹0', [free(4)?.title, free(4)?.body, free(4)?.tone], ['Your free Plus ends on 24 Nov', "Nothing is charged. After that you're on Free unless you choose a plan, and your records stay.", 'info']);
+  eq('plan: …not three months ahead', free(80), undefined);
   eq('plan: not yet a week out', ids(build_({ plan: plan(8, { trial: false, autoRenewing: false }) })), []);
   eq('plan: nothing once it has ended', ids(build_({ plan: plan(-1, { autoRenewing: false }) })), []);
   const pay = build_({ plan: plan(-1, { trial: false, state: 'grace' }) })[0];

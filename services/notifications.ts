@@ -462,13 +462,16 @@ function planNotes({ plan, plansStart, now }: NotificationInput): AppNotificatio
     }];
   }
   if (!plan.autoRenewing && left <= ENDING_DAYS) {
+    // Joined before paid plans started: three months of Plus at ₹0 (functions/src/grants.ts earlyGrant).
+    const early = plan.source === 'early';
     return [{
       id: `plan-end:${key}`,
       tone: 'info',
       icon: 'event_busy',
-      title: `${plan.trial ? 'Your free month' : name} ends on ${day}`,
+      title: `${plan.trial ? 'Your free month' : early ? `Your free ${name}` : name} ends on ${day}`,
       body: plan.trial
         ? "It won't turn into a paid plan, so nothing is charged. Your records stay: you can read, export or delete them."
+        : early ? "Nothing is charged. After that you're on Free unless you choose a plan, and your records stay."
         : "It won't renew. Your records stay: you can read, export or delete them, or restart in Membership.",
       action,
       rank: RANK.plan,

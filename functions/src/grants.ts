@@ -7,7 +7,7 @@
  * web subscription. entitlements/{uid} is their summary, the one document the app
  * reads (services/planRules.ts Entitlement): the best plan open now.
  */
-import { addMonths, type Cycle, type PlanId } from './plans.js';
+import { addMonths, EARLY_MONTHS, EARLY_PLAN, type Cycle, type PlanId } from './plans.js';
 import { isPaidSource, type Grant, type GrantState } from './entitlement.js';
 
 /** services/planRules.ts Entitlement. */
@@ -32,7 +32,7 @@ export function isOpen(g: Grant, now: Date): boolean {
   return g.open && time(g.expiresAt) > now.getTime();
 }
 
-const rank = (g: Grant): number => (g.plan === 'plus' ? 2 : 1);
+const rank = (g: { plan: PlanId }): number => (g.plan === 'plus' ? 2 : 1);
 
 /**
  * The best open grant: Plus over Essential, then the one that runs longest.
@@ -64,18 +64,24 @@ export function summarize(grants: readonly Grant[], now: Date): Summary {
   };
 }
 
-/** A grant that isn't from a store: open from now (or from when it ends, if it's running) for `months`. */
+/**
+ * A grant that isn't from a store: open from now, for `months`. They count
+ * from when the plans the member already has for nothing run out (`have`:
+ * another gift, a friend's month, the three months for joining before paid
+ * plans), when those are no smaller, so neither is lost.
+ */
 export function extendedGrant(
   source: Exclude<Grant['source'], 'play' | 'apple' | 'web'>,
   plan: PlanId,
   months: number,
-  existing: Grant | null,
+  have: readonly Grant[],
   now: Date,
   endsBy: Date | null = null,
 ): Grant {
-  const running = existing && existing.plan === plan && isOpen(existing, now) && existing.expiresAt ? new Date(existing.expiresAt) : now;
-  let end = addMonths(running > now ? running : now, months);
+  const free = have.filter(g => !isPaidSource(g.source) && isOpen(g, now) && g.expiresAt && rank(g) >= rank({ plan }));
+  let end = addMonths(new Date(Math.max(now.getTime(), ...free.map(g => Date.parse(g.expiresAt!)))), months);
   if (endsBy && end > endsBy) end = endsBy;
+  const existing = have.find(g => g.source === source);
   return {
     source,
     plan,
@@ -88,6 +94,38 @@ export function extendedGrant(
     startedAt: existing && isOpen(existing, now) ? existing.startedAt : now.toISOString(),
     pendingChange: null,
     test: false,
+  };
+}
+
+/** An early member's grant, with the day (config/app.plansStartOn) it was worked out from. */
+export type EarlyGrant = Grant & { startsOn?: string };
+
+/**
+ * For someone who joined before the day paid plans start, by India's
+ * calendar: EARLY_PLAN from that day until the end of the day EARLY_MONTHS
+ * later, with nothing to pay and no renewal. Null when there's nothing to
+ * write: they joined later, or have it already. If the day has moved since,
+ * it's worked out again; one without a day in it was given by hand
+ * (scripts/plans-admin.mjs early) and stays as it is.
+ */
+export function earlyGrant(joinedAt: Date, startsOn: string, existing: EarlyGrant | null): EarlyGrant | null {
+  const start = new Date(`${startsOn}T00:00:00+05:30`);
+  if (!Number.isFinite(start.getTime()) || !(joinedAt.getTime() < start.getTime())) return null;
+  if (existing && (existing.startsOn === undefined || existing.startsOn === startsOn)) return null;
+  const last = addMonths(new Date(`${startsOn}T00:00:00Z`), EARLY_MONTHS).toISOString().slice(0, 10);
+  return {
+    source: 'early',
+    plan: EARLY_PLAN,
+    cycle: null,
+    open: true,
+    state: 'active',
+    expiresAt: new Date(`${last}T23:59:59+05:30`).toISOString(),
+    trial: false,
+    autoRenewing: false,
+    startedAt: start.toISOString(),
+    pendingChange: null,
+    test: false,
+    startsOn,
   };
 }
 

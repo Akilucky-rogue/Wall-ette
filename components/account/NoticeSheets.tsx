@@ -1,13 +1,14 @@
 import React, { useId, useState } from 'react';
 import { AppScreen } from '../../types';
-import { longDay } from '../../services/noticeRules';
+import { longDay, shortDay } from '../../services/noticeRules';
 import { acceptTerms, closeNotice, useNotices } from '../../services/notices';
+import { usePlan } from '../../services/plan';
 import { PLAN_LIMITS, PRICES, TRIAL_DAYS } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { primaryButton, secondaryButton, Sheet } from '../hub/common';
-import { FREE_HOLDS, laterPrice, money } from './planWords';
+import { earlyEnd, FREE_HOLDS, laterPrice, money } from './planWords';
 
 const Points: React.FC<{ title: string; items: readonly string[]; icon?: string }> = ({ title, items, icon = 'check' }) => (
   <section>
@@ -25,13 +26,13 @@ const Points: React.FC<{ title: string; items: readonly string[]; icon?: string 
 );
 
 /**
- * Before paid plans start, once to each member: the day, what stays free,
- * what changes, the prices, and how to take a copy of their records
- * (services/noticeRules.ts). It opens by itself; the bell and Account →
- * Membership open it again.
+ * Before paid plans start, once to each member: the day, until when Plus is
+ * free for them (they joined before it), what stays free, what changes, the
+ * prices, and how to take a copy of their records (services/noticeRules.ts).
+ * It opens by itself; the bell and Account → Membership open it again.
  */
 export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
-  const { startsOn, child } = useNotices();
+  const { startsOn, earlyUntil, child } = useNotices();
   if (!startsOn) return null;
   const months = PLAN_LIMITS.free.months;
   const later = laterPrice('essential');
@@ -39,11 +40,13 @@ export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => voi
     <Sheet title="Paid plans start soon" icon="event_upcoming" onClose={closeNotice}>
       <div className="space-y-5">
         <p className="text-[14px] text-premium-charcoal leading-relaxed">
-          <strong className="font-semibold">Paid plans start on {longDay(startsOn)}.</strong> Wall·ette stays free to use, with limits. Nobody is charged unless they choose a plan.
+          <strong className="font-semibold">Paid plans start on {longDay(startsOn)}.</strong>{' '}
+          {earlyUntil && `You joined before then, so Plus is free for you until ${longDay(earlyUntil)}: it needs no payment details, and it doesn't renew. After that, `}
+          Wall·ette stays free to use, with limits. Nobody is charged unless they choose a plan.
         </p>
         <Points title="What stays free" items={FREE_HOLDS} />
         <Points
-          title="What changes that day, on Free"
+          title={`What changes ${earlyUntil ? `after ${shortDay(earlyUntil)}` : 'that day'}, on Free`}
           icon="arrow_forward"
           items={[
             'Your other bank accounts, cards and wallets stay saved and readable. Adding to them needs a paid plan.',
@@ -82,6 +85,7 @@ const document_ = 'flex-1 min-h-[44px] rounded-2xl border border-sage-border bg-
 export const NewTermsSheet: React.FC = () => {
   const id = useId();
   const { termsVersion, plansStarted, child } = useNotices();
+  const early = earlyEnd(usePlan().entitlement);
   const [agreed, setAgreed] = useState(false);
   if (!termsVersion) return null;
   return (
@@ -102,7 +106,8 @@ export const NewTermsSheet: React.FC = () => {
           <Points
             title="Paid plans have started"
             items={[
-              `Free covers one bank account and the last ${PLAN_LIMITS.free.months} months in Pulse. What's beyond that stays saved and readable.`,
+              ...(early ? [`Plus is free for you until ${longDay(early)}, because you joined before they started. It needs no payment details, and it doesn't renew.`] : []),
+              `${early ? 'After that, Free' : 'Free'} covers one bank account and the last ${PLAN_LIMITS.free.months} months in Pulse. What's beyond that stays saved and readable.`,
               'Nobody is charged unless they choose a plan. A plan renews until it\'s cancelled, and nothing is deleted when it ends.',
             ]}
           />

@@ -18,9 +18,9 @@ import { Capacitor } from '@capacitor/core';
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { log } from '../utils/log';
-import { shortDay } from './noticeRules';
+import { indiaDay, shortDay } from './noticeRules';
 import {
-  accessOf, limitsFor, needsRefresh, PRICES,
+  accessOf, limitsFor, needsRefresh, planNow, PRICES,
   type Access, type Entitlement, type Limits, type PlanId,
 } from './planRules';
 
@@ -199,18 +199,20 @@ export function usePlan(): PlanView {
   }
   // Until the plan is read, don't lock anything for people who've paid.
   const access = !s.live ? 'open' : !s.loaded ? 'plus' : accessOf({ live: s.live, entitlement: s.entitlement, now: Date.now() });
-  return { access, live: s.live, entitlement: s.entitlement, preview: null };
+  return { access, live: s.live, entitlement: planNow(s.entitlement, Date.now()), preview: null };
 }
 
 /**
  * Membership's line in Account and the menu from the top bar: the plan now,
- * and on Free the price of the cheapest paid plan. `startsOn`: the day paid
- * plans start, once it's set (services/notices.ts).
+ * with the last day of one that joining before paid plans gave, and on Free
+ * the price of the cheapest paid plan. `startsOn`: the day paid plans start,
+ * once it's set (services/notices.ts).
  */
 export function membershipLine(v: PlanView, startsOn: string | null = null): string {
   if (!v.live) return `Everything is open until ${startsOn ? shortDay(startsOn) : 'paid plans start'}`;
   const e = v.entitlement;
-  if (e?.plan) return `${e.plan === 'plus' ? 'Plus' : 'Essential'}${e.trial ? ', free month' : ''}`;
+  const early = e?.source === 'early' ? indiaDay(e.expiresAt) : null;
+  if (e?.plan) return `${e.plan === 'plus' ? 'Plus' : 'Essential'}${e.trial ? ', free month' : early ? `, free until ${shortDay(early)}` : ''}`;
   if (v.access === 'free') return `Free · Essential from ₹${PRICES.essential.monthly} a month`;
   return 'Your plan, invites and codes';
 }

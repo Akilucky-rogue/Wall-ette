@@ -14,6 +14,10 @@
  *   - Restore purchases on iPhone syncs with the App Store first; the quiet
  *     check at start-up never does
  *   - Google Play keeps working as before
+ *   - Essential by the month in two steps on Google Play: ₹49 for 12 months,
+ *     then ₹69, agreed to when buying, with the free month before it for new
+ *     members and without it for a change of plan; and never a step the
+ *     chosen offer doesn't have
  *
  * Usage: node scripts/check-billing.mjs
  */
@@ -110,6 +114,33 @@ const playOffer = (days, offerId) => ({
 });
 eq("Google Play's is 30 days, whichever offer it lists first", [[playOffer(0), playOffer(30, 'free-month')], [playOffer(30, 'free-month'), playOffer(0)], [playOffer(0)]].map(list => B.offersOf(list).map(o => [o.trialDays, o.trial])),
   [[[30, '30 days']], [[30, '30 days']], [[0, '']]]);
+
+// ── ₹49 for 12 months, then ₹69, as Google Play sells it ──
+{
+  const month = (offerId, token, introductoryPrice) => ({
+    identifier: 'essential-monthly', planIdentifier: 'essential', offerId, offerToken: token, price: 69, priceString: '₹69.00', currencyCode: 'INR', introductoryPrice,
+  });
+  const free = { price: 0, priceString: 'Free', numberOfPeriods: 1, subscriptionPeriod: { numberOfUnits: 30, unit: 0 } };
+  const base = month(null, 'base', null);
+  const step = month('first-year', 'step', { price: 49, priceString: '₹49.00', numberOfPeriods: 12, subscriptionPeriod: { numberOfUnits: 1, unit: 2 } });
+  // The plugin says only how an offer begins: the free days. What follows them is in the offer's name.
+  const freeThenStep = month('free-month-first-year', 'free-step', free);
+  const freeThenFull = month('free-month', 'free-full', free);
+  const read = list => B.offersOf(list).map(o => [o.price, o.priceString, o.later && [o.later.priceString, o.later.months], o.trialDays, o.offerToken, o.baseOfferToken]);
+  const isNew = [49, '₹49.00', ['₹69.00', 12], 30, 'free-step', 'step'];
+  eq('a new member: 30 days free, ₹49 for 12 months, then ₹69', [read([base, step, freeThenStep]), read([freeThenStep, base, step]), read([step, freeThenStep, base])], [[isNew], [isNew], [isNew]]);
+  eq('someone who has had a plan: the same without the free days', read([base, step]), [[49, '₹49.00', ['₹69.00', 12], 0, 'step', 'step']]);
+  eq('the old free month still on sale beside it: the one with the step is chosen', read([base, freeThenFull, step, freeThenStep]), [isNew]);
+  eq('a free month that ends at the full price says the full price', read([base, step, freeThenFull]), [[69, '₹69.00', null, 30, 'free-full', 'step']]);
+  eq('no step on sale: one price, and none after it', read([base, freeThenFull]), [[69, '₹69.00', null, 30, 'free-full', 'base']]);
+  eq('the App Store has one price', [...new Set(offers.map(o => o.later))], [null]);
+
+  setup({ platform: 'android', owned: [{ purchaseToken: 'old', productIdentifier: 'plus' }], purchase: { purchaseToken: 'new', productIdentifier: 'essential' } });
+  const [essential] = B.offersOf([base, step]);
+  await B.buy(essential, 'member-1', { plan: 'plus', cycle: 'monthly', source: 'play' });
+  const asked = calls.find(c => c[0] === 'purchaseProduct')?.[1];
+  eq('moving down from Plus: the step too, at the renewal', [asked?.offerToken, asked?.replacementMode], ['step', 'DEFERRED']);
+}
 
 // ── The account id ──
 const uid = 'member-1';

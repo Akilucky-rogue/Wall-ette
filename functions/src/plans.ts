@@ -19,6 +19,12 @@ export const REFERRAL_WINDOW_DAYS = 30;
 export const FIRST_PAID_MONTH_DAYS = 30;
 export const GIFT_MONTHS = 12;
 export const STUDENT_RECHECK_MONTHS = 12;
+/**
+ * People who joined before paid plans started have this plan at ₹0 for this
+ * many months from that day (the owner, 25 Dec 2026).
+ */
+export const EARLY_PLAN: PlanId = 'plus';
+export const EARLY_MONTHS = 3;
 
 /** Letters and digits that can't be misread for each other (no 0/O, 1/I/L). */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -71,19 +77,22 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const SHARE_LIMITS: Readonly<Record<'free' | PlanId, number>> = { free: 3, essential: 3, plus: 10 };
 
-/** A plan keeps working this long past its end date (RENEWAL_SLACK_MS in the app). */
+/** A plan someone pays for keeps working this long past its end date (RENEWAL_SLACK_MS in the app). */
 export const RENEWAL_SLACK_MS = 3 * DAY_MS;
+/** Given, not bought: nothing renews it, so it ends on its day (isGiven in the app). */
+const GIVEN: ReadonlySet<unknown> = new Set(['gift', 'student', 'reward', 'early']);
 
 /**
  * The plan a member is on by the server's summary (entitlements/{uid}), as
  * the app's accessOf has it once plans are on: a paid plan until its end
- * (with the slack for a late renewal notice), otherwise Free.
+ * (with the slack for a late renewal notice), one that was given until its
+ * day, otherwise Free.
  */
-export function tierOf(summary: { plan?: unknown; expiresAt?: unknown } | undefined, now: number): 'free' | PlanId {
+export function tierOf(summary: { plan?: unknown; source?: unknown; expiresAt?: unknown } | undefined, now: number): 'free' | PlanId {
   if (!summary || !isPlanId(summary.plan)) return 'free';
   if (typeof summary.expiresAt === 'string') {
     const end = Date.parse(summary.expiresAt);
-    if (Number.isFinite(end) && now >= end + RENEWAL_SLACK_MS) return 'free';
+    if (Number.isFinite(end) && now >= end + (GIVEN.has(summary.source) ? 0 : RENEWAL_SLACK_MS)) return 'free';
   }
   return summary.plan;
 }

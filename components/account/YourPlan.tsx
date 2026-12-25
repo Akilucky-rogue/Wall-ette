@@ -15,6 +15,7 @@ import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, stude
 import { SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
 import { Card } from '../ui/Paper';
 import Garden from '../ui/Garden';
+import { earlyEnd, freePlusUntil, stepUp } from './planWords';
 
 const NAME = { essential: 'Essential', plus: 'Plus' } as const;
 /**
@@ -40,7 +41,8 @@ function statusLine(e: Entitlement | null): string {
   if (e.state === 'on-hold') return `${Store} couldn't take your payment. Update your payment method ${PAYMENT_IN[store]} to get your plan back.`;
   if (e.trial) {
     if (!e.autoRenewing) return `Free month${until ? ` until ${until}` : ''}. You've cancelled, so nothing will be charged.`;
-    const price = e.cycle ? `₹${PRICES[e.plan][e.cycle].toLocaleString('en-IN')} a ${e.cycle === 'yearly' ? 'year' : 'month'}` : 'its price';
+    const step = e.cycle === 'monthly' ? stepUp(e.plan) : null;
+    const price = e.cycle ? `₹${PRICES[e.plan][e.cycle].toLocaleString('en-IN')} a ${e.cycle === 'yearly' ? 'year' : 'month'}${step ? ` (${step.price} after ${step.months} months)` : ''}` : 'its price';
     return `Free month${until ? ` until ${until}` : ''}. Then ${STORE_NAME[store]} charges ${price} unless you cancel ${CANCEL_IN[store]} then.`;
   }
   const pending = e.pendingChange ? ` Moves to ${NAME[e.pendingChange.plan]}${e.pendingChange.cycle ? ` ${e.pendingChange.cycle}` : ''} at that renewal.` : '';
@@ -103,7 +105,7 @@ const SOON = [
  * them, and help, which works now.
  */
 const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
-  const { startsOn } = useNotices();
+  const { startsOn, earlyUntil } = useNotices();
   return (
   <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
     <Garden />
@@ -112,9 +114,9 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
       <Section icon="workspace_premium" title={startsOn ? `Everything is open until ${shortDay(startsOn)}` : 'Everything is open for now'}>
         <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
           {startsOn
-            ? `Paid plans start on ${longDay(startsOn)}. Until then every part of Wall·ette is open, and nothing asks for a card.`
+            ? `Paid plans start on ${longDay(startsOn)}. Until then every part of Wall·ette is open, and nothing asks for a card.${earlyUntil ? ` Then Plus is free for you until ${longDay(earlyUntil)}.` : ''}`
             : 'Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.'}{' '}
-          When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
+          When they start there's a Free plan, for ever, and two paid ones: Essential from ₹{PRICES.essential.monthly} a month
           and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0.{startsOn ? '' : " We'll tell you before anything changes."}
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
@@ -168,6 +170,10 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   // Apple allows only its in-app purchase to open paid features on iPhone (3.1.1).
   const codesHere = store !== 'apple';
   const plus = access === 'plus';
+  // Joined before paid plans started: Plus at ₹0 until this day.
+  const early = earlyEnd(entitlement);
+  // Plus was given to them (that, or a gift): there's no plan to change yet.
+  const givenPlus = freePlusUntil(entitlement) !== null;
 
   // Invite a friend
   const [invite, setInvite] = useState<string | null>(null);
@@ -252,9 +258,13 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
         )}
 
         <Section icon="workspace_premium" title={entitlement?.plan ? `${NAME[entitlement.plan]}${entitlement.cycle ? ` · ${entitlement.cycle}` : ''}` : 'Free'}>
-          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">{statusLine(entitlement)}</p>
+          <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
+            {early
+              ? `Plus is free for you until ${longDay(early)}, because you joined before paid plans started. Nothing is charged and it doesn't renew. After that you're on Free${child ? '' : ' unless you choose a plan'}.`
+              : statusLine(entitlement)}
+          </p>
           <div className="flex flex-wrap gap-2 mt-3">
-            {!child && <button onClick={() => openPlans()} className={primary}>{entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>}
+            {!child && <button onClick={() => openPlans()} className={givenPlus ? secondary : primary}>{givenPlus ? 'See the plans' : entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>}
             {native && billedBy === store && !preview && (
               <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
             )}

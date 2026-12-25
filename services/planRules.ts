@@ -26,6 +26,16 @@ export const PLAY_PRODUCTS: Readonly<Record<PlanId, string>> = { essential: 'ess
 export const basePlanId = (plan: PlanId, cycle: Cycle): string => `${plan}-${cycle}`;
 /** The 30-day ₹0 offer on every base plan, for people who never had a subscription in the app. */
 export const FREE_MONTH_OFFER = 'free-month';
+/**
+ * Essential by the month in two steps (FIRST_PRICE_MONTHS at the first price,
+ * then the base plan's), so a member agrees to both when they buy: Google
+ * Play lets an app raise a running subscription's price in India only if each
+ * member accepts, and cancels it for those who don't. The first is for anyone
+ * the app offers it to, a change of plan included; the second puts the free
+ * month before it, for new members.
+ */
+export const FIRST_YEAR_OFFER = 'first-year';
+export const FREE_MONTH_FIRST_YEAR_OFFER = 'free-month-first-year';
 
 /** The plan and period of a Play base plan id; null for anything else. */
 export function planOfBasePlan(id: string | null | undefined): { plan: PlanId; cycle: Cycle } | null {
@@ -81,16 +91,21 @@ export const PAYMENT_IN: Readonly<Record<Store, string>> = {
 // ── The terms (wall-ette.com/pricing) ────────────────────────────────────────
 
 /**
- * Rupees with GST, as on wall-ette.com: the first year's prices (the owner,
- * 21 Dec 2026). From the second year Essential is ₹69 a month for new
- * members. The stores show their own price string at checkout.
+ * Rupees with GST, as on wall-ette.com: the prices in paid plans' first year
+ * (the owner, 21 Dec 2026). The stores show their own price string at
+ * checkout.
  */
 export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> = {
   essential: { monthly: 49, yearly: 699 },
   plus: { monthly: 79, yearly: 899 },
 };
-/** A month from paid plans' second year (the owner, 20 Dec 2026): Essential's price goes up, Plus's stays. */
+/**
+ * What a month costs after a member's first FIRST_PRICE_MONTHS paid months, and
+ * from paid plans' second year for anyone who starts then (the owner, 20 and 25 Dec
+ * 2026): Essential goes up, Plus stays.
+ */
 export const LATER_MONTHLY: Readonly<Record<PlanId, number>> = { essential: 69, plus: 79 };
+export const FIRST_PRICE_MONTHS = 12;
 export const TRIAL_DAYS = 30;
 
 /**
@@ -129,6 +144,13 @@ export const REFERRAL_REWARD_MONTHS = 1;
 /** A friend's code counts for this long after they join. */
 export const REFERRAL_WINDOW_DAYS = 30;
 export const GIFT_MONTHS = 12;
+/**
+ * People who joined before paid plans started have this plan at ₹0 for this
+ * many months from that day, with no payment details and no renewal (the
+ * owner, 25 Dec 2026). The server gives it: functions/src/grants.ts earlyGrant.
+ */
+export const EARLY_PLAN: PlanId = 'plus';
+export const EARLY_MONTHS = 3;
 export const STUDENT_MIN_AGE = 18;
 /** Student access is checked again this often, and never runs past the course's end. */
 export const STUDENT_RECHECK_MONTHS = 12;
@@ -214,8 +236,18 @@ export interface Entitlement {
   test: boolean;
 }
 
-/** A plan keeps working this long past its end date in case the store's renewal notice is late. */
+/** A plan someone pays for keeps working this long past its end date in case the store's renewal notice is late. */
 export const RENEWAL_SLACK_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** A gift, a code, a friend's invite, or joining before paid plans: nothing renews it, so it ends on its day. */
+export const isGiven = (e: { source: GrantSource | null }): boolean => e.source === 'gift' || e.source === 'student' || e.source === 'reward' || e.source === 'early';
+
+const ENDED: Entitlement = {
+  plan: null, cycle: null, source: null, state: 'expired', expiresAt: null, trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false,
+};
+/** The member's plan as it stands now: one that was given has ended once its day has, before the server has said so too. */
+export const planNow = (e: Entitlement | null, now: number): Entitlement | null =>
+  e?.plan && e.expiresAt && isGiven(e) && now >= Date.parse(e.expiresAt) ? ENDED : e;
 
 export interface PlanFacts {
   /** config/app.plansLive. */
@@ -226,7 +258,7 @@ export interface PlanFacts {
 
 export function accessOf(f: PlanFacts): Access {
   if (!f.live) return 'open';
-  const e = f.entitlement;
+  const e = planNow(f.entitlement, f.now);
   if (!e?.plan) return 'free';
   if (e.expiresAt) {
     const end = Date.parse(e.expiresAt);
@@ -428,10 +460,14 @@ const dayInWords = (day: string): string =>
 /**
  * What starting a plan costs and when, under the button: the price, the day
  * of the first charge, and how to pay nothing. `trial` is the free time this
- * person can still have, in the store's own words; '' for none.
+ * person can still have, in the store's own words; '' for none. `later`: the
+ * price after so many months, when it goes up.
  */
-export function startTerms(o: { store: Store; trial: string; price: string; cycle: Cycle; today: string }): string {
-  const price = `${o.price} ${o.cycle === 'yearly' ? 'a year' : 'a month'}`;
+export function startTerms(o: {
+  store: Store; trial: string; price: string; cycle: Cycle; today: string; later?: { price: string; months: number } | null;
+}): string {
+  const per = o.cycle === 'yearly' ? 'a year' : 'a month';
+  const price = `${o.price} ${per}${o.later ? ` for ${o.later.months} months and ${o.later.price} ${per} after that` : ''}`;
   const charged = firstChargeDay(o.trial, o.today);
   if (o.store === 'apple') {
     return charged

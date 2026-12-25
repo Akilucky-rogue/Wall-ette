@@ -12,6 +12,9 @@
  *   - codes: invite codes for new members only, gifts and student codes
  *     used once, student codes for adults on a running course
  *   - referral rewards: after the friend's first paid month, to Play or as a grant
+ *   - people who joined before the day paid plans start: Plus until three
+ *     months after it, by India's calendar; given once, given again if the
+ *     day moves, and never over one the owner gave by hand
  *
  * Usage: node scripts/check-plan-server.mjs
  */
@@ -29,7 +32,7 @@ writeFileSync(entry, [
   `export * from ${src('entitlement.ts')};`,
   `export * from ${src('grants.ts')};`,
   `export * from ${src('codes.ts')};`,
-  `export { addMonths, SHARE_LIMITS, tierOf } from ${src('plans.ts')};`,
+  `export { addMonths, EARLY_MONTHS, EARLY_PLAN, SHARE_LIMITS, tierOf } from ${src('plans.ts')};`,
 ].join('\n'));
 const bundle = join(tmp, 'server.mjs');
 // The functions' sources import './x.js'; esbuild finds the .ts beside it.
@@ -109,14 +112,21 @@ const grant = (source, plan, over = {}) => ({
   eq('Play counts by its state, not the clock', S.summarize([grant('play', 'plus', { open: false, state: 'on-hold', expiresAt: iso('2027-01-01') })], now).plan, null);
   eq('a payment still pending says so', S.summarize([grant('play', 'plus', { open: false, state: 'pending' })], now).state, 'pending');
 
-  const gift = S.extendedGrant('gift', 'plus', 12, null, now);
+  const gift = S.extendedGrant('gift', 'plus', 12, [], now);
   eq('a gift runs 12 months from now', [gift.expiresAt, gift.startedAt], [at('2027-11-28').toISOString(), now.toISOString()]);
-  const second = S.extendedGrant('gift', 'plus', 12, gift, at('2027-01-15'));
+  const second = S.extendedGrant('gift', 'plus', 12, [gift], at('2027-01-15'));
   eq('a second gift adds on after the first ends', second.expiresAt, at('2028-11-28').toISOString());
-  const student = S.extendedGrant('student', 'essential', 12, null, now, new Date('2027-05-31T23:59:59Z'));
+  const student = S.extendedGrant('student', 'essential', 12, [], now, new Date('2027-05-31T23:59:59Z'));
   eq('student access never runs past the course', student.expiresAt, new Date('2027-05-31T23:59:59Z').toISOString());
-  const longCourse = S.extendedGrant('student', 'essential', 12, null, now, new Date('2029-05-31T23:59:59Z'));
+  const longCourse = S.extendedGrant('student', 'essential', 12, [], now, new Date('2029-05-31T23:59:59Z'));
   eq('…and is checked again after 12 months', longCourse.expiresAt, at('2027-11-28').toISOString());
+  // Nobody loses a gift or a friend's month to a plan they had for nothing anyway: it counts from that one's end.
+  const early = grant('early', 'plus', { expiresAt: at('2027-02-28').toISOString() });
+  const gives = (source, plan, months, have) => S.extendedGrant(source, plan, months, have, now).expiresAt.slice(0, 10);
+  eq('on the early members\' Plus: a friend\'s month, and a gift of either plan, start when it ends', [gives('reward', 'plus', 1, [early]), gives('gift', 'plus', 12, [early]), gives('gift', 'essential', 12, [early])], ['2027-03-28', '2028-02-28', '2028-02-28']);
+  eq('a friend\'s month on a gift: added to its end', gives('reward', 'plus', 1, [gift]), '2027-12-28');
+  eq('a gift of a bigger plan than the one they have starts now', gives('gift', 'plus', 12, [student]), '2027-11-28');
+  eq('…and so does one beside a plan they pay for, or one that has ended', [gives('gift', 'plus', 12, [grant('play', 'plus')]), gives('gift', 'plus', 12, [grant('early', 'plus', { expiresAt: iso('2026-11-20') })])], ['2027-11-28', '2027-11-28']);
 
   const paid = [grant('play', 'essential', { firstPaidAt: iso('2026-10-20') })];
   eq('ever paid: a Play membership past its free month', [S.everPaid(paid), S.everPaid([grant('play', 'essential', { firstPaidAt: null })]), S.everPaid([grant('gift', 'plus')])], [true, false, false]);
@@ -159,8 +169,30 @@ const grant = (source, plan, over = {}) => ({
   eq('tier: no summary, or no plan, is Free', [S.tierOf(undefined, now), S.tierOf({ plan: null }, now), S.tierOf({ plan: 'gold' }, now)], ['free', 'free', 'free']);
   eq('tier: a running plan', [S.tierOf({ plan: 'plus', expiresAt: iso('2026-12-10') }, now), S.tierOf({ plan: 'essential', expiresAt: null }, now)], ['plus', 'essential']);
   eq('tier: a day past its end, still the plan (the renewal slack)', S.tierOf({ plan: 'plus', expiresAt: iso('2026-11-27') }, now), 'plus');
+  eq('tier: a plan that was given ends on its day', ['gift', 'student', 'reward', 'early'].map(source => S.tierOf({ plan: 'plus', source, expiresAt: iso('2026-11-27') }, now)), ['free', 'free', 'free', 'free']);
   eq('tier: past the slack, Free', S.tierOf({ plan: 'plus', expiresAt: iso('2026-11-20') }, now), 'free');
   eq('shares by plan', S.SHARE_LIMITS, { free: 3, essential: 3, plus: 10 });
+}
+
+// ── People who joined before paid plans started ──
+{
+  const START = '2027-01-15';
+  const give = (joined, existing = null, start = START) => S.earlyGrant(new Date(joined), start, existing);
+  const g = give('2026-12-20T10:00:00Z');
+  eq('Plus for three months, nothing to pay or renew', [S.EARLY_PLAN, S.EARLY_MONTHS, g], ['plus', 3, {
+    source: 'early', plan: 'plus', cycle: null, open: true, state: 'active', expiresAt: '2027-04-15T18:29:59.000Z', trial: false, autoRenewing: false,
+    startedAt: '2027-01-14T18:30:00.000Z', pendingChange: null, test: false, startsOn: START,
+  }]);
+  eq('…until the end of its last day in India', new Date(g.expiresAt).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }), '15/04/2027, 23:59:59');
+  // 00:00 on 15 January in India is 18:30 the evening before in UTC.
+  eq('joined a minute before that day in India, or as it began', [Boolean(give('2027-01-14T18:29:00Z')), give('2027-01-14T18:30:00Z')], [true, null]);
+  eq('given already: left as it is', give('2026-12-20T10:00:00Z', g), null);
+  eq('the day moved: given again to the new day', give('2026-12-20T10:00:00Z', g, '2027-02-28')?.expiresAt, '2027-05-28T18:29:59.000Z');
+  eq('one the owner gave by hand stays', give('2026-12-20T10:00:00Z', { ...g, startsOn: undefined, expiresAt: iso('2028-01-01') }), null);
+  eq('no join date, or no real day: nothing', [give('unknown'), give('2026-12-20T10:00:00Z', null, 'soon')], [null, null]);
+  const now = at('2027-01-20');
+  eq('on the day: Plus, until its end', [S.summarize([g], now).plan, S.summarize([g], now).source, S.tierOf(S.summarize([g], now), now.getTime())], ['plus', 'early', 'plus']);
+  eq('after it: Free', S.tierOf(S.summarize([g], at('2027-04-20')), at('2027-04-20').getTime()), 'free');
 }
 
 console.log(failures ? `\n${failures} of ${checks} plan server checks failed` : `\nAll ${checks} plan server checks passed`);

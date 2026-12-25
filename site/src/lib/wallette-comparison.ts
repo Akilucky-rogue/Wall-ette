@@ -13,7 +13,7 @@ export const WALLETTE_COMPARISON: ComparisonApp = {
   tracking: "Import supported PDF / Excel statements, review transactions and categorisation. No Account Aggregator connection or SMS access claimed.",
   storage: "Statement extraction stays on-device; saved transactions sync to a private account. This is not local-only storage. Export and deletion on every plan.",
   platforms: "Web available; Android coming soon, iPhone planned. Future mobile features are not counted as available.",
-  price: `Free: ₹0, for ever. ${PLANS.map(plan => `${plan.name}: ${inr(plan.monthly)}/month or ${inr(plan.yearly)}/year`).join(". ")}`,
+  price: `Free: ₹0, for ever. ${PLANS.map(plan => `${plan.name}: ${inr(plan.monthly)}/month${plan.laterMonthly > plan.monthly ? ` (${inr(plan.laterMonthly)} after 12 months)` : ""} or ${inr(plan.yearly)}/year`).join(". ")}`,
   trial: "Everything open while paid plans are set up. Then a permanent Free plan (one bank account, the last 3 months), and 30 days at ₹0 on Essential or Plus for new memberships, with card / bank details required.",
   features: "Reviewed statement imports, transfer-aware spending, Vault / Pulse and Left to spend on every plan. Essential adds 2 bank accounts and 2 cards, 12 months and recurring tracking; Plus adds every account, full history, statements, net worth and the tax pack.",
   fit: "Indian earners and households who want to review bank activity, distinguish transfers from expenses and understand what remains before payday.",

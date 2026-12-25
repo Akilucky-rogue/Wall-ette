@@ -289,7 +289,7 @@ function FeaturesPage() {
           {FAQ.map((f) => <AccordionItem key={f.q} value={f.q}><AccordionTrigger className="py-5 text-left text-base font-semibold">{f.q}</AccordionTrigger><AccordionContent className="pb-5 text-[0.95rem] text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}
         </Accordion>
       </section>
-      <CtaBand title="Let your next statement explain itself." body="Start free, for ever, with one bank account. Or choose Essential at ₹49/month or ₹699/year, or Plus at ₹79/month or ₹899/year, each with 30 days at ₹0; card or bank details required." cta="Start free" />
+      <CtaBand title="Let your next statement explain itself." body="Start free, for ever, with one bank account. Or choose Essential at ₹49/month (₹69 after 12 months) or ₹699/year, or Plus at ₹79/month or ₹899/year, each with 30 days at ₹0; card or bank details required." cta="Start free" />
     </>
   );
 }

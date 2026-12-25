@@ -185,10 +185,17 @@ export function invitedTo(group: GroupDoc, members: Record<string, MemberDoc>, i
 /**
  * Deleting an account: what happens to each of its groups. A group nobody
  * else has joined goes, items and all. In any other, the account comes off
- * the group and its member keeps only its name (no account, no UPI ID),
- * marked as left, so the others keep their history.
+ * the group and its member stays, marked as left, with no name, account or
+ * UPI ID of theirs (formerName), so the others keep their history.
  */
 export function forgetPlanFor(group: GroupDoc, uid: string): 'delete' | 'leave' | 'none' {
   if (!group.memberUids.includes(uid)) return 'none';
   return group.memberUids.length === 1 ? 'delete' : 'leave';
+}
+
+const FORMER = 'Former member';
+/** What a group calls someone whose account is gone; numbered when it already has one. */
+export function formerName(members: Readonly<Record<string, Pick<MemberDoc, 'name'>>>): string {
+  const had = Object.values(members).filter(m => /^Former member( \d+)?$/.test(m.name)).length;
+  return had ? `${FORMER} ${had + 1}` : FORMER;
 }

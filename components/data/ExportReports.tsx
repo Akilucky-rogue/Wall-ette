@@ -83,8 +83,10 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
     if (busy) return;
     setBusy('statement');
     try {
+      // The page carries its fonts, so it loads nothing from anyone when it's opened.
+      const fonts = await import('../../services/statementFonts').then(m => m.statementFonts, () => '');
       const { html } = buildStatementHtml({
-        transactions: ledger, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance,
+        transactions: ledger, isMoved, period, money: formatWhole, currency: shownCurrency, openingBalance, fonts,
       });
       const outcome = await exportFile(`wall-ette-statement-${periodSlug}-${stamp}.html`, 'text/html;charset=utf-8;', html);
       showToast(outcome === 'shared' ? 'Share sheet opened — pick where to save' : 'Statement downloaded — open it, then print to PDF if needed');

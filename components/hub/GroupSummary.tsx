@@ -4,7 +4,7 @@ import { Card, SectionTitle } from '../ui/Paper';
 import { Denim, DenimFigure, DenimLabel, Pocket } from '../ui/Denim';
 import { groupTitle, memberOf } from '../../services/hub';
 import type { HubGroupState } from '../../services/hubStore';
-import { dayText, groupCsv, groupSummary, groupSummaryHtml, monthLabel } from '../../services/hubSummary';
+import { dayText, groupCsv, groupSummary, groupSummaryHtml, leftMark, monthLabel } from '../../services/hubSummary';
 import { exportFile } from '../../utils/exportFile';
 import { IS_WEB } from '../../utils/platform';
 import { localDay } from '../../utils/dates';
@@ -113,7 +113,7 @@ const GroupSummary: React.FC<{ uid: string; state: HubGroupState; onClose: () =>
                     <li key={p.id} className="flex items-center gap-3 px-5 py-3.5">
                       <Avatar name={p.name} joined={!!group.members[p.id]?.uid} size={34} />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{who(group, p.id, me)}{p.left ? ' (left)' : ''}</span>
+                        <span className="block text-[14px] font-semibold text-premium-charcoal truncate">{who(group, p.id, me)}{leftMark(p.name, p.left)}</span>
                         <span className="block text-[12px] text-muted-taupe tabular-nums truncate">
                           Paid {money(p.paid)} · share {money(p.share)}{p.sent ? ` · settled ${money(p.sent)}` : ''}
                         </span>

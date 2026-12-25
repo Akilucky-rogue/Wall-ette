@@ -88,8 +88,10 @@ in the project doc "Plan iPhone launch".
 - **App lock:** on iPhone the app locks when it goes to the background
   (`pause`), not when it's only inactive, because Face ID, Control Center
   and banners make it inactive too.
-- **Crash reports** (from 1.13.0): on when the cloud build has the
-  optional `IOS_GOOGLE_SERVICE_INFO` secret (set-up step 7). The workflow
+- **Crash reports** (from 1.13.0): in the app when the cloud build has the
+  optional `IOS_GOOGLE_SERVICE_INFO` secret (set-up step 7), and off until
+  someone turns them on (from 1.15.2; `FirebaseCrashlyticsCollectionEnabled`
+  is false in Info.plist). The workflow
   writes Firebase's `GoogleService-Info.plist` from it (checking it's the
   file for `com.wallette.app`), the Xcode build phase "Firebase file (crash
   reports)" copies it into the app, and the web code is built with

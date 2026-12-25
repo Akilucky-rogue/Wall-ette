@@ -369,7 +369,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
   const [buzz, setBuzz] = useState(hapticsOn);
   const toggleBuzz = () => { setHapticsOn(!buzz); setBuzz(!buzz); };
 
-  // ── Crash reports (Android, device-local) ──
+  // ── Crash reports (the phone apps, on this device; off until turned on) ──
   const [crashOn, setCrashOn] = useState(crashReportsOn);
   const toggleCrashReports = () => {
     const next = !crashOn;
@@ -698,7 +698,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
             </Row>
             {crashReportsSupported() && (
               <Row icon="bug_report" iconCls="bg-sand-light text-sand-ink" title="Crash reports"
-                   sub="Errors go to Firebase Crashlytics, never your transactions">
+                   sub="Off unless you turn them on. Errors then go to Firebase Crashlytics, never your transactions">
                 <Toggle checked={crashOn} onChange={toggleCrashReports} label="Send crash reports" />
               </Row>
             )}

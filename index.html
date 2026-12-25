@@ -33,23 +33,6 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- Icons: Material Symbols from Google Fonts (axis narrowed to the
-         weights used: wght 200, FILL 0..1). The stylesheet no longer holds up
-         the first paint: on a slow or captive network the app stayed white
-         until the request gave up. Icons stay hidden until their font is
-         ready, so their names never flash as text; if it can't load, they
-         show as text. Inter and Manrope come with the app (index.tsx). -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <script>
-        function walletteIcons(loaded) {
-            var ready = function () { document.documentElement.classList.add('icons-ready'); };
-            if (loaded && document.fonts) document.fonts.load("24px 'Material Symbols Outlined'").then(ready, ready);
-            else ready();
-        }
-        setTimeout(function () { document.documentElement.classList.add('icons-ready'); }, 8000);
-    </script>
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@200,0..1&display=block" rel="stylesheet" media="print" onload="this.media='all'; walletteIcons(true)" onerror="walletteIcons(false)" />
     <style>
         /* System bar insets (audit H6). The Android app draws edge to edge
            on every version; Capacitor's SystemBars sets --safe-area-inset-*

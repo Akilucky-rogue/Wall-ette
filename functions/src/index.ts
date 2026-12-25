@@ -90,7 +90,7 @@ import {
 } from './plans.js';
 import { DATABASE, REGION } from './place.js';
 import {
-  cleanName, cleanUpi, forgetPlanFor, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
+  cleanName, cleanUpi, forgetPlanFor, formerName, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
   normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
   type GroupDoc, type InviteDoc, type MemberDoc,
 } from './hub.js';
@@ -973,9 +973,10 @@ export const hubRevokeInvite = onCall(async request => {
 
 /**
  * Deleting the account: a group nobody else has joined goes, items and all.
- * In the others, the account comes off the group and its member keeps only
- * its name, marked as left (no account, no UPI ID), so the others keep their
- * history. Invites it made go too.
+ * In the others, the account comes off the group and its member becomes
+ * "Former member", marked as left (no name, account or UPI ID of theirs), so
+ * the others keep their history. A pair is called by the friend's name, so
+ * that goes too. Invites it made are deleted.
  */
 export const forgetHub = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
@@ -988,10 +989,13 @@ export const forgetHub = onDocumentDeleted({ document: 'users/{uid}', database: 
     if (what === 'delete') {
       await db.recursiveDelete(g.ref);
     } else if (what === 'leave') {
-      const mine = await g.ref.collection('members').where('uid', '==', uid).get();
+      const members = await g.ref.collection('members').get();
+      const name = formerName(Object.fromEntries(members.docs.map(m => [m.id, m.data() as MemberDoc])));
       const batch = db.batch();
-      mine.forEach(m => batch.update(m.ref, { uid: FieldValue.delete(), upi: FieldValue.delete(), left: true }));
-      batch.update(g.ref, { memberUids: FieldValue.arrayRemove(uid), updatedAt: now().toISOString() });
+      for (const m of members.docs) {
+        if (m.get('uid') === uid) batch.update(m.ref, { name, uid: FieldValue.delete(), upi: FieldValue.delete(), left: true });
+      }
+      batch.update(g.ref, { ...(g.get('kind') === 'pair' ? { name } : {}), memberUids: FieldValue.arrayRemove(uid), updatedAt: now().toISOString() });
       await batch.commit();
     }
   }

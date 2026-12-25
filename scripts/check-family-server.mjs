@@ -16,6 +16,9 @@
  *     member; leaving takes yours with you; deleting an account deletes its
  *     profiles, its bank set-ups and its settings (forgetProfiles); a deleted profile leaves its family
  *     (forgetProfileInFamily)
+ *   - Splitz, on the same deletion (forgetHub): the groups others are in keep
+ *     their history, and the name in it becomes "Former member"; a pair, which
+ *     was called by it, too
  *
  * Usage (from the repo):
  *   npx firebase emulators:exec --only firestore --project demo-wallette "node scripts/check-family-server.mjs"
@@ -251,6 +254,29 @@ for (const c of await ids('familyInvites')) { const d = await get(`familyInvites
 eq('its links go', eLinks, []);
 await fns.forgetFamily.run({ params: { uid: 'userF' }, data: undefined });
 eq('the last account deleted: the family goes', await get('families/fam3'), null);
+
+// ── Splitz: deleting an account takes its name out of the groups it was in ──
+{
+  const AT = '2026-12-01T10:00:00.000Z';
+  const person = (name, more = {}) => ({ name, addedBy: 'userS', addedAt: AT, ...more });
+  await put('hubGroups/trip', { name: 'Goa trip', kind: 'group', createdBy: 'userS', memberUids: ['userS', 'userT', 'userU'], simplify: true, createdAt: AT, updatedAt: AT });
+  await put('hubGroups/trip/members/s', person('Sana', { uid: 'userS', upi: 'sana@upi' }));
+  await put('hubGroups/trip/members/t', person('Tejas', { uid: 'userT', upi: 'tejas@upi' }));
+  await put('hubGroups/trip/members/u', person('Usha', { uid: 'userU' }));
+  await put('hubGroups/two', { name: 'Tejas', kind: 'pair', createdBy: 'userS', memberUids: ['userS', 'userT'], simplify: true, createdAt: AT, updatedAt: AT });
+  await put('hubGroups/two/members/s', person('Sana', { uid: 'userS' }));
+  await put('hubGroups/two/members/t', person('Tejas', { uid: 'userT' }));
+  await put('hubGroups/alone', { name: 'Only Tejas', kind: 'group', createdBy: 'userT', memberUids: ['userT'], simplify: true, createdAt: AT, updatedAt: AT });
+  await put('hubGroups/alone/members/t', person('Tejas', { uid: 'userT' }));
+  await fns.forgetHub.run({ params: { uid: 'userT' }, data: undefined });
+  const gone = await get('hubGroups/trip/members/t');
+  eq('Splitz: the member stays, with no name, account or UPI ID', [gone.name, gone.uid ?? null, gone.upi ?? null, gone.left], ['Former member', null, null, true]);
+  eq('…the others are as they were', [(await get('hubGroups/trip/members/s')).name, (await get('hubGroups/trip/members/s')).upi, (await get('hubGroups/trip')).name, (await get('hubGroups/trip')).memberUids], ['Sana', 'sana@upi', 'Goa trip', ['userS', 'userU']]);
+  eq('…a pair isn\'t called by the name either', [(await get('hubGroups/two')).name, (await get('hubGroups/two/members/t')).name], ['Former member', 'Former member']);
+  eq('…and a group only they were in goes', await get('hubGroups/alone'), null);
+  await fns.forgetHub.run({ params: { uid: 'userU' }, data: undefined });
+  eq('a second one in the same group is told apart', (await get('hubGroups/trip/members/u')).name, 'Former member 2');
+}
 
 console.log(failures ? `\n${failures} of ${checks} family callable checks failed` : `\nAll ${checks} family callable checks passed`);
 process.exit(failures ? 1 : 0);

@@ -107,5 +107,8 @@ eq('the total spent', html.includes('₹2,777.60'), true);
 eq('when it was made', html.includes('made 3 December 2026'), true);
 eq('the pending payment is mentioned', html.includes('1 UPI payment is waiting to be confirmed'), true);
 
+// ── Someone whose account is gone ──
+eq('"(left)" after someone who has left; "Former member" says it already', [S.leftMark('Dev', true), S.leftMark('Bala', false), S.leftMark('Former member', true), S.leftMark('Former member 2', true)], [' (left)', '', '', '']);
+
 console.log(failures ? `\n${failures} of ${checks} summary checks failed` : `\nAll ${checks} summary checks passed`);
 process.exit(failures ? 1 : 0);

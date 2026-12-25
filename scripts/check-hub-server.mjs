@@ -8,7 +8,8 @@
  *     member you left, or joining with your name; a pair has room for its
  *     one friend only; a group stops at 50
  *   - names and UPI IDs as the app has them
- *   - deleting an account: the groups it alone was in go; it leaves the rest
+ *   - deleting an account: the groups it alone was in go; it leaves the rest,
+ *     where its name becomes "Former member"
  *
  * Usage: node scripts/check-hub-server.mjs
  */
@@ -108,6 +109,12 @@ eq('a group by its name', H.invitedTo(group, members, 'u1'), 'Goa trip');
 eq('a group only you were in goes', H.forgetPlanFor(group, 'u1'), 'delete');
 eq('you leave one others are in', H.forgetPlanFor({ ...group, memberUids: ['u1', 'u2'] }, 'u2'), 'leave');
 eq('nothing for a group you\'re not in', H.forgetPlanFor(group, 'u9'), 'none');
+{
+  const named = (...names) => Object.fromEntries(names.map((name, i) => [`m${i}`, { name }]));
+  eq('and your name goes: "Former member"', H.formerName(named('Asha', 'Ravi')), 'Former member');
+  eq('…numbered when the group has one already', [H.formerName(named('Former member', 'Ravi')), H.formerName(named('Former member', 'Former member 2', 'Asha'))], ['Former member 2', 'Former member 3']);
+  eq('…which someone\'s own words don\'t count towards', H.formerName(named('Former members club')), 'Former member');
+}
 
 // Every refusal has words for the app.
 eq('every refusal says something', Object.values(H.INVITE_REFUSALS).every(t => typeof t === 'string' && t.length > 10), true);

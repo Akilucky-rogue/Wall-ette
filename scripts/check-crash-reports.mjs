@@ -8,7 +8,12 @@
  *     could be amounts, account or reference numbers, while short numbers and
  *     plain words stay
  *   - stack traces become frames with the page origin dropped
- *   - uncaught errors and unhandled rejections are reported, once each per
+ *   - reports are off until someone turns them on, on this device: nothing
+ *     is sent, what the native side kept is deleted, and the native default is
+ *     off on both phones, so a crash before the app's own code runs isn't sent
+ *   - once on, they stay on at the next start; someone who had turned them
+ *     off, or never chose, is off
+ *   - uncaught errors and unhandled rejections are then reported, once each per
  *     session and at most 20 in all, and browser noise isn't
  *   - handled problems (a refused cloud write) get a frame of their own, so
  *     Crashlytics files each kind as its own issue
@@ -24,7 +29,7 @@
  * Exits with code 1 if any check fails.
  */
 import { build } from 'esbuild'; // installed with Vite
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -126,8 +131,30 @@ const fire = (type, props) => window.dispatchEvent(Object.assign(new Event(type)
 const settle = () => new Promise(r => setTimeout(r, 0));
 
 crash.initCrashReports();
-eq('on by default', crash.crashReportsOn(), true);
-eq('nothing switched off at start', calls('setEnabled').length, 0);
+eq('off until someone turns them on', crash.crashReportsOn(), false);
+eq('the SDK is told at every start, and keeps nothing for later', globalThis.__calls.map(([n, o]) => [n, o ?? null]), [['setEnabled', { enabled: false }], ['deleteUnsentReports', null]]);
+crash.reportError(new Error('before anyone agreed'), 'test');
+crash.reportProblem('Cloud write refused', { code: 'x' });
+crash.breadcrumb('screen DASHBOARD');
+eq('nothing is sent', globalThis.__calls.length, 2);
+await crash.setCrashReports(true);
+eq('turned on', [crash.crashReportsOn(), calls('setEnabled').at(-1)], [true, { enabled: true }]);
+{
+  globalThis.__calls = [];
+  globalThis.window = new EventTarget(); // another page: the listeners above don't report twice
+  const next = await load('crashReports.ts', 'reports-next');
+  next.initCrashReports();
+  eq('the next start: still on', [next.crashReportsOn(), globalThis.__calls], [true, [['setEnabled', { enabled: true }]]]);
+  for (const [who, stored] of [['turned them off in an earlier version', 'off'], ['never chose', null]]) {
+    store.clear();
+    if (stored) store.set('crashReports', stored);
+    eq(`someone who ${who}: off`, next.crashReportsOn(), false);
+  }
+  globalThis.window = new EventTarget();
+  await crash.setCrashReports(true);
+  crash.initCrashReports();
+}
+globalThis.__calls = [];
 
 const boom = new Error('Total 1,250.00 does not add up');
 boom.stack = 'Error: Total 1,250.00 does not add up\n    at sum (https://localhost/assets/index-a.js:1:10)';
@@ -165,6 +192,7 @@ await crash.setCrashReports(false);
 eq('turned off', crash.crashReportsOn(), false);
 eq('the SDK is told', calls('setEnabled').at(-1), { enabled: false });
 eq('and unsent reports deleted', calls('deleteUnsentReports').length, 1);
+eq('once collection has stopped', globalThis.__calls.slice(-2).map(([n]) => n), ['setEnabled', 'deleteUnsentReports']);
 const before = globalThis.__calls.length;
 crash.reportProblem('Cloud write refused', { code: 'unavailable', change: 'tx' });
 crash.breadcrumb('screen HISTORY');
@@ -211,7 +239,8 @@ for (const [label, define] of [['not defined', {}], ['false', { __IOS_CRASH_REPO
   store.clear();
   globalThis.__calls = [];
   const ios = await load('crashReports.ts', 'reports-ios-firebase', { __IOS_CRASH_REPORTS__: 'true' });
-  eq('iPhone with Firebase\'s file: the switch shows', ios.crashReportsSupported(), true);
+  eq('iPhone with Firebase\'s file: the switch shows, off', [ios.crashReportsSupported(), ios.crashReportsOn()], [true, false]);
+  await ios.setCrashReports(true);
   ios.reportProblem('Cloud write refused', { code: 'unavailable' });
   eq('… and reports are sent', calls('recordException').length, 1);
   await ios.setCrashReports(false);
@@ -228,6 +257,16 @@ for (const [label, define] of [['not defined', {}], ['false', { __IOS_CRASH_REPO
   eq('Android sends whatever the iPhone flag says', android.crashReportsSupported(), true);
 }
 delete globalThis.__platform;
+
+// The native default, for a crash before any of the above has run.
+{
+  const read = (...path) => readFileSync(join(root, ...path), 'utf8');
+  eq('Android: off in every kind of build', [...read('android', 'app', 'build.gradle').matchAll(/crashlyticsCollection: "(\w+)"/g)].map(m => m[1]).filter(v => v !== 'false'), []);
+  eq('…as the manifest reads it', /firebase_crashlytics_collection_enabled"\s+android:value="\$\{crashlyticsCollection\}"/.test(read('android', 'app', 'src', 'main', 'AndroidManifest.xml')), true);
+  eq('iPhone: off', /<key>FirebaseCrashlyticsCollectionEnabled<\/key>\s*<false\/>/.test(read('ios', 'App', 'App', 'Info.plist')), true);
+  const policy = read('site', 'src', 'components', 'site', 'LegalPage.tsx');
+  eq('the policy says so', [/Crash reports, only if you turn them on/.test(policy), /Turn them off in Account → Account and security/.test(policy)], [true, false]);
+}
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`${checks - failures}/${checks} checks pass`);

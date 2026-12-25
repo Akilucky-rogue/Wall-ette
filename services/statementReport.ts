@@ -37,6 +37,8 @@ export interface ReportInput {
   /** The currency amounts are shown in ('INR', 'USD', …). */
   currency: string;
   openingBalance: number;
+  /** The page's fonts as CSS, inside it (services/statementFonts.ts); without them, whatever Inter the computer has. */
+  fonts?: string;
   /** Each month's budget lines over their limit (Vault › Budget), by YYYY-MM. */
   overBudget?: ReadonlyMap<string, readonly { label: string; limit: number; actual: number }[]>;
 }
@@ -228,9 +230,7 @@ export function buildStatementHtml(input: ReportInput): { html: string; data: Re
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wall·ette statement, ${esc(d.periodLabel.toLowerCase())}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700&display=swap" rel="stylesheet">
-<style>
+<style>${input.fonts ?? ''}
   *{box-sizing:border-box}
   body{margin:0;background:${C.bg};color:${C.ink};font:14px/1.55 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;padding:24px 12px}
   .page{max-width:760px;margin:0 auto}

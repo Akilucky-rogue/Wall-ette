@@ -6,8 +6,8 @@
 Wall-ette is an offline-first personal finance tracker for web and Android. Users record
 transactions manually or import real bank statements (PDF/Excel), and the app reconstructs a
 balance-accurate ledger with local-only analytics. No ads, no analytics SDKs, no AI/API
-calls — every insight is computed on the device. The Android app sends crash reports
-(Crashlytics, from 1.5.5), which users can turn off.
+calls — every insight is computed on the device. The phone apps send crash reports
+(Crashlytics) only from devices where someone turned them on (from 1.15.2).
 
 ---
 
@@ -25,7 +25,7 @@ calls — every insight is computed on the device. The Android app sends crash r
 | Excel parsing | SheetJS `xlsx` (pinned CDN tarball) | 0.20.3 |
 | QR generation | `qrcode` (TOTP enrollment) | 1.5 |
 | Android toolchain | AGP 8.13 · Gradle 8.14.3 · JDK 21 (Temurin) | SDK 24 → 35 |
-| Fonts | Inter (text and figures) · Manrope (headings) · Material Symbols Outlined | Inter and Manrope bundled (`@fontsource-variable`); Material Symbols from the Google Fonts CDN, loaded without holding up the first paint |
+| Fonts | Inter (text and figures) · Manrope (headings) · Material Symbols Outlined | All from our own files (1.15.2; Google Fonts before): Inter and Manrope from `@fontsource-variable`, in the app and the website; Material Symbols cut down to the icons the code names, `assets/fonts/icons.woff2` (36 KB), made by `scripts/icon-font.py`. A new icon needs that script run again: `scripts/check-fonts.mjs` says which is missing. A saved statement carries its fonts inside (`services/statementFonts.ts`) |
 
 Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for node/react/qrcode.
 
@@ -226,11 +226,14 @@ Plain React context — no Redux/Zustand.
   rejections) and handled problems, with screen names as breadcrumbs. Messages pass
   through `services/crashFormat.ts`, which masks emails, ids and any number that could be
   an amount or an account or reference number; no user id is set. At most 20 reports a
-  session, each once. On in release builds, off in debug (`firebase_crashlytics_collection_enabled`
-  from a build-type placeholder); Profile → Crash Reports turns it off on a device
-  (`localStorage` `crashReports`, plus `setEnabled` and `deleteUnsentReports`). Web builds
-  send nothing. JS frames point into the minified bundle; the version code says which build.
-  Turning reports back on first deletes whatever the SDK kept while they were off.
+  session, each once. Off until someone turns them on, from 1.15.2 (on from the start before):
+  Account → Account and security → Crash reports (`localStorage` `crashReports` is `on`, plus
+  `setEnabled` and `deleteUnsentReports`). The native default is off too
+  (`firebase_crashlytics_collection_enabled` in the manifest,
+  `FirebaseCrashlyticsCollectionEnabled` in Info.plist), so a crash before the web code runs
+  isn't sent, and each start while off deletes what the SDK kept. Web builds send nothing. JS
+  frames point into the minified bundle; the version code says which build. Turning reports on
+  first deletes whatever the SDK kept while they were off.
   From 1.13.0 the iPhone app too, when the cloud build has the `IOS_GOOGLE_SERVICE_INFO`
   secret: the workflow writes `GoogleService-Info.plist`, an Xcode build phase copies it
   into the app, the web code is built with `__IOS_CRASH_REPORTS__`, and the build steps
@@ -282,10 +285,10 @@ the functions in us-central1. A database can't change place, so there's a second
 - **Still outside India:** Firebase Authentication (the US only), Crashlytics and Hosting
   (Google's locations worldwide). The privacy policy says so.
 
-External network calls are limited to: Firebase, Google Fonts, `exchangerate-api.com`
+External network calls are limited to: Firebase, `exchangerate-api.com`
 (public FX rates for the currency selector), on iPhone Apple's App Store lookup (`itunes.apple.com`, the update check, from 1.13.0) and the App Store's in-app purchase (StoreKit, once plans are on, from 1.15.1) and, on Android, Google Play's update check,
-Google Play billing (once plans are on) and Firebase Crashlytics' crash reports (on iPhone
-from 1.13.0, when its build has Firebase's file).
+Google Play billing (once plans are on) and Firebase Crashlytics' crash reports, from devices
+where someone turned them on (on iPhone when its build has Firebase's file).
 
 ### Plans: Free, Essential and Plus (paid plans from 1.6.0, switched off)
 

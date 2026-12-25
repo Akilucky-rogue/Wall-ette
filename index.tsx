@@ -4,8 +4,9 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/app/ErrorBoundary';
 import { AppFailed } from './components/app/Failed';
-// The brand's type, bundled with the app so it shows offline and never
-// holds up the first paint (brand kit: Manrope headings, Inter text).
+// The brand's type, bundled with the app so it shows offline, never holds up
+// the first paint and asks nothing of anyone else (brand kit: Manrope
+// headings, Inter text). The icons' font is in styles.css.
 import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
 import './styles.css';
@@ -20,6 +21,11 @@ import { clearLeftovers, KEEPING } from './services/thisComputer';
 initTheme();
 // The platform's layout rules (index.html), also before the first paint.
 markPlatform();
+// Icons stay hidden until their font is here, so their names never flash as
+// text (index.html). If it can't load, the names show.
+const iconsReady = () => document.documentElement.classList.add('icons-ready');
+if (document.fonts) document.fonts.load("24px 'Material Symbols Outlined'").then(iconsReady, iconsReady);
+else iconsReady();
 
 // Crash reports (Android): WebView errors, and changes the cloud refused, as
 // their kind and error code only (audit M4).

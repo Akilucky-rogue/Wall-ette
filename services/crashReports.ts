@@ -10,14 +10,16 @@
  * report holds the error, where in the code it happened, the last screens and
  * the device details Crashlytics adds; never transactions, names or amounts.
  *
- * On by default in release builds. Profile → Crash Reports turns them off on
- * this device; debug builds never send (AndroidManifest.xml, from build.gradle).
+ * Off until someone turns them on, on this device: Account → Account and
+ * security → Crash reports (1.15.2; they were on from the start before, and a
+ * device that never chose is off now). The native default is off too, for a
+ * crash before any of this has run (AndroidManifest.xml, Info.plist).
  */
 import { Capacitor } from '@capacitor/core';
 import { FirebaseCrashlytics } from '@capacitor-firebase/crashlytics';
 import { describe, redact, stackFrames, type ReportFrame } from './crashFormat';
 
-const PREF_KEY = 'crashReports'; // 'off' once turned off on this device
+const PREF_KEY = 'crashReports'; // 'on' once turned on on this device
 const MAX_PER_SESSION = 20;
 // Browser noise with nothing to fix.
 const IGNORED = /ResizeObserver loop/;
@@ -37,7 +39,7 @@ const sent = new Set<string>();
 
 /** Whether crash reports are on for this device. */
 export function crashReportsOn(): boolean {
-  try { return localStorage.getItem(PREF_KEY) !== 'off'; } catch { return true; }
+  try { return localStorage.getItem(PREF_KEY) === 'on'; } catch { return false; }
 }
 
 /**
@@ -47,8 +49,8 @@ export function crashReportsOn(): boolean {
  */
 export async function setCrashReports(on: boolean): Promise<void> {
   try {
-    if (on) localStorage.removeItem(PREF_KEY);
-    else localStorage.setItem(PREF_KEY, 'off');
+    if (on) localStorage.setItem(PREF_KEY, 'on');
+    else localStorage.removeItem(PREF_KEY);
   } catch { /* storage unavailable */ }
   if (!native) return;
   try {
@@ -99,11 +101,16 @@ export function breadcrumb(text: string): void {
   FirebaseCrashlytics.log({ message: redact(text) }).catch(() => {});
 }
 
-/** Starts reporting WebView errors. Call once, before the app renders. */
+/** Starts reporting WebView errors, once they're on. Call once, before the app renders. */
 export function initCrashReports(): void {
   if (!native) return;
-  // Keep the native switch in step with this device's choice.
-  if (!crashReportsOn()) void FirebaseCrashlytics.setEnabled({ enabled: false }).catch(() => {});
+  // The native side remembers its own switch: keep it in step with this
+  // device's choice, and let it keep nothing meant for later while it's off.
+  if (crashReportsOn()) void FirebaseCrashlytics.setEnabled({ enabled: true }).catch(() => {});
+  else {
+    void FirebaseCrashlytics.setEnabled({ enabled: false }).catch(() => {});
+    void FirebaseCrashlytics.deleteUnsentReports().catch(() => {});
+  }
   window.addEventListener('error', e => reportError(e.error ?? e.message, 'error'));
   window.addEventListener('unhandledrejection', e => reportError(e.reason, 'unhandledrejection'));
 }

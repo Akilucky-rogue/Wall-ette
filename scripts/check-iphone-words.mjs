@@ -78,6 +78,7 @@ const stubs = {
   family: 'exports.useFamily = () => ({ family: null, members: {}, me: null, loaded: true, ready: true, isOwner: false, error: null });',
   // Drawing to text reads a store once; nothing subscribes.
   react: "module.exports = { ...require('react'), useSyncExternalStore: (_subscribe, get) => get() };",
+  font: "module.exports = '';",
   signIn: 'exports.onAuthStateChanged = () => () => {};',
   // The bar at the top of Home, with the bell: not what's read here.
   bar: 'module.exports = () => null;',
@@ -104,6 +105,8 @@ await build({
       });
       b.onLoad({ filter: /.*/, namespace: 'stand-in' }, a => ({ contents: stubs[a.path], loader: 'js', resolveDir: root }));
       b.onResolve({ filter: /\.svg\?raw$/ }, a => ({ path: resolve(a.resolveDir, a.path.replace('?raw', '')), namespace: 'raw' }));
+      // A saved statement's fonts: nothing here saves one.
+      b.onResolve({ filter: /\.woff2\?inline$/ }, () => ({ path: 'font', namespace: 'stand-in' }));
       b.onLoad({ filter: /.*/, namespace: 'raw' }, a => ({ contents: readFileSync(a.path, 'utf8'), loader: 'text' }));
     },
   }],

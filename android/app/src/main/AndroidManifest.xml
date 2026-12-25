@@ -145,8 +145,8 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- Crash reports: on in release builds, off in debug (app/build.gradle).
-             Profile → Crash Reports overrides it on a device. -->
+        <!-- Crash reports: off (app/build.gradle) until someone turns them on in
+             Account → Account and security, which overrides this on their device. -->
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"
             android:value="${crashlyticsCollection}" />

@@ -210,7 +210,7 @@ try {
   await serverDelete(`users/${dev.uid}`);
   await until('deleting Dev\'s account takes him out of Goa trip', async () => !(await serverGet(`hubGroups/${gid}`)).memberUids.includes(dev.uid));
   const devGone = (await serverList(`hubGroups/${gid}/members`)).find(m => m.id === devId);
-  eq('…his member keeps only its name, as left', [devGone.name, devGone.uid, devGone.upi, devGone.left], ['Dev', null, null, true]);
+  eq('…his member stays, as left, without his name', [devGone.name, devGone.uid, devGone.upi, devGone.left], ['Former member', null, null, true]);
   await until('…and deletes the group only he was in, members and all', async () =>
     (await serverGet(`hubGroups/${solo.id}`)) === null && (await serverList(`hubGroups/${solo.id}/members`)).length === 0);
   eq('the others still read Goa trip', (await groupNow(asha.db, gid)).memberUids.includes(asha.uid), true);

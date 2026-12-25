@@ -54,6 +54,9 @@ export interface GroupSummary {
   debts: Transfer[];
 }
 
+/** After the name of someone who has left. "Former member", whose account is gone (functions/src/hub.ts formerName), says it already. */
+export const leftMark = (name: string, left: boolean): string => (left && !/^Former member\b/.test(name) ? ' (left)' : '');
+
 /** No category given. */
 export const NO_CATEGORY = 'Other';
 
@@ -254,7 +257,7 @@ export function groupSummaryHtml(group: HubGroup, items: readonly HubItem[], uid
     <table>
       <thead><tr><th>Person</th><th class="num">Paid</th><th class="num">Share</th><th class="num wide">Settled</th><th class="num">Balance</th></tr></thead>
       <tbody>${s.byPerson.map(p => `
-        <tr><td>${esc(p.name)}${p.you ? ' <span class="mut small">(you)</span>' : ''}${p.left ? ' <span class="mut small">(left)</span>' : ''}</td>
+        <tr><td>${esc(p.name)}${p.you ? ' <span class="mut small">(you)</span>' : ''}${leftMark(p.name, p.left) && ' <span class="mut small">(left)</span>'}</td>
         <td class="num">${esc(rupees(p.paid))}</td><td class="num">${esc(rupees(p.share))}</td>
         <td class="num wide">${p.sent || p.received ? esc(`${p.sent ? `paid ${rupees(p.sent)}` : ''}${p.sent && p.received ? ', ' : ''}${p.received ? `got ${rupees(p.received)}` : ''}`) : '–'}</td>
         <td class="num" style="color:${tone(p.net)};font-weight:600">${esc(stands(p.net))}</td></tr>`).join('')}

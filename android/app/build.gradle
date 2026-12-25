@@ -55,8 +55,8 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            // Crash reports on (Profile can turn them off; services/crashReports.ts).
-            manifestPlaceholders = [crashlyticsCollection: "true"]
+            // Crash reports are off until someone turns them on in the app (services/crashReports.ts).
+            manifestPlaceholders = [crashlyticsCollection: "false"]
         }
         debug {
             // Debug builds never send crash reports.

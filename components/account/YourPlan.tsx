@@ -15,7 +15,7 @@ import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, stude
 import { SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
 import { Card } from '../ui/Paper';
 import Garden from '../ui/Garden';
-import { earlyEnd, freePlusUntil, stepUp } from './planWords';
+import { earlyEnd, freePlusUntil } from './planWords';
 
 const NAME = { essential: 'Essential', plus: 'Plus' } as const;
 /**
@@ -41,8 +41,7 @@ function statusLine(e: Entitlement | null): string {
   if (e.state === 'on-hold') return `${Store} couldn't take your payment. Update your payment method ${PAYMENT_IN[store]} to get your plan back.`;
   if (e.trial) {
     if (!e.autoRenewing) return `Free month${until ? ` until ${until}` : ''}. You've cancelled, so nothing will be charged.`;
-    const step = e.cycle === 'monthly' ? stepUp(e.plan) : null;
-    const price = e.cycle ? `₹${PRICES[e.plan][e.cycle].toLocaleString('en-IN')} a ${e.cycle === 'yearly' ? 'year' : 'month'}${step ? ` (${step.price} after ${step.months} months)` : ''}` : 'its price';
+    const price = e.cycle ? `₹${PRICES[e.plan][e.cycle].toLocaleString('en-IN')} a ${e.cycle === 'yearly' ? 'year' : 'month'}` : 'its price';
     return `Free month${until ? ` until ${until}` : ''}. Then ${STORE_NAME[store]} charges ${price} unless you cancel ${CANCEL_IN[store]} then.`;
   }
   const pending = e.pendingChange ? ` Moves to ${NAME[e.pendingChange.plan]}${e.pendingChange.cycle ? ` ${e.pendingChange.cycle}` : ''} at that renewal.` : '';
@@ -116,7 +115,7 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
           {startsOn
             ? `Paid plans start on ${longDay(startsOn)}. Until then every part of Wall·ette is open, and nothing asks for a card.${earlyUntil ? ` Then Plus is free for you until ${longDay(earlyUntil)}.` : ''}`
             : 'Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.'}{' '}
-          When they start there's a Free plan, for ever, and two paid ones: Essential from ₹{PRICES.essential.monthly} a month
+          When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
           and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0.{startsOn ? '' : " We'll tell you before anything changes."}
         </p>
         <div className="flex flex-wrap gap-2 mt-3">

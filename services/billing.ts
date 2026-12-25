@@ -23,7 +23,7 @@ import { callFunction } from './functions';
 import { log } from '../utils/log';
 import { holdLock, releaseLock, skipLockOnce } from '../utils/externalFlow';
 import {
-  APPLE_PRODUCTS, changeOf, FIRST_YEAR_OFFER, FREE_MONTH_FIRST_YEAR_OFFER, FREE_MONTH_OFFER, PLAY_PRODUCTS, planOfAppleProduct, planOfBasePlan, storeOf,
+  APPLE_PRODUCTS, changeOf, PLAY_PRODUCTS, planOfAppleProduct, planOfBasePlan, FREE_MONTH_OFFER, storeOf,
   type Cycle, type Entitlement, type PlanId, type Store,
 } from './planRules';
 
@@ -67,10 +67,8 @@ export interface StoreOffer {
   price: number;
   priceString: string;
   currencyCode: string;
-  /** How an offer begins: its first step only, even when it has more. */
   introductoryPrice: {
     price: number;
-    priceString?: string;
     numberOfPeriods: number;
     subscriptionPeriod: { numberOfUnits: number; unit: number };
   } | null;
@@ -88,13 +86,11 @@ export interface Offer {
   basePlanId?: string;
   /** Play: the offer to buy, the free month when Play still offers it to this person. */
   offerToken?: string;
-  /** Play: the same without the free month, for changing an existing subscription. */
+  /** Play: the base plan without the free month, for changing an existing subscription. */
   baseOfferToken?: string;
   price: number;
   priceString: string;
   currencyCode: string;
-  /** What it costs after so many months at `price`, when the store sells it in two steps; null for one price. */
-  later: { price: number; priceString: string; months: number } | null;
   /** Free days this buyer can still get; 0 when the store offers none. */
   trialDays: number;
   /** The same, as the store counts it: "30 days" on Google Play, "1 month" on the App Store, whose month follows the calendar; '' for none. */
@@ -123,46 +119,36 @@ function trialOf(o: StoreOffer): string {
 
 const ORDER = (x: Offer) => (x.plan === 'essential' ? 0 : 2) + (x.cycle === 'monthly' ? 0 : 1);
 
-/** A lower price for some months, at the start of an offer; null when it begins free or at the full price. */
-const stepOf = (o: StoreOffer | undefined) => (o?.offerId && o.introductoryPrice && o.introductoryPrice.price > 0 ? o.introductoryPrice : null);
-
 /**
  * Google Play: one offer per plan and period. Play lists the free-month
- * offers only to people who can still have them, so one wins when present:
- * the one with the first-year price after it, when that's on sale.
- *
- * Play's plugin says only how an offer begins. For the free month with the
- * first-year price after it, the price and its months are read from the
- * first-year offer beside it; without that one, the full price is said.
+ * offer only to people who can still have it, so it wins when present.
  */
 export function offersOf(store: StoreOffer[]): Offer[] {
-  const plans = new Map<string, { plan: PlanId; cycle: Cycle; sold: StoreOffer[] }>();
+  const out: Offer[] = [];
   for (const o of store) {
     const pp = planOfBasePlan(o.identifier);
     if (!pp || (o.planIdentifier !== undefined && o.planIdentifier !== PLAY_PRODUCTS[pp.plan])) continue;
-    const have = plans.get(o.identifier);
-    if (have) have.sold.push(o);
-    else plans.set(o.identifier, { ...pp, sold: [o] });
+    const trialDays = trialDaysOf(o);
+    const isBase = !o.offerId || trialDays === 0;
+    const have = out.find(x => x.plan === pp.plan && x.cycle === pp.cycle);
+    if (!have) {
+      out.push({
+        ...pp, productId: PLAY_PRODUCTS[pp.plan], basePlanId: o.identifier, price: o.price, priceString: o.priceString, currencyCode: o.currencyCode,
+        offerToken: o.offerToken, baseOfferToken: isBase ? o.offerToken : undefined, trialDays, trial: trialOf(o),
+      });
+      continue;
+    }
+    if (trialDays > have.trialDays && (o.offerId === FREE_MONTH_OFFER || o.offerId)) {
+      have.offerToken = o.offerToken;
+      have.trialDays = trialDays;
+      have.trial = trialOf(o);
+    }
+    if (isBase && !have.baseOfferToken) {
+      have.baseOfferToken = o.offerToken;
+      have.price = o.price;
+      have.priceString = o.priceString;
+    }
   }
-  const out = [...plans.values()].map(({ plan, cycle, sold }): Offer => {
-    const base = sold.find(o => !o.offerId) ?? sold.find(o => trialDaysOf(o) === 0 && !stepOf(o));
-    const firstYear = sold.find(o => o.offerId === FIRST_YEAR_OFFER && stepOf(o));
-    const free = sold.filter(o => trialDaysOf(o) > 0);
-    const chosen = (firstYear && free.find(o => o.offerId === FREE_MONTH_FIRST_YEAR_OFFER))
-      ?? free.find(o => o.offerId === FREE_MONTH_OFFER) ?? free[0] ?? firstYear ?? base ?? sold[0];
-    const full = base ?? chosen;
-    const step = chosen === firstYear || chosen.offerId === FREE_MONTH_FIRST_YEAR_OFFER ? stepOf(firstYear) : null;
-    return {
-      plan, cycle, productId: PLAY_PRODUCTS[plan], basePlanId: chosen.identifier, currencyCode: full.currencyCode,
-      price: step ? step.price : full.price,
-      priceString: step?.priceString ?? full.priceString,
-      later: step ? { price: full.price, priceString: full.priceString, months: step.numberOfPeriods } : null,
-      offerToken: chosen.offerToken,
-      baseOfferToken: (firstYear ?? base)?.offerToken,
-      trialDays: trialDaysOf(chosen),
-      trial: trialOf(chosen),
-    };
-  });
   return out.sort((a, b) => ORDER(a) - ORDER(b));
 }
 
@@ -177,7 +163,7 @@ export function appleOffersOf(store: StoreOffer[]): Offer[] {
     const pp = planOfAppleProduct(o.identifier);
     if (!pp || out.some(x => x.plan === pp.plan && x.cycle === pp.cycle)) continue;
     out.push({
-      ...pp, productId: o.identifier, price: o.price, priceString: o.priceString, currencyCode: o.currencyCode, later: null,
+      ...pp, productId: o.identifier, price: o.price, priceString: o.priceString, currencyCode: o.currencyCode,
       ...(o.introEligibility === 2 ? { trialDays: trialDaysOf(o), trial: trialOf(o) } : { trialDays: 0, trial: '' }),
     });
   }

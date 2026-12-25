@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURE_MAP, FREE_PLAN, PLANS, PRICE_LINE, yearlySaving } from "./plans";
+import { FEATURE_MAP, FREE_PLAN, PLANS, PRICE_LINE, yearlySaving, yearlySavingPercent } from "./plans";
 import { PLAN_RULES as PRICE_RULES, PLAN_TERMS_AT_A_GLANCE as TERMS_LIST, SUBSCRIPTION_TERMS as PRICE_TERMS } from "./plans";
 
 describe("subscription pricing", () => {
@@ -7,17 +7,14 @@ describe("subscription pricing", () => {
     expect(PLANS.map((plan) => plan.trialDays)).toEqual([30, 30]);
     expect(PLANS.every((plan) => plan.requiresPaymentMethod)).toBe(true);
   });
-  it("starts Essential at ₹49 monthly and Plus at ₹79 monthly in paid plans' first year", () => {
-    expect(PLANS.map((plan) => plan.monthly)).toEqual([49, 79]);
+  it("has Essential at ₹69 monthly and Plus at ₹79 monthly, from the start", () => {
+    expect(PLANS.map((plan) => plan.monthly)).toEqual([69, 79]);
   });
   it("keeps Essential at ₹699 yearly and Plus at ₹899 yearly", () => {
     expect(PLANS.map((plan) => plan.yearly)).toEqual([699, 899]);
   });
-  it("moves Essential's monthly price to ₹69 after a member's first 12 paid months, and leaves Plus's", () => {
-    expect(PLANS.map((plan) => plan.laterMonthly)).toEqual([69, 79]);
-    expect(PRICE_RULES.firstPriceMonths).toBe(12);
-    expect(PRICE_TERMS.launchPrice).toMatch(/₹49 a month is for your first 12 paid months; after that it is ₹69 a month/);
-    expect(TERMS_LIST.find((t) => t.term === "First charge")?.text).toMatch(/Essential ₹49 a month \(₹69 after 12 months\) or ₹699 a year/);
+  it("names one price for each plan and period at the first charge", () => {
+    expect(TERMS_LIST.find((t) => t.term === "First charge")?.text).toMatch(/Essential ₹69 a month or ₹699 a year, Plus ₹79 a month or ₹899 a year/);
   });
   it("gives Plus at no charge for three months to people who joined before paid plans", () => {
     expect([PRICE_RULES.earlyPlan, PRICE_RULES.earlyMonths]).toEqual(["plus", 3]);
@@ -25,13 +22,14 @@ describe("subscription pricing", () => {
     expect(PRICE_TERMS.early).toMatch(/no payment details/);
     expect(PRICE_TERMS.early).toMatch(/doesn't renew/);
   });
-  it("says what a year saves only where it saves", () => {
-    expect(PLANS.map(yearlySaving)).toEqual([0, 49]);
+  it("says what a year saves against twelve monthly payments", () => {
+    expect(PLANS.map(yearlySaving)).toEqual([129, 49]);
+    expect(PLANS.map(yearlySavingPercent)).toEqual([15, 5]);
     expect(PLANS.map((plan) => plan.equivalent)).toEqual([Math.round(699 / 12), Math.round(899 / 12)]);
   });
   it("uses the confirmed Free, Essential and Plus names in order", () => {
     expect([FREE_PLAN.name, ...PLANS.map((plan) => plan.name)]).toEqual(["Free", "Essential", "Plus"]);
-    expect(PRICE_LINE).toBe("Free for ever. Essential ₹49/month (₹69 after 12 months) or ₹699/year; Plus ₹79/month or ₹899/year");
+    expect(PRICE_LINE).toBe("Free for ever. Essential ₹69/month or ₹699/year; Plus ₹79/month or ₹899/year");
   });
 });
 

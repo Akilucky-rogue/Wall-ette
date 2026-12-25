@@ -198,7 +198,7 @@ const OLD = { termsAccepted: true, termsVersion: '2026-12-03', termsAcceptedAt: 
     return [v.access, v.entitlement?.plan ?? null, Plan.membershipLine(v), cloud().asked === true];
   };
   eq('while their Plus runs', await shown(10), ['plus', 'plus', `Plus, free until ${R.shortDay(R.indiaDay(new Date(Date.now() + 10 * 86_400_000).toISOString()))}`, false]);
-  eq('the minute it has ended, with no answer from the server: Free everywhere, and the server is asked', await shown(-0.001), ['free', null, 'Free · Essential from ₹49 a month', true]);
+  eq('the minute it has ended, with no answer from the server: Free everywhere, and the server is asked', await shown(-0.001), ['free', null, 'Free · Essential ₹69 a month', true]);
 }
 {
   const S = await start({ plansLive: true, plansStartOn: day(-1), termsVersion: day(-1) }, OLD);

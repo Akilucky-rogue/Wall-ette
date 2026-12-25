@@ -405,27 +405,13 @@ each app says its own store's ("1 month", "30 days").
    | 1 | Plus yearly | `plus_yearly` | 1 year | ₹899 |
    | 2 | Plus monthly | `plus_monthly` | 1 month | ₹79 |
    | 3 | Essential yearly | `essential_yearly` | 1 year | ₹699 |
-   | 4 | Essential monthly | `essential_monthly` | 1 month | ₹49, then ₹69 (below) |
+   | 4 | Essential monthly | `essential_monthly` | 1 month | ₹69 |
 
    The owner's prices of 21 Dec 2026 ("Plan Free, Essential and Plus"):
    Essential yearly moved from ₹449 to ₹699 and Plus monthly from ₹99 to
-   ₹79 in App Store Connect. Free needs no product.
-
-   **Essential monthly is ₹49 for a member's first 12 paid months, then ₹69**
-   (the owner, 25 Dec 2026). Google Play sells the two steps as one offer
-   (PLAY_SUBMISSION.md, 5c). Apple allows one introductory offer per person
-   in a group, and that's the free month, so here the second step is a price
-   change, made in App Store Connect on two days:
-   - **12 months after paid plans start:** ₹69, **preserving the price** for
-     existing subscribers. People who start later pay ₹69.
-   - **24 months after:** ₹69 for everyone. By then every member has had at
-     least 12 months at ₹49 (the first ones 24: never less than they were
-     told).
-   A rise of ₹20 (41%) is under both limits past which Apple asks each member
-   to agree (50%, and ₹500 in India, when this was written): it tells them 27
-   days before the renewal. Members who pay by UPI
-   AutoPay do have to agree, or their plan ends at that renewal. Check both on
-   Apple's page, "Manage pricing for auto-renewable subscriptions", first.
+   ₹79 in App Store Connect. Since 25 Dec Essential monthly is ₹69 from the
+   start; App Store Connect had ₹49, so change it before the first sale.
+   Free needs no product.
 
    Each: availability India only (as the app), Family Sharing **off**, a
    localization (display name "Plus, yearly" and so on, description as

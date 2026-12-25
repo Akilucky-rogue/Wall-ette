@@ -1,6 +1,6 @@
 /**
- * Free, Essential and Plus (the owner's decisions of 21 Dec 2026, "Plan Free,
- * Essential and Plus"). The app's services/planRules.ts and the server's
+ * Free, Essential and Plus (the owner's decisions of 21 and 25 Dec 2026, "Plan
+ * Free, Essential and Plus"). The app's services/planRules.ts and the server's
  * functions/src/plans.ts hold the same prices and limits; scripts/check-plans.mjs
  * keeps them equal.
  */
@@ -12,15 +12,10 @@ export const FREE_PLAN = {
   note: "1 bank account · the last 3 months in Pulse",
 } as const;
 
-/**
- * The paid plans, at the prices of paid plans' first year. `laterMonthly` is
- * Essential's monthly price after a member's first 12 paid months, and from
- * the first one for people who start later; `equivalent` is the yearly price
- * over twelve, rounded, not a monthly charge.
- */
+/** The paid plans. `equivalent` is the yearly price over twelve, rounded, not a monthly charge. */
 export const PLANS = [
-  { id: "essential", name: "Essential", monthly: 49, yearly: 699, equivalent: 58, laterMonthly: 69, note: "2 bank accounts, 2 cards, 2 wallets · 12 months", trialDays: 30, requiresPaymentMethod: true },
-  { id: "plus", name: "Plus", monthly: 79, yearly: 899, equivalent: 75, laterMonthly: 79, note: "Every account, card and month", trialDays: 30, requiresPaymentMethod: true },
+  { id: "essential", name: "Essential", monthly: 69, yearly: 699, equivalent: 58, note: "2 bank accounts, 2 cards, 2 wallets · 12 months", trialDays: 30, requiresPaymentMethod: true },
+  { id: "plus", name: "Plus", monthly: 79, yearly: 899, equivalent: 75, note: "Every account, card and month", trialDays: 30, requiresPaymentMethod: true },
 ] as const;
 
 export type PlanId = (typeof PLANS)[number]["id"];
@@ -28,17 +23,17 @@ export type BillingCycle = "monthly" | "yearly";
 
 /** Rupees a yearly plan saves against twelve monthly payments; 0 when it saves nothing. */
 export const yearlySaving = (plan: (typeof PLANS)[number]): number => Math.max(0, plan.monthly * 12 - plan.yearly);
+/** The same in whole percent, never rounded up, as the app says it (services/planRules.ts). */
+export const yearlySavingPercent = (plan: (typeof PLANS)[number]): number => Math.floor((yearlySaving(plan) / (plan.monthly * 12)) * 100);
 
-/** The line pages repeat: Free for ever, then what each paid plan costs, Essential's later price too. */
-export const PRICE_LINE = `Free for ever. Essential ₹${PLANS[0].monthly}/month (₹${PLANS[0].laterMonthly} after 12 months) or ₹${PLANS[0].yearly}/year; Plus ₹${PLANS[1].monthly}/month or ₹${PLANS[1].yearly}/year`;
+/** "Free for ever. Essential ₹69/month or ₹699/year; Plus ₹79/month or ₹899/year": the line pages repeat. */
+export const PRICE_LINE = `Free for ever. Essential ₹${PLANS[0].monthly}/month or ₹${PLANS[0].yearly}/year; Plus ₹${PLANS[1].monthly}/month or ₹${PLANS[1].yearly}/year`;
 
 /** Plan-change and restart rules shown across pricing, FAQ, legal and signup copy. */
 export const PLAN_RULES = {
   upgradeAnytime: true,
   downgradeAnytime: true,
   freeMonthForNewMembersOnly: true,
-  /** Paid months at Essential's first monthly price, for people who start it in paid plans' first year. */
-  firstPriceMonths: 12,
   /** People who joined before paid plans started have this plan at ₹0 for so many months from that day. */
   earlyPlan: "plus",
   earlyMonths: 3,
@@ -71,7 +66,6 @@ export const SUBSCRIPTION_TERMS = {
   dataAccess: "Export and deletion stay available on every plan, Free included.",
   records: "Your records are kept when a subscription ends or expires. They are deleted only when you delete them yourself or ask us to.",
   restart: "A restarted subscription counts from the restart day as month one; the free month is for new memberships only.",
-  launchPrice: `Essential's ₹${PLANS[0].monthly} a month is for your first 12 paid months; after that it is ₹${PLANS[0].laterMonthly} a month. People who start it after paid plans' first year pay ₹${PLANS[0].laterMonthly} from their first paid month. Its yearly price stays ₹${PLANS[0].yearly}.`,
   early: "If you join before paid plans start, Plus is free for you for three months from that day. It needs no payment details and doesn't renew. After it you're on Free, unless you choose a plan, and nothing is deleted.",
 } as const;
 
@@ -79,7 +73,7 @@ export const SUBSCRIPTION_TERMS = {
 export const PLAN_TERMS_AT_A_GLANCE: readonly { term: string; text: string }[] = [
   { term: "Trial", text: "30 days at ₹0 on either paid plan, for new members." },
   { term: "Payment details", text: "Card or UPI/bank payment details are needed to start the trial. Nothing is charged during it." },
-  { term: "First charge", text: `Day 31, at the price of the plan and billing period you chose: Essential ₹${PLANS[0].monthly} a month (₹${PLANS[0].laterMonthly} after 12 months) or ₹${PLANS[0].yearly} a year, Plus ₹${PLANS[1].monthly} a month or ₹${PLANS[1].yearly} a year. Cancel before then and you pay nothing, and stay on Free.` },
+  { term: "First charge", text: `Day 31, at the price of the plan and billing period you chose: Essential ₹${PLANS[0].monthly} a month or ₹${PLANS[0].yearly} a year, Plus ₹${PLANS[1].monthly} a month or ₹${PLANS[1].yearly} a year. Cancel before then and you pay nothing, and stay on Free.` },
   { term: "Renewal and cancelling", text: SUBSCRIPTION_TERMS.renewal },
   { term: "Essential and Plus", text: SUBSCRIPTION_TERMS.planSwitch },
   { term: "Monthly and yearly", text: SUBSCRIPTION_TERMS.cycleSwitch },

@@ -263,7 +263,7 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   const [trial] = build_({ plan: plan(6) });
   eq('plan: the reminder from day 25', trial?.id, `trial-end:${plan(6).expiresAt.slice(0, 10)}`);
   eq('plan: says the day', trial?.title, 'Your free month ends on 26 Nov');
-  eq('plan: says the first charge', trial?.body, 'Google Play then charges ₹49 for Essential monthly. To pay nothing, cancel in Google Play before then.');
+  eq('plan: says the first charge', trial?.body, 'Google Play then charges ₹69 for Essential monthly. To pay nothing, cancel in Google Play before then.');
   eq('plan: Plus yearly price', build_({ plan: plan(2, { plan: 'plus', cycle: 'yearly' }) })[0]?.body, 'Google Play then charges ₹899 for Plus yearly. To pay nothing, cancel in Google Play before then.');
   eq('plan: opens Your plan', trial?.action, { kind: 'screen', screen: 'SELF_PLAN' });
   eq('plan: after security, before budgets', trial?.rank, 5);
@@ -281,7 +281,7 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('plan: a payment Play couldn\'t take', [pay?.title, pay?.tone, pay?.icon], ["Google Play couldn't take your payment", 'alert', 'credit_card_off']);
   eq('plan: account hold too', build_({ plan: plan(-3, { trial: false, state: 'on-hold' }) })[0]?.id.startsWith('plan-payment:'), true);
   eq('plan: an App Store free month names Apple and its 24 hours', build_({ plan: plan(6, { source: 'apple' }) })[0]?.body,
-    'The App Store then charges ₹49 for Essential monthly. To pay nothing, cancel in Settings → your name → Subscriptions, at least 24 hours before then.');
+    'The App Store then charges ₹69 for Essential monthly. To pay nothing, cancel in Settings → your name → Subscriptions, at least 24 hours before then.');
   const applePay = build_({ plan: plan(-1, { trial: false, state: 'grace', source: 'apple' }) })[0];
   eq('plan: a payment the App Store couldn\'t take', [applePay?.title, applePay?.body], ["The App Store couldn't take your payment",
     'Update your payment method on your Apple Account (Settings → your name → Payment and Shipping) to keep Essential. Your records stay either way.']);

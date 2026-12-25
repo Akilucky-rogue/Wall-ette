@@ -8,7 +8,7 @@ import { openPlans } from '../../services/planSheet';
 import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { primaryButton, secondaryButton, Sheet } from '../hub/common';
-import { earlyEnd, FREE_HOLDS, laterPrice, money } from './planWords';
+import { earlyEnd, FREE_HOLDS, money } from './planWords';
 
 const Points: React.FC<{ title: string; items: readonly string[]; icon?: string }> = ({ title, items, icon = 'check' }) => (
   <section>
@@ -35,7 +35,6 @@ export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => voi
   const { startsOn, earlyUntil, child } = useNotices();
   if (!startsOn) return null;
   const months = PLAN_LIMITS.free.months;
-  const later = laterPrice('essential');
   return (
     <Sheet title="Paid plans start soon" icon="event_upcoming" onClose={closeNotice}>
       <div className="space-y-5">
@@ -58,7 +57,7 @@ export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => voi
           title="What the plans cost, GST included"
           icon="sell"
           items={[
-            `Essential ${money(PRICES.essential.monthly)} a month, or ${money(PRICES.essential.yearly)} a year.${later ? ` ${later}` : ''}`,
+            `Essential ${money(PRICES.essential.monthly)} a month, or ${money(PRICES.essential.yearly)} a year.`,
             `Plus ${money(PRICES.plus.monthly)} a month, or ${money(PRICES.plus.yearly)} a year.`,
             `${IS_IOS ? 'The first month on either is' : `The first ${TRIAL_DAYS} days on either are`} ₹0. A plan renews until you cancel, which you can do at any time.`,
           ]}

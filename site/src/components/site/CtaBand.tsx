@@ -6,7 +6,7 @@ import { Doodle, Shape } from "./Decor";
 
 export function CtaBand({
   title = "Start your free month",
-  body = "Import your first statement and see where your money really went. Free for ever with one bank account; Essential from ₹49 a month, with 30 days at ₹0 for new members. Cancel anytime.",
+  body = "Import your first statement and see where your money really went. Free for ever with one bank account; Essential is ₹69 a month, with 30 days at ₹0 for new members. Cancel anytime.",
   cta = "Start your free month",
 }: { title?: string; body?: string; cta?: string }) {
   return (

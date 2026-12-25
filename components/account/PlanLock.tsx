@@ -4,7 +4,6 @@ import { useNotices } from '../../services/notices';
 import { usePlan } from '../../services/plan';
 import { FEATURE_PLAN, limitsOf, nextPlanFor, PLAN_LIMITS, PRICES, type Access, type Feature, type PlanId, type PlanLimits } from '../../services/planRules';
 import { Card } from '../ui/Paper';
-import { stepUp } from './planWords';
 
 /**
  * Why something is locked ("Plan Free, Essential and Plus", the Features
@@ -97,8 +96,8 @@ export function lockInfo(reason: LockReason, access: Access): LockText {
   }
 }
 
-/** "Essential · from ₹49 a month", or "Plus · ₹79 a month", whose price doesn't go up. */
-export const planPriceLabel = (p: PlanId): string => `${PLAN_NAME[p]} · ${stepUp(p) ? 'from ' : ''}₹${PRICES[p].monthly} a month`;
+/** "Essential · ₹69 a month". */
+export const planPriceLabel = (p: PlanId): string => `${PLAN_NAME[p]} · ₹${PRICES[p].monthly} a month`;
 
 /**
  * Shown in place of what the member's plan doesn't open, once paid plans are

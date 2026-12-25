@@ -26,16 +26,6 @@ export const PLAY_PRODUCTS: Readonly<Record<PlanId, string>> = { essential: 'ess
 export const basePlanId = (plan: PlanId, cycle: Cycle): string => `${plan}-${cycle}`;
 /** The 30-day ₹0 offer on every base plan, for people who never had a subscription in the app. */
 export const FREE_MONTH_OFFER = 'free-month';
-/**
- * Essential by the month in two steps (FIRST_PRICE_MONTHS at the first price,
- * then the base plan's), so a member agrees to both when they buy: Google
- * Play lets an app raise a running subscription's price in India only if each
- * member accepts, and cancels it for those who don't. The first is for anyone
- * the app offers it to, a change of plan included; the second puts the free
- * month before it, for new members.
- */
-export const FIRST_YEAR_OFFER = 'first-year';
-export const FREE_MONTH_FIRST_YEAR_OFFER = 'free-month-first-year';
 
 /** The plan and period of a Play base plan id; null for anything else. */
 export function planOfBasePlan(id: string | null | undefined): { plan: PlanId; cycle: Cycle } | null {
@@ -91,21 +81,14 @@ export const PAYMENT_IN: Readonly<Record<Store, string>> = {
 // ── The terms (wall-ette.com/pricing) ────────────────────────────────────────
 
 /**
- * Rupees with GST, as on wall-ette.com: the prices in paid plans' first year
- * (the owner, 21 Dec 2026). The stores show their own price string at
- * checkout.
+ * Rupees with GST, as on wall-ette.com (the owner, 21 Dec 2026, and 25 Dec:
+ * Essential is ₹69 a month from the start). The stores show their own price
+ * string at checkout.
  */
 export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> = {
-  essential: { monthly: 49, yearly: 699 },
+  essential: { monthly: 69, yearly: 699 },
   plus: { monthly: 79, yearly: 899 },
 };
-/**
- * What a month costs after a member's first FIRST_PRICE_MONTHS paid months, and
- * from paid plans' second year for anyone who starts then (the owner, 20 and 25 Dec
- * 2026): Essential goes up, Plus stays.
- */
-export const LATER_MONTHLY: Readonly<Record<PlanId, number>> = { essential: 69, plus: 79 };
-export const FIRST_PRICE_MONTHS = 12;
 export const TRIAL_DAYS = 30;
 
 /**
@@ -460,14 +443,10 @@ const dayInWords = (day: string): string =>
 /**
  * What starting a plan costs and when, under the button: the price, the day
  * of the first charge, and how to pay nothing. `trial` is the free time this
- * person can still have, in the store's own words; '' for none. `later`: the
- * price after so many months, when it goes up.
+ * person can still have, in the store's own words; '' for none.
  */
-export function startTerms(o: {
-  store: Store; trial: string; price: string; cycle: Cycle; today: string; later?: { price: string; months: number } | null;
-}): string {
-  const per = o.cycle === 'yearly' ? 'a year' : 'a month';
-  const price = `${o.price} ${per}${o.later ? ` for ${o.later.months} months and ${o.later.price} ${per} after that` : ''}`;
+export function startTerms(o: { store: Store; trial: string; price: string; cycle: Cycle; today: string }): string {
+  const price = `${o.price} ${o.cycle === 'yearly' ? 'a year' : 'a month'}`;
   const charged = firstChargeDay(o.trial, o.today);
   if (o.store === 'apple') {
     return charged

@@ -14,7 +14,7 @@ import { askTerms, useNotices } from '../../services/notices';
 import { localDay } from '../../utils/dates';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
-import { FREE_HOLDS, freePlusUntil, laterPrice, money, stepUp } from './planWords';
+import { FREE_HOLDS, freePlusUntil, money } from './planWords';
 
 /** What each paid plan holds, as wall-ette.com/pricing lists it ("Plan Free, Essential and Plus", the Features tab). */
 const HOLDS: Record<PlanId, string[]> = {
@@ -108,8 +108,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     const m = offerOf(p, 'monthly'), y = offerOf(p, 'yearly');
     const cost = yearCosts(m && y ? { monthly: m.price, yearly: y.price } : PRICES[p]);
     const currency = m && y ? m.currencyCode : undefined;
-    const later = laterPrice(p, m);
-    return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.${later ? ` ${later}` : ''}`;
+    return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.`;
   };
   const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }), [current, choice, cycle]);
   // A test build's preview buys nothing, so it shows the free month every new member gets.
@@ -123,7 +122,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     if (change.kind === 'start' && !offer && !preview && !otherStore) return null;
     if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
-      case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay(), later: cycle === 'monthly' ? stepUp(choice, offer) : null });
+      case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay() });
       case 'same': return entitlement?.autoRenewing ? `Renews on ${day(entitlement.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(entitlement?.expiresAt) ?? 'its last day'}; it won't renew.`;
       case 'upgrade-now': return apple
         ? 'Plus starts now. The App Store refunds the unused part of Essential, and Plus renews from today.'
@@ -320,7 +319,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         )}
         {apple && !soon && !child && (
           <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
-            Payment is charged to your Apple Account when you confirm. A plan renews automatically for the same period unless you cancel it at least 24 hours before the period ends. Apple tells you before a price goes up.
+            Payment is charged to your Apple Account when you confirm. A plan renews automatically at the same price and period unless you cancel it at least 24 hours before the period ends.
           </p>
         )}
         {native && (

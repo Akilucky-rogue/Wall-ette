@@ -9,14 +9,14 @@ import { CtaBand } from "@/components/site/CtaBand";
 import { COMPANY } from "@/lib/site";
 import { useState } from "react";
 import { inr } from "@/lib/money";
-import { EARLY_FAQ, FEATURE_MAP, FREE_PLAN, PLAN_CHANGE_FAQ, PLAN_TERMS_AT_A_GLANCE, PLANS, PRICE_LINE, SUBSCRIPTION_TERMS, yearlySaving, type PlanCell } from "@/lib/plans";
+import { EARLY_FAQ, FEATURE_MAP, FREE_PLAN, PLAN_CHANGE_FAQ, PLAN_TERMS_AT_A_GLANCE, PLANS, PRICE_LINE, SUBSCRIPTION_TERMS, yearlySaving, yearlySavingPercent, type PlanCell } from "@/lib/plans";
 
 const PATH = "/pricing";
 const [ESSENTIAL, PLUS] = PLANS;
 const FAQ = [
   { q: "What do Free, Essential and Plus include?", a: `Free, for ever: one bank account's statements with the balance check, Cash and payments from your apps, a monthly budget with 3 category limits, Splitz, and Pulse for the last 3 months. Essential adds 2 bank accounts, 2 cards and 2 wallets, 12 months, trends, Flow, Recurring with bill reminders, the budget plan, Splitz's extras, another display currency and your own accent colour. Plus adds every account, card and month, the Cash flow, Budget and Net worth statements, investments and loans, profiles and a household, the tax pack for a CA, sharing with up to 10 people, your money story, Rewind and priority replies. Accuracy checks, privacy, no ads and export or deletion are the same on every plan.` },
-  { q: "What happens after the first 30 days?", a: `Both paid plans start at ₹0 for 30 days, with card or bank details required. Day 31 is the first charge: Essential ₹${ESSENTIAL.monthly} monthly (₹${ESSENTIAL.laterMonthly} after 12 months) or ₹${ESSENTIAL.yearly} yearly; Plus ₹${PLUS.monthly} monthly or ₹${PLUS.yearly} yearly, according to the billing option you choose. Cancel before then and you pay nothing, and stay on Free.` },
-  { q: "How much do I save with yearly billing?", a: `Plus costs ₹${PLUS.yearly} a year rather than ₹${(PLUS.monthly * 12).toLocaleString("en-IN")} for twelve monthly payments, saving ₹${yearlySaving(PLUS)} (5%). ${SUBSCRIPTION_TERMS.launchPrice} Twelve months at ₹${ESSENTIAL.monthly} come to ₹${ESSENTIAL.monthly * 12}, less than the year, and at ₹${ESSENTIAL.laterMonthly} to ₹${ESSENTIAL.laterMonthly * 12}, so the year then saves 16%. The yearly amount is charged as one payment.` },
+  { q: "What happens after the first 30 days?", a: `Both paid plans start at ₹0 for 30 days, with card or bank details required. Day 31 is the first charge: Essential ₹${ESSENTIAL.monthly} monthly or ₹${ESSENTIAL.yearly} yearly; Plus ₹${PLUS.monthly} monthly or ₹${PLUS.yearly} yearly, according to the billing option you choose. Cancel before then and you pay nothing, and stay on Free.` },
+  { q: "How much do I save with yearly billing?", a: `Essential costs ₹${ESSENTIAL.yearly} a year rather than ₹${ESSENTIAL.monthly * 12} for twelve monthly payments, saving ₹${yearlySaving(ESSENTIAL)} (${yearlySavingPercent(ESSENTIAL)}%). Plus costs ₹${PLUS.yearly} rather than ₹${PLUS.monthly * 12}, saving ₹${yearlySaving(PLUS)} (${yearlySavingPercent(PLUS)}%). The yearly amount is charged as one payment.` },
   { q: "Which payment methods are supported?", a: "In the Android app you'll pay through Google Play, with the payment methods it offers for subscriptions in India, such as UPI Autopay and cards. In the iPhone app you'll pay through the App Store, with the payment method on your Apple Account. This marketing site has no checkout of its own." },
   { q: "Will I get a reminder before the first charge?", a: "Yes. On day 25 the app will show a reminder with the date and amount of your first charge, and Google Play also emails a reminder before a free trial ends. Cancel before day 31 and nothing is charged." },
   EARLY_FAQ,
@@ -57,7 +57,7 @@ function Page() {
       <div className="mx-auto w-64 -rotate-3 rounded-[2rem_1rem_2rem_1rem] bg-card p-7 text-center shadow-lift">
         <p className="text-eyebrow">Free plan</p>
         <p className="money mt-2 font-display text-6xl font-bold text-forest">₹0</p>
-        <p className="mt-2 text-sm text-muted-foreground">for ever · Essential from ₹{ESSENTIAL.monthly}/month</p>
+        <p className="mt-2 text-sm text-muted-foreground">for ever · Essential ₹{ESSENTIAL.monthly}/month</p>
       </div>
       <Sticker className="-bottom-2 right-0" tilt={4}><span className="font-semibold">Paid plans: 30 days at ₹0</span></Sticker>
     </Reveal>} />
@@ -84,12 +84,12 @@ function Page() {
         {plus && <span className="absolute -top-4 right-6 -rotate-3 rounded-full bg-sand px-3 py-1 text-sm font-bold text-forest shadow-lift">Everything</span>}
         <h3 className="text-2xl">{plan.name}</h3>
         <p className="money mt-6 font-display text-5xl font-bold">{inr(0)}<span className="ml-2 text-base font-normal opacity-70">for 30 days</span></p>
-        <div className="mt-4 min-h-24" aria-live="polite" aria-atomic="true"><p className="text-xl font-semibold">Then {inr(yearly ? plan.yearly : plan.monthly)}/{yearly ? "year" : "month"}</p><p className="mt-2 opacity-75">{yearly ? `About ${inr(plan.equivalent)}/month. Billed ${inr(plan.yearly)} once yearly.` : plan.laterMonthly !== plan.monthly ? `For your first 12 paid months; then ${inr(plan.laterMonthly)}/month.` : "Billed monthly after the trial."}</p>{yearly && saves > 0 && <p className={`mt-1 text-sm font-semibold ${plus ? "" : "text-forest"}`}>Save {inr(saves)} a year against monthly</p>}</div>
+        <div className="mt-4 min-h-24" aria-live="polite" aria-atomic="true"><p className="text-xl font-semibold">Then {inr(yearly ? plan.yearly : plan.monthly)}/{yearly ? "year" : "month"}</p><p className="mt-2 opacity-75">{yearly ? `About ${inr(plan.equivalent)}/month. Billed ${inr(plan.yearly)} once yearly.` : "Billed monthly after the trial."}</p>{yearly && saves > 0 && <p className={`mt-1 text-sm font-semibold ${plus ? "" : "text-forest"}`}>Save {inr(saves)} a year against monthly</p>}</div>
         <ul className="mt-4 space-y-2.5 text-sm">{HOLDS[plan.id].map(item => <li key={item} className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plus ? "bg-on-forest/15" : "bg-accent"}`}><Check className="size-3.5" aria-hidden /></span>{item}</li>)}</ul>
         <p className="mt-5 text-xs opacity-70">Card or bank details required for the 30 days. Accuracy checks, privacy, no ads and export or deletion are the same on every plan.</p>
         <div className="mt-6">{plus ? <Button asChild variant="ghostIvory" size="xl"><Link to="/signup">Start Plus signup</Link></Button> : <Start label="Start Essential signup" />}</div>
         </div>
-      </Reveal>; })}</div><p className="mt-10 text-sm text-muted-foreground">Yearly equivalents are rounded, not monthly charges. Plus's year saves 5% against 12 monthly payments. {SUBSCRIPTION_TERMS.launchPrice}</p><p className="mt-2 text-sm text-muted-foreground">Move up at any time, straight away; move down from Plus to Essential at any time, from your next renewal. When a paid plan ends you're on Free, and nothing is deleted. The free month is for new members only — a paused or stopped plan restarts as a paid month one.</p></div></section>
+      </Reveal>; })}</div><p className="mt-10 text-sm text-muted-foreground">Yearly equivalents are rounded, not monthly charges. Against 12 monthly payments, Essential's year saves {yearlySavingPercent(ESSENTIAL)}% and Plus's {yearlySavingPercent(PLUS)}%.</p><p className="mt-2 text-sm text-muted-foreground">Move up at any time, straight away; move down from Plus to Essential at any time, from your next renewal. When a paid plan ends you're on Free, and nothing is deleted. The free month is for new members only — a paused or stopped plan restarts as a paid month one.</p></div></section>
     <section className="container-site relative py-16">
       <Doodle kind="arrow" className="right-[20%] top-10 hidden size-14 text-forest/40 lg:block" />
       <h2 className="text-section">Every feature, <Mark>plan by plan</Mark></h2><p className="mt-4 max-w-3xl text-muted-foreground">Choose by how many accounts and months you need, and what you plan with — never by accuracy or privacy, which are the same on every plan.</p>

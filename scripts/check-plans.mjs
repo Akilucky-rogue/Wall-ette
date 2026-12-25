@@ -32,7 +32,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'wallette-plans-'));
 const entry = join(tmp, 'entry.ts');
 writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services', 'planRules.ts'))};`,
-  `export { PLANS as SITE_PLANS, PLAN_RULES as SITE_RULES } from ${JSON.stringify(join(root, 'site', 'src', 'lib', 'plans.ts'))};`,
+  `export { PLANS as SITE_PLANS, PLAN_RULES as SITE_RULES, yearlySavingPercent as siteSaving } from ${JSON.stringify(join(root, 'site', 'src', 'lib', 'plans.ts'))};`,
   `export { REFERRAL_REWARD as SITE_REFERRAL, STUDENT_OFFER as SITE_STUDENT } from ${JSON.stringify(join(root, 'site', 'src', 'lib', 'programs.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'plans.mjs');
@@ -156,11 +156,12 @@ const ent = (plan, extra = {}) => ({
   eq('Plus to Essential: at the next renewal, on every period', [['monthly', 'monthly'], ['monthly', 'yearly'], ['yearly', 'monthly'], ['yearly', 'yearly']]
     .map(([from, to]) => P.changeOf({ ...t('plus', from), memberSince: today }, t('essential', to))), Array(4).fill(down));
   eq('months added keep the day where the month has it', [P.addMonths('2026-01-31', 1), P.addMonths('2024-01-31', 1), P.addMonths('2026-11-28', 12), P.addMonths('2026-03-15', -3)], ['2026-02-28', '2024-02-29', '2027-11-28', '2025-12-15']);
-  // Paid plans' first year (21 Dec): Essential's ₹699 year is more than 12 × ₹49, so it saves nothing; Plus's ₹899 saves 5%.
-  eq('a year against twelve months: Essential 0%, Plus 5%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [0, 5]);
-  eq('the first year\'s prices', P.PRICES, { essential: { monthly: 49, yearly: 699 }, plus: { monthly: 79, yearly: 899 } });
-  eq('what a year costs, paid monthly and paid yearly', [P.yearCosts(P.PRICES.essential), P.yearCosts(P.PRICES.plus)], [{ monthly: 588, yearly: 699 }, { monthly: 948, yearly: 899 }]);
-  eq('…with paise in a store\'s price', P.yearCosts({ monthly: 49.5, yearly: 699 }), { monthly: 594, yearly: 699 });
+  // One price each, from the start (the owner, 25 Dec 2026: Essential is ₹69 a month, with no lower first price).
+  eq('the prices', P.PRICES, { essential: { monthly: 69, yearly: 699 }, plus: { monthly: 79, yearly: 899 } });
+  eq('a year against twelve months: Essential 15%, Plus 5%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [15, 5]);
+  eq('…and the same on wall-ette.com', P.SITE_PLANS.map(P.siteSaving), [15, 5]);
+  eq('what a year costs, paid monthly and paid yearly', [P.yearCosts(P.PRICES.essential), P.yearCosts(P.PRICES.plus)], [{ monthly: 828, yearly: 699 }, { monthly: 948, yearly: 899 }]);
+  eq('…with paise in a store\'s price', P.yearCosts({ monthly: 69.5, yearly: 699 }), { monthly: 834, yearly: 699 });
 
   // The first charge comes when the free time ends: Google Play counts 30 days, the App Store a calendar month.
   eq('first charge after 30 days: day 31', [P.firstChargeDay('30 days', '2026-12-25'), P.firstChargeDay('30 days', '2027-01-31')], ['2027-01-24', '2027-03-02']);
@@ -172,16 +173,6 @@ const ent = (plan, extra = {}) => ({
   const say = (store, trial) => P.startTerms({ store, trial, price: '₹79', cycle: 'monthly', today: '2026-12-25' });
   eq('Google Play: the free month\'s terms', say('play', '30 days'), '₹0 for 30 days, then ₹79 a month. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.');
   eq('the App Store: the free month\'s terms', say('apple', '1 month'), '₹0 for 1 month, then ₹79 a month, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.');
-  // Essential by the month costs more after a member's first 12 months, and says so before they start.
-  const steps = (store, trial) => P.startTerms({ store, trial, price: '₹49.00', cycle: 'monthly', today: '2026-12-25', later: { price: '₹69.00', months: 12 } });
-  eq('Google Play: ₹49 for 12 months, then ₹69', [steps('play', '30 days'), steps('play', '')], [
-    '₹0 for 30 days, then ₹49.00 a month for 12 months and ₹69.00 a month after that. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.',
-    '₹49.00 a month for 12 months and ₹69.00 a month after that, charged now and renewing until you cancel in Google Play.',
-  ]);
-  eq('the App Store: the same', [steps('apple', '1 month'), steps('apple', '')], [
-    '₹0 for 1 month, then ₹49.00 a month for 12 months and ₹69.00 a month after that, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.',
-    '₹49.00 a month for 12 months and ₹69.00 a month after that, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.',
-  ]);
   eq('no free month left', [say('play', ''), say('apple', '')], ['₹79 a month, charged now and renewing until you cancel in Google Play.', '₹79 a month, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.']);
 }
 
@@ -194,7 +185,7 @@ const ent = (plan, extra = {}) => ({
     ['essential_monthly', 'essential_yearly', 'plus_monthly', 'plus_yearly']);
   eq('App Store product back to plan and period', [P.planOfAppleProduct('plus_yearly'), P.planOfAppleProduct('plus-yearly'), P.planOfAppleProduct(undefined)], [{ plan: 'plus', cycle: 'yearly' }, null, null]);
   eq('where a plan is billed', [P.storeOf(ent('plus')), P.storeOf(ent('plus', { source: 'apple' })), P.storeOf(ent('plus', { source: 'gift' })), P.storeOf(ent(null))], ['play', 'apple', null, null]);
-  for (const id of ['essential-monthly', 'plus-yearly', P.FREE_MONTH_OFFER, P.FIRST_YEAR_OFFER, P.FREE_MONTH_FIRST_YEAR_OFFER]) {
+  for (const id of ['essential-monthly', 'plus-yearly', P.FREE_MONTH_OFFER]) {
     eq(`Play accepts the id ${id}`, /^[a-z0-9][a-z0-9-]{0,62}$/.test(id), true);
   }
 }
@@ -203,7 +194,6 @@ const ent = (plan, extra = {}) => ({
 {
   const site = Object.fromEntries(P.SITE_PLANS.map(p => [p.id, p]));
   eq('prices as on wall-ette.com', P.PRICES, { essential: { monthly: site.essential.monthly, yearly: site.essential.yearly }, plus: { monthly: site.plus.monthly, yearly: site.plus.yearly } });
-  eq('Essential\'s price after a member\'s first 12 paid months', [P.LATER_MONTHLY, P.FIRST_PRICE_MONTHS], [{ essential: site.essential.laterMonthly, plus: site.plus.laterMonthly }, P.SITE_RULES.firstPriceMonths]);
   eq('Plus at ₹0 for people who joined before paid plans', [P.EARLY_PLAN, P.EARLY_MONTHS], [P.SITE_RULES.earlyPlan, P.SITE_RULES.earlyMonths]);
   eq('the free month', [P.TRIAL_DAYS, P.TRIAL_DAYS], [site.essential.trialDays, site.plus.trialDays]);
   eq('moving down: at any time, from the next renewal', [P.SITE_RULES.downgradeAnytime, P.SITE_RULES.moveDownAtRenewal], [true, true]);
@@ -222,18 +212,16 @@ const ent = (plan, extra = {}) => ({
   const where = re => [...pages, { file: 'llms.txt', text: llms }]
     .flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (re.test(line) ? [`${file}:${i + 1}`] : [])));
   eq('no page speaks of two plans', where(/\bboth plans\b/i), []);
-  eq('no old price (₹449, ₹99)', where(/₹449\b|₹99\b/), []);
+  eq('no old price (₹49, ₹449, ₹99), and no price that goes up later', where(/₹49\b|₹449\b|₹99\b|first 12 paid months|after 12 months|paid plans['’] (first|second) year|first year of paid plans/i), []);
   eq('no price typed into the pages\' data for search engines', where(/price: "\d/), []);
   eq('no page denies the Free plan', where(/no permanent free plan/i), []);
   eq('no page makes a member wait a year to move down', where(/(mov(e|ing) down|downgrad)[^.;]*(after (the|your) first year|after year one|first year of your subscription)/i), []);
   const app = ['components', 'services'].flatMap(dir => readdirSync(join(root, dir), { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f)).map(f => join(dir, f)));
   eq('nor does the app', app.filter(f => /after your first year|not-yet/.test(readFileSync(join(root, f), 'utf8'))), []);
-  // ₹49 is each member's own first 12 paid months (25 Dec), not a year by the calendar.
-  eq('no page ends Essential\'s ₹49 with paid plans\' first year', where(/₹49[^.;]{0,80}(in|for|after|is its price for) (the first year of paid plans|paid plans['’] first year)|₹69\b[^.;]{0,30}after paid plans['’] first year/i), []);
-  eq('…and every page that says ₹49 a month says what it becomes', where(/(?<!from )₹49(\/| a )month(?!.{0,60}₹69\b)|m: "₹49"(?!.*₹69\b)/), []);
+  eq('nor has the app an old price, or one that goes up later', app.filter(f => /₹49\b|₹449\b|first 12 paid months|paid plans' (first|second) year/.test(readFileSync(join(root, f), 'utf8'))), []);
   const page = (...path) => pages.find(p => p.file === join(...path))?.text ?? '';
   const terms = page('components', 'site', 'LegalPage.tsx'), faq = page('routes', 'faq.tsx'), pricing = page('routes', 'pricing.tsx');
-  eq('the Terms, the FAQ and llms.txt say when it becomes ₹69', [terms, faq, llms].map(t => /₹49[^;]{0,40}\bfirst 12 paid months/.test(t) || /₹69\b[^;]{0,20}\bafter your first 12 paid months/.test(t)), [true, true, true]);
+  eq('the Terms and the FAQ give Essential at its prices', [/Essential will cost ₹69 per month or ₹699 per year/.test(terms), /Essential will be ₹69 a month or ₹699 a year/.test(faq)], [true, true]);
   eq('…and what people who joined before paid plans have', [terms, llms].map(t => /join(ed)?[^.]*before[^.]*paid plans[^.]*Plus[^.]*(three|3) months/i.test(t) && /does(n[’']t| not) renew/.test(t)), [true, true]);
   eq('…as the FAQ and the pricing page do, in the same words', [faq, pricing].map(t => /\bEARLY_FAQ\b/.test(t)), [true, true]);
   // By place, a question added above moved the two along: one was asked twice and one not at all.

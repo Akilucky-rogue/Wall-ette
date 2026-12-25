@@ -213,7 +213,7 @@ export function membershipLine(v: PlanView, startsOn: string | null = null): str
   const e = v.entitlement;
   const early = e?.source === 'early' ? indiaDay(e.expiresAt) : null;
   if (e?.plan) return `${e.plan === 'plus' ? 'Plus' : 'Essential'}${e.trial ? ', free month' : early ? `, free until ${shortDay(early)}` : ''}`;
-  if (v.access === 'free') return `Free · Essential from ₹${PRICES.essential.monthly} a month`;
+  if (v.access === 'free') return `Free · Essential ₹${PRICES.essential.monthly} a month`;
   return 'Your plan, invites and codes';
 }
 

@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
-import { Clock, Landmark, Mail, MapPin, ShieldCheck } from "lucide-react";
+import { Clock, Landmark, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { sendContactMessage } from "@/lib/forms";
 import { Doodle, Shape } from "@/components/site/Decor";
 import { Button } from "@/components/ui/button";
@@ -127,6 +127,7 @@ function ContactForm() {
 function Contact() {
   const cards = [
     { icon: Mail, t: "Email support", b: <a href={`mailto:${COMPANY.supportEmail}`} className="font-semibold text-forest hover:underline">{COMPANY.supportEmail}</a> },
+    { icon: Phone, t: "Phone", b: <><a href={COMPANY.phoneUrl} className="font-semibold text-forest hover:underline">{COMPANY.phone}</a><br />{COMPANY.hours}</> },
     { icon: Clock, t: "Response time", b: "Within two working days, Monday to Friday." },
     { icon: Landmark, t: "Bank requests", b: "Pick “Request a bank” in the form — we add banks based on demand." },
     { icon: ShieldCheck, t: "Grievance officer", b: <>{COMPANY.grievanceOfficer} · <Link to="/grievance" className="font-semibold text-forest hover:underline">How to raise a grievance</Link></> },

@@ -500,6 +500,11 @@ For "Who we are" in the privacy policy, and the matching place in the terms:
 > access to your account or your financial records, and using Wall·ette
 > doesn't sign you up for anything SERNET offers.
 
+From 1.15.2 the pages name SERNET Financial Services Private Limited in full
+and add that it doesn't advise on, approve or guarantee anything in the
+iPhone app; Account → About and the foot of the website say the same
+(`utils/site.ts`, `site/src/lib/site.ts`).
+
 Points for the review: whether publishing makes SERNET a party to the iPhone
 app's terms (Apple's standard licence names the publisher), whether SERNET's
 own registrations (as a mutual fund distributor) set conditions on apps it

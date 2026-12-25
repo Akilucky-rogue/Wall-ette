@@ -2,9 +2,9 @@
 /**
  * What the iPhone app says, how the plans sheet opens, and what the notice of
  * paid plans and the new terms say. Draws the screens whose words differ by
- * phone (Import's first step, Export, Membership, the plans, the notice and
- * the terms) as an iPhone, an Android phone and the web app show them, and
- * reads the text:
+ * phone (Import's first step, Export, Membership, the plans, the notice, the
+ * terms and About) as an iPhone, an Android phone and the web app show them,
+ * and reads the text:
  *   - an iPhone screen never names Android: Apple's guideline 2.3.10 allows no
  *     other mobile platform in an app
  *   - it doesn't offer what an iPhone can't do: iPhones keep other apps'
@@ -25,6 +25,8 @@
  *     to Google Play
  *   - a child's account is offered nothing to buy, nobody to share its money
  *     with, and no family of its own to start
+ *   - About says how to reach whoever makes the app (email, phone, office),
+ *     who backs it and what that means
  *
  * A plan billed by Google Play is left out of the first rule: its member is
  * told so on an iPhone too, because that's where they cancel it.
@@ -51,6 +53,7 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   import SharedPage from ${at('components', 'shared', 'SharedPage.tsx')};
   import FamilyPage from ${at('components', 'family', 'FamilyPage.tsx')};
   import PlanLock from ${at('components', 'account', 'PlanLock.tsx')};
+  import Profile from ${at('components', 'account', 'Profile.tsx')};
   import { NewTermsSheet, PlansNoticeSheet } from ${at('components', 'account', 'NoticeSheets.tsx')};
   import { membershipLine } from ${at('services', 'plan.ts')};
   const go = () => {};
@@ -59,8 +62,11 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const importStart = () => read(<ChooseStatement m={{ format: null, importReceipts: [], formatAmount: String, chooseFormat: go }} onNavigate={go} />);
   export const exportPage = () => read(<ExportReports onNavigate={go} />);
   export const membership = () => read(<YourPlan onNavigate={go} />);
-  export const membershipLinks = () => [...renderToStaticMarkup(<YourPlan onNavigate={go} />).matchAll(/<a [^>]*?href="([^"]+)"[^>]*>(.*?)<\\/a>/gs)]
+  const linksIn = el => [...renderToStaticMarkup(el).matchAll(/<a [^>]*?href="([^"]+)"[^>]*>(.*?)<\\/a>/gs)]
     .map(m => [m[2].replace(/<span[^>]*material-symbols-outlined[^>]*>[^<]*<\\/span>/g, '').replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").trim(), m[1].replace(/&amp;/g, '&')]);
+  export const membershipLinks = () => linksIn(<YourPlan onNavigate={go} />);
+  export const about = () => read(<Profile onNavigate={go} page="about" />);
+  export const aboutLinks = () => linksIn(<Profile onNavigate={go} page="about" />).map(([, to]) => to);
   export const plans = () => read(<PlansSheet reason={null} />);
   export const notice = () => read(<PlansNoticeSheet onNavigate={go} />);
   export const terms = () => read(<NewTermsSheet />);
@@ -81,9 +87,9 @@ const stubs = {
     exports.registerPlugin = () => new Proxy({}, { get: () => async () => undefined });`,
   portal: 'exports.createPortal = children => children;',
   auth: "exports.useAuth = () => ({ user: { uid: 'member-1' } });",
-  plan: 'exports.usePlan = () => globalThis.__plan; exports.applyEntitlement = exports.setPreview = () => {};',
+  plan: "exports.usePlan = () => globalThis.__plan; exports.applyEntitlement = exports.setPreview = () => {}; exports.membershipLine = () => '';",
   notices: 'exports.useNotices = () => globalThis.__notices; exports.askTerms = () => false; exports.acceptTerms = exports.closeNotice = exports.showPlansNotice = () => {};',
-  wallet: `exports.useWallet = () => new Proxy({ transactions: [], ledger: [], storedTransactions: [], accounts: {}, currency: 'INR', shownCurrency: 'INR' }, {
+  wallet: `exports.useWallet = () => new Proxy({ transactions: [], ledger: [], storedTransactions: [], accounts: {}, currency: 'INR', shownCurrency: 'INR', lastLoginTime: null }, {
     get: (t, name) => (name in t ? t[name] : typeof name === 'string' && /^(open|un|savings|daily)/.test(name) ? 0 : () => '') });`,
   shared: 'exports.useShared = () => ({ owned: [], seen: [], loaded: true, error: null, questions: {}, setViewing() {} }); exports.isLive = () => true;',
   profiles: 'exports.useProfiles = () => ({ profiles: [], active: null });',
@@ -92,13 +98,16 @@ const stubs = {
   react: "module.exports = { ...require('react'), useSyncExternalStore: (_subscribe, get) => get() };",
   font: "module.exports = '';",
   signIn: 'exports.onAuthStateChanged = () => () => {};',
-  // The bar at the top of Home, with the bell: not what's read here.
+  // The bar at the top of Home, with the bell: not what's read here. Nor are Account's budgets and questions.
   bar: 'module.exports = () => null;',
+  budgets: 'exports.useBudgetLines = () => [];',
+  review: 'exports.useReviewSummary = () => ({});',
   anything,
 };
 const stand = [
   [/^react$/, 'react'], [/^@capacitor\/core$/, 'capacitor'], [/^react-dom$/, 'portal'], [/\/AuthContext$/, 'auth'], [/\/WalletContext$/, 'wallet'],
   [/\/SharedContext$/, 'shared'], [/\/ProfilesContext$/, 'profiles'], [/\/FamilyContext$/, 'family'], [/\/home\/HomeBar$/, 'bar'],
+  [/\/vault\/useReports$/, 'budgets'], [/\/review\/useReviewSummary$/, 'review'],
   [/\/services\/plan$/, 'plan'], [/\/services\/notices$/, 'notices'],
   [/^firebase\/auth$/, 'signIn'], [/^(@capacitor|@capgo|@capawesome|@capacitor-firebase|firebase)\//, 'anything'], [/\/services\/firebase$|^\.\/firebase$/, 'anything'],
 ];
@@ -130,6 +139,7 @@ const ok = (label, passed, shown) => { checks++; if (!passed) { failures++; cons
 const near = (text, re) => { const m = re.exec(text); return m ? text.slice(Math.max(0, m.index - 70), m.index + 90).trim() : null; };
 
 globalThis.document = { body: {} };
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 /** Each screen's text on one platform: before paid plans start, and on Free once they have. */
 async function screens(platform) {
   globalThis.__platform = platform;
@@ -147,7 +157,7 @@ async function screens(platform) {
   say({ mustAgree: true, termsVersion: '2027-05-13', child: true });
   asked["New terms, a child's account"] = s.terms();
   say({});
-  const before = { ...told, ...asked, 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
+  const before = { ...told, ...asked, 'Import': s.importStart(), 'Export': s.exportPage(), 'About': s.about(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
   on(true);
   const drawn = { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
   // Paid plans have started, and this member joined before: Plus, given until 15 April.
@@ -186,7 +196,8 @@ async function screens(platform) {
     globalThis.__plan = { ...billed, entitlement: { ...billed.entitlement, source } };
     return [source, s.membershipLinks()];
   }));
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links }).map(([k, value]) => [k, { value }])));
+  const aboutLinks = s.aboutLinks();
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links, aboutLinks }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -279,6 +290,16 @@ for (const [name, { grown, child }] of [['iPhone', ios], ['Android', android], [
   ok(`${name}: …nor is asked to, in Membership or at a lock`, !/See Essential and Plus|Invite a friend/.test(child.Membership) && !/See Essential/.test(child['A lock']) && /See Essential/.test(grown.lock), near(child.Membership, /See Essential|Invite a friend/) ?? child['A lock']);
   ok(`${name}: a child can't show their money through Shared, and still sees what's shared with them`, /A child's account can't show its entries/.test(child.Shared) && !/Share with someone/.test(child.Shared) && /Shared with you/.test(child.Shared) && /Share with someone/.test(grown.shared), child.Shared.slice(-300));
   ok(`${name}: nor start a family; their parent or guardian sends a link`, /parent or guardian can send you a link/.test(child.Family) && !/Start a family/.test(child.Family) && /Start a family/.test(grown.family), child.Family.slice(0, 500));
+}
+
+// ── About: who makes it, and how to reach them (the words are the website's: scripts/check-who-we-are.mjs) ──
+const OFFICE = 'B/201, Hemu Classic Premises CS Ltd, 67, S V Road, Opp. New Era Cinema, Malad (West), Mumbai, Maharashtra 400064, India';
+const SERNET = "SERNET Financial Services Private Limited publishes Wall·ette's iPhone app. It doesn't advise on, approve or guarantee anything in it.";
+for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  const lacks = ['akshatbvora@gmail.com', '+91 88504 90510', 'Monday to Friday, 10:00 to 18:00 IST', OFFICE].filter(part => !s.About.includes(part));
+  ok(`${name}: About gives the email address, the phone number with its hours, and the office`, lacks.length === 0, `lacks ${lacks.join(' | ')}`);
+  ok(`${name}: …to tap, not only to read`, ['mailto:akshatbvora@gmail.com', 'tel:+918850490510'].every(to => s.aboutLinks.includes(to)), JSON.stringify(s.aboutLinks));
+  ok(`${name}: …and says who makes it, who backs it, and what that means`, s.About.includes(`Made by Akshat Vora in Mumbai. Backed by SERNET. ${SERNET}`), near(s.About, /Made by|SERNET/) ?? s.About.slice(-200));
 }
 
 // ── Export says what happens on this device ──

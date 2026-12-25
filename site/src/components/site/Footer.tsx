@@ -96,7 +96,8 @@ export function Footer() {
         <p className="border-y border-border py-6 text-xs leading-relaxed text-muted-foreground">
           Wall·ette helps you organise recorded transactions and manage your own budgets. It does not recommend investments or provide personalised investment advice. It is not a bank, investment adviser or research analyst.
         </p>
-        <p className="mt-5 text-sm text-muted-foreground">© {year} Akshat Vora · Backed by SERNET · Made in India.</p>
+        <p className="mt-5 text-sm text-muted-foreground">© {year} {COMPANY.legalName} · {COMPANY.endorsement} · Made in India.</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{COMPANY.backerRole}</p>
       </div>
     </footer>
   );

@@ -15,8 +15,11 @@ type LegalDocument = {
   sections: readonly LegalSection[];
 };
 
-const operator =
-  "Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and backed by SERNET. On the App Store, the iPhone app is published by SERNET Financial Services, which holds the App Store account and distributes the app for us. SERNET is not a party to these policies and has no access to your account or your financial records. Being backed by SERNET, or getting the iPhone app through it, doesn’t mean your data goes to SERNET or to any of its other services: nothing is shared with them, and using Wall·ette doesn’t sign you up for anything they offer.";
+const backer = "backed by SERNET Financial Services Private Limited (“SERNET”)";
+
+/** What SERNET does and doesn't do (COMPANY.backerRole has it in short). */
+const sernet =
+  "On the App Store, SERNET publishes the iPhone app: it holds the App Store account and distributes the app for us. It doesn’t advise on, approve or guarantee anything in it. SERNET is not a party to these policies and has no access to your account or your financial records. Being backed by SERNET, or getting the iPhone app through it, doesn’t mean your data goes to SERNET or to any of its other services: nothing is shared with them, and using Wall·ette doesn’t sign you up for anything they offer.";
 
 const scope =
   "Wall·ette is a money-tracking and budgeting tool. It helps you organise your recorded transactions and manage your own budgets. It is not a bank, a SEBI-registered investment adviser or a research analyst. It does not provide financial, tax, legal or investment advice, hold deposits or guarantee financial outcomes.";
@@ -44,7 +47,7 @@ const documents = {
         id: "who-we-are",
         title: "Who we are and what this covers",
         paragraphs: [
-          `${operator} We decide how the personal data described here is used. This policy covers the Wall·ette Android and iPhone apps, the web app at wall-ette.com/app and this website.`,
+          `Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and ${backer}. ${sernet} We decide how the personal data described here is used. This policy covers the Wall·ette Android and iPhone apps, the web app at wall-ette.com/app and this website.`,
           scope,
           "The short version: your financial data belongs to you, is kept in your own private account space, and is never sold, shared for advertising or used for anything other than showing you your own money.",
         ],
@@ -208,7 +211,7 @@ const documents = {
         id: "service-and-eligibility",
         title: "The service and eligibility",
         paragraphs: [
-          `These terms are an agreement between you and Akshat Vora, the developer of Wall·ette. ${operator.replace("Wall·ette is built and run by Akshat Vora, an independent developer in Mumbai (“we”, “us”), and backed by SERNET. ", "Wall·ette is backed by SERNET. ")} By creating an account or using Wall·ette you accept these terms and the privacy policy, which forms part of them.`,
+          `These terms are an agreement between you and Akshat Vora, the developer of Wall·ette. Wall·ette is ${backer}. ${sernet} By creating an account or using Wall·ette you accept these terms and the privacy policy, which forms part of them.`,
           scope,
           "You can create an account if you are 18 or over and can enter into a binding contract under Indian law. If you are under 18, you can use Wall·ette only with an account your parent or lawful guardian hands over to you from their own account (see Family and profiles). By doing so, they accept these terms for you, and they are responsible for your use of Wall·ette until you turn 18. Mandatory consumer and data-protection rights continue to apply whatever these terms say.",
         ],
@@ -423,7 +426,7 @@ const documents = {
         id: "officer",
         title: "Grievance Officer",
         paragraphs: [
-          `Under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 and the rules made under them: Grievance Officer: ${COMPANY.grievanceOfficer}, developer of Wall·ette. Email: ${COMPANY.supportEmail}. Location: ${COMPANY.address}. Hours: Monday to Friday, 10:00 to 18:00 IST, except public holidays.`,
+          `Under the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 and the rules made under them: Grievance Officer: ${COMPANY.grievanceOfficer}, developer of Wall·ette. Email: ${COMPANY.supportEmail}. Phone: ${COMPANY.phone}. Address: ${COMPANY.address}. Hours: ${COMPANY.hours}, except public holidays.`,
           "Use this for account, data, privacy, security or service complaints. Start the subject line with “Grievance”. For an urgent security concern, write “Urgent security concern” instead.",
         ],
       },
@@ -737,6 +740,15 @@ export function LegalPage({ document }: { document: LegalDocument }) {
                   >
                     {COMPANY.supportEmail}
                   </a>
+                </p>
+                <p>
+                  <a
+                    href={COMPANY.phoneUrl}
+                    className="text-foreground underline underline-offset-4"
+                  >
+                    {COMPANY.phone}
+                  </a>{" "}
+                  · {COMPANY.hours}
                 </p>
                 <p>{COMPANY.address}</p>
               </address>

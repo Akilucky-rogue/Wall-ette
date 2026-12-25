@@ -19,7 +19,7 @@ import { SharingHistorySheet } from '../shared/SharingHistory';
 import { isBiometricAvailable, isBiometricEnabled, setBiometricEnabled, authenticateBiometric, isNative } from '../../utils/biometric';
 import { LOCK_NEVER, lockAfterChip, lockAfterChoices, lockAfterSeconds, lockAfterWords, setLockAfterSeconds } from '../../utils/lockAfter';
 import { log } from '../../utils/log';
-import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
+import { BACKER_ROLE, MAKER, OFFICE_ADDRESS, PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_PHONE, SUPPORT_PHONE_URL, TERMS_URL } from '../../utils/site';
 import { BrandIcon, TAGLINE, Wordmark } from '../ui/Brand';
 import CurrencySelector from './CurrencySelector';
 import WhatsNewSheet from './WhatsNewSheet';
@@ -83,9 +83,9 @@ interface ProfileProps {
   page?: SelfPage;
 }
 
-/** A setting: icon, name, what it does, and its control. Tappable when it opens something. */
-const Row: React.FC<{ icon: string; iconCls: string; title: string; sub: string; children?: React.ReactNode; onClick?: () => void }> =
-  ({ icon, iconCls, title, sub, children, onClick }) => {
+/** A setting: icon, name, what it does, and its control. Tappable when it opens something, here or (`href`) in the phone's mail or phone app. */
+const Row: React.FC<{ icon: string; iconCls: string; title: string; sub: string; children?: React.ReactNode; onClick?: () => void; href?: string }> =
+  ({ icon, iconCls, title, sub, children, onClick, href }) => {
   const inner = (
     <>
       <span className="flex items-center gap-3 min-w-0">
@@ -100,6 +100,7 @@ const Row: React.FC<{ icon: string; iconCls: string; title: string; sub: string;
       <span className="shrink-0">{children}</span>
     </>
   );
+  if (href) return <a href={href} className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-zen-cream transition-colors">{inner}</a>;
   return onClick
     ? <button onClick={onClick} className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-zen-cream transition-colors">{inner}</button>
     : <div className="flex items-center justify-between gap-3 px-4 py-3.5">{inner}</div>;
@@ -868,6 +869,18 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
               {chevron}
             </Row>
           </Card>
+          <Card>
+            <Row icon="mail" iconCls="bg-ocean-light text-ocean" title="Email" sub={SUPPORT_EMAIL} href={`mailto:${SUPPORT_EMAIL}`}>
+              {external}
+            </Row>
+            <Row icon="call" iconCls="bg-sage-light text-sage" title="Phone" sub={`${SUPPORT_PHONE} · ${SUPPORT_HOURS}`} href={SUPPORT_PHONE_URL}>
+              {external}
+            </Row>
+            <Row icon="business" iconCls="bg-sand-light text-sand-ink" title="Office" sub={OFFICE_ADDRESS} />
+          </Card>
+          <p className="text-[12px] text-muted-taupe px-1 leading-relaxed">
+            Made by {MAKER} in Mumbai. Backed by SERNET. {BACKER_ROLE}
+          </p>
         </div>
       )}
 

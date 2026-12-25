@@ -114,7 +114,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           url: COMPANY.siteUrl,
           email: COMPANY.supportEmail,
           founder: { "@type": "Person", name: COMPANY.legalName },
-          address: { "@type": "PostalAddress", addressLocality: "Mumbai", addressRegion: "Maharashtra", addressCountry: "IN" },
+          address: { "@type": "PostalAddress", streetAddress: COMPANY.office.street.join(", "), addressLocality: COMPANY.office.city, addressRegion: COMPANY.office.state, postalCode: COMPANY.office.pin, addressCountry: "IN" },
         }),
       },
     ],

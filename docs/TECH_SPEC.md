@@ -333,6 +333,14 @@ the app and the website to it):
   and a yearly plan's renewal, a week before (`services/notifications.ts` `nextCharge`), in the
   bell and on the phone.
 
+**Who makes it, and how to reach them** (from 1.15.2): the maker, the email address, the phone
+number with its hours, the office address, and what "Backed by SERNET" means (SERNET's full
+legal name, what it does and what it doesn't) are written out once in the app (`utils/site.ts`)
+and once on the website (`site/src/lib/site.ts`); `scripts/check-who-we-are.mjs` holds the two
+together. The app shows them in Account → About. The website shows them on Contact, About, the
+Grievance page and at the end of every policy, SERNET's line at the foot of every page, and the
+address in what search engines and AI assistants read (`site/src/test/who-we-are.test.tsx`).
+
 **Banks are named, not drawn** (from 1.15.2): the home and features pages say whose statements
 Wall·ette reads by name, with no bank's logo (`site/src/test/banks.test.tsx`).
 

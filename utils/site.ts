@@ -11,8 +11,20 @@ export const TERMS_URL = `${SITE_URL}/terms`;
 /** Referrals, student access and gifts (wall-ette.com/spread). */
 export const SPREAD_URL = `${SITE_URL}/spread`;
 
-/** Where support and bank requests go: the website's contact address (site/src/lib/site.ts). */
+/**
+ * Who makes Wall·ette, who backs it and how to reach them (Account → About).
+ * The website has the same (site/src/lib/site.ts); scripts/check-who-we-are.mjs
+ * compares them. Support and bank requests go to the email address.
+ */
+export const MAKER = 'Akshat Vora';
 export const SUPPORT_EMAIL = 'akshatbvora@gmail.com';
+export const SUPPORT_PHONE = '+91 88504 90510';
+export const SUPPORT_PHONE_URL = 'tel:+918850490510';
+export const SUPPORT_HOURS = 'Monday to Friday, 10:00 to 18:00 IST';
+/** The office: SERNET's, which takes in post for Wall·ette. */
+export const OFFICE_ADDRESS = 'B/201, Hemu Classic Premises CS Ltd, 67, S V Road, Opp. New Era Cinema, Malad (West), Mumbai, Maharashtra 400064, India';
+/** What "Backed by SERNET" means: SERNET's full legal name, what it does and what it doesn't. */
+export const BACKER_ROLE = "SERNET Financial Services Private Limited publishes Wall·ette's iPhone app. It doesn't advise on, approve or guarantee anything in it.";
 
 /**
  * Sender of the password-reset email (Firebase's default for this project).

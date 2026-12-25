@@ -8,7 +8,9 @@
 // funds, Shares and ETFs, Bonds, Sovereign gold bonds: what purchases and
 // sales move), so a CAS values each kind as a whole (a valuation of the
 // kind's holdings together, Valuation.group), and keeps the holdings here
-// with their units: what the kind is made of, and what prices move later.
+// with their units: what the kind is made of. They keep the CAS's value and
+// day until the next one: no price is fetched for them (from 1.15.2, the
+// owner: 25 Dec 2026).
 //
 // One list per kind and per way of holding (in a demat account, or in a
 // fund's own folio): a newer statement's list replaces an older one's, so a
@@ -26,8 +28,6 @@ export interface HeldItem {
   price: number;
   value: number;
   cost?: number;
-  /** Units after each transaction the statement listed, [day, units] (CAMS and KFintech): past months' holdings. */
-  history?: [string, number][];
 }
 
 export interface HoldingSnapshot {
@@ -45,7 +45,12 @@ const ISIN = /^IN[A-Z0-9]{9}\d$/;
 const pos = (v: unknown, max = 1e12): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max;
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
-/** Holdings read back; anything malformed is left out, one list per kind and way of holding (the newest). */
+/**
+ * Holdings read back; anything malformed is left out, one list per kind and
+ * way of holding (the newest). Until 1.15.2 a fund also had its units after
+ * each transaction, as pairs in a list, which Firestore refuses (no list
+ * right inside a list): a funds' CAS never reached the account.
+ */
 export function asHoldings(raw: unknown): HoldingSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const by = new Map<string, HoldingSnapshot>();
@@ -60,14 +65,10 @@ export function asHoldings(raw: unknown): HoldingSnapshot[] {
       const i = x as Record<string, unknown>;
       const name = text(i.name, 80);
       if (!name || !pos(i.units) || !pos(i.price) || !pos(i.value)) continue;
-      const history = Array.isArray(i.history)
-        ? i.history.slice(-80).filter((h): h is [string, number] => Array.isArray(h) && typeof h[0] === 'string' && DAY.test(h[0]) && pos(h[1]))
-        : [];
       items.push({
         name, units: i.units, price: i.price, value: Math.round(i.value * 100) / 100,
         ...(typeof i.isin === 'string' && ISIN.test(i.isin) ? { isin: i.isin } : {}),
         ...(pos(i.cost) ? { cost: Math.round(i.cost * 100) / 100 } : {}),
-        ...(history.length ? { history: history.map(([d, u]) => [d, u] as [string, number]) } : {}),
       });
     }
     const s: HoldingSnapshot = { kind: r.kind as HoldingSnapshotKind, held: r.held, asOf: r.asOf, source: text(r.source, 40) || 'CAS', items };

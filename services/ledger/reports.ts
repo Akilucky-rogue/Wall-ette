@@ -443,18 +443,29 @@ function assetLine(a: LedgerAccount): { key: string; label: string; stale: numbe
   return { key: label, label, stale: t?.staleDays ?? 365 };
 }
 
-/** Set by a value (Update values), a valuation or a lender's correction, rather than by money moving. */
-const VALUED = new Set(['ADJ-002', 'ADJ-003', 'ADJ-004', 'ADJ-009']);
+/** Set by a value (its opening included), a valuation or a lender's correction, rather than by money moving. */
+const VALUED = new Set(['ADJ-001', 'ADJ-002', 'ADJ-003', 'ADJ-004', 'ADJ-009']);
 
 /** Net worth at the end of `asOf`: one line per kind of asset and liability, then what awaits evidence. */
 export function netWorth(b: ReportBook, asOf: string): NetWorthReport {
   const bal = balances(b.postings, asOf);
-  // Each account's last movement, how it was last set, and whether anything in it is an estimate.
-  const last = new Map<string, { date: string; field: string; status: Status; priced: boolean }>();
+  // Each account's last movement and last value: when, how it was set, and whether it's an estimate.
+  type Moved = { date: string; field: string; status: Status };
+  const last = new Map<string, Moved>(), lastValue = new Map<string, Moved>();
   for (const p of b.postings) {
     if (p.date > asOf) break;
-    last.set(p.account.key, { date: p.date, field: p.field, status: p.status, priced: p.event.startsWith('price:') });
+    const m = { date: p.date, field: p.field, status: p.status };
+    last.set(p.account.key, m);
+    if (VALUED.has(p.field)) lastValue.set(p.account.key, m);
   }
+  // Funds, shares and bonds are worth what their last value said, on its day; what was bought since is in at
+  // cost, and doesn't make the value newer. A CAS values a kind together, on the kind's own account: the ones
+  // the person named in it too.
+  const marketValue = (a: LedgerAccount): Moved | undefined => {
+    if (a.cls !== 'asset' || !a.type || typeByCode.get(a.type)?.group !== 'Market Investments') return undefined;
+    const own = lastValue.get(a.key), kind = lastValue.get(a.key.split(':').slice(0, 3).join(':'));
+    return kind?.status === 'reconciled' && (!own || kind.date >= own.date) ? kind : own;
+  };
   type L = { key: string; label: string; paise: number; asOf: string | null; basis: Set<string>; status?: LineStatus; stale: number; accounts: string[]; order: number };
   const assets = new Map<string, L>(), liabilities = new Map<string, L>();
   let awaiting = 0;
@@ -465,7 +476,7 @@ export function netWorth(b: ReportBook, asOf: string): NetWorthReport {
     if (!a) continue;
     if (a.cls === 'clearing') { awaiting += v; provisional = true; continue; }
     if (a.cls !== 'liquid' && a.cls !== 'asset' && a.cls !== 'liability') continue;
-    const moved = last.get(key);
+    const moved = marketValue(a) ?? last.get(key);
     const liability = a.cls === 'liability';
     const line = liability
       ? { key: a.type ?? 'other', label: (a.type && LIABILITY_LINE[a.type]) ?? 'Other payables', stale: (a.type && liabilityByCode.get(a.type)?.staleDays) || 365 }
@@ -477,9 +488,9 @@ export function netWorth(b: ReportBook, asOf: string): NetWorthReport {
     if (moved && (!l.asOf || moved.date > l.asOf)) l.asOf = moved.date;
     // How it's known: cash and loans from the ledger; investments and property at cost until someone values
     // them; a value read from a statement, or one you set.
-    const valued = !!moved && a.cls !== 'liquid' && (VALUED.has(moved.field) || moved.field === 'ADJ-001');
+    const valued = !!moved && a.cls !== 'liquid' && VALUED.has(moved.field);
     const fromStatement = valued && moved!.status === 'reconciled';
-    l.basis.add(moved?.priced ? 'Prices' : valued ? (fromStatement ? 'Statement' : 'Your value') : a.cls === 'asset' && (key.startsWith('asset:holding:') || key.startsWith('asset:owned:')) ? 'Cost' : 'Ledger');
+    l.basis.add(valued ? (fromStatement ? 'Statement' : 'Your value') : a.cls === 'asset' && (key.startsWith('asset:holding:') || key.startsWith('asset:owned:')) ? 'Cost' : 'Ledger');
     // Money in an account of yours with no statement yet is where the transfers say it went: Provisional.
     // Otherwise a balance is as sure as its last movement, a value someone set is an estimate, and
     // an entry still to sort doesn't make a bank's balance any less known.
@@ -526,7 +537,7 @@ export interface WorthBridge {
   surplus: number;
   /** Gains on what was sold. */
   realised: number;
-  /** Changes in value (market prices, your values). */
+  /** Changes in value (a newer CAS's, or yours). */
   unrealised: number;
   /** Balances added (an account's opening) and an owner's money in or out. */
   added: number;

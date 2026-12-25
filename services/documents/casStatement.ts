@@ -7,7 +7,7 @@
  * day: a mutual fund scheme's units and NAV, a share's or a bond's quantity
  * and price. Holdings of a kind together become that kind's value (Mutual
  * funds, Shares and ETFs, Bonds, Sovereign gold bonds), and each holding is
- * kept with its units, for prices to move later.
+ * kept with its units.
  *
  *   - CAMS and KFintech print each scheme's block: its name with "ISIN:",
  *     then, after its transactions, "Closing Unit Balance", "NAV on <day>",
@@ -40,12 +40,6 @@ export interface CasItem {
   cost?: number;
   /** The day it's valued on. */
   asOf: string;
-  /**
-   * Units held after each of the statement's transactions, from its first
-   * day's opening balance (CAMS and KFintech print them): what was held at
-   * each month's end, for past prices to value (services/prices).
-   */
-  history?: [string, number][];
 }
 
 export interface CasDocument {
@@ -83,38 +77,15 @@ const cleanName = (s: string) => s
   .trim()
   .slice(0, 80);
 
-const TX_DAY = /^(\d{2}-[A-Za-z]{3}-\d{4})\b/;
-const TX_NUMBER = /\(?-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?\)?/g;
-
-/** A scheme block's units after each transaction: [day, units], from the period's opening balance. */
-function unitHistory(lines: readonly string[], start: string | null): [string, number][] {
-  const out: [string, number][] = [];
-  const opening = lines.map(l => /Opening\s+Unit\s+Balance\s*:?\s*([\d,]+(?:\.\d+)?)/i.exec(l)).find(Boolean);
-  if (opening && start) out.push([start, num(opening[1])]);
-  for (const l of lines) {
-    const d = TX_DAY.exec(l);
-    if (!d) continue;
-    const day = readDateText(d[1]);
-    const nums = [...l.slice(d[0].length).matchAll(TX_NUMBER)].map(m => m[0]);
-    // Amount, units, NAV and the balance after it; a stamp duty's row has only its amount.
-    if (!day || nums.length < 4) continue;
-    const last = nums[nums.length - 1];
-    if (last.startsWith('(') || last.startsWith('-')) continue;
-    out.push([day, num(last)]);
-  }
-  return out.slice(-80);
-}
-
 /** CAMS and KFintech: each scheme's closing lines. */
-function schemeBlocks(text: string, end: string | null, start: string | null): CasItem[] {
+function schemeBlocks(text: string, end: string | null): CasItem[] {
   const lines = linesOf(text);
   // A scheme's line has "ISIN:" and its ISIN, or the ISIN starts the next line (a wrapped line).
   const starts: number[] = [];
   lines.forEach((l, i) => { if (/ISIN\s*:/i.test(l) && (/ISIN\s*:\s*IN[A-Z0-9]{9}\d/i.test(l) || /^IN[A-Z0-9]{9}\d\b/.test(lines[i + 1] ?? ''))) starts.push(i); });
   const out: CasItem[] = [];
   starts.forEach((at, n) => {
-    const blockLines = lines.slice(at, n + 1 < starts.length ? starts[n + 1] : lines.length);
-    const block = blockLines.join('\n');
+    const block = lines.slice(at, n + 1 < starts.length ? starts[n + 1] : lines.length).join('\n');
     const isin = /ISIN\s*:\s*(IN[A-Z0-9]{9}\d)/i.exec(lines[at])?.[1] ?? /^(IN[A-Z0-9]{9}\d)\b/.exec(lines[at + 1] ?? '')?.[1] ?? null;
     const before = lines[at].split(/[-\s]*ISIN\s*:/i)[0];
     const name = cleanName(before || lines[at - 1] || '');
@@ -129,10 +100,9 @@ function schemeBlocks(text: string, end: string | null, start: string | null): C
     if (u <= 0 || worth <= 0) return;
     const day = (value && readDateText(value[1])) ?? (nav && readDateText(nav[1])) ?? end;
     if (!day) return;
-    const history = unitHistory(blockLines, start);
     out.push({
       isin, name, kind: kindOf(isin, name, 'soa'), held: 'soa', units: u, price: price || Math.round((worth / u) * 10000) / 10000, value: worth,
-      ...(cost ? { cost: num(cost[1]) } : {}), asOf: day, ...(history.length ? { history } : {}),
+      ...(cost ? { cost: num(cost[1]) } : {}), asOf: day,
     });
   });
   return out;
@@ -201,12 +171,6 @@ function holdingRows(text: string, asOf: string): CasItem[] {
   return out;
 }
 
-/** The first day of a CAS's period ("01-Apr-2026 To 30-Nov-2026"). */
-function periodStart(text: string): string | null {
-  const m = new RegExp(`(${DAY_TEXT.source})\\s+To\\s+(?:${DAY_TEXT.source})`, 'i').exec(text.slice(0, 4000));
-  return m ? readDateText(m[1]) : null;
-}
-
 /** The statement's day: the end of its period, or the day it's "as on". */
 function statementDay(text: string): string | null {
   const head = text.slice(0, 4000);
@@ -236,7 +200,7 @@ export function readCas(text: string): CasDocument | null {
   const source: CasDocument['source'] = detailed || (nsdl < 0 && cdsl < 0)
     ? 'CAMS and KFintech'
     : cdsl >= 0 && (nsdl < 0 || cdsl < nsdl) ? 'CDSL' : 'NSDL';
-  const items = detailed ? schemeBlocks(text, end, periodStart(text)) : end ? holdingRows(text, end) : [];
+  const items = detailed ? schemeBlocks(text, end) : end ? holdingRows(text, end) : [];
   if (!items.length) return null;
   const asOf = items.map(x => x.asOf).sort()[items.length - 1];
   return { source, asOf, items };

@@ -289,7 +289,7 @@ const ASSET_ROWS: readonly (readonly [string, string, string, boolean, string, s
   ['A-006', 'Liquid Assets', 'Sweep FD', true, 'Principal + accrued interest', 'Bank statement', 35],
   ['A-007', 'Fixed Investment', 'Bank FD', false, 'Principal + accrued interest', 'FD advice; interest schedule', 90],
   ['A-008', 'Fixed Investment', 'Corporate FD', false, 'Principal + accrued interest', 'FD receipt', 90],
-  ['A-009', 'Market Investments', 'Mutual Fund Holding', false, 'Units × latest NAV', 'AMFI daily NAV; CAS for units', 7],
+  ['A-009', 'Market Investments', 'Mutual Fund Holding', false, 'Value in the holding statement', 'CAS (CAMS and KFintech, or a depository), monthly', 35],
   ['A-010', 'Market Investments', 'Listed Shares', false, 'Value in the holding statement', 'Demat holding statement (CAS), monthly', 35],
   ['A-011', 'Market Investments', 'ETF Holding', false, 'Value in the holding statement', 'Demat holding statement (CAS), monthly', 35],
   ['A-012', 'Market Investments', 'Bond or Debenture', false, 'Value in the holding statement', 'Demat holding statement (CAS), monthly', 35],

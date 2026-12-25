@@ -2,9 +2,10 @@
  * What a Consolidated Account Statement does to the wallet (from 1.15.0):
  * each kind of investment it lists (mutual funds, shares and ETFs, bonds,
  * sovereign gold bonds) is valued on its day as a whole, from the
- * statement (Read from a statement): the difference from what the entries
- * put in is a change in value, never income. The holdings are kept with
- * their units, by kind and way of holding (services/ledger/holdings.ts).
+ * statement (Read from a statement): the difference from what the books hold
+ * is a balance added (a kind's first CAS) or a change in value, never income.
+ * The holdings are kept with their units, by kind and way of holding
+ * (services/ledger/holdings.ts).
  *
  * Numbers only: the document isn't kept, and nothing that names the person
  * or their folios is read. Pure, so scripts/check-documents.mjs runs it.
@@ -60,7 +61,7 @@ export function planCas(doc: CasDocument, had: readonly HoldingSnapshot[]): CasP
         kind, held, asOf: doc.asOf, source: doc.source,
         items: items.filter(i => i.held === held).map(i => ({
           name: i.name, units: i.units, price: i.price, value: i.value,
-          ...(i.isin ? { isin: i.isin } : {}), ...(i.cost !== undefined ? { cost: i.cost } : {}), ...(i.history ? { history: i.history } : {}),
+          ...(i.isin ? { isin: i.isin } : {}), ...(i.cost !== undefined ? { cost: i.cost } : {}),
         })),
       });
     }

@@ -44,12 +44,20 @@ export const isOwn = (): boolean => own;
 /** Where a person's own things are kept: for good on their own computer and in the phone apps, else only while the tab is open. */
 export const personal = (): Storage => (own ? localStorage : sessionStorage);
 
+/** Fund and share prices that 1.15.0 and 1.15.1 kept here: nothing reads them from 1.15.2, which fetches none (the owner, 25 Dec 2026). */
+function dropOldPrices(local: Store): void {
+  try {
+    for (const key of copiesIn(local)) if (/^prices_v\d+_/.test(key)) local.removeItem(key);
+  } catch { /* storage unavailable: nothing was kept */ }
+}
+
 /**
  * Before the app starts: what earlier versions left on a computer that isn't
  * theirs goes. True when the page has to start again, because that changed what
  * this start chose.
  */
 export async function clearLeftovers(keeping: Keeping = KEEPING, local: Store = localStorage, cache: Cache = browserCache, now: number = Date.now()): Promise<boolean> {
+  dropOldPrices(local);
   if (keeping === 'own') return false;
   try {
     removeCopies(local);

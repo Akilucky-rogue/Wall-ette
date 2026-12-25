@@ -220,7 +220,7 @@ eq('the website reads the same answer', [B.ownComputer(store({ walletOwnComputer
 // ── Where they're used ───────────────────────────────────────────────────────
 const text = f => readFileSync(join(root, f), 'utf8');
 const code = f => text(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-const perPerson = ['components/app/Onboarding.tsx', 'components/home/NewEntry.tsx', 'context/useLedgerSettings.ts', 'services/profileStore.ts', 'services/prices/fetchPrices.ts', 'services/notifications.ts'];
+const perPerson = ['components/app/Onboarding.tsx', 'components/home/NewEntry.tsx', 'context/useLedgerSettings.ts', 'services/profileStore.ts', 'services/notifications.ts'];
 eq('what\'s kept per person goes through it', perPerson.filter(f => /\blocalStorage\b/.test(code(f)) || !/\bpersonal\(\)/.test(code(f))), []);
 const wallet = code('context/WalletContext.tsx').match(/localStorage\.[a-z]+Item\([^,)]*/gi) ?? [];
 eq('…the wallet\'s copy too: only exchange rates, which are everyone\'s, go to local storage', wallet.filter(x => !/FX_CACHE_KEY/.test(x)), []);

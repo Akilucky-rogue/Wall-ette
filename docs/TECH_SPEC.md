@@ -604,7 +604,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   `cashFlow`: money in and spending by line, where the surplus went, and whether the closing
   ties to the bank statements (`statementTies`). `netWorth` and `worthBridge`: opening +
   surplus + realised and unrealised gains + opening adjustments = closing, each line with how
-  it's known (statement, estimate, at prices) and its day; `assetMix`. The headline's change
+  it's known (statement, estimate, at cost) and its day; `assetMix`. The headline's change
   is what the month did (`worthChange`: surplus and gains); balances added for what was there
   already are named beside it, not counted. `budgetReport`: the
   plan's groups (fixed ones Paid or Due), category limits, alerts at 90% and over the pace,
@@ -617,18 +617,23 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   account and its bill pairs with the bank's payment), lenders' statements and interest
   certificates (HDFC Bank, SBI, ICICI Bank, LIC HFL, others read the same way; each row splits
   the EMI it matches), CAS (CAMS and KFintech; NSDL; CDSL; each kind of holding valued as a
-  whole on its day, its units kept for prices) and the AIS (the year's TDS by kind). Built
+  whole on its day, its units kept) and the AIS (the year's TDS by kind). Built
   from public layouts and checked on made-up copies (`check-documents`).
-- **Prices** (1.15.0, `services/prices/`) — mutual funds' only, fetched on each device once a
-  day, never saved to the cloud: on phones AMFI's NAVAll (every fund's NAV, nothing about
-  what's held), and for a fund's 13 months of month-end NAVs `mf.captnemo.in`, by ISIN, about
-  once a month (`historyWanted`). The web, which can't read AMFI's file, asks `mf.captnemo.in`
-  for each fund once a day. Data saver doesn't fetch AMFI's file. What a CAS's units gained or
-  lost since its day books as unrealised gains (Estimated, never cash flow). Shares, ETFs,
-  bonds and gold bonds keep the CAS's value and day (from 1.15.2, the owner's decision of 25 Dec
-  2026; phones read their closing prices from BSE's daily file before, and 1.15.2 removes the
-  ones a phone had kept). Net worth calls that value out of date after 35 days, when the next
-  month's CAS is due. `check-prices`.
+- **What investments are worth** — funds, shares, ETFs, bonds and gold bonds keep the CAS's
+  value and day (from 1.15.2, the owner's decisions of 25 Dec 2026). Net worth calls that value
+  out of date after 35 days, when the next month's CAS is due. A kind's first CAS books what the
+  entries didn't hold as a balance added, not that month's gain; the next one's difference is an
+  unrealised gain or loss. Exchange rates are the only prices fetched from outside: 1.15.0 and
+  1.15.1 fetched funds' NAVs (AMFI's file on phones, `mf.captnemo.in` by ISIN) and shares'
+  closing prices (BSE's daily file, on phones) on each device, valued the months before a CAS at
+  past NAVs, and kept them there; 1.15.2 removes what they kept (`services/thisComputer.ts`).
+  That code is in git, last at `bb46c86` (funds) and `b3892a0` (shares). What's bought after a
+  CAS counts at cost, and the line keeps the CAS's day. `check-prices`.
+- **Nothing kept is a list right inside a list**: Firestore refuses it, and with it the whole
+  document. 1.15.0 and 1.15.1 kept a fund's units after each transaction so, for those past NAVs:
+  a CAMS or KFintech CAS showed "1 change didn't save", and was gone at the next start, with any
+  change made to the books' settings after it. 1.15.2 doesn't keep them. `check-documents` asks
+  Firestore's own library about what each document adds.
 - **Family and Shared in Vault** (1.15.0, `components/vault/vaultScope.ts`, `household.ts`,
   `services/ledger/snapshots.ts`) — Personal | Family | Shared (only those there are) at the
   top of Cash flow, Budget and Net worth (in Vault's top bar in 1.15.0; from 1.15.1 Vault's top
@@ -1063,7 +1068,7 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
 │                          #   family, hub, import, review, shared, ui, charts
 ├── context/               # AuthContext, WalletContext, Profiles, Family, Shared
 ├── services/              # firebase, parsers, analytics, stores; ledger/ (books and reports),
-│                          #   documents/ (card, lender, CAS and AIS readers), prices/
+│                          #   documents/ (card, lender, CAS and AIS readers)
 ├── functions/             # Cloud Functions (plans, Hub, family, shares, hand-overs)
 ├── site/                  # wall-ette.com (the website); scripts/build-hosting.mjs adds the web app at /app
 ├── utils/                 # theme engine, biometric, exportFile, log, currencyUtils

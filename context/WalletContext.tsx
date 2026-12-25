@@ -25,8 +25,6 @@ import type { Clearing } from '../services/ledger/clearings';
 import type { LedgerSettings, Valuation } from '../services/ledger/ledgerSettings';
 import { withDocument, type DocumentChanges } from '../services/documents/changes';
 import { withHoldings } from '../services/ledger/holdings';
-import { pastValues, priceMoves, type PriceBook } from '../services/prices/priceBook';
-import { loadPrices, refreshPrices, savePrices } from '../services/prices/fetchPrices';
 import type { DepositTerms, LoanTerms } from '../services/ledger/terms';
 import type { TdsKind } from '../services/ledger/tds';
 import { marksToKeep, planFromBudgets, statementReach, type BudgetPlan, type MonthMark } from '../services/ledger/budget';
@@ -1368,23 +1366,6 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
   }, [ledgerLoaded, onboardingKnown, ledgerSettings.budget, budgets, saveLedger]);
   // Today, for what has waited 45 days and a deposit's interest so far (the day it is when the wallet is booked).
   const bookedOn = localDay();
-  // Prices on this device (services/prices, from 1.15.0): fetched at most once a day for what a CAS listed;
-  // what its units gained or lost since, and past months at their prices. Worked out here, never saved.
-  const uid = user?.uid ?? null;
-  const [priceBook, setPriceBook] = useState<PriceBook>(() => loadPrices(uid).book);
-  useEffect(() => { setPriceBook(loadPrices(uid).book); }, [uid]);
-  useEffect(() => {
-      if (!uid || !isOnline || !ledgerLoaded || ledgerSettings.holdings.length === 0) return;
-      let gone = false;
-      void refreshPrices(ledgerSettings.holdings, loadPrices(uid), localDay()).then(next => {
-          if (!next || gone) return;
-          savePrices(uid, next);
-          setPriceBook(next.book);
-      });
-      return () => { gone = true; };
-  }, [uid, isOnline, ledgerLoaded, ledgerSettings.holdings]);
-  const moves = useMemo(() => priceMoves(ledgerSettings.holdings, priceBook, bookedOn), [ledgerSettings.holdings, priceBook, bookedOn]);
-  const past = useMemo(() => pastValues(ledgerSettings.holdings, priceBook, bookedOn, ledgerSettings.valuations), [ledgerSettings.holdings, ledgerSettings.valuations, priceBook, bookedOn]);
   // A business's wallet (3 Dec 2026: "on the ledger with business fields"): its owner's money is capital and drawings.
   const { activeProfile } = useProfiles();
   const business = !!profileId && activeProfile?.id === profileId && activeProfile.type === 'business';
@@ -1394,10 +1375,10 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       ? 'spending' : 'clearing';
   const ledgerInput = useMemo(() => ({
       rules: payeeRules, anchors: accounts, unassignedOpening: openingBalance, unassignedAsOf: openingBalanceAsOf, business,
-      own: ownFields, clearings: ledgerSettings.clearings, counts: ledgerSettings.counts, valuations: [...ledgerSettings.valuations, ...past],
+      own: ownFields, clearings: ledgerSettings.clearings, counts: ledgerSettings.counts, valuations: ledgerSettings.valuations,
       loans: ledgerSettings.loans, deposits: ledgerSettings.deposits, loanYears: ledgerSettings.loanYears, tds: ledgerSettings.tds, today: bookedOn,
-      priceMoves: moves, cardBills,
-  }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, past, moves, cardBills]);
+      cardBills,
+  }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, cardBills]);
   const book = useMemo(() => bookWallet({
       ...ledgerInput, entries: linked.entries, ownPairs, reversedPairs, splitz: { shares: linked.shares, owed: owedShares },
   }), [ledgerInput, linked, ownPairs, reversedPairs, owedShares]);

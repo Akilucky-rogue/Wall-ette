@@ -110,12 +110,6 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
     return m;
   }, [ledgerSettings.valuations]);
   const withTerms = useMemo(() => new Set([...ledgerSettings.loans, ...ledgerSettings.deposits].map(t => t.account)), [ledgerSettings.loans, ledgerSettings.deposits]);
-  // Investments moved by this phone's prices since a CAS (services/prices): the day of the latest prices.
-  const priced = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const p of book.postings) if (p.event.startsWith('price:')) m.set(p.account.key, p.date);
-    return m;
-  }, [book]);
   // Each card (1.15.0) by its ledger key: the card's own key, and the last day its statements reach.
   const cards = useMemo(() => {
     const m = new Map<string, { key: string; to: string | null }>();
@@ -136,11 +130,7 @@ const BankAccounts: React.FC<BankAccountsProps> = ({ onNavigate }) => {
       case 'own': return 'No statement yet · Provisional';
       case 'wallet': return counted.get(p.key) ? `Counted ${shortDay(counted.get(p.key)!)}` : 'Not counted yet';
       case 'card': return cards.get(p.key)?.to ? `From its statement to ${shortDay(cards.get(p.key)!.to!)}` : valued || 'Owed on the card';
-      case 'holding': {
-        const at = priced.get(p.key);
-        const known = at && (!v || at >= v.date) ? `At prices of ${shortDay(at)}` : valued || 'At cost';
-        return [known, withTerms.has(p.key) ? 'interest added monthly' : ''].filter(Boolean).join(' · ');
-      }
+      case 'holding': return [valued || 'At cost', withTerms.has(p.key) ? 'interest added monthly' : ''].filter(Boolean).join(' · ');
       case 'owned': return valued || 'At cost';
       case 'lent': return 'Owed to you';
       case 'loan': return [valued || 'Left to repay', withTerms.has(p.key) ? 'with its schedule' : ''].filter(Boolean).join(' · ');

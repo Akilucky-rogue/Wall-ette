@@ -44,7 +44,7 @@ function casLines(plan: CasPlan, money: (n: number) => string): string[] {
     const noun = k.kind === 'mutualFund' ? (k.count === 1 ? 'scheme' : 'schemes') : (k.count === 1 ? 'holding' : 'holdings');
     return `${CAS_KIND_NAME[k.kind]}: ${k.count} ${noun} worth ${money(k.value)}${k.cost !== undefined ? `, cost ${money(k.cost)}` : ''}.`;
   });
-  lines.push(`Each becomes what your investments of that kind are worth on ${showDay(plan.asOf)}. What's above or below what your entries put in is a change in value, not income.`);
+  lines.push(`Each becomes what your investments of that kind are worth on ${showDay(plan.asOf)}. The first time, what your entries don't already hold is added as a balance; after that, the difference is a change in value. Neither is income.`);
   return lines;
 }
 

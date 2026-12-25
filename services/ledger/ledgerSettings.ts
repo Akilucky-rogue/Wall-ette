@@ -21,9 +21,9 @@ import { asDepositTerms, asLoanTerms, asLoanYears, type DepositTerms, type LoanT
 
 /**
  * What something owned was worth, or what's owed on a loan, at a day's end
- * (Update values). The first value of something the books hold nothing of
- * is its opening balance; later ones are changes in value (an asset) or the
- * lender's correction (a loan).
+ * (Update values). The first value of something the books hold nothing of,
+ * and a kind's first CAS, is an opening balance; later ones are changes in
+ * value (an asset) or the lender's correction (a loan).
  */
 export interface Valuation {
   id: string;

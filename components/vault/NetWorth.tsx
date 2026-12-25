@@ -142,6 +142,7 @@ const NetWorth: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   );
 };
 
+// 'Prices' only in what someone still on 1.15.0 or 1.15.1 shares.
 const BASIS: Readonly<Record<string, string>> = { 'Statement': 'Statement', 'Your value': 'Your value', 'Cost': 'At cost', 'Ledger': 'From entries', 'Prices': 'At prices' };
 const basisText = (l: WorthLine) =>
   l.key === 'Cash and bank' ? 'Your accounts' : l.basis.split(', ').map(b => BASIS[b] ?? b).join(', ');
@@ -171,7 +172,7 @@ const Lines: React.FC<{
                 <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-taupe">
                   <StatusDot status={l.status} />
                   <span className="sr-only">{STATUS_DOT[l.status].word}: </span>
-                  {basisText(l)}{l.asOf ? ` · ${dayName(l.asOf, false)}` : ''}{l.status === 'stale' ? (l.basis.includes('Cost') ? ' · no price yet' : ' · out of date') : ''}
+                  {basisText(l)}{l.asOf ? ` · ${dayName(l.asOf, false)}` : ''}{l.status === 'stale' ? (l.basis.includes('Cost') ? ' · no value yet' : ' · out of date') : ''}
                 </span>
               </span>
               <span className="text-[14px] tabular-nums text-premium-charcoal shrink-0">{money(l.amount)}</span>
@@ -228,7 +229,7 @@ const WhatChanged: React.FC<{ bridge: WorthBridge; invested: number; repaid: num
       <ReportRow label={`Net worth, ${dayName(previousDay(b.from), false)}`} amount={money(b.opening)} />
       <ReportRow label="Surplus (Cash flow)" amount={signed(b.surplus)} />
       {b.realised !== 0 && <ReportRow label="Gains on what was sold" amount={signed(b.realised)} />}
-      {b.unrealised !== 0 && <ReportRow label="Market prices and your values" amount={signed(b.unrealised)} />}
+      {b.unrealised !== 0 && <ReportRow label="Market gains and your values" amount={signed(b.unrealised)} />}
       {b.added !== 0 && <ReportRow label="Balances added" note="Openings, and an owner's money in or out" amount={signed(b.added)} />}
       <ReportRow label={`Net worth, ${dayName(b.to, false)}`} amount={money(b.closing)} strong />
       {moved.length > 0 && (

@@ -29,7 +29,6 @@
 
 import { TransactionType, type PayeeRule, type Transaction } from '../../types';
 import { CASH_KEY, OTHER_ENTRIES, accountShortLabel, entryAccount, isCardKey, legacyAccount, type AccountAnchors } from '../accounts';
-import type { HoldingKind } from './accounts';
 import { INVESTMENT_PLATFORM, brandCategory } from '../categorize';
 import { categoryFromName, paysAShop } from '../merchantHints';
 import { MIN_MATCH, matchText, payeeName } from '../spend';
@@ -118,8 +117,6 @@ export interface WalletInput {
   loanYears?: readonly LoanYear[];
   /** TDS by year and kind of income, typed for the year or read from the AIS (tds.ts). */
   tds?: readonly TdsYear[];
-  /** What a CAS's units gained or lost as prices moved since its day, from this phone's prices (services/prices). */
-  priceMoves?: readonly { id: string; kind: HoldingKind; date: string; delta: number }[];
   /** Today (YYYY-MM-DD), for what has waited 45 days and the interest earned so far; no estimates without it. */
   today?: string;
   /**
@@ -666,17 +663,11 @@ export function bookWallet(input: WalletInput): WalletBook {
     });
   }
 
-  // Prices (services/prices): what a CAS's units gained or lost since its day, as prices moved: a change in
-  // value of the kind's holdings, Estimated, before any value set later finds what the books hold.
-  for (const m of input.priceMoves ?? []) {
-    const paise = Math.round(m.delta * 100);
-    if (!paise) continue;
-    events.push({ id: m.id, date: m.date, field: 'ADJ-002', amount: Math.abs(paise), counter: holding(m.kind), delta: paise, status: 'estimated' });
-  }
-
   // Values set for what's owned and owed: the first value of something the books hold nothing of is its
   // opening balance; a later one books the difference, as a change in value (an asset) or the lender's
   // correction (a loan). Each finds what the books say by its day's end, earlier values included.
+  // A kind's first CAS is an opening too, even when the books hold some of it: what it adds was bought before
+  // the entries start, or gained over the years since, not in that month.
   if (input.valuations?.length) {
     const vals = [...input.valuations].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     // What each value covers: its account, or for a kind's holdings together (a CAS), every account of the kind.
@@ -699,21 +690,24 @@ export function bookWallet(input: WalletInput): WalletBook {
     for (const e of events) {
       for (const l of postLines(e)) note(l.account.key, { date: e.date, paise: l.dr - l.cr, ...(e.id.startsWith('accrue:') ? { accrual: true } : {}) });
     }
+    const valuedBefore = new Set<string>();
     for (const v of vals) {
       const acct = resolve(v.account, v.label);
       if (!acct || (acct.cls !== 'asset' && acct.cls !== 'liability')) {
         clearingProblems.push({ rule: 'I-1', event: `value:${v.id}`, date: v.date, detail: `${v.account} can't be valued` });
         continue;
       }
-      const list = moves.get(v.group ? `group:${acct.key}` : acct.key) ?? [];
+      const covers = v.group ? `group:${acct.key}` : acct.key;
       let held = 0, seen = false;
-      for (const m of list) if (m.date <= v.date) { held += m.paise; if (!m.accrual) seen = true; }
+      for (const m of moves.get(covers) ?? []) if (m.date <= v.date) { held += m.paise; if (!m.accrual) seen = true; }
+      const firstCas = !!v.group && !valuedBefore.has(covers);
+      for (const k of covering(acct.key)) valuedBefore.add(k);
       const want = acct.cls === 'liability' ? -P(v.value) : P(v.value);
       const diff = want - held;
       const status: Status = v.basis === 'statement' ? 'reconciled' : 'estimated';
       let e: LedgerEvent | null = null;
-      if (!seen && (diff > 0 || (diff < 0 && acct.cls === 'liability'))) {
-        // The first value of something the books hold nothing of (but its interest so far): its opening.
+      if ((!seen || firstCas) && (diff > 0 || (diff < 0 && acct.cls === 'liability'))) {
+        // The first value of something the books hold nothing of (but its interest so far), or a kind's first CAS: its opening.
         e = { id: `value:${v.id}`, date: v.date, field: 'ADJ-001', amount: Math.abs(diff), counter: acct, status };
       } else if (diff !== 0) {
         e = acct.cls === 'asset'

@@ -50,8 +50,9 @@ const valued = (key: string) => key.startsWith('asset:holding:') || key.startsWi
  * Update values (Vault › Net worth): what something owned is worth, or what's
  * left on a loan, on a day: from a statement (Reconciled) or your estimate
  * (Estimated). The first value of something the books hold nothing of is
- * its opening; a later one is a change in value, never cash flow. Something
- * not in your entries yet (a flat, gold, a loan from family) can be added.
+ * its opening, as a kind's first CAS is; a later one is a change in value,
+ * never cash flow. Something not in your entries yet (a flat, gold, a loan
+ * from family) can be added.
  */
 const UpdateValues: React.FC<{ focus: string | null; onClose: () => void }> = ({ focus, onClose }) => {
   const { book, ledgerSettings, saveValuation, removeValuation, formatWhole, shownRate } = useWallet();

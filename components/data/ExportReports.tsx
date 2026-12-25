@@ -4,6 +4,7 @@ import { useWallet } from '../../context/WalletContext';
 import { localDay } from '../../utils/dates';
 import { exportFile } from '../../utils/exportFile';
 import { log } from '../../utils/log';
+import { IS_WEB } from '../../utils/platform';
 import { takeSection } from '../../utils/screenSection';
 import { buildStatementHtml, PERIOD_LABELS, transactionsCsv, type ReportPeriod } from '../../services/statementReport';
 import { buildBackup, MAX_BACKUP_CHARS, planRestore, PROBLEM_TEXT, readBackup, type RestorePlan } from '../../services/backup';
@@ -287,7 +288,7 @@ const ExportReports: React.FC<ExportReportsProps> = ({ onNavigate }) => {
             </p>
           )}
           <p className="text-[11px] text-muted-taupe leading-relaxed px-1">
-            On the web, files save to your downloads; on Android, the share sheet opens so you can pick where they go. Amounts in the statement are shown in {shownCurrency}{shownCurrency !== 'INR' ? " at today's rate" : ''}; the spreadsheet and backup keep the rupees exactly as saved.
+            {IS_WEB ? 'Files save to your downloads.' : 'The share sheet opens, so you can pick where a file goes.'} Amounts in the statement are shown in {shownCurrency}{shownCurrency !== 'INR' ? " at today's rate" : ''}; the spreadsheet and backup keep the rupees exactly as saved.
           </p>
         </div>
       </div>

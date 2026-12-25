@@ -29,8 +29,12 @@ in the project doc "Plan iPhone launch".
 ## What differs on iPhone (utils/platform.ts IS_IOS / IS_ANDROID)
 
 - **Payments from your apps:** Android only. iPhones don't let apps read other
-  apps' notifications or messages. Account → Your data still lists it, saying
-  so; onboarding doesn't offer it.
+  apps' notifications or messages, so the iPhone app doesn't offer or mention
+  it: not in Import, onboarding or what Free holds (from 1.15.2).
+- **No other platform's name** (from 1.15.2): Apple allows none in an app
+  (guideline 2.3.10). `scripts/check-iphone-words.mjs` draws the screens whose
+  words differ and reads them. One place keeps it on purpose: a member whose
+  plan Google Play bills is told so, because that's where they cancel it.
 - **Share to Wall-ette:** Android only (it was already gated on Android).
 - **Paid plans** (from 1.15.1): bought through the App Store (StoreKit 2,
   `@capgo/native-purchases`), not Google Play; see "App Store
@@ -330,7 +334,9 @@ Essential and Plus, monthly and yearly, as four auto-renewable subscriptions
 in **one subscription group**, so Apple moves a member between them instead
 of selling a second subscription. The same plans, prices and free month as
 Google Play (docs/PLAY_SUBMISSION.md, 5c); a plan works on every device the
-member signs in to, whichever store bills it.
+member signs in to, whichever store bills it. Apple's free month is a
+calendar month (28 to 31 days) and Google Play's is 30 days, so from 1.15.2
+each app says its own store's ("1 month", "30 days").
 
 **How it works**
 - The app (`services/billing.ts`): StoreKit's products `essential_monthly`,

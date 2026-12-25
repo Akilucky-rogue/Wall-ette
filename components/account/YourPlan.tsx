@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SELF_NAME } from '../../utils/platform';
+import { IS_IOS, SELF_NAME } from '../../utils/platform';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { AppScreen } from '../../types';
@@ -29,7 +29,7 @@ function statusLine(e: Entitlement | null): string {
   if (!e?.plan) {
     return e?.state === 'pending'
       ? `${Store} is waiting for a payment to go through.`
-      : `Free, for ever: one bank account, Cash and payments from your apps, with Pulse for the last ${PLAN_LIMITS.free.months} months. Nothing you've added is ever deleted.`;
+      : `Free, for ever: one bank account${IS_IOS ? ' and Cash' : ', Cash and payments from your apps'}, with Pulse for the last ${PLAN_LIMITS.free.months} months. Nothing you've added is ever deleted.`;
   }
   const until = day(e.expiresAt);
   const from = e.source === 'gift' ? 'A gift' : e.source === 'student' ? 'Student access' : e.source === 'reward' ? 'A month from a friend\'s invite' : e.source === 'early' ? 'Early-member access' : null;
@@ -109,7 +109,7 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
         <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
           Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.
           When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
-          and Plus at ₹{PRICES.plus.monthly}, with new members' first {TRIAL_DAYS} days at ₹0. We'll tell you before anything changes.
+          and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0. We'll tell you before anything changes.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           <button onClick={() => openPlans()} className={primary}>See the plans</button>

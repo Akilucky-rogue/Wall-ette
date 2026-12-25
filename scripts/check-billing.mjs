@@ -102,6 +102,14 @@ eq('the App Store is asked for its four products', calls[0], ['getProducts', { p
 eq('four offers in order, others ignored', offers.map(o => `${o.plan}-${o.cycle}:${o.productId}:${o.priceString}`),
   ['essential-monthly:essential_monthly:₹49', 'essential-yearly:essential_yearly:₹449', 'plus-monthly:plus_monthly:₹99', 'plus-yearly:plus_yearly:₹899']);
 eq('the free month only where StoreKit says this account can have it', offers.map(o => o.trialDays), [30, 0, 30, 30]);
+// Apple's free month is a calendar month (28 to 31 days), so it isn't called 30 days.
+eq('…said as the App Store counts it', offers.map(o => o.trial), ['1 month', '', '1 month', '1 month']);
+const playOffer = (days, offerId) => ({
+  identifier: 'essential-monthly', planIdentifier: 'essential', offerId, price: 49, priceString: '₹49.00', currencyCode: 'INR', offerToken: `t${days}`,
+  introductoryPrice: days ? { price: 0, numberOfPeriods: 1, subscriptionPeriod: { numberOfUnits: days, unit: 0 } } : null,
+});
+eq("Google Play's is 30 days, whichever offer it lists first", [[playOffer(0), playOffer(30, 'free-month')], [playOffer(30, 'free-month'), playOffer(0)], [playOffer(0)]].map(list => B.offersOf(list).map(o => [o.trialDays, o.trial])),
+  [[[30, '30 days']], [[30, '30 days']], [[0, '']]]);
 
 // ── The account id ──
 const uid = 'member-1';

@@ -5,6 +5,7 @@ import { ReceiptCard, ImportSteps } from './parts';
 import type { ImportModel } from './useImport';
 import PaymentsOption from './PaymentsOption';
 import BankSetups from '../data/BankSetups';
+import { IS_IOS } from '../../utils/platform';
 
 /**
  * The first two steps: the format, then the statement (with a locked PDF's
@@ -61,7 +62,7 @@ const ChooseStatement: React.FC<{ m: ImportModel; onNavigate: (screen: AppScreen
                             <span className="material-symbols-outlined text-[20px] text-muted-taupe" aria-hidden="true">chevron_right</span>
                         </button>
                     ))}
-                    <PaymentsOption onNavigate={onNavigate} />
+                    {!IS_IOS && <PaymentsOption onNavigate={onNavigate} />}
                 </div>
             </>
         ) : (

@@ -93,6 +93,8 @@ export interface Offer {
   currencyCode: string;
   /** Free days this buyer can still get; 0 when the store offers none. */
   trialDays: number;
+  /** The same, as the store counts it: "30 days" on Google Play, "1 month" on the App Store, whose month follows the calendar; '' for none. */
+  trial: string;
 }
 
 const DAYS_PER_UNIT = [1, 7, 30, 365];
@@ -103,6 +105,16 @@ export function trialDaysOf(o: StoreOffer): number {
   if (!intro || intro.price !== 0) return 0;
   const { numberOfUnits, unit } = intro.subscriptionPeriod;
   return numberOfUnits * (DAYS_PER_UNIT[unit] ?? 0) * Math.max(1, intro.numberOfPeriods || 1);
+}
+
+const UNITS = ['day', 'week', 'month', 'year'];
+
+/** An offer's free time in the store's own units; '' if it isn't free. */
+function trialOf(o: StoreOffer): string {
+  const intro = o.introductoryPrice;
+  if (!intro || trialDaysOf(o) === 0) return '';
+  const n = intro.subscriptionPeriod.numberOfUnits * Math.max(1, intro.numberOfPeriods || 1);
+  return `${n} ${UNITS[intro.subscriptionPeriod.unit]}${n === 1 ? '' : 's'}`;
 }
 
 const ORDER = (x: Offer) => (x.plan === 'essential' ? 0 : 2) + (x.cycle === 'monthly' ? 0 : 1);
@@ -122,13 +134,14 @@ export function offersOf(store: StoreOffer[]): Offer[] {
     if (!have) {
       out.push({
         ...pp, productId: PLAY_PRODUCTS[pp.plan], basePlanId: o.identifier, price: o.price, priceString: o.priceString, currencyCode: o.currencyCode,
-        offerToken: o.offerToken, baseOfferToken: isBase ? o.offerToken : undefined, trialDays,
+        offerToken: o.offerToken, baseOfferToken: isBase ? o.offerToken : undefined, trialDays, trial: trialOf(o),
       });
       continue;
     }
     if (trialDays > have.trialDays && (o.offerId === FREE_MONTH_OFFER || o.offerId)) {
       have.offerToken = o.offerToken;
       have.trialDays = trialDays;
+      have.trial = trialOf(o);
     }
     if (isBase && !have.baseOfferToken) {
       have.baseOfferToken = o.offerToken;
@@ -151,7 +164,7 @@ export function appleOffersOf(store: StoreOffer[]): Offer[] {
     if (!pp || out.some(x => x.plan === pp.plan && x.cycle === pp.cycle)) continue;
     out.push({
       ...pp, productId: o.identifier, price: o.price, priceString: o.priceString, currencyCode: o.currencyCode,
-      trialDays: o.introEligibility === 2 ? trialDaysOf(o) : 0,
+      ...(o.introEligibility === 2 ? { trialDays: trialDaysOf(o), trial: trialOf(o) } : { trialDays: 0, trial: '' }),
     });
   }
   return out.sort((a, b) => ORDER(a) - ORDER(b));

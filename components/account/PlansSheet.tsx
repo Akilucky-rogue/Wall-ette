@@ -9,15 +9,17 @@ import {
   CANCEL_IN, changeOf, PRICES, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearlySaving,
   type Cycle, type PlanChange, type PlanId, type Store,
 } from '../../services/planRules';
+import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
 
 /**
  * What each plan holds, as wall-ette.com/pricing lists it ("Plan Free,
- * Essential and Plus", the Features tab).
+ * Essential and Plus", the Features tab). iPhones keep other apps'
+ * notifications private, so there Free has no payments from them.
  */
 const FREE_HOLDS: readonly string[] = [
-  'Typed entries, Cash and payments from your apps',
+  IS_IOS ? 'Typed entries and Cash' : 'Typed entries, Cash and payments from your apps',
   'One bank account, with the balance check',
   'Left to spend, a monthly budget and 3 category limits',
   'Pulse for the last 3 months',
@@ -104,6 +106,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const price = (p: PlanId) => offers.find(o => o.plan === p && o.cycle === cycle)?.priceString ?? rupees(PRICES[p][cycle]);
   const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }, today()), [current, choice, cycle]);
   const trialDays = offer?.trialDays ?? 0;
+  const trial = offer?.trial ?? '';
   const busy = status.kind === 'buying' || status.kind === 'restoring';
 
   const apple = store === 'apple';
@@ -113,8 +116,8 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     switch (change.kind) {
       case 'start': return trialDays > 0
         ? (apple
-          ? `₹0 for ${trialDays} days, then ${p}, renewing automatically until you cancel. Cancel ${CANCEL_IN.apple} the free month ends and you pay nothing.`
-          : `₹0 for ${trialDays} days, then ${p}. Google Play asks for a payment method; cancel before day ${trialDays + 1} and you pay nothing.`)
+          ? `₹0 for ${trial}, then ${p}, renewing automatically until you cancel. Cancel ${CANCEL_IN.apple} the free month ends and you pay nothing.`
+          : `₹0 for ${trial}, then ${p}. Google Play asks for a payment method; cancel before day ${trialDays + 1} and you pay nothing.`)
         : (apple
           ? `${p}, renewing automatically until you cancel ${CANCEL_IN.apple} a renewal.`
           : `${p}, renewing until you cancel in Google Play.`);
@@ -133,7 +136,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     if (status.kind === 'buying') return `Opening ${storeName}…`;
     if (otherStore) return `Billed by ${STORE_NAME[otherStore]}`;
     switch (change.kind) {
-      case 'start': return trialDays > 0 ? `Start ${trialDays} days at ₹0` : `Choose ${NAME[choice]}`;
+      case 'start': return trialDays > 0 ? `Start ${trial} at ₹0` : `Choose ${NAME[choice]}`;
       case 'same': return 'Your plan';
       case 'upgrade-now': return 'Move up to Plus now';
       case 'switch-now': return cycle === 'yearly' && current?.cycle === 'monthly' && choice === current?.plan ? 'Switch to yearly now' : `Switch to ${NAME[choice]} now`;
@@ -298,7 +301,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
           </button>
         )}
         <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">
-          New members get {TRIAL_DAYS} days at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
+          New members get {apple ? '1 month' : `${TRIAL_DAYS} days`} at ₹0 on either paid plan. When a plan ends you're back on Free: nothing is deleted, and export and deletion stay open on every plan.
         </p>
         {apple && !soon && (
           <p className="mt-2 text-[11px] text-muted-taupe text-center leading-relaxed">

@@ -2,17 +2,18 @@ import React, { useSyncExternalStore } from 'react';
 import { AppScreen } from '../../types';
 import { readerSupported } from '../../services/paymentAlertsBridge';
 import { getInbox, subscribeInbox } from '../../services/paymentInbox';
-import { IS_IOS } from '../../utils/platform';
 
 /**
  * Import › Payments from your apps (1.15.0; Account › Your data's own page
- * until then), as one of Import's choices. On the web and iPhones too, so
- * people know it's in the Android app.
+ * until then), as one of Import's choices. On the web too, so people know
+ * it's in the Android app. Not on iPhones: they keep other apps'
+ * notifications private, and Apple allows no other platform's name in an
+ * iPhone app (guideline 2.3.10).
  */
 const PaymentsOption: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
   const toCheck = useSyncExternalStore(subscribeInbox, getInbox).toCheck.length;
   const sub = !readerSupported()
-    ? (IS_IOS ? "Android only: iPhones keep other apps' notifications private" : 'In the Android app: adds UPI and bank app payments')
+    ? 'In the Android app: adds UPI and bank app payments'
     : toCheck > 0
       ? `${toCheck} ${toCheck === 1 ? 'payment' : 'payments'} to check`
       : 'Adds payments from Google Pay, PhonePe, Paytm and bank apps as they happen';

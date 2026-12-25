@@ -51,7 +51,7 @@ export const RELEASE_NOTES: ReleaseEntry[] = [
       { text: 'Crash reports are off unless you turn them on.', only: ['android', 'ios'] },
       { text: "If a screen can't open, try again; the rest of the app keeps working.", only: ['web'] },
       { text: 'Screenshots and the recent-apps view no longer show your wallet.', only: ['android'] },
-      { text: 'Wall·ette asks if the computer is your own. On a shared one, nothing of your wallet stays once you close the tab.', only: ['web'] },
+      { text: 'Wall·ette asks if the computer is your own. On a shared one, your wallet goes when you close the tab.', only: ['web'] },
       { text: 'Once the web app locks itself after 15 minutes, refreshing the page no longer opens it.', only: ['web'] },
       { text: 'The Privacy Policy and the Cookies page now say what the web app keeps in your browser.', only: ['web'] },
     ],

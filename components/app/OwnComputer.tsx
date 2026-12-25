@@ -28,7 +28,7 @@ const OwnComputer: React.FC = () => {
     >
       <h2 id="own-computer" className="text-[15px] font-semibold leading-tight">Is this your own {thing}?</h2>
       <p className="mt-1.5 text-[13px] leading-snug text-white/75">
-        Yes keeps you signed in, with a copy of your wallet here so it opens faster. No leaves nothing of it behind when you close this tab.
+        Yes keeps you signed in, with a copy of your wallet here so it opens faster. With No, your wallet goes when you close this tab.
       </p>
       <div className="mt-4 flex gap-2">
         <button type="button" onClick={() => answer(true)} className="min-h-[44px] flex-1 rounded-2xl bg-sage px-3 text-[13px] font-bold text-white transition-transform active:scale-95">

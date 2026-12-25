@@ -229,6 +229,11 @@ eq('the app\'s sign-in and cache follow it', [/KEEPING === 'own' \? browserLocal
 eq('a closed tab is emptied before the sign-in is read, in the app and on the website', [/startTab\(\);[\s\S]*getAuth\(app\)/.test(fb), /startTab\(\);[\s\S]*m\.getAuth\(a\)/.test(code('site/src/lib/firebase.ts'))], [true, true]);
 eq('the leftovers go before the app starts', /clearLeftovers\(/.test(code('index.tsx')), true);
 eq('Splitz\'s changes count as on their way', /onItsWay\(p\)/.test(code('components/hub/common.tsx')), true);
+// A closed tab's storage is gone for whoever uses the browser next, but Chrome can keep traces of it in its own
+// files for a while (seen on 25 Dec 2026). So the app says the wallet goes, as the privacy policy does, not that nothing stays.
+const asks = text('components/app/OwnComputer.tsx').match(/<p [^>]*>([\s\S]*?)<\/p>/)[1].trim();
+const notes = text('services/releaseNotes.ts').split('\n').filter(l => /asks if the computer is your own/.test(l));
+eq('it promises that the wallet goes with the tab, not that nothing stays', [asks, ...notes].map(t => [/your wallet goes when you close (this|the) tab/.test(t), /nothing/i.test(t)]), [[true, false], [true, false]]);
 eq('the website has the same rules, word for word', text('site/src/lib/browser-copies.ts') === text('services/browserCopies.ts'), true);
 eq('the website\'s sign-in follows it', /ownComputer\(\) \? m\.browserLocalPersistence : m\.browserSessionPersistence/.test(code('site/src/lib/firebase.ts')), true);
 eq('the website\'s Sign out clears it', /forgetComputer\(\)/.test(code('site/src/hooks/use-auth.tsx')), true);

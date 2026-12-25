@@ -190,6 +190,9 @@ Plain React context — no Redux/Zustand.
     in IndexedDB. The phone apps always are, with the sign-in in IndexedDB.
   - `nothing`: the sign-in and the mirror in `sessionStorage`, Firestore's cache in memory.
     Closing the tab with changes still on their way asks first (`changesOnTheWay`).
+    After that nobody can open them in the browser, but Chrome can keep traces in its own
+    `Session Storage` files for a while (tested 25 Dec 2026; Firefox and WebKit left none), so
+    the app and the policies say the wallet goes with the tab, not that nothing stays.
   - `waiting`: a copy an earlier version left. It's removed before the app starts, which then
     starts again as `nothing`; a cache holding changes the cloud never got (its `mutations`
     store) stays for a week at most, for the next sign-in to send them.

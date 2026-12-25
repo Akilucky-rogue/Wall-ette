@@ -139,7 +139,8 @@ eq('the rules and indexes go to the database in Mumbai', firestore, {
 // ── Nothing left behind ──────────────────────────────────────────────────────
 const sources = execSync("git ls-files '*.ts' '*.tsx'", { cwd: root, encoding: 'utf8' }).trim().split('\n');
 const code = f => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-eq('no code names the old region or database', sources.filter(f => /us-central1|databases\/\(default\)/.test(code(f))), []);
+// Only the move itself names the old database: it takes a phone's unsent entries out of it.
+eq('no code names the old region or database', sources.filter(f => /us-central1|databases\/\(default\)/.test(code(f))), ['services/moveHomeRules.ts']);
 
 console.log(failures ? `\n${failures} of ${checks} checks failed` : `All ${checks} checks passed`);
 process.exit(failures ? 1 : 0);

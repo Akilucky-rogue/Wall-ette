@@ -29,7 +29,7 @@ const TABS: { screen: AppScreen; label: string; icon: string; owns: AppScreen[] 
   { screen: AppScreen.HUB, label: SPLIT_NAME, icon: 'call_split', owns: [] },
   {
     screen: AppScreen.SELF, label: SELF_NAME, icon: 'account_circle',
-    owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN, AppScreen.SELF_RESOURCES, AppScreen.SELF_RESOURCE],
+    owns: [AppScreen.SELF_ACCOUNT, AppScreen.SELF_ALERTS, AppScreen.SELF_APPEARANCE, AppScreen.SELF_ABOUT, AppScreen.SELF_OPEN_SOURCE, AppScreen.BANK_ACCOUNTS, AppScreen.PAYMENT_APPS, AppScreen.SELF_PLAN, AppScreen.SELF_RESOURCES, AppScreen.SELF_RESOURCE],
   },
 ];
 

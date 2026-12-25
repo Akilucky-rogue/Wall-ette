@@ -45,12 +45,18 @@ cpSync(join(root, 'android', 'assetlinks.json'), join(out, '.well-known', 'asset
 // way of Apple's servers, when the app is installed or updated.
 cpSync(join(root, 'ios', 'apple-app-site-association'), join(out, '.well-known', 'apple-app-site-association'));
 
+// What Google lists inside its own Android libraries: a big text file, linked
+// from /open-source (scripts/open-source.py makes both).
+cpSync(join(root, 'assets', 'open-source', 'google-android.txt'), join(out, 'open-source', 'google-android.txt'));
+
 // What wall-ette.com must have, and old links that must keep working.
 const must = [
   ['index.html', 'Wall·ette'],
   ['app/index.html', '/app/assets/'],
   ['privacy/index.html', 'id="delete"'],
   ['terms/index.html', 'Akshat Vora'],
+  ['open-source/index.html', 'Permission is hereby granted'],
+  ['open-source/google-android.txt', 'Protocol Buffers'],
   ['signin/index.html', 'Welcome back'],
   ['404.html', 'This page isn'],
   ['.well-known/assetlinks.json', 'com.wallette.app'],

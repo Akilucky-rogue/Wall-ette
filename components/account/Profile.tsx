@@ -862,6 +862,10 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                  onClick={() => window.open(TERMS_URL, '_blank')}>
               {external}
             </Row>
+            <Row icon="code" iconCls="bg-lavender-light text-lavender" title="Open-source software" sub="What the app is built with, and its licences"
+                 onClick={() => onNavigate(AppScreen.SELF_OPEN_SOURCE)}>
+              {chevron}
+            </Row>
           </Card>
         </div>
       )}

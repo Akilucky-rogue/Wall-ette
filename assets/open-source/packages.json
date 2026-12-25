@@ -1,0 +1,827 @@
+{
+ "app": [
+  {
+   "name": "Capacitor",
+   "holds": [
+    "@capacitor/core"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2017-present Drifty Co.",
+   "url": "https://github.com/ionic-team/capacitor"
+  },
+  {
+   "name": "Capacitor App Update",
+   "holds": [
+    "@capawesome/capacitor-app-update"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2021 Robin Genz",
+   "url": "https://github.com/capawesome-team/capacitor-plugins"
+  },
+  {
+   "name": "Capacitor Biometric Auth",
+   "holds": [
+    "@aparajita/capacitor-biometric-auth"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright 2020-present Aparajita Fishman",
+   "url": "https://github.com/aparajita/capacitor-biometric-auth"
+  },
+  {
+   "name": "Capacitor Filesystem and Synapse",
+   "holds": [
+    "@capacitor/filesystem",
+    "@capacitor/synapse"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Ionic",
+   "url": "https://github.com/ionic-team/capacitor-filesystem"
+  },
+  {
+   "name": "Capacitor Firebase Crashlytics",
+   "holds": [
+    "@capacitor-firebase/crashlytics"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2022 Robin Genz",
+   "url": "https://github.com/capawesome-team/capacitor-firebase"
+  },
+  {
+   "name": "Capacitor Native Purchases",
+   "holds": [
+    "@capgo/native-purchases"
+   ],
+   "licence": "mpl-2.0",
+   "copyright": "Copyright Martin Donadieu (Capgo) and contributors",
+   "url": "https://github.com/Cap-go/capacitor-native-purchases",
+   "note": "Version 8.11.0, which we have not changed. Its source code is at the address above."
+  },
+  {
+   "name": "Capacitor plugins: App, Haptics, Local Notifications and Share",
+   "holds": [
+    "@capacitor/app",
+    "@capacitor/haptics",
+    "@capacitor/local-notifications",
+    "@capacitor/share"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright 2020-present Ionic",
+   "url": "https://github.com/ionic-team/capacitor-plugins"
+  },
+  {
+   "name": "Capacitor Social Login",
+   "holds": [
+    "@capgo/capacitor-social-login"
+   ],
+   "licence": "mpl-2.0",
+   "copyright": "Copyright Martin Donadieu (Capgo) and contributors",
+   "url": "https://github.com/Cap-go/capacitor-social-login",
+   "note": "Version 8.7.13, which we have not changed. Its source code is at the address above."
+  },
+  {
+   "name": "core-js, in PDF.js",
+   "holds": [
+    "core-js"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2014-2025 Denis Pushkarev (zloirock.ru), 2025 CoreJS Company (core-js.io)",
+   "url": "https://github.com/zloirock/core-js"
+  },
+  {
+   "name": "dijkstrajs",
+   "holds": [
+    "dijkstrajs"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (C) 2008 Wyatt Baldwin <self@wyattbaldwin.com>. All rights reserved",
+   "url": "https://github.com/tcort/dijkstrajs"
+  },
+  {
+   "name": "Firebase JavaScript SDK",
+   "holds": [
+    "@firebase/app",
+    "@firebase/auth",
+    "@firebase/component",
+    "@firebase/firestore",
+    "@firebase/functions",
+    "@firebase/logger",
+    "@firebase/util",
+    "@firebase/webchannel-wrapper",
+    "firebase"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2017-2025 Google LLC",
+   "url": "https://github.com/firebase/firebase-js-sdk"
+  },
+  {
+   "name": "IndexedDB Promised (idb)",
+   "holds": [
+    "idb"
+   ],
+   "licence": "isc",
+   "copyright": "Copyright (c) 2016, Jake Archibald <jaffathecake@gmail.com>",
+   "url": "https://github.com/jakearchibald/idb"
+  },
+  {
+   "name": "Inter, the typeface",
+   "holds": [
+    "@fontsource-variable/inter"
+   ],
+   "licence": "ofl-1.1",
+   "copyright": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+   "url": "https://github.com/fontsource/font-files"
+  },
+  {
+   "name": "Manrope, the typeface",
+   "holds": [
+    "@fontsource-variable/manrope"
+   ],
+   "licence": "ofl-1.1",
+   "copyright": "Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)",
+   "url": "https://github.com/fontsource/font-files"
+  },
+  {
+   "name": "Material Symbols",
+   "holds": [
+    "material-symbols"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/google/material-design-icons",
+   "note": "Cut down to the icons the app draws."
+  },
+  {
+   "name": "node-qrcode",
+   "holds": [
+    "qrcode"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2012 Ryan Day",
+   "url": "https://github.com/soldair/node-qrcode"
+  },
+  {
+   "name": "PDF.js",
+   "holds": [
+    "pdfjs-dist"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2024 Mozilla Foundation",
+   "url": "https://github.com/mozilla/pdf.js"
+  },
+  {
+   "name": "React",
+   "holds": [
+    "react",
+    "react-dom",
+    "scheduler"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+   "url": "https://github.com/facebook/react"
+  },
+  {
+   "name": "SheetJS Community Edition",
+   "holds": [
+    "xlsx"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright (C) 2012-present SheetJS LLC",
+   "url": "https://git.sheetjs.com/SheetJS/sheetjs"
+  },
+  {
+   "name": "Tailwind CSS",
+   "holds": [
+    "tailwindcss"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) Tailwind Labs, Inc.",
+   "url": "https://github.com/tailwindlabs/tailwindcss"
+  },
+  {
+   "name": "tslib",
+   "holds": [
+    "tslib"
+   ],
+   "licence": "0bsd",
+   "copyright": "Copyright (c) Microsoft Corporation.",
+   "url": "https://github.com/Microsoft/tslib"
+  }
+ ],
+ "android": [
+  {
+   "name": "Android Browser Helper",
+   "holds": [
+    "com.google.androidbrowserhelper:androidbrowserhelper"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/GoogleChrome/android-browser-helper"
+  },
+  {
+   "name": "AndroidX",
+   "holds": [
+    "androidx.activity:activity",
+    "androidx.activity:activity-ktx",
+    "androidx.annotation:annotation",
+    "androidx.annotation:annotation-experimental",
+    "androidx.annotation:annotation-jvm",
+    "androidx.appcompat:appcompat",
+    "androidx.appcompat:appcompat-resources",
+    "androidx.arch.core:core-common",
+    "androidx.arch.core:core-runtime",
+    "androidx.biometric:biometric",
+    "androidx.browser:browser",
+    "androidx.cardview:cardview",
+    "androidx.collection:collection",
+    "androidx.collection:collection-jvm",
+    "androidx.concurrent:concurrent-futures",
+    "androidx.constraintlayout:constraintlayout",
+    "androidx.constraintlayout:constraintlayout-core",
+    "androidx.coordinatorlayout:coordinatorlayout",
+    "androidx.core:core",
+    "androidx.core:core-ktx",
+    "androidx.core:core-splashscreen",
+    "androidx.core:core-viewtree",
+    "androidx.credentials:credentials",
+    "androidx.credentials:credentials-play-services-auth",
+    "androidx.cursoradapter:cursoradapter",
+    "androidx.customview:customview",
+    "androidx.datastore:datastore",
+    "androidx.datastore:datastore-android",
+    "androidx.datastore:datastore-core",
+    "androidx.datastore:datastore-core-android",
+    "androidx.datastore:datastore-core-jvm",
+    "androidx.datastore:datastore-core-okio",
+    "androidx.datastore:datastore-core-okio-jvm",
+    "androidx.datastore:datastore-preferences",
+    "androidx.datastore:datastore-preferences-android",
+    "androidx.datastore:datastore-preferences-core",
+    "androidx.datastore:datastore-preferences-core-jvm",
+    "androidx.datastore:datastore-preferences-proto",
+    "androidx.drawerlayout:drawerlayout",
+    "androidx.dynamicanimation:dynamicanimation",
+    "androidx.emoji2:emoji2",
+    "androidx.emoji2:emoji2-views-helper",
+    "androidx.fragment:fragment",
+    "androidx.graphics:graphics-shapes",
+    "androidx.graphics:graphics-shapes-android",
+    "androidx.interpolator:interpolator",
+    "androidx.lifecycle:lifecycle-common",
+    "androidx.lifecycle:lifecycle-livedata-core",
+    "androidx.lifecycle:lifecycle-process",
+    "androidx.lifecycle:lifecycle-runtime",
+    "androidx.lifecycle:lifecycle-runtime-ktx",
+    "androidx.lifecycle:lifecycle-viewmodel",
+    "androidx.lifecycle:lifecycle-viewmodel-ktx",
+    "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+    "androidx.loader:loader",
+    "androidx.profileinstaller:profileinstaller",
+    "androidx.recyclerview:recyclerview",
+    "androidx.resourceinspection:resourceinspection-annotation",
+    "androidx.savedstate:savedstate",
+    "androidx.savedstate:savedstate-ktx",
+    "androidx.startup:startup-runtime",
+    "androidx.tracing:tracing",
+    "androidx.transition:transition",
+    "androidx.vectordrawable:vectordrawable",
+    "androidx.vectordrawable:vectordrawable-animated",
+    "androidx.versionedparcelable:versionedparcelable",
+    "androidx.viewpager2:viewpager2",
+    "androidx.viewpager:viewpager",
+    "androidx.webkit:webkit"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright The Android Open Source Project",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "name": "Apache Cordova for Android",
+   "holds": [
+    "org.apache.cordova:framework"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2015-2020 The Apache Software Foundation",
+   "url": "https://github.com/apache/cordova-android",
+   "note": "This product includes software developed at The Apache Software Foundation (https://www.apache.org/)."
+  },
+  {
+   "name": "Capacitor",
+   "holds": [
+    "@capacitor/android"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2017-present Drifty Co.",
+   "url": "https://github.com/ionic-team/capacitor"
+  },
+  {
+   "name": "Firebase Android SDK",
+   "holds": [
+    "com.google.android.datatransport:transport-api",
+    "com.google.android.datatransport:transport-backend-cct",
+    "com.google.android.datatransport:transport-runtime",
+    "com.google.firebase:firebase-annotations",
+    "com.google.firebase:firebase-common",
+    "com.google.firebase:firebase-common-ktx",
+    "com.google.firebase:firebase-components",
+    "com.google.firebase:firebase-config-interop",
+    "com.google.firebase:firebase-crashlytics",
+    "com.google.firebase:firebase-datatransport",
+    "com.google.firebase:firebase-encoders",
+    "com.google.firebase:firebase-encoders-json",
+    "com.google.firebase:firebase-encoders-proto",
+    "com.google.firebase:firebase-installations",
+    "com.google.firebase:firebase-installations-interop",
+    "com.google.firebase:firebase-sessions"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/firebase/firebase-android-sdk"
+  },
+  {
+   "name": "Google Play services, billing and updates, and Sign in with Google",
+   "holds": [
+    "com.android.billingclient:billing",
+    "com.google.android.gms:play-services-auth",
+    "com.google.android.gms:play-services-auth-api-phone",
+    "com.google.android.gms:play-services-auth-base",
+    "com.google.android.gms:play-services-auth-blockstore",
+    "com.google.android.gms:play-services-base",
+    "com.google.android.gms:play-services-basement",
+    "com.google.android.gms:play-services-fido",
+    "com.google.android.gms:play-services-identity-credentials",
+    "com.google.android.gms:play-services-location",
+    "com.google.android.gms:play-services-places-placereport",
+    "com.google.android.gms:play-services-tasks",
+    "com.google.android.libraries.identity.googleid:googleid",
+    "com.google.android.play:app-update",
+    "com.google.android.play:core-common",
+    "com.google.firebase:firebase-measurement-connector"
+   ],
+   "licence": "google",
+   "copyright": "Copyright Google LLC",
+   "url": "https://developers.google.com/android/guides/setup"
+  },
+  {
+   "name": "Guava and Error Prone annotations",
+   "holds": [
+    "com.google.errorprone:error_prone_annotations",
+    "com.google.guava:listenablefuture"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/google/guava"
+  },
+  {
+   "name": "Ionic Filesystem for Android",
+   "holds": [
+    "io.ionic.libs:ionfilesystem-android"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Ionic",
+   "url": "https://github.com/ionic-team/ion-android-filesystem"
+  },
+  {
+   "name": "JSpecify",
+   "holds": [
+    "org.jspecify:jspecify"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright The JSpecify Authors",
+   "url": "https://github.com/jspecify/jspecify"
+  },
+  {
+   "name": "JSR 330",
+   "holds": [
+    "javax.inject:javax.inject"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright (C) 2009 The JSR-330 Expert Group",
+   "url": "https://github.com/javax-inject/javax-inject"
+  },
+  {
+   "name": "Kotlin and its libraries",
+   "holds": [
+    "org.jetbrains.kotlin:kotlin-android-extensions-runtime",
+    "org.jetbrains.kotlin:kotlin-parcelize-runtime",
+    "org.jetbrains.kotlin:kotlin-stdlib",
+    "org.jetbrains.kotlin:kotlin-stdlib-common",
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+    "org.jetbrains.kotlinx:atomicfu",
+    "org.jetbrains.kotlinx:atomicfu-jvm",
+    "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+    "org.jetbrains.kotlinx:kotlinx-coroutines-play-services",
+    "org.jetbrains.kotlinx:kotlinx-serialization-core",
+    "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+    "org.jetbrains.kotlinx:kotlinx-serialization-json",
+    "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
+    "org.jetbrains.kotlinx:kotlinx-serialization-protobuf",
+    "org.jetbrains.kotlinx:kotlinx-serialization-protobuf-jvm",
+    "org.jetbrains:annotations"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright JetBrains s.r.o. and Kotlin Programming Language contributors",
+   "url": "https://github.com/JetBrains/kotlin"
+  },
+  {
+   "name": "Material Components for Android",
+   "holds": [
+    "com.google.android.material:material"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/material-components/material-components-android"
+  },
+  {
+   "name": "Okio",
+   "holds": [
+    "com.squareup.okio:okio",
+    "com.squareup.okio:okio-jvm"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2013 Square, Inc.",
+   "url": "https://github.com/square/okio"
+  },
+  {
+   "name": "Protocol Buffers, in AndroidX DataStore",
+   "holds": [
+    "androidx.datastore:datastore-preferences-external-protobuf"
+   ],
+   "licence": "bsd-3-clause",
+   "copyright": "Copyright 2008 Google Inc. All rights reserved.",
+   "url": "https://github.com/protocolbuffers/protobuf"
+  }
+ ],
+ "iphone": [
+  {
+   "name": "Apache Cordova for iOS",
+   "holds": [
+    "apache/cordova-ios"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2012 The Apache Software Foundation",
+   "url": "https://github.com/apache/cordova-ios",
+   "note": "This product includes software developed at The Apache Software Foundation (https://www.apache.org/)."
+  },
+  {
+   "name": "AppAuth for iOS",
+   "holds": [
+    "openid/AppAuth-iOS"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2015 Google Inc. All Rights Reserved.",
+   "url": "https://github.com/openid/AppAuth-iOS"
+  },
+  {
+   "name": "Base64 in Apache Cordova",
+   "holds": [
+    "cordova-ios/base64"
+   ],
+   "licence": "zlib",
+   "copyright": "Copyright 2009 Matt Gallagher. All rights reserved.",
+   "url": "https://github.com/apache/cordova-ios"
+  },
+  {
+   "name": "Capacitor",
+   "holds": [
+    "ionic-team/capacitor-swift-pm"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2017-present Drifty Co.",
+   "url": "https://github.com/ionic-team/capacitor"
+  },
+  {
+   "name": "Firebase Apple SDK",
+   "holds": [
+    "firebase/firebase-ios-sdk"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/firebase/firebase-ios-sdk"
+  },
+  {
+   "name": "Google’s libraries for Apple devices",
+   "holds": [
+    "google/GTMAppAuth",
+    "google/GoogleDataTransport",
+    "google/GoogleSignIn-iOS",
+    "google/GoogleUtilities",
+    "google/app-check",
+    "google/gtm-session-fetcher",
+    "google/interop-ios-for-google-sdks",
+    "google/promises"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright Google LLC",
+   "url": "https://github.com/google/GoogleSignIn-iOS",
+   "note": "Google Sign-In, GoogleDataTransport, GoogleUtilities, Promises, GTMSessionFetcher, GTMAppAuth, App Check and Interop."
+  },
+  {
+   "name": "Ionic Filesystem",
+   "holds": [
+    "ionic-team/ion-ios-filesystem"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Ionic",
+   "url": "https://github.com/ionic-team/ion-ios-filesystem"
+  },
+  {
+   "name": "libunwind, in the Firebase Apple SDK",
+   "holds": [
+    "firebase-ios-sdk/libunwind"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2003-2005 Hewlett-Packard Development Company, L.P. Contributed by David Mosberger-Tang <davidm@hpl.hp.com>",
+   "url": "https://github.com/firebase/firebase-ios-sdk"
+  },
+  {
+   "name": "nanopb",
+   "holds": [
+    "firebase/nanopb"
+   ],
+   "licence": "zlib",
+   "copyright": "Copyright (c) 2011 Petteri Aimonen <jpa at nanopb.mail.kapsi.fi>",
+   "url": "https://github.com/nanopb/nanopb"
+  },
+  {
+   "name": "Part of GoogleUtilities",
+   "holds": [
+    "GoogleUtilities/fuller"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2017 Landon J. Fuller <landon@landonf.org>. All rights reserved.",
+   "url": "https://github.com/google/GoogleUtilities"
+  }
+ ],
+ "site": [
+  {
+   "name": "class-variance-authority",
+   "holds": [
+    "class-variance-authority"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2022 Joe Bell",
+   "url": "https://github.com/joe-bell/cva"
+  },
+  {
+   "name": "clsx",
+   "holds": [
+    "clsx"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)",
+   "url": "https://github.com/lukeed/clsx"
+  },
+  {
+   "name": "Feather, in Lucide icons",
+   "holds": [
+    "feather"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2013-2026 Cole Bemis",
+   "url": "https://github.com/feathericons/feather"
+  },
+  {
+   "name": "Firebase JavaScript SDK",
+   "holds": [
+    "@firebase/app",
+    "@firebase/auth",
+    "@firebase/component",
+    "@firebase/firestore",
+    "@firebase/logger",
+    "@firebase/util",
+    "@firebase/webchannel-wrapper",
+    "firebase"
+   ],
+   "licence": "apache-2.0",
+   "copyright": "Copyright 2017-2025 Google LLC",
+   "url": "https://github.com/firebase/firebase-js-sdk"
+  },
+  {
+   "name": "Floating UI",
+   "holds": [
+    "@floating-ui/core",
+    "@floating-ui/dom",
+    "@floating-ui/react-dom",
+    "@floating-ui/utils"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2021-present Floating UI contributors",
+   "url": "https://github.com/floating-ui/floating-ui"
+  },
+  {
+   "name": "get-nonce",
+   "holds": [
+    "get-nonce"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2020 Anton Korzunov",
+   "url": "https://github.com/theKashey/get-nonce"
+  },
+  {
+   "name": "IndexedDB Promised (idb)",
+   "holds": [
+    "idb"
+   ],
+   "licence": "isc",
+   "copyright": "Copyright (c) 2016, Jake Archibald <jaffathecake@gmail.com>",
+   "url": "https://github.com/jakearchibald/idb"
+  },
+  {
+   "name": "Inter, the typeface",
+   "holds": [
+    "@fontsource-variable/inter"
+   ],
+   "licence": "ofl-1.1",
+   "copyright": "Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+   "url": "https://github.com/fontsource/font-files"
+  },
+  {
+   "name": "Lucide icons",
+   "holds": [
+    "lucide-react"
+   ],
+   "licence": "isc",
+   "copyright": "Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.",
+   "url": "https://github.com/lucide-icons/lucide"
+  },
+  {
+   "name": "Manrope, the typeface",
+   "holds": [
+    "@fontsource-variable/manrope"
+   ],
+   "licence": "ofl-1.1",
+   "copyright": "Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)",
+   "url": "https://github.com/fontsource/font-files"
+  },
+  {
+   "name": "Radix UI",
+   "holds": [
+    "@radix-ui/number",
+    "@radix-ui/primitive",
+    "@radix-ui/react-accordion",
+    "@radix-ui/react-collapsible",
+    "@radix-ui/react-collection",
+    "@radix-ui/react-compose-refs",
+    "@radix-ui/react-context",
+    "@radix-ui/react-dialog",
+    "@radix-ui/react-direction",
+    "@radix-ui/react-dismissable-layer",
+    "@radix-ui/react-focus-guards",
+    "@radix-ui/react-focus-scope",
+    "@radix-ui/react-id",
+    "@radix-ui/react-popper",
+    "@radix-ui/react-portal",
+    "@radix-ui/react-presence",
+    "@radix-ui/react-primitive",
+    "@radix-ui/react-select",
+    "@radix-ui/react-slot",
+    "@radix-ui/react-use-callback-ref",
+    "@radix-ui/react-use-controllable-state",
+    "@radix-ui/react-use-effect-event",
+    "@radix-ui/react-use-layout-effect",
+    "@radix-ui/react-use-size",
+    "@radix-ui/react-visually-hidden"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2022 WorkOS",
+   "url": "https://github.com/radix-ui/primitives"
+  },
+  {
+   "name": "React",
+   "holds": [
+    "react",
+    "react-dom",
+    "scheduler",
+    "use-sync-external-store"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+   "url": "https://github.com/react/react"
+  },
+  {
+   "name": "react-remove-scroll and its parts",
+   "holds": [
+    "aria-hidden",
+    "react-remove-scroll",
+    "react-style-singleton",
+    "use-callback-ref",
+    "use-sidecar"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2017 Anton Korzunov",
+   "url": "https://github.com/theKashey/react-remove-scroll"
+  },
+  {
+   "name": "react-remove-scroll-bar",
+   "holds": [
+    "react-remove-scroll-bar"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Anton Korzunov <thekashey@gmail.com>",
+   "url": "https://github.com/theKashey/react-remove-scroll-bar"
+  },
+  {
+   "name": "seroval",
+   "holds": [
+    "seroval",
+    "seroval-plugins"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Alexis Munsayac <alexis.munsayac@gmail.com>",
+   "url": "https://github.com/lxsmnsyc/seroval"
+  },
+  {
+   "name": "shadcn/ui",
+   "holds": [
+    "shadcn/ui"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2023 shadcn",
+   "url": "https://github.com/shadcn-ui/ui",
+   "note": "Changed for this website."
+  },
+  {
+   "name": "Sonner",
+   "holds": [
+    "sonner"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2023 Emil Kowalski",
+   "url": "https://github.com/emilkowalski/sonner"
+  },
+  {
+   "name": "Tailwind CSS",
+   "holds": [
+    "tailwindcss"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) Tailwind Labs, Inc.",
+   "url": "https://github.com/tailwindlabs/tailwindcss"
+  },
+  {
+   "name": "tailwind-merge",
+   "holds": [
+    "tailwind-merge"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2021 Dany Castillo",
+   "url": "https://github.com/dcastil/tailwind-merge"
+  },
+  {
+   "name": "TanStack Router, Start and Query",
+   "holds": [
+    "@tanstack/history",
+    "@tanstack/query-core",
+    "@tanstack/react-query",
+    "@tanstack/react-router",
+    "@tanstack/react-start",
+    "@tanstack/react-start-client",
+    "@tanstack/router-core",
+    "@tanstack/start-client-core"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2021-present Tanner Linsley",
+   "url": "https://github.com/TanStack/router"
+  },
+  {
+   "name": "TanStack Store",
+   "holds": [
+    "@tanstack/react-store",
+    "@tanstack/store"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2021 Tanner Linsley",
+   "url": "https://github.com/TanStack/store"
+  },
+  {
+   "name": "tslib",
+   "holds": [
+    "tslib"
+   ],
+   "licence": "0bsd",
+   "copyright": "Copyright (c) Microsoft Corporation.",
+   "url": "https://github.com/Microsoft/tslib"
+  },
+  {
+   "name": "tw-animate-css",
+   "holds": [
+    "tw-animate-css"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Wombosvideo",
+   "url": "https://github.com/Wombosvideo/tw-animate-css"
+  },
+  {
+   "name": "Zod",
+   "holds": [
+    "zod"
+   ],
+   "licence": "mit",
+   "copyright": "Copyright (c) 2025 Colin McDonnell",
+   "url": "https://github.com/colinhacks/zod"
+  }
+ ]
+}

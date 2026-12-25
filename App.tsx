@@ -69,6 +69,7 @@ const NetWorth = lazyScreen(() => import('./components/vault/NetWorth'));
 const BankAccounts = lazyScreen(() => import('./components/home/BankAccounts'));
 const PaymentsFromApps = lazyScreen(() => import('./components/data/PaymentsFromApps'));
 const YourPlan = lazyScreen(() => import('./components/account/YourPlan'));
+const OpenSource = lazyScreen(() => import('./components/account/OpenSource'));
 const ImportStatement = lazyScreen(() => import('./components/data/ImportStatement'));
 const ExportReports = lazyScreen(() => import('./components/data/ExportReports'));
 const Rewind = lazyScreen(() => import('./components/home/Rewind'));
@@ -109,6 +110,7 @@ const BACK_TARGET: Partial<Record<AppScreen, AppScreen>> = {
   [AppScreen.SELF_ALERTS]: AppScreen.SELF,
   [AppScreen.SELF_APPEARANCE]: AppScreen.SELF,
   [AppScreen.SELF_ABOUT]: AppScreen.SELF,
+  [AppScreen.SELF_OPEN_SOURCE]: AppScreen.SELF_ABOUT,
   // Cash flow, Budget, Net worth and Review are Vault's other views; Back
   // returns to whichever screen opened them (AppContent's backOf), Vault by
   // default. Ask Wall-ette returns to the screen it was opened from too.
@@ -634,6 +636,8 @@ function AppContent() {
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="appearance" />;
       case AppScreen.SELF_ABOUT:
         return <Profile onNavigate={handleNavigate} onLogout={handleLogout} page="about" />;
+      case AppScreen.SELF_OPEN_SOURCE:
+        return <OpenSource onNavigate={handleNavigate} />;
       case AppScreen.SELF_PLAN:
         return <YourPlan onNavigate={handleNavigate} />;
       case AppScreen.SELF_RESOURCES:

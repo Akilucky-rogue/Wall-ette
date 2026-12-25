@@ -43,6 +43,7 @@ Wall·ette reads supported statement files on the user's device. Original statem
 - [Refunds and cancellation](https://wall-ette.com/refund-policy)
 - [Grievance](https://wall-ette.com/grievance)
 - [Cookies](https://wall-ette.com/cookies)
+- [Open-source software](https://wall-ette.com/open-source): What the website and the apps are built with, and the licences.
 
 Akshat Vora, Mumbai, Maharashtra, India. Backed by SERNET.
 Support: akshatbvora@gmail.com

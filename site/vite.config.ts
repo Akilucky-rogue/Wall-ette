@@ -32,8 +32,9 @@ export default defineConfig({
         autoStaticPathsDiscovery: false,
         // The web app at /app is a separate build; links to it aren't pages
         // here. A link with a query (a blog filter) is the same file as the
-        // page without one, so it would overwrite it with a filtered view.
-        filter: (page) => !/^\/app(\/|$)/.test(page.path) && !page.path.includes("?"),
+        // page without one, so it would overwrite it with a filtered view. A
+        // text file (/open-source links to one) is added by build-hosting.
+        filter: (page) => !/^\/app(\/|$)/.test(page.path) && !page.path.includes("?") && !page.path.endsWith(".txt"),
       },
     }),
     viteReact(),

@@ -292,6 +292,7 @@ const documents = {
         title: "Intellectual property and your data",
         paragraphs: [
           "The Wall·ette name, mascot, design, content and code belong to Akshat Vora. You get a personal, non-exclusive, non-transferable licence to use the app for its intended purpose.",
+          "Wall·ette is also built with open-source software. That software belongs to the people who made it, and its own licences apply to it. They are listed with their notices in the app, under Account → About, and at wall-ette.com/open-source.",
           "Your financial data remains yours. You let us process it only to provide, protect and support the service and to meet legal obligations, as the privacy policy describes. You can export it at any time and delete it from the app.",
         ],
       },

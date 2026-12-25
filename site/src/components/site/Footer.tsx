@@ -35,6 +35,7 @@ const GROUPS: { title: string; links: L[] }[] = [
       { label: "Refund & cancellation", to: "/refund-policy" },
       { label: "Disclaimer", to: "/disclaimer" },
       { label: "Cookie policy", to: "/cookies" },
+      { label: "Open-source software", to: "/open-source" },
     ],
   },
 ];

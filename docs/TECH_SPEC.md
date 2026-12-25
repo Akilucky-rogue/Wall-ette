@@ -27,6 +27,11 @@ calls — every insight is computed on the device. The phone apps send crash rep
 | Android toolchain | AGP 8.13 · Gradle 8.14.3 · JDK 21 (Temurin) | SDK 24 → 35 |
 | Fonts | Inter (text and figures) · Manrope (headings) · Material Symbols Outlined | All from our own files (1.15.2; Google Fonts before): Inter and Manrope from `@fontsource-variable`, in the app and the website; Material Symbols cut down to the icons the code names, `assets/fonts/icons.woff2` (36 KB), made by `scripts/icon-font.py`. A new icon needs that script run again: `scripts/check-fonts.mjs` says which is missing. A saved statement carries its fonts inside (`services/statementFonts.ts`) |
 
+Other people's software keeps its own licences: the notices are `assets/open-source/`, shown under
+Account → About → Open-source software and at wall-ette.com/open-source (from 1.15.2).
+`scripts/open-source.py` makes them from what's really shipped, the phones' native libraries
+included, and `scripts/check-open-source.mjs` fails when a new package isn't on the list.
+
 Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for node/react/qrcode.
 
 ---

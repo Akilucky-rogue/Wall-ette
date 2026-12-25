@@ -212,6 +212,7 @@ export enum AppScreen {
   SELF_ALERTS = 'SELF_ALERTS', // Alerts: phone notifications and app updates (limits are Vault › Budget's from 1.15.0)
   SELF_APPEARANCE = 'SELF_APPEARANCE',
   SELF_ABOUT = 'SELF_ABOUT',
+  SELF_OPEN_SOURCE = 'SELF_OPEN_SOURCE', // About → Open-source software: the notices and licences (1.15.2)
   SELF_PLAN = 'SELF_PLAN', // Self → Your plan (once paid plans are on)
   CALCULATORS = 'CALCULATORS', // Home → Calculate: money calculators (after 1.9.0)
   SELF_RESOURCES = 'SELF_RESOURCES', // Account → Resources: the website's guides (1.13.0)

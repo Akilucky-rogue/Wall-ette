@@ -30,8 +30,8 @@
  *     against the plan (over first, fixed items Paid or Due, the pace
  *     during a month, what isn't budgeted, all of it Cash Flow's spending);
  *     when each group neared and passed its limit; suggestions from the
- *     median of past months; Left at month end; a month closed when the
- *     statements reach its end, reopened, revised
+ *     median of past months; a month closed when the statements reach its
+ *     end, reopened, revised (what's left is check-left-to-spend's)
  *   - values set for what's owned and owed: the first is an opening balance,
  *     later ones a change in value or a lender's correction; net worth shows
  *     them with their basis, the bridge counts them, cash flow leaves them out
@@ -70,6 +70,7 @@ writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'budget.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'reports.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'statements.ts'))};`,
+  `export { leftInMonth } from ${JSON.stringify(join(root, 'services', 'ledger', 'left.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'terms.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'places.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'tds.ts'))};`,
@@ -254,6 +255,14 @@ const one = (t, input = {}) => {
   eq('splitz: friends owe the rest, less what they paid back, less your share of theirs', sb.get('asset:receivable:sharedExpense') / 100, 2000 - 2000 - 400);
   eq('splitz: settling up is money moved', [sc.flowOf(settleIn).flow, sc.flowOf(settleIn).moved], ['moved', 'hub']);
   eq('splitz: the part lent is money moved', sc.flowOf({ ...split, id: 'split~lent', hubPart: 'lent' }).moved, 'hub');
+  // Your shares turned off (Splitz's own setting): what you pay a friend back is your spending, booked as any payment is.
+  const payBack = out(800, 'Transfer Out', 'UPI/RAVI', { id: 'back', hub: { group: 'g', item: 'b', kind: 'settle' } });
+  const paidFor = out(800, 'Transfer Out', 'UPI/RAVI', { id: 'back', field: 'OUT-002', hub: { group: 'g', item: 'b', kind: 'settle' } });
+  const off = t => { const w = L.bookWallet({ entries: [t], anchors, splitz: { shares: new Map(), owed: [], off: true } }); return [w.entries.get('back').field, L.countWallet(w, [t]).flowOf(t).flow]; };
+  eq('splitz: with your shares off, paying a friend back is a payment to sort', off(payBack), ['OUT-090', 'moved']);
+  eq('splitz: …and spending once it\'s sorted', off(paidFor), ['OUT-002', 'spend']);
+  const offIn = L.bookWallet({ entries: [settleIn], anchors, splitz: { shares: new Map(), owed: [], off: true } });
+  eq('splitz: …while money paid back to you still isn\'t income', offIn.entries.get('settle').field, 'IN-042');
   const neg = L.bookWallet({ entries: [], anchors: { [HDFC]: { bank: 'HDFC Bank', last4: '1234', opening: -700, asOf: '2026-10-01' } } });
   eq('an overdrawn opening', L.balances(neg.postings).get('liquid:hdfc-bank-1234') / 100, -700);
   const unk = L.countWallet(wb, [a], [], t => ({ flow: 'moved', moved: 'mine', rule: null }));
@@ -704,7 +713,6 @@ const one = (t, input = {}) => {
   eq('budget: during the month, against where spending should be by today', mid.rows.map(x => [x.label, x.expected, x.state]),
     [['Food & Everyday Living', 4800, 'over'], ['Transport & Travel', 2000, 'watch'], ['Shopping & Lifestyle', 1200, 'on-track']]);
   eq('budget: fixed items paid or due', mid.fixed.map(x => [x.label, x.state]), [['Housing & Utilities', 'paid'], ['Family Support', 'due']]);
-  eq('budget: bills due and Left at month end', [L.billsDue(mid), L.leftAtMonthEnd(85000, 34800, L.billsDue(mid), 20000)], [15000, 15200]);
   eq('budget: days gone', [L.daysGone('2026-11', '2026-11-12'), L.daysGone('2026-11', '2026-10-31'), L.daysGone('2026-02', '2026-03-01')], [{ gone: 12, days: 30 }, { gone: 0, days: 30 }, { gone: 28, days: 28 }]);
   eq('budget: before the month starts, nothing is late', L.budgetReport(plan, L.budgetActuals(wb, '2026-12-01', '2026-12-31'), '2026-12', '2026-11-30', wb.chart).rows.map(x => x.state), ['on-track', 'on-track', 'on-track']);
 
@@ -813,9 +821,14 @@ const one = (t, input = {}) => {
 
   const plan = { lines: { 'group:Food & Everyday Living': { limit: 5000 }, 'group:Housing & Utilities': { limit: 22000, fixed: true } }, fields: {} };
   const report = L.budgetReport(plan, L.budgetActuals(wb, '2026-11-01', '2026-11-30'), '2026-11', '2026-12-04', wb.chart);
-  const bHtml = L.budgetReportHtml({ report, spending: cf.spending.total, moneyIn: cf.moneyIn.total, billsDue: 0, savingsGoal: 20000, alerts: L.budgetAlerts(wb, plan, '2026-11'), unsorted: { count: 1, amount: 1200 }, monthName: 'November', over: true }, { ...meta, period: 'November 2026' }, f);
+  const sum = L.leftInMonth(wb, '2026-11', 20000);
+  const paper = { report, spending: cf.spending.total, left: { title: 'Left at month end', sum }, alerts: L.budgetAlerts(wb, plan, '2026-11'), unsorted: { count: 1, amount: 1200 }, monthName: 'November', over: true };
+  const bHtml = L.budgetReportHtml(paper, { ...meta, period: 'November 2026' }, f);
   ok('statements: budget rows with their results, checked against Cash Flow', ['Budget Report', 'Food and Everyday Living', 'Over by 1,000', 'Housing and Utilities (fixed)', 'Paid', 'Check: Yes', 'One of two groups stayed within their limit'].every(x => bHtml.includes(x)));
-  ok('statements: left at month end and the unsorted note', bHtml.includes(`Left at month end: ${f.money(cf.moneyIn.total - cf.spending.total - 20000)}`) && bHtml.includes('in no budget until sorted'));
+  // Pay less rent and food, the fund, the payment nobody has sorted, and what the goal needs beyond the fund.
+  ok('statements: left at month end, what it\'s made of, and the unsorted note', bHtml.includes(`Left at month end: ${f.money(85000 - 28000 - 5000 - 1200 - 15000)}`)
+    && bHtml.includes(`Money in ${f.money(85000)} − spent ${f.money(28000)} − invested and still to sort ${f.money(6200)} − savings goal ${f.money(15000)}.`) && bHtml.includes('in no budget until sorted'));
+  ok('statements: a budget with nothing to say about what\'s left (a family\'s) leaves it out', !/Left at month end|bank balance/.test(L.budgetReportHtml({ ...paper, left: null }, meta, f).replace(/Not a bank statement/, '')));
 
   const nw = L.netWorth(wb, '2026-11-30');
   const bridge = L.worthBridge(wb, '2026-11-01', '2026-11-30');

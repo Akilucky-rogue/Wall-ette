@@ -11,6 +11,7 @@ import { parseDay } from '../utils/dates';
 import { BANK_CODES, GATEWAYS, payeeName } from './spend';
 import { payeeFields } from './narration';
 import { brandIn } from './brands';
+import { FIELD_BY_CODE, fieldLabel } from './ledger/fields';
 import { tidyName } from '../utils/names';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -153,6 +154,8 @@ export interface RecurringCharge {
   occurrences: number;
   lastDate: Date;
   nextExpected: Date;
+  /** The newest charge's id. */
+  lastId: string;
 }
 
 interface CadenceRule { name: RecurringCharge['cadence']; min: number; max: number; perMonth: number }
@@ -163,15 +166,18 @@ const CADENCES: CadenceRule[] = [
   { name: 'YEARLY', min: 330, max: 400, perMonth: 1 / 12 },
 ];
 
+/** Cash taken out before Cash is counted, and what a count found gone: spending with no payee. */
+const CASH_TAKEN = new Set(['Cash Withdrawal', ...['X-CASH', 'X-WALT'].map(code => fieldLabel(FIELD_BY_CODE.get(code)!))]);
+
 /**
  * Detect recurring charges: same merchant, similar amount (±30% of median),
  * consistent gap matching a known cadence, and still "alive"
  * (last charge within 2 cadence periods of `now`). Pass only counted
  * transactions, so monthly transfers to family or a broker aren't listed as
- * charges (audit M8).
+ * charges (audit M8). Cash taken out isn't one either, however regular.
  */
 export const detectRecurringCharges = (
-  transactions: Transaction[],
+  transactions: readonly Transaction[],
   now: Date = new Date(),
   /** How many to return, largest monthly cost first (8 for lists; Infinity for totals). */
   limit = 8,
@@ -179,7 +185,7 @@ export const detectRecurringCharges = (
   const groups = new Map<string, { tx: Transaction; ts: number }[]>();
 
   for (const t of transactions) {
-    if (t.type !== TransactionType.EXPENSE) continue;
+    if (t.type !== TransactionType.EXPENSE || CASH_TAKEN.has(t.category)) continue;
     const key = normalizeMerchant(t.merchant || '') || `cat:${t.category.toLowerCase()}`;
     if (key.length < 3) continue; // too generic to group on
     let bucket = groups.get(key);
@@ -228,6 +234,7 @@ export const detectRecurringCharges = (
       occurrences: matched.length,
       lastDate: new Date(last.ts),
       nextExpected: new Date(last.ts + periodDays * DAY_MS),
+      lastId: last.tx.id,
     });
   }
 

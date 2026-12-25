@@ -59,6 +59,7 @@ await build({
       `export { toStoredRule, fromStoredRule } from ${JSON.stringify(join(root, 'types.ts'))};`,
       `export { categorizeNarration } from ${JSON.stringify(join(root, 'services', 'categorize.ts'))};`,
       `export { bankWords } from ${JSON.stringify(join(root, 'services', 'narration.ts'))};`,
+      `export { FIELD_BY_CODE, fieldLabel } from ${JSON.stringify(join(root, 'services', 'ledger', 'fields.ts'))};`,
     ].join('\n'),
     resolveDir: root,
     loader: 'ts',
@@ -71,7 +72,7 @@ await build({
 });
 const { analyzeIncome, byLabel, detectRecurringCharges, flowClassifier, flowColumn, matchText, payeeName, paymentRail, prettyMerchant, suggestPayees, tidyName,
   shownCategory, withShownCategories, categoryToStore, suggestChoice, reviewPayees, toReviewTotal, REVIEW_CHOICES, reversalPairs, categorizeNarration, bankWords,
-  reversalPartners, pairReference, toStoredRule, fromStoredRule, MOVED_LABELS } =
+  reversalPartners, pairReference, toStoredRule, fromStoredRule, MOVED_LABELS, FIELD_BY_CODE, fieldLabel } =
   await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
@@ -195,6 +196,14 @@ const recurringNames = (list, r) => {
 eq('recurring before sorting', recurringNames(monthly, []).length, 2);
 eq('recurring after sorting family', recurringNames(monthly, [{ id: 'f', match: 'ravi', kind: 'family' }]),
   ['UPI/DR/5555555555/NETFLIX/HDFC/netflix/UPI']);
+
+// Cash taken out every month is spending, but no bill (26 Dec 2026): it was in Recurring, the bell and Left to
+// spend's bills to come, under the ledger's name for it, or the one from before 1.15.
+const cashOut = category => ['01', '02', '03', '04'].map(m => out(`2026-${m}-24`, 3000, category, 'ATW/NFS/MG ROAD'));
+eq('recurring: cash taken out is not a charge', [
+  recurringNames(cashOut(fieldLabel(FIELD_BY_CODE.get('X-CASH'))), []), recurringNames(cashOut(fieldLabel(FIELD_BY_CODE.get('X-WALT'))), []), recurringNames(cashOut('Cash Withdrawal'), []),
+], [[], [], []]);
+eq('recurring: a card\'s bill with no statement from it is', recurringNames(cashOut(fieldLabel(FIELD_BY_CODE.get('X-CARD'))), []).length, 1);
 
 // ── Pay is confirmed, not guessed (M8) ─────────────────────────────────────
 const credits = [];

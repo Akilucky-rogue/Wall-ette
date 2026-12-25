@@ -109,7 +109,8 @@ Money in and out is said the way a cash-flow statement says it:
   bank is left out, and the card says how much under its pockets.
 - **Income** and **Spending** are only what they say: Pulse, Flow's story,
   budgets, Left to spend, Rewind and the report. Never "came in" or "went
-  out" for these.
+  out" for these. Cash flow's own first line, **Money in**, is income before tax
+  is deducted: Left to spend and Budget, which start from it, say it too.
 - **Money moved** is neither: between your accounts, to family, to
   investments, or borrowing and repaying (Loan or card). Each kind keeps its
   name (`MOVED_LABELS`).

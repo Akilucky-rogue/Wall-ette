@@ -1380,8 +1380,8 @@ export const WalletProvider: React.FC<{ children: ReactNode; profileId?: string 
       cardBills,
   }), [payeeRules, accounts, openingBalance, openingBalanceAsOf, business, ownFields, ledgerSettings, bookedOn, cardBills]);
   const book = useMemo(() => bookWallet({
-      ...ledgerInput, entries: linked.entries, ownPairs, reversedPairs, splitz: { shares: linked.shares, owed: owedShares },
-  }), [ledgerInput, linked, ownPairs, reversedPairs, owedShares]);
+      ...ledgerInput, entries: linked.entries, ownPairs, reversedPairs, splitz: { shares: linked.shares, owed: owedShares, off: !hubSharesOn },
+  }), [ledgerInput, linked, ownPairs, reversedPairs, owedShares, hubSharesOn]);
   // Cash's side of what the ledger books as Bank to Cash or Cash to Bank, and what each count of Cash
   // found: so balances added up from entries agree with the ledger's (services/accounts.ts cashMoves, countSides).
   const cashSide = useMemo(() => {

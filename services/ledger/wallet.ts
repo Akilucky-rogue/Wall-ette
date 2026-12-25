@@ -73,6 +73,8 @@ export interface SplitzInput {
   shares?: ReadonlyMap<string, number>;
   /** Your shares of what friends paid (services/hubLedger.ts hubShares), when they count. */
   owed?: readonly Transaction[];
+  /** They don't count (Splitz's "Your shares in Pulse", off): what you pay friends back is your spending instead. */
+  off?: boolean;
 }
 
 /** Cash (or a wallet) counted on a day: what's gone since is spending, not itemised. */
@@ -401,7 +403,7 @@ export function bookWallet(input: WalletInput): WalletBook {
       split = { own: P(share) };
       category = chart.get(sharedField);
       why = 'split';
-    } else if (t.hub?.kind === 'settle') {
+    } else if (t.hub?.kind === 'settle' && !(out && input.splitz?.off)) {
       // Paid back between friends: what they owed you comes in; what you owed goes out.
       decided = { field: out ? 'OUT-068' : 'IN-042', sure: true };
       why = 'split';

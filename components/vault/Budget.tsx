@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AppScreen } from '../../types';
 import { useWallet } from '../../context/WalletContext';
-import {
-  applySuggestion, billsDue, leftAtMonthEnd, type BudgetAlert, type BudgetRow, type BudgetSuggestion,
-} from '../../services/ledger/budget';
+import { applySuggestion, type BudgetAlert, type BudgetRow, type BudgetSuggestion } from '../../services/ledger/budget';
+import { leftInMonth, leftInWords } from '../../services/ledger/left';
+import { leftFigure, periodLabel, shortDay, useLeftToSpend } from '../home/LeftToSpendCard';
 import { Card } from '../ui/Paper';
 import { Denim, DenimFigure, DenimLabel } from '../ui/Denim';
 import { Empty } from './CashFlow';
@@ -25,15 +25,15 @@ import { opens } from '../../services/planRules';
  * Vault › Budget (the owner's 1.15.0 design; Goals until then): the month's
  * spending against limits by group (Family Support on its own line), with
  * optional limits for one category; fixed items show Paid or Due. Over
- * first. What's left at the month's end after bills and the savings goal;
- * the month's alerts; suggestions for next month. The savings goal, the
- * daily limit and how Left to spend counts are set here too.
+ * first. What's left: this month, Home's Left to spend, the same figure (from
+ * 26 Dec 2026); a month that's over, what was left of it. The month's alerts;
+ * suggestions for next month. The savings goal, the daily limit and how Left
+ * to spend counts are set here too.
  */
 const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
-  const { transactions, formatWhole, budgetPlan, saveBudgetPlan, savingsGoal: ownGoal } = useWallet();
+  const { transactions, book, formatWhole, budgetPlan, saveBudgetPlan, savingsGoal } = useWallet();
   // Vault › Family or Shared: their budget against their spending, read only (vaultScope.ts).
   const other = useScopeStatements();
-  const savingsGoal = other ? 0 : ownGoal;
   // Free and Essential keep a budget; next month's suggestions are the budget
   // plan's (Essential) and the printable Budget statement is Plus's.
   const { access } = usePlan();
@@ -46,13 +46,16 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
   const money = formatWhole;
   const r = b.report;
   const planned = r.count > 0;
-  const bills = b.over ? 0 : billsDue(r);
-  const left = leftAtMonthEnd(b.cf.moneyIn.total, b.cf.spending.total, bills, savingsGoal);
+  const now = useLeftToSpend();
+  const left = useMemo(() => (b.running ? now : leftInMonth(book, month, savingsGoal)), [b.running, now, book, month, savingsGoal]);
+  // What it covers: this month, or since the last pay when that's how it counts (GoalsAndLimits).
+  const leftTitle = b.running && now ? `Left to spend ${periodLabel(now)}` : 'Left at month end';
+  const since = b.running && now && now.basis !== 'month' ? shortDay(now.from) : undefined;
   const apply = (s: BudgetSuggestion) => saveBudgetPlan(applySuggestion(budgetPlan, s));
   const setup = useStatementSetup();
   // The Budget Report (the owner's print design).
   const print = () => printStatement(budgetReportHtml({
-    report: r, spending: b.cf.spending.total, moneyIn: b.cf.moneyIn.total, billsDue: bills, savingsGoal,
+    report: r, spending: b.cf.spending.total, left: left && !other ? { title: leftTitle, sum: left, since } : null,
     alerts: b.alerts, unsorted: { count: b.waits.unsorted.count, amount: b.waits.unsorted.amount }, monthName: monthShort(month), over: b.over,
   }, {
     who: setup.who, view: setup.view, period: monthName(month), through: `Data through ${dayName(b.asOf)}`,
@@ -73,7 +76,7 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
       <VaultFrame view="budget" onNavigate={onNavigate} scope>
         <ViewTitle title="Budget"><ViewButton icon="tune" onClick={() => setEditing(true)}>Set limits</ViewButton></ViewTitle>
         <Empty onNavigate={onNavigate} what="Budget holds each month's spending against the limits you set, group by group." />
-        <GoalsAndLimits month={month} saved={0} />
+        <GoalsAndLimits month={month} saved={0} left={null} />
         {editing && <EditLimits month={month} onClose={() => setEditing(false)} />}
       </VaultFrame>
     );
@@ -154,18 +157,24 @@ const Budget: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavig
 
         <div className="space-y-4 min-w-0">
           {!other && <Card className="!bg-sage-light/60">
-            <p className="text-[12px] font-semibold text-premium-charcoal">Left at month end</p>
-            <p className={`mt-1 font-display font-bold text-[28px] leading-tight tabular-nums ${left < 0 ? 'text-rose' : 'text-premium-charcoal'}`}>{money(left)}</p>
-            <p className="mt-1.5 text-[12px] text-muted-taupe leading-snug">
-              Money in {money(b.cf.moneyIn.total)} − spending {money(b.cf.spending.total)} − bills due {money(bills)} − savings goal {money(savingsGoal)}.
-              An estimate from entries, not a bank balance.
-            </p>
+            <p className="text-[12px] font-semibold text-premium-charcoal">{left ? leftTitle : 'Left to spend'}</p>
+            {left ? (
+              <>
+                <p className={`mt-1 font-display font-bold text-[28px] leading-tight tabular-nums ${left.left < 0 ? 'text-rose' : 'text-premium-charcoal'}`}>{leftFigure(left.left, money)}</p>
+                <p className="mt-1.5 text-[12px] text-muted-taupe leading-snug">
+                  {leftInWords(left, money, since)}. An estimate from entries, not a bank balance.
+                  {b.running && <>{' '}<button type="button" onClick={() => onNavigate(AppScreen.LEFT_TO_SPEND)} className="font-semibold text-sage hover:underline">See the bills to come</button></>}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-[12px] text-muted-taupe leading-snug">Nothing has come in yet. Once your pay or other money does, this shows what you can still spend after bills and your savings goal.</p>
+            )}
           </Card>}
           {b.alerts.length > 0 && <Alerts alerts={b.alerts} money={money} />}
           {!other && planOpen && b.suggestions.length > 0 && (
             <Suggestions suggestions={b.suggestions} next={b.over ? stepMonth(month, 1) : month} money={money} onApply={apply} onEdit={() => setEditing(true)} />
           )}
-          {!other && <GoalsAndLimits month={month} saved={b.cf.surplus} />}
+          {!other && <GoalsAndLimits month={month} saved={b.cf.surplus} left={now?.left ?? null} />}
           <Card>
             <CardHead title="How status works" />
             <p className="text-[12px] text-muted-taupe leading-relaxed">

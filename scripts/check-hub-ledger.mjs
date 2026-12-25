@@ -30,6 +30,8 @@ writeFileSync(entry, [
   `export { flowClassifier } from ${src('spend.ts')};`,
   `export { asEntry } from ${src('backup.ts')};`,
   `export { leftToSpend } from ${src('leftToSpend.ts')};`,
+  `export { bookWallet } from ${src('ledger/wallet.ts')};`,
+  `export { countWallet } from ${src('ledger/counting.ts')};`,
 ].join('\n'));
 const bundle = join(tmp, 'ledger.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
@@ -114,10 +116,15 @@ const month = [
   { id: 'rent', amount: 30000, type: EXPENSE, category: 'Rent', date: '2026-11-05', merchant: 'LANDLORD', hub: { group: 'G9', item: 'rent', kind: 'expense', share: 15000 } },
 ];
 const now = new Date('2026-11-28T12:00:00');
-const flat = L.leftToSpend({ transactions: month, flowOf, savingsGoal: 0, now });
-const split = L.leftToSpend({ transactions: month, ledger: L.withHub(month, notLoaded, 'u1'), flowOf, savingsGoal: 0, now });
-eq('left to spend: the same money left, split or not', split?.left, flat?.left);
-eq('…spent is your share, the rest lent (money moved)', [split?.spent, split?.moved], [15000, 15000]);
+const leftOver = entries => {
+  const linked = L.liveLinks(entries, notLoaded, 'u1');
+  const book = L.bookWallet({ entries: linked.entries, splitz: { shares: linked.shares } });
+  const c = L.countWallet(book, linked.entries);
+  return L.leftToSpend({ book, transactions: c.shown, flowOf: c.flowOf, savingsGoal: 0, now });
+};
+const flat = leftOver(month.map(({ hub: _hub, ...t }) => t)), split = leftOver(month);
+eq('left to spend: the same money left, split or not', [split?.left, flat?.left], [20000, 20000]);
+eq('…spent is your share, the rest lent (money moved)', [split?.spent, split?.movedBy], [15000, { lent: 15000 }]);
 
 // ── Your shares of what friends paid ─────────────────────────────────────────
 const shares = L.hubShares([{ group, items, ready: true }], 'u1');

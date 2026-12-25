@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AppScreen, TransactionType } from '../../types';
 import { useWallet } from '../../context/WalletContext';
 import { localDay, parseDay } from '../../utils/dates';
+import { categoryIcon } from '../../utils/categoryIcon';
 import { Mascot } from '../ui/Brand';
 import { pulseView, usePulseView } from '../pulseView';
 import { tick } from '../../utils/haptics';
@@ -715,14 +716,6 @@ const Categories: React.FC<{ r: PulseResult; onNavigate: (screen: AppScreen) => 
 
 // ── Recurring ─────────────────────────────────────────────────────────────
 
-const ICONS: [RegExp, string][] = [
-  [/rent|house|emi|loan/i, 'home'], [/food|dining|grocer|coffee/i, 'restaurant'], [/health|medical|pharma|doctor/i, 'medication'],
-  [/transport|fuel|taxi|metro|train/i, 'commute'], [/shop|clothing|electronics/i, 'shopping_bag'], [/stream|music|movie|entertain|game/i, 'movie'],
-  [/utilit|electric|water|gas|bill/i, 'receipt_long'], [/phone|internet/i, 'smartphone'], [/educat|course|book/i, 'school'],
-  [/insurance/i, 'shield'], [/gym/i, 'fitness_center'], [/subscri/i, 'subscriptions'],
-];
-const iconFor = (category: string) => ICONS.find(([re]) => re.test(category))?.[1] ?? 'autorenew';
-
 const Recurring: React.FC = () => {
   const { counted, formatWhole, formatAmountCompact } = useWallet();
   // Free sees how many there are and what they cost; the list, the dates and
@@ -767,7 +760,7 @@ const Recurring: React.FC = () => {
                 const next = days < 0 ? `was due ${shortDay(c.nextExpected)}` : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `next ${shortDay(c.nextExpected)}`;
                 return (
                   <li key={`${c.name}:${c.cadence}`} className="flex items-center gap-3 px-4 py-3">
-                    <IconChip icon={iconFor(c.category)} tint="bg-lavender-light text-lavender" size="sm" />
+                    <IconChip icon={categoryIcon(c.category)} tint="bg-lavender-light text-lavender" size="sm" />
                     <span className="flex-1 min-w-0">
                       <span className="block text-[14px] font-semibold text-premium-charcoal truncate" title={c.name}>{prettyMerchant(c.name)}</span>
                       <span className={`block text-[11px] truncate ${days >= 0 && days <= 3 ? 'text-premium-charcoal font-medium' : 'text-muted-taupe'}`}>

@@ -2,9 +2,9 @@ import React from 'react';
 import { AppScreen } from '../../types';
 import { useWallet } from '../../context/WalletContext';
 import { prettyMerchant } from '../../services/analyticsService';
-import { movedWords } from '../../services/leftToSpend';
+import { movedWords, otherInWords } from '../../services/ledger/left';
 import { addDays, localDay, ordinal, parseDay } from '../../utils/dates';
-import { leftCountsFrom, shortDay, UsageBar, useLeftToSpend } from './LeftToSpendCard';
+import { leftCountsFrom, leftFigure, shortDay, UsageBar, useLeftToSpend } from './LeftToSpendCard';
 import Garden from '../ui/Garden';
 
 const dueLabel = (day: string) => {
@@ -28,8 +28,17 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
   // What left the account without being spent, named by what it was: until
   // 24 Dec 2026 payments nobody had sorted yet were called "sent to family".
   const movedLabel = left ? movedWords(left) : '';
-  const unsorted = left?.movedBy.unsorted ?? 0;
+  // The goal is met by what's invested, and by the investments among the bills to come.
+  const covered = left ? savingsGoal - left.toSetAside : 0;
+  const invested = Math.min(covered, left?.movedBy.investment ?? 0);
   const goals = () => onNavigate(AppScreen.GOALS);
+  // Payments, or money in, that nobody has said what they were: how much of the line it is, and the way to say.
+  const sort = (unsorted: number | undefined, of: number) => !!unsorted && (
+    <span className="block text-[12px] mt-0.5">
+      {unsorted < of && <>{money(unsorted)} still to sort. </>}
+      <button onClick={() => onNavigate(AppScreen.MONEY_MOVED)} className="text-sage font-semibold hover:underline">Sort now</button>
+    </span>
+  );
 
   return (
     <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
@@ -79,9 +88,9 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
               </>
             ) : (
               <>
-                <p className="font-semibold text-[44px] leading-none text-rose tabular-nums">{money(-left.left)} over</p>
+                <p className="font-semibold text-[44px] leading-none text-rose tabular-nums">{leftFigure(left.left, money)}</p>
                 <p className="text-[13px] text-muted-taupe mt-2 leading-relaxed">
-                  Spending, bills and your savings goal come to more than your inflow {left.basis !== 'month' ? 'since your last pay' : 'this month'}.
+                  What has gone out, the bills to come and your savings goal are more than came in {left.basis !== 'month' ? 'since your last pay' : 'this month'}.
                 </p>
               </>
             )}
@@ -146,23 +155,27 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
             <p className="text-[13px] font-semibold text-premium-charcoal mb-3">How it adds up</p>
             <dl className="space-y-2.5 text-[13px]">
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-taupe">{left.basis !== 'month' ? `Inflow since ${shortDay(left.from)}` : 'Inflow this month'}</dt>
-                <dd className="whitespace-nowrap tabular-nums text-sage font-semibold">+{money(left.cameIn)}</dd>
+                <dt className="text-muted-taupe">{left.basis !== 'month' ? `Money in since ${shortDay(left.from)}` : 'Money in this month'}</dt>
+                <dd className="whitespace-nowrap tabular-nums text-sage font-semibold">+{money(left.moneyIn)}</dd>
               </div>
+              {left.otherIn > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-taupe min-w-0">
+                    <span className="block">{otherInWords(left)}</span>
+                    {sort(left.otherInBy.unsorted, left.otherIn)}
+                  </dt>
+                  <dd className="whitespace-nowrap tabular-nums text-sage font-semibold">+{money(left.otherIn)}</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-taupe">Spent</dt>
-                <dd className="whitespace-nowrap tabular-nums text-premium-charcoal">−{money(left.spent)}</dd>
+                <dt className="text-muted-taupe">{left.spent < 0 ? 'Refunds, more than spent' : 'Spent'}</dt>
+                <dd className="whitespace-nowrap tabular-nums text-premium-charcoal">{left.spent < 0 ? '+' : '−'}{money(Math.abs(left.spent))}</dd>
               </div>
               {left.moved > 0 && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-taupe min-w-0">
                     <span className="block">{movedLabel}</span>
-                    {unsorted > 0 && (
-                      <span className="block text-[12px] mt-0.5">
-                        {unsorted < left.moved && <>{money(unsorted)} still to sort. </>}
-                        <button onClick={() => onNavigate(AppScreen.MONEY_MOVED)} className="text-sage font-semibold hover:underline">Sort now</button>
-                      </span>
-                    )}
+                    {sort(left.movedBy.unsorted, left.moved)}
                   </dt>
                   <dd className="whitespace-nowrap tabular-nums text-premium-charcoal">−{money(left.moved)}</dd>
                 </div>
@@ -175,7 +188,7 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
                 <dt className="text-muted-taupe min-w-0">
                   <span className="block">Savings goal to set aside</span>
                   <span className="block text-[11px] mt-0.5">
-                    {left.invested > 0 && savingsGoal > 0 && <>{money(savingsGoal)} goal, less {money(Math.min(savingsGoal, left.invested))} invested. </>}
+                    {covered > 0 && <>{money(savingsGoal)} goal, less {money(covered)} {invested === 0 ? 'due to be invested' : invested < covered ? 'invested or due to be' : 'invested'}. </>}
                     <button onClick={goals} className="text-sage font-semibold hover:underline">{savingsGoal > 0 ? 'Change goal' : 'Set a goal'}</button>
                   </span>
                 </dt>
@@ -206,8 +219,10 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
                       <span className="material-symbols-outlined icon-fill text-[18px]" aria-hidden="true">event</span>
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-[14px] font-semibold text-premium-charcoal truncate" title={b.name}>{prettyMerchant(b.name)}</span>
-                      <span className="block text-[11px] text-muted-taupe">{b.wasDue ? `Was due ${shortDay(b.wasDue)}` : dueLabel(b.due)}</span>
+                      <span className="block text-[14px] font-semibold text-premium-charcoal truncate" title={b.name}>{b.due ? prettyMerchant(b.name) : b.name}</span>
+                      <span className="block text-[11px] text-muted-taupe">
+                        {b.wasDue ? `Was due ${shortDay(b.wasDue)}` : b.due ? dueLabel(b.due) : 'Fixed in your budget, not paid yet'}
+                      </span>
                     </span>
                     <span className="text-[14px] font-semibold text-premium-charcoal tabular-nums shrink-0">{money(b.amount)}</span>
                   </li>
@@ -217,7 +232,8 @@ const LeftToSpendPage: React.FC<LeftToSpendProps> = ({ onNavigate }) => {
           </div>
 
           <p className="text-[11px] text-muted-taupe leading-relaxed px-1">
-            Money between your own accounts isn't counted, and neither is a loan paid out to you: it's borrowed, not pay. Bills are the payments that repeat in your history, EMIs among them.
+            Money between your own accounts isn't counted, and neither is a loan paid out to you: it's borrowed, not pay. A card purchase counts on the day you swipe, so paying the card's bill
+            doesn't count again. Bills are the payments that repeat in your history, EMIs among them, and what the fixed lines of your budget still need. Vault › Budget shows the same figure.
             Processed on this device.
           </p>
         </div>

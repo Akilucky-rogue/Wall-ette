@@ -13,8 +13,8 @@
 // During a month a group's spending is held against where it should be by
 // today (limit × days gone ÷ days in the month): On track under 90% of that,
 // Watch 90–110%, Over above 110% or past the limit. A month that's over is
-// Within or Over. Left at month end: money in − spending − bills due −
-// savings goal ("an estimate from entries, not a bank balance").
+// Within or Over. What's left of the month is Home's Left to spend (left.ts),
+// where the fixed lines still Due are bills to come.
 //
 // A month closes when every account's statements reach its last day;
 // reopening is logged; a closed month whose numbers change later says
@@ -241,14 +241,6 @@ export function budgetReport(plan: BudgetPlan, actuals: BudgetActuals, month: st
     daysGone: gone, days,
   };
 }
-
-/** Fixed items still to go out this month: what's left of each limit marked Due. */
-export const billsDue = (r: Pick<BudgetReport, 'fixed'>): number =>
-  round2(r.fixed.filter(x => x.state === 'due').reduce((s, x) => s + Math.max(0, x.limit - x.actual), 0));
-
-/** Left at month end: money in − spending − bills due − savings goal (an estimate from entries, not a bank balance). */
-export const leftAtMonthEnd = (moneyIn: number, spending: number, bills: number, savingsGoal: number): number =>
-  round2(moneyIn - spending - bills - savingsGoal);
 
 // ── Alerts ──────────────────────────────────────────────────────────────────
 

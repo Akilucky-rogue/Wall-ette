@@ -16,8 +16,12 @@ const ordinal = (n: number) => {
  * 2026: they move to Vault › Budget): the savings goal and how the month is
  * doing against it, the daily spending limit the bell warns about, and how
  * Left to spend counts: the calendar month, or from pay day.
+ *
+ * `saved` is what a month that's over kept (money in less spending). This
+ * month isn't over: whether it will hold the goal is what's left to spend
+ * once the goal is set aside (`left`, null with nothing in yet).
  */
-const GoalsAndLimits: React.FC<{ month: string; saved: number }> = ({ month, saved }) => {
+const GoalsAndLimits: React.FC<{ month: string; saved: number; left: number | null }> = ({ month, saved, left }) => {
   const {
     savingsGoal, setSavingsGoal, dailyLimit, setDailyLimit, payDay, setPayDay, budgetPlan, saveBudgetPlan,
     formatWhole, shownRate, shownCurrency,
@@ -26,8 +30,17 @@ const GoalsAndLimits: React.FC<{ month: string; saved: number }> = ({ month, sav
   const money = formatWhole;
   const input = { rate: shownRate, digits: inputDigits(shownCurrency, shownRate), symbol: getSymbol(shownCurrency) };
   const from = leftCountsFrom(budgetPlan.leftFrom, payDay);
-  const share = savingsGoal > 0 ? Math.max(0, saved) / savingsGoal : 0;
-  const when = month === thisMonth() ? 'this month so far' : `in ${monthShort(month)}`;
+  const running = month === thisMonth();
+  const kept = running ? (left === null ? 0 : savingsGoal + Math.min(0, left)) : saved;
+  const share = savingsGoal > 0 ? Math.max(0, kept) / savingsGoal : 0;
+  const when = `in ${monthShort(month)}`;
+  const progress = running
+    ? (left === null ? 'Nothing has come in yet.'
+      : left >= 0 ? `On track: with it set aside, ${money(left)} is left to spend.`
+      : `As things stand, ${money(Math.min(savingsGoal, -left))} short of it.`)
+    : saved >= savingsGoal ? `${money(saved)} saved ${when}: the goal is met.`
+      : saved > 0 ? `${money(saved)} saved ${when}, ${Math.floor(share * 100)}% of the goal.`
+      : `Nothing saved ${when}: spending is at or over money in.`;
 
   return (
     <Card>
@@ -42,13 +55,7 @@ const GoalsAndLimits: React.FC<{ month: string; saved: number }> = ({ month, sav
             <div className="mt-2 h-2 rounded-full bg-premium-charcoal/[0.07] overflow-hidden" aria-hidden="true">
               <div className={`h-full rounded-full ${share >= 1 ? 'bg-sage' : 'bg-sand'}`} style={{ width: `${Math.min(1, share) * 100}%` }} />
             </div>
-            <p className="mt-1.5 text-[12px] text-muted-taupe">
-              {saved >= savingsGoal
-                ? `${money(saved)} saved ${when}: the goal is met.`
-                : saved > 0
-                  ? `${money(saved)} saved ${when}, ${Math.floor(share * 100)}% of the goal.`
-                  : `Nothing saved ${when}: spending is at or over money in.`}
-            </p>
+            <p className="mt-1.5 text-[12px] text-muted-taupe">{progress}</p>
           </>
         )}
       </div>

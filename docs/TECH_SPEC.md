@@ -486,18 +486,28 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   a steady amount at least 4 times over 120+ days, CV ≤ 0.15, whose latest charge is up 5% and
   ₹10 or more), recurring-charge detection, income-stability tiers, daily-spend stats.
   `utils/names.ts` `paymentRail` names the rail (UPI, NEFT, Card, ATM…) for list rows.
-- **Left to spend** (`services/leftToSpend.ts`, from 1.5.6) — what can still be spent before
-  the next pay. The period runs from the last pay to the next when the pay stream is confirmed
-  and paid within 45 days, else through the calendar month. Left = came in − spent − sent to
-  family and invested − bills still to come − (savings goal − invested this period). Money
-  between your own accounts, payees not counted and adjustments are left out both ways. Bills
-  are recurring charges expected from today to the end of the period (up to 7 days late still
-  counts; weekly and fortnightly ones repeat). When this month's pay day has passed with no pay
-  (a pay up to 5 days early counts), it covers today only. Checked by
-  `scripts/check-left-to-spend.mjs`. The page names money moved for what it was
-  (`movedWords`: "Invested and still to sort"), with a way to sort what isn't. Shown on Home
-  (`components/home/LeftToSpendCard.tsx`) and on its own page
-  (`components/home/LeftToSpend.tsx`).
+- **Left to spend** (`services/leftToSpend.ts`, `services/ledger/left.ts`, from 1.5.6) — what can
+  still be spent before the next pay: one figure on Home (`components/home/LeftToSpendCard.tsx`),
+  its own page (`components/home/LeftToSpend.tsx`), Vault › Budget and the printed Budget Report.
+  Until 26 Dec 2026 Budget worked out "Left at month end" by itself (a month's income less its
+  spending, fixed lines due and the whole goal), so the same wallet had two answers.
+  The period runs from the last pay to the next when the pay stream is confirmed and paid within
+  45 days, from the pay day given until then, or through the calendar month (a setting in Budget).
+  Left = money in + what else came in − spent − what left without being spent − bills still to
+  come − (savings goal − invested − investments among those bills), read from the ledger:
+  Money in and Spent are Cash flow's lines 1 and 2; invested, repaid, lent, tax deducted and
+  payments still to sort are taken off, each net of what came back; left out are moves between
+  your own accounts and Cash, borrowing, opening balances, what an employer pays back, a card's
+  bill (its purchases counted on their days) and paying a friend back for a share that counted.
+  Over a period that's the change in cash and bank, less what was borrowed and what's newly owed
+  on cards and to friends: the check holds it to that on 300 random wallets. Bills are recurring
+  charges expected from today to the end of the period (up to 7 days late still counts; weekly
+  and fortnightly ones repeat; cash taken out isn't one) and what the budget's fixed lines still
+  need beyond them. When this month's pay day has passed with no pay (a pay up to 5 days early
+  counts), it covers today only. A month that's over shows what was left of it. The lines say what
+  they hold (`movedWords`, `otherInWords`, `leftInWords`), with a way to sort what isn't.
+  Checked by `scripts/check-left-to-spend.mjs` (the sum) and `scripts/check-one-figure.mjs` (the
+  four places, drawn from one wallet).
 - **Pulse** (`services/pulseAnalysis.ts`, from 1.5.6) — one pure analysis of a month that every
   Pulse page, the hub's wallet and the statement report draw from: six months of money in and
   out; spending added up day by day; bills (fixed-cost categories, and payees that charge on a
@@ -596,7 +606,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   borrowing and money to it a repayment, both money moved (`MovedKind` `loan`, "Loans and
   cards"); money in filed as Loan & EMI is borrowing too. EMIs with no rule still count as
   spending. Left to spend leaves borrowing out of what came in, counts repayments as moved
-  (`repaid`) and still sets the next EMI aside as a bill. Versions before 1.13.0 drop a rule
+  and still sets the next EMI aside as a bill. Versions before 1.13.0 drop a rule
   of a kind they don't know and save the list without it, so a Loan rule is saved as
   "ignore" marked `as: 'loan'` (`toStoredRule` / `fromStoredRule` in `types.ts`), on the
   device, in the cloud and in backups: they keep it and leave its payments out of spending.
@@ -635,7 +645,7 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   is what the month did (`worthChange`: surplus and gains); balances added for what was there
   already are named beside it, not counted. `budgetReport`: the
   plan's groups (fixed ones Paid or Due), category limits, alerts at 90% and over the pace,
-  suggestions (`planFromBudgets` reads 1.14's budgets). `monthState`: Closed when every
+  suggestions (`planFromBudgets` reads 1.14's budgets); what's left is Left to spend's figure. `monthState`: Closed when every
   account's statements reach the month's end (Reopen is logged), Reopened, Revised. Printed
   Cash Flow, Budget and Net Worth statements (`components/vault/printStatement.ts`: a print
   tab on the web, a file to share on phones). `check-report`, `check-cashflow`.

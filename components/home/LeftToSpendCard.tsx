@@ -5,7 +5,7 @@ import { leftToSpend, type LeftToSpend as Left } from '../../services/leftToSpen
 import { parseDay } from '../../utils/dates';
 
 // Home's Left to spend card, and the pieces its page (components/home/LeftToSpend.tsx,
-// loaded when opened) shares with it.
+// loaded when opened) and Vault › Budget share with it.
 
 export const shortDay = (day: string) => parseDay(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
@@ -17,15 +17,18 @@ export const periodLabel = (left: Left) =>
 export const leftCountsFrom = (chosen: 'month' | 'payday' | undefined, payDay: number | null): 'month' | 'payday' =>
   chosen ?? (payDay ? 'payday' : 'month');
 
-/** The figure for now (services/leftToSpend.ts). */
+/** The figure for now, the same wherever it's shown (services/leftToSpend.ts). */
 export function useLeftToSpend(): Left | null {
-  // The ledger for what was spent and moved (a payment split in Hub as your
-  // share and the part lent); bills from the payments themselves.
-  const { transactions, ledger, flowOf, savingsGoal, payDay, budgetPlan } = useWallet();
+  const { book, transactions, counted, flowOf, savingsGoal, payDay, budgetPlan } = useWallet();
   // The calendar month or from pay day (Vault › Budget, 1.15.0): from pay day when one was given, until chosen.
   const from = leftCountsFrom(budgetPlan.leftFrom, payDay);
-  return useMemo(() => leftToSpend({ transactions, ledger, flowOf, savingsGoal, payDay, from }), [transactions, ledger, flowOf, savingsGoal, payDay, from]);
+  return useMemo(() => leftToSpend({
+    book, transactions, owed: counted.filter(t => t.hubPart === 'owed'), flowOf, savingsGoal, plan: budgetPlan, payDay, from,
+  }), [book, transactions, counted, flowOf, savingsGoal, budgetPlan, payDay, from]);
 }
+
+/** "₹18,250", or "₹3,000 over" when it's below nothing. */
+export const leftFigure = (left: number, money: (n: number) => string): string => (left < 0 ? `${money(-left)} over` : money(left));
 
 /**
  * Where the money that came in has gone (spent, sent or invested, bills still
@@ -39,7 +42,7 @@ export const UsageBar: React.FC<{ left: Left; thin?: boolean }> = ({ left, thin 
     { value: left.billsTotal, cls: 'bg-sand' },
     { value: left.toSetAside, cls: 'bg-sage' },
   ];
-  const total = Math.max(left.cameIn, parts.reduce((s, p) => s + p.value, 0));
+  const total = Math.max(left.moneyIn + left.otherIn, parts.reduce((s, p) => s + Math.max(0, p.value), 0));
   return (
     <div className={`flex w-full overflow-hidden rounded-full bg-premium-charcoal/[0.07] shadow-pressed ${thin ? 'h-2' : 'h-3'}`} aria-hidden="true">
       {parts.map((p, i) => p.value > 0 && (
@@ -68,7 +71,7 @@ const LeftToSpendCard: React.FC<{ onNavigate: (screen: AppScreen) => void; class
         </span>
         <span className="flex items-baseline justify-between gap-3 mt-1">
           <span className={`font-semibold text-[30px] leading-tight tabular-nums ${over ? 'text-rose' : 'text-premium-charcoal'}`}>
-            {over ? `${money(-left.left)} over` : money(left.left)}
+            {leftFigure(left.left, money)}
           </span>
           {!over && (
             <span className="text-[12px] text-muted-taupe tabular-nums text-right">about {money(left.perDay)} a day</span>

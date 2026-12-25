@@ -27,11 +27,12 @@ export const FEATURE_SECTIONS = [
   { id: "left-to-spend", title: "Left to spend" },
 ] as const;
 
+/** Named, never drawn: a bank's logo is its own, and a row of them looks like a list of partners. */
 export const BANKS = [
-  { name: "IDFC FIRST", key: "idfc", formats: ["PDF", "Excel"] },
-  { name: "HDFC", key: "hdfc", formats: ["Excel"] },
-  { name: "SBI", key: "sbi", formats: ["PDF"] },
-  { name: "Kotak Mahindra", key: "kotak", formats: ["PDF"] },
-  { name: "Union Bank of India", key: "union", formats: ["PDF"] },
-  { name: "Saraswat Bank", key: "saraswat", formats: ["PDF"] },
+  { name: "IDFC FIRST", formats: ["PDF", "Excel"] },
+  { name: "HDFC", formats: ["Excel"] },
+  { name: "SBI", formats: ["PDF"] },
+  { name: "Kotak Mahindra", formats: ["PDF"] },
+  { name: "Union Bank of India", formats: ["PDF"] },
+  { name: "Saraswat Bank", formats: ["PDF"] },
 ] as const;

@@ -13,7 +13,6 @@ import { Doodle, IconBadge, Mark, Shape, ShapeStage } from "@/components/site/De
 import { ZoomShot } from "@/components/site/ZoomShot";
 import { BANKS, COMPANY } from "@/lib/site";
 import { FREE_PLAN, PLANS } from "@/lib/plans";
-import { BANK_LOGOS } from "@/lib/bank-logos";
 import { inr } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import pulse from "@/assets/screen-pulse.webp.asset.json";
@@ -273,8 +272,7 @@ function Banks() {
       <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {BANKS.map((b, i) => (
           <Reveal key={b.name} delay={i * 60} className="flex flex-col items-center p-4 text-center transition-transform hover:-translate-y-1">
-            <span className="bank-logo"><img src={BANK_LOGOS[b.key]} alt={`${b.name} logo`} loading="lazy" className="max-h-full max-w-full object-contain" /></span>
-            <p className="mt-3 font-semibold leading-tight">{b.name}</p>
+            <p className="flex min-h-[3.2rem] items-center justify-center font-display text-xl font-bold leading-tight text-forest">{b.name}</p>
             <div className="mt-2 flex flex-wrap justify-center gap-1">
               {b.formats.map((f) => <span key={f} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-forest">{f}</span>)}
             </div>
@@ -282,7 +280,7 @@ function Banks() {
         ))}
       </div>
       <p className="mt-4 text-sm text-muted-foreground">PDFs from other banks often work too.</p>
-      <p className="mt-1 text-xs text-muted-foreground">Logos are trademarks of their respective owners. Wall·ette is not affiliated with these banks.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Bank names belong to their banks. Wall·ette is not affiliated with these banks.</p>
     </div>
     </section>
   );

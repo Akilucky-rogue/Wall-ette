@@ -21,7 +21,6 @@ import pulse from "@/assets/screen-pulse.webp.asset.json";
 import flow from "@/assets/screen-flow.webp.asset.json";
 import rewind from "@/assets/screen-rewind.webp.asset.json";
 import home from "@/assets/screen-home.webp.asset.json";
-import { BANK_LOGOS } from "@/lib/bank-logos";
 
 const PATH = "/features";
 const FAQ = [
@@ -103,11 +102,11 @@ function ImportChapter() {
             <Link to="/contact" className="inline-flex items-center gap-1 font-semibold text-forest hover:underline">Request your bank <ArrowRight className="size-4" /></Link>
           </div>
           <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
-            {BANKS.map((bank, i) => <Reveal as="li" key={bank.name} delay={i * 50} className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-background p-4 text-center transition-shadow hover:shadow-soft"><span className="bank-logo"><img src={BANK_LOGOS[bank.key]} alt={`${bank.name} logo`} loading="lazy" className="max-h-full max-w-full object-contain" /></span><span><span className="block text-sm font-semibold leading-tight">{bank.name}</span><span className="mt-1 block text-xs text-muted-foreground">{bank.formats.join(" · ")}</span></span></Reveal>)}
+            {BANKS.map((bank, i) => <Reveal as="li" key={bank.name} delay={i * 50} className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border bg-background p-4 text-center transition-shadow hover:shadow-soft"><span className="font-display text-base font-bold leading-tight text-forest">{bank.name}</span><span className="text-xs text-muted-foreground">{bank.formats.join(" · ")}</span></Reveal>)}
             <Reveal as="li" delay={BANKS.length * 50}><Link to="/contact" className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border p-4 text-center text-sm font-semibold text-forest hover:bg-accent"><span className="grid h-12 w-12 place-items-center rounded-[.9rem] bg-accent"><Plus className="size-5" /></span>More banks</Link></Reveal>
           </ul>
           <p className="mt-7 text-sm text-muted-foreground">PDFs from other banks often work too. Wall·ette names any row it cannot read.</p>
-          <p className="mt-2 text-xs text-muted-foreground">Bank names and logos are trademarks of their respective owners, shown only to indicate supported statement formats. Wall·ette is not affiliated with or endorsed by these banks.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Bank names belong to their banks, and are here only to say whose statements Wall·ette reads. Wall·ette is not affiliated with or endorsed by these banks.</p>
         </div>
       </section>
     </>

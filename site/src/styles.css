@@ -283,10 +283,6 @@
   .site-header { transform: none !important; translate: none !important; }
 }
 
-/* Bank logos sit on a light tile in both themes so every mark stays legible */
-.bank-logo { display:flex; align-items:center; justify-content:center; width:100%; height:3rem; padding:.4rem .6rem; border-radius:.75rem; background: oklch(0.99 0.005 95); }
-.dark .bank-logo { background: oklch(0.97 0.01 95); }
-
 /* Decorative layer: chapter tints, doodles, stickers, hand-drawn underline */
 :root { --peach: oklch(0.94 0.04 55); --sage-tint: oklch(0.95 0.03 125); --doodle: oklch(0.62 0.07 135); --mark: oklch(0.82 0.11 85); --device-frame: oklch(0.3 0.018 150); --device-edge: oklch(0.22 0.015 150); }
 .dark { --peach: oklch(0.27 0.025 55); --sage-tint: oklch(0.25 0.025 130); --doodle: oklch(0.7 0.07 135); --mark: oklch(0.7 0.1 85); --device-frame: oklch(0.38 0.015 150); --device-edge: oklch(0.25 0.012 150); }

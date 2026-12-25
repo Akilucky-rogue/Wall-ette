@@ -9,6 +9,10 @@
  *     From that day on, a member who accepted earlier ones is asked for these.
  * With neither set, or something that isn't a day, nothing is shown.
  *
+ * And a message from Wall·ette itself, when something has happened that
+ * members should know (scripts/emergency.mjs tell, docs/DATA_LEAK.md): for
+ * everyone in config/message, or for one member in their own record.
+ *
  * Pure, so scripts/check-notices.mjs tests it in Node; services/notices.ts
  * reads and writes, components/account/NoticeSheets.tsx shows it.
  */
@@ -31,6 +35,46 @@ export interface MemberRecord {
   ageConfirmed?: string;
   /** The notice this member was shown: the day it named, and when. */
   plansNotice?: { startsOn?: string };
+  /** A message for this member alone, written by the owner. */
+  message?: unknown;
+  /** The messages this member has been shown, by their id, and when. */
+  messageSeen?: Record<string, unknown>;
+}
+
+/** A message from Wall·ette. Its paragraphs have an empty line between them. */
+export interface Message {
+  id: string;
+  title: string;
+  text: string;
+  /** When it was sent, in milliseconds. */
+  at: number;
+}
+
+const words = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** A message as Firestore has it, or null for anything less than a whole one. */
+export function messageOf(data: unknown): Message | null {
+  const { id, title, text, at } = (data ?? {}) as { id?: unknown; title?: unknown; text?: unknown; at?: { toDate?: () => Date } };
+  const sent = at?.toDate?.().getTime() ?? NaN;
+  const [i, t, x] = [id, title, text].map(words);
+  return i && t && x && !Number.isNaN(sent) ? { id: i, title: t, text: x, at: sent } : null;
+}
+
+/** The messages for this member: their own first, then the one for everyone who had joined when it was sent. */
+export function messagesFor(o: { own: Message | null; everyone: Message | null; joinedAt: string | null | undefined }): Message[] {
+  const joined = new Date(o.joinedAt ?? NaN).getTime();
+  const everyone = o.everyone && !(joined >= o.everyone.at) ? o.everyone : null;
+  return [o.own, everyone].filter(m => m !== null);
+}
+
+/** Wall·ette is closed for now (scripts/emergency.mjs close), with what the owner has written about it so far. */
+export interface Closed {
+  title: string | null;
+  text: string | null;
+}
+export function closedFor(data: unknown): Closed | null {
+  const { closed, title, text } = (data ?? {}) as { closed?: unknown; title?: unknown; text?: unknown };
+  return closed === true ? { title: words(title), text: words(text) } : null;
 }
 
 /** A real 'YYYY-MM-DD' day typed in the console, or null. */

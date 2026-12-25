@@ -1,0 +1,17 @@
+rules_version = '2';
+// Everyone out: in place of firestore.rules while a possible data leak is
+// looked into (docs/DATA_LEAK.md). Nobody can read or write anything, signed
+// in or not, but the message the app shows. Nothing is deleted.
+//
+//   node scripts/emergency.mjs close     puts these in force
+//   node scripts/emergency.mjs open      puts firestore.rules back
+//
+// By hand: Firebase console > Firestore Database > the database (mumbai, then
+// (default) if it's still there) > Rules: put this whole file there, Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /config/message {
+      allow get: if true;
+    }
+  }
+}

@@ -113,18 +113,16 @@ export function sendToCloud(key: string, items: number, send: () => Promise<unkn
   );
 }
 
-/** Sends every refused change again; any refused again stays listed. */
-export function retryUnsaved(): void {
+/** Sends every refused change again; any refused again stays listed. Settles once each has its answer. */
+export async function retryUnsaved(): Promise<void> {
   const again = [...refused.entries()];
   if (again.length === 0) return;
   retrying += again.length;
   publish();
-  for (const [key, r] of again) {
-    void sendToCloud(key, r.items, r.send).finally(() => {
-      retrying--;
-      publish();
-    });
-  }
+  await Promise.all(again.map(([key, r]) => sendToCloud(key, r.items, r.send).finally(() => {
+    retrying--;
+    publish();
+  })));
 }
 
 /** Forgets the refused changes. They stay undone. */

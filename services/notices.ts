@@ -1,7 +1,7 @@
 /**
- * The notice that paid plans are about to start, new terms to accept, and
- * whether this is a child's account (noticeRules.ts has the rules and says
- * what the owner sets).
+ * The notice that paid plans are about to start, new terms to accept,
+ * whether this is a child's account, and messages from Wall·ette
+ * (noticeRules.ts has the rules and says what the owner sets).
  *
  * Reads config/app once at sign-in and follows users/{uid}. What a member was
  * shown and what they accepted is kept there: `plansNotice`, `termsVersion`,
@@ -11,7 +11,9 @@
  * entry, importing and choosing a plan ask again (askTerms, AfterTerms.tsx).
  * If the record can't be read, nobody is stopped.
  *
- * App.tsx calls watchNotices() when the signed-in user changes.
+ * App.tsx calls watchNotices() when the signed-in user changes, and
+ * watchMessage() once, at the start: config/message is followed before
+ * signing in too, because it also says when Wall·ette is closed for now.
  */
 import { useSyncExternalStore } from 'react';
 import { arrayUnion, doc, getDoc, onSnapshot, serverTimestamp, setDoc, type Unsubscribe } from 'firebase/firestore';
@@ -19,7 +21,8 @@ import { auth, db } from './firebase';
 import { localDay } from '../utils/dates';
 import { log } from '../utils/log';
 import {
-  configDay, earlyUntil, indiaDay, plansStartedSince, TERMS_VERSION, termsDue, termsInForce, upcomingStart, type MemberRecord,
+  closedFor, configDay, earlyUntil, indiaDay, messageOf, messagesFor, plansStartedSince, TERMS_VERSION, termsDue, termsInForce, upcomingStart,
+  type Closed, type MemberRecord, type Message,
 } from './noticeRules';
 
 export interface Notices {
@@ -35,11 +38,15 @@ export interface Notices {
   plansStarted: boolean;
   /** A child's account (under 18), handed over by a parent or guardian. */
   child: boolean;
+  /** Messages from Wall·ette for this member, seen or not, until they're taken back. */
+  messages: readonly Message[];
+  /** The one that's open. */
+  message: Message | null;
   /** The sheet that's open. */
-  open: 'notice' | 'terms' | null;
+  open: 'message' | 'notice' | 'terms' | null;
 }
 
-const NOTHING = { startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, open: null } as const satisfies Notices;
+const NOTHING: Notices = { startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, messages: [], message: null, open: null };
 
 let uid: string | null = null;
 let config: { plansLive: boolean; plansStartOn: string | null; termsVersion: string | null } | null = null;
@@ -47,19 +54,27 @@ let record: MemberRecord | null = null;
 /** Someone who signed up during this run has just agreed, and has set-up to go through. */
 let signedUp: string | null = null;
 let open: Notices['open'] = null;
-/** The sheet opens by itself once a run. */
+/** The sheet opens by itself once a run. A message always does. */
 let openedItself = false;
 let stop: Unsubscribe | null = null;
+/** The message for everyone, as config/message has it. */
+let forEveryone: Message | null = null;
+/** The message that's open, and the ones closed in this run: their record may still be on its way. */
+let reading: string | null = null;
+const read = new Set<string>();
+let closed: Closed | null = null;
 
 let view: Notices = NOTHING;
 const subscribers = new Set<() => void>();
 const subscribe = (fn: () => void): (() => void) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; };
 export const useNotices = (): Notices => useSyncExternalStore(subscribe, () => view);
+/** Wall·ette is closed for now, or null. The app shows only that then (components/app/ClosedForNow.tsx). */
+export const useClosed = (): Closed | null => useSyncExternalStore(subscribe, () => closed);
 
-/** The day this member joined, from their account; null while it isn't known. */
-const joinedOn = (): string | null => {
+/** When this member joined, from their account; null while it isn't known. */
+const joinedAt = (): string | null => {
   const user = auth.currentUser;
-  return user && user.uid === uid ? indiaDay(user.metadata.creationTime) : null;
+  return user && user.uid === uid ? user.metadata.creationTime ?? null : null;
 };
 
 /** Works out what to show from what is known now, and tells the screens. */
@@ -72,6 +87,16 @@ function settle(): void {
     const startsOn = config ? upcomingStart({ ...config, today }) : null;
     const mustAgree = known && termsDue({ termsVersion: config!.termsVersion, accepted, today });
     const untold = known && startsOn !== null && record!.plansNotice?.startsOn !== startsOn;
+    const messages = record ? messagesFor({ own: messageOf(record.message), everyone: forEveryone, joinedAt: joinedAt() }) : [];
+    // First, and in the middle of a run too: something has happened. The other notices wait for the next start.
+    const unread = messages.find(m => !read.has(m.id) && !(m.id in (record!.messageSeen ?? {})));
+    if (unread && open !== 'message') {
+      openedItself = true;
+      open = 'message';
+      reading = unread.id;
+    }
+    const message = open === 'message' ? messages.find(m => m.id === reading) ?? null : null;
+    if (open === 'message' && !message) open = null;
     if (!openedItself && (mustAgree || untold)) {
       openedItself = true;
       open = mustAgree ? 'terms' : 'notice';
@@ -83,7 +108,9 @@ function settle(): void {
       child: record?.ageConfirmed === 'child',
       plansStarted: mustAgree && plansStartedSince({ ...config!, accepted }),
       termsVersion: mustAgree ? config!.termsVersion : null,
-      earlyUntil: earlyUntil({ plansStartOn: startsOn, joinedOn: joinedOn() }),
+      earlyUntil: earlyUntil({ plansStartOn: startsOn, joinedOn: indiaDay(joinedAt()) }),
+      messages,
+      message,
       open,
     };
   }
@@ -99,6 +126,7 @@ export function watchNotices(next: string | null): void {
   record = null;
   open = null;
   openedItself = false;
+  read.clear();
   settle();
   if (!next) return;
   void readConfig(next);
@@ -106,6 +134,31 @@ export function watchNotices(next: string | null): void {
     doc(db, 'users', next),
     snap => { record = (snap.data() as MemberRecord | undefined) ?? {}; settle(); },
     e => log.debug('Member record unavailable', e),
+  );
+}
+
+/**
+ * Follows config/message from the app's start, signed in or not. Only the
+ * server's own word closes the app, never the copy this phone kept.
+ * `startAgain`: Wall·ette is open again, and the app has to start afresh,
+ * because everything it was listening to was turned away meanwhile.
+ */
+export function watchMessage(startAgain: () => void): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'config', 'message'),
+    // Told again when a kept copy turns out to be what the server has.
+    { includeMetadataChanges: true },
+    snap => {
+      const data = snap.data();
+      if (!snap.metadata.fromCache) {
+        const now = closedFor(data);
+        // The closed page stays until the app has started afresh.
+        if (closed && !now) startAgain(); else closed = now;
+      }
+      forEveryone = messageOf(data);
+      settle();
+    },
+    e => log.debug('No message from Wall·ette to read', e),
   );
 }
 
@@ -131,14 +184,27 @@ export function showPlansNotice(): void {
   settle();
 }
 
+/** A message again, from the bell. */
+export function showMessage(id: string): void {
+  open = 'message';
+  reading = id;
+  settle();
+}
+
 /**
- * Closes whichever sheet is open. The notice counts as given from then on
- * (`shown`: false when it couldn't be drawn); new terms go on waiting.
+ * Closes whichever sheet is open. The notice, or the message, counts as given
+ * from then on (`shown`: false when it couldn't be drawn); new terms go on
+ * waiting.
  */
 export function closeNotice(shown = true): void {
   const told = shown && open === 'notice' ? view.startsOn : null;
+  const message = open === 'message' ? view.message : null;
   open = null;
   if (told && record?.plansNotice?.startsOn !== told) save({ plansNotice: { startsOn: told, shownAt: serverTimestamp() } });
+  if (message) {
+    read.add(message.id);
+    if (shown && !(message.id in (record?.messageSeen ?? {}))) save({ messageSeen: { [message.id]: serverTimestamp() } });
+  }
   settle();
 }
 

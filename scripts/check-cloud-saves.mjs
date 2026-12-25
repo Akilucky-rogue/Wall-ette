@@ -12,6 +12,8 @@
  *   - Dismiss forgets them, and a new sign-in drops another user's
  *   - crash reports hear about each refusal (its key and code only)
  *   - the state only changes when something does (React reads it every render)
+ *   - when Wall·ette opens again after it was closed (services/session.ts), the
+ *     app starts afresh only once what was refused meanwhile has been saved
  *
  * Usage (after `npm ci`):
  *   node scripts/check-cloud-saves.mjs
@@ -127,6 +129,39 @@ eq('dismiss forgets them', state().count, 0);
   await saves.sendToCloud('tx:13', 1, refuse('permission-denied'));
   eq('refusals are announced, once each', heard, [['import:abc', 'resource-exhausted']]);
   saves.dismissUnsaved();
+}
+
+// Wall·ette was closed for a while (docs/DATA_LEAK.md) and opens again.
+{
+  const out = join(mkdtempSync(join(tmpdir(), 'wallette-afresh-')), 'session.mjs');
+  await build({
+    stdin: { contents: `export * from './services/session'; export { sendToCloud, getUnsaved } from './services/cloudSaves';`, resolveDir: root, loader: 'ts' },
+    outfile: out, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', define: { 'import.meta.env.PROD': 'true' },
+    plugins: [{
+      // Firebase, the phone and the rest of the app are out of reach here.
+      name: 'stand-ins',
+      setup(b) {
+        b.onResolve({ filter: /.*/ }, a => (a.kind === 'entry-point' || a.importer === '' || a.importer === '<stdin>' || /\/(cloudSaves|log)$/.test(a.path) ? undefined : { path: a.path, namespace: 'out-of-reach' }));
+        b.onLoad({ filter: /.*/, namespace: 'out-of-reach' }, () => ({ loader: 'js', contents: "module.exports = new Proxy({}, { get: (_, name) => (name === '__esModule' ? true : name === 'IS_WEB' ? true : async () => {}) });" }));
+      },
+    }],
+  });
+  const did = [];
+  Object.assign(globalThis, { window: { location: { reload: () => did.push('started afresh') } }, sessionStorage: { setItem() {} } });
+  const app = await import(pathToFileURL(out).href);
+  rmSync(dirname(out), { recursive: true, force: true });
+  let open = false;
+  // As the wallet sends an entry: it looks where the entry goes first, then hands it to Firestore.
+  const entry = async () => { await null; if (!open) throw { code: 'permission-denied' }; await new Promise(r => setTimeout(r, 5)); did.push('saved'); };
+  await app.sendToCloud('tx:20', 1, entry);
+  open = true;
+  await app.startAfresh();
+  eq('open again: what was refused is saved before the app starts afresh', [did, app.getUnsaved().count], [['saved', 'started afresh'], 0]);
+  did.length = 0;
+  let first = true;
+  await app.sendToCloud('tx:21', 1, () => (first ? (first = false, Promise.reject({ code: 'permission-denied' })) : new Promise(() => {})));
+  await app.startAfresh(20);
+  eq('…but it never waits for good', did, ['started afresh']);
 }
 
 // Another user signs in: what was refused for the last one goes.

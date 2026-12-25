@@ -18,6 +18,12 @@
  *   - someone who has just signed up is asked nothing
  *   - a child's account is known, and a parent or guardian accepts for it
  *   - the app and the website record the same version: the date on the policies
+ *   - a message from Wall·ette (scripts/emergency.mjs tell): for the people it
+ *     names, or for everyone who had joined by then; shown once each, before
+ *     the other notices, even in the middle of a run; it stays in the bell
+ *     until it's taken back
+ *   - Wall·ette closed for now: only on the server's own word, before signing
+ *     in too; when it opens again the app starts afresh
  *
  * The rules run as they are; the service runs against stand-ins for Firestore.
  *
@@ -56,12 +62,13 @@ const settle = () => new Promise(r => setTimeout(r, 5));
 const stubs = {
   'firebase/firestore': `
     const s = () => globalThis.__cloud;
-    const snap = path => ({ exists: () => path in s().docs, data: () => s().docs[path], get: k => s().docs[path]?.[k] });
+    const snap = path => ({ exists: () => path in s().docs, data: () => s().docs[path], get: k => s().docs[path]?.[k], metadata: { fromCache: s().fromCache === true } });
     export const doc = (_db, ...parts) => parts.join('/');
     export const serverTimestamp = () => 'now';
     export const arrayUnion = (...items) => ({ __union: items });
     export const getDoc = async path => { s().reads.push(path); if (s().offline) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return snap(path); };
-    export const onSnapshot = (path, next, failed) => {
+    export const onSnapshot = (path, ...given) => {
+      const [next, failed] = typeof given[0] === 'function' ? given : given.slice(1);
       const l = { path, next }; s().listeners.add(l);
       queueMicrotask(() => { if (s().listeners.has(l)) { if (s().refused) failed(new Error('refused')); else next(snap(path)); } });
       return () => s().listeners.delete(l);
@@ -70,7 +77,7 @@ const stubs = {
       s().writes.push({ path, data, merge: options?.merge === true });
       const was = options?.merge ? s().docs[path] ?? {} : {};
       const now = { ...was };
-      for (const [k, v] of Object.entries(data)) now[k] = v?.__union ? [...(was[k] ?? []), ...v.__union] : v;
+      for (const [k, v] of Object.entries(data)) now[k] = v?.__union ? [...(was[k] ?? []), ...v.__union] : v && typeof v === 'object' && !Array.isArray(v) ? { ...(options?.merge ? was[k] : {}), ...v } : v;
       s().docs[path] = now;
       for (const l of s().listeners) if (l.path === path) l.next(snap(path));
     };`,
@@ -159,11 +166,13 @@ async function start(app, record, { signIn = true, joined = -100 } = {}) {
   return S;
 }
 const cloud = () => globalThis.__cloud;
+/** What every screen reads when there's nothing to say. */
+const NOTHING = { startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, messages: [], message: null, open: null };
 const OLD = { termsAccepted: true, termsVersion: '2026-12-03', termsAcceptedAt: 'then', ageConfirmed: 'adult' };
 
 {
   const S = await start({ plansLive: false }, OLD);
-  eq('neither day set: nothing shows, nothing is written', [S.useNotices(), cloud().writes], [{ startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, open: null }, []]);
+  eq('neither day set: nothing shows, nothing is written', [S.useNotices(), cloud().writes], [NOTHING, []]);
 }
 {
   const S = await start({ plansStartOn: day(20) }, OLD);
@@ -202,7 +211,7 @@ const OLD = { termsAccepted: true, termsVersion: '2026-12-03', termsAcceptedAt: 
 }
 {
   const S = await start({ plansLive: true, plansStartOn: day(-1), termsVersion: day(-1) }, OLD);
-  eq('new terms: asked by itself, with what paid plans changed', S.useNotices(), { startsOn: null, mustAgree: true, child: false, plansStarted: true, termsVersion: day(-1), earlyUntil: null, open: 'terms' });
+  eq('new terms: asked by itself, with what paid plans changed', S.useNotices(), { startsOn: null, mustAgree: true, child: false, plansStarted: true, termsVersion: day(-1), earlyUntil: null, messages: [], message: null, open: 'terms' });
   S.closeNotice(); await settle();
   eq('Not now: still open, and nothing recorded', [S.useNotices().open, S.useNotices().mustAgree, cloud().writes], [null, true, []]);
   eq('adding or buying asks again', [S.askTerms(), S.useNotices().open], [true, 'terms']);
@@ -245,11 +254,107 @@ const OLD = { termsAccepted: true, termsVersion: '2026-12-03', termsAcceptedAt: 
 {
   const S = await start({ plansStartOn: day(20) }, OLD);
   S.watchNotices(null);
-  eq('signed out: nothing of them stays', [S.useNotices(), cloud().listeners.size], [{ startsOn: null, mustAgree: false, child: false, plansStarted: false, termsVersion: null, earlyUntil: null, open: null }, 0]);
+  eq('signed out: nothing of them stays', [S.useNotices(), cloud().listeners.size], [NOTHING, 0]);
   const refused = await start({ termsVersion: day(-1) }, OLD, { signIn: false });
   cloud().refused = true;
   refused.watchNotices('member-1'); await settle();
   eq('their record can\'t be read: nobody is stopped on a guess', [refused.useNotices().mustAgree, refused.useNotices().open], [false, null]);
+}
+
+// ── A message from Wall·ette ──
+const stamp = days => ({ toDate: () => new Date(Date.now() + days * 86_400_000) }); // as Firestore gives a time
+const wrote = (id, title, days = -1) => ({ id, title, text: 'What happened.\n\nWhat to do.', at: stamp(days) });
+/** Something changes in the cloud while the app runs. */
+const change = async (path, data) => { cloud().docs[path] = data; for (const l of [...cloud().listeners]) if (l.path === path) l.next({ exists: () => true, data: () => data, get: k => data[k], metadata: { fromCache: cloud().fromCache === true } }); await settle(); };
+const withMessage = async (message, record = OLD, options) => {
+  const S = await start({}, record, { ...options, signIn: false });
+  if (message) cloud().docs['config/message'] = message;
+  let again = 0;
+  S.watchMessage(() => { again++; });
+  if (options?.signIn !== false) S.watchNotices('member-1');
+  await settle();
+  return Object.assign(Object.create(S), { again: () => again });
+};
+const ids = S => S.useNotices().messages.map(m => m.id);
+{
+  const none = await withMessage(null);
+  eq('no message: nothing shows', [none.useNotices(), none.useClosed()], [NOTHING, null]);
+
+  const S = await withMessage(wrote('m1', 'Some entries were seen by others'));
+  eq('a message for everyone opens by itself', [S.useNotices().open, S.useNotices().message.title, S.useNotices().message.text], ['message', 'Some entries were seen by others', 'What happened.\n\nWhat to do.']);
+  eq('…and shown is recorded only once it is closed', cloud().writes, []);
+  S.closeNotice(); await settle();
+  eq('closed: when it was shown is kept', [S.useNotices().open, cloud().writes], [null, [{ path: ME, data: { messageSeen: { m1: 'now' } }, merge: true }]]);
+  eq('it stays in the bell', ids(S), ['m1']);
+  S.showMessage('m1');
+  eq('…which opens it again', [S.useNotices().open, S.useNotices().message.id], ['message', 'm1']);
+  S.closeNotice(); await settle();
+  eq('…without another record', cloud().writes.length, 1);
+  await change('config/message', { closed: false });
+  eq('taken back: gone from the bell too', [ids(S), S.useNotices().open], [[], null]);
+  await change('config/message', wrote('m2', 'It is over', 0));
+  eq('another, in the middle of a run: opens at once', [S.useNotices().open, S.useNotices().message?.id], ['message', 'm2']);
+  S.closeNotice(false); await settle();
+  eq("couldn't be drawn: not counted as shown", [S.useNotices().open, cloud().writes.length], [null, 1]);
+
+  const again = await withMessage(wrote('m1', 'Title'), { ...OLD, messageSeen: { m1: 'then' } });
+  eq('the next start: not again, but in the bell', [again.useNotices().open, ids(again)], [null, ['m1']]);
+  const later = await withMessage(wrote('m1', 'Title', -30), OLD, { joined: -10 });
+  eq('joined after it was sent: not for them', [later.useNotices().open, ids(later)], [null, []]);
+  const unknown = await withMessage(wrote('m1', 'Title'), OLD, { joined: null });
+  eq('no join date known: better told than not', unknown.useNotices().open, 'message');
+  const odd = [];
+  for (const m of [{ id: 'm1', title: 'Only a title', at: stamp(0) }, { title: 'No id', text: 'x', at: stamp(0) }, { id: 'm1', title: 5, text: 'x', at: stamp(0) }, { id: 'm1', title: 'No time', text: 'x' }]) odd.push((await withMessage(m)).useNotices().open);
+  eq('half a message is none', odd, [null, null, null, null]);
+}
+{
+  const S = await withMessage(wrote('all', 'For everyone'), { ...OLD, message: wrote('own', 'For you', -2) }, { joined: 0 });
+  eq('one for this member: whenever they joined', [S.useNotices().message?.id, ids(S)], ['own', ['own']]);
+  const both = await withMessage(wrote('all', 'For everyone'), { ...OLD, message: wrote('own', 'For you') });
+  eq('both: theirs first', [both.useNotices().message?.id, ids(both)], ['own', ['own', 'all']]);
+  both.closeNotice(); await settle();
+  eq('…then the one for everyone', [both.useNotices().open, both.useNotices().message?.id], ['message', 'all']);
+  both.closeNotice(); await settle();
+  eq('…and both are kept', [both.useNotices().open, Object.keys(cloud().docs[ME].messageSeen ?? {})], [null, ['own', 'all']]);
+  both.watchNotices(null);
+  eq('signed out: none shows', both.useNotices(), NOTHING);
+}
+{
+  // Before the other notices, which then wait for the next start.
+  const S = await start({ termsVersion: day(-1), plansLive: true }, OLD, { signIn: false });
+  cloud().docs['config/message'] = wrote('m1', 'Title');
+  S.watchMessage(() => {}); S.watchNotices('member-1'); await settle();
+  eq('a message comes before new terms', [S.useNotices().open, S.useNotices().mustAgree], ['message', true]);
+  S.closeNotice(); await settle();
+  eq('…which wait: they ask when an entry is added, or at the next start', [S.useNotices().open, S.askTerms(), S.useNotices().open], [null, true, 'terms']);
+}
+
+// ── Closed for now ──
+{
+  const S = await withMessage({ closed: true }, OLD, { signIn: false });
+  eq('closed, before signing in too: no words of the owner yet', S.useClosed(), { title: null, text: null });
+  await change('config/message', { closed: true, ...wrote('m1', 'We are looking into it') });
+  eq('…and his words once he has written them', S.useClosed(), { title: 'We are looking into it', text: 'What happened.\n\nWhat to do.' });
+  await change('config/message', { closed: false, ...wrote('m1', 'We are looking into it') });
+  eq('open again: the app starts afresh, once, and nothing flashes by before it does', [S.again(), S.useClosed() !== null], [1, true]);
+
+  const kept = await withMessage(null);
+  cloud().fromCache = true;
+  await change('config/message', { closed: true });
+  eq("a copy kept on the phone doesn't close it", [kept.useClosed(), kept.again()], [null, 0]);
+  cloud().fromCache = false;
+  await change('config/message', { closed: true });
+  eq('…the server does', kept.useClosed(), { title: null, text: null });
+  cloud().fromCache = true;
+  await change('config/message', { closed: false });
+  eq("…and a copy doesn't open it either", [kept.useClosed() !== null, kept.again()], [true, 0]);
+
+  const open = await withMessage({ closed: false, ...wrote('m1', 'Title') });
+  eq('open: a message is only a message', [open.useClosed(), open.useNotices().open], [null, 'message']);
+  const refused = await start({}, OLD, { signIn: false });
+  cloud().refused = true;
+  refused.watchMessage(() => {}); await settle();
+  eq("it can't be read: nothing closes", refused.useClosed(), null);
 }
 
 rmSync(tmp, { recursive: true, force: true });

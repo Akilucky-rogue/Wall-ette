@@ -19,6 +19,7 @@
  *     store couldn't take, a plan that won't renew; nothing without a plan
  *     or after it ends
  *   - before they start: the day, until it comes
+ *   - a message from Wall·ette comes first, and stays until it's taken back
  *   - seen, dismissed and old records: "New", "Earlier", pruning, and a
  *     storage key that sign-out removes
  *
@@ -249,6 +250,12 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   const got = build_({ plansStart: '2026-12-15' });
   eq('paid plans about to start: the day', [ids(got), got[0]?.title, got[0]?.action], [['plans-start:2026-12-15'], 'Paid plans start on 15 December', { kind: 'plansNotice' }]);
   eq('…and nothing when no day is set', ids(build_({ plansStart: null })), []);
+}
+{
+  const at = NOW.getTime() - 3_600_000;
+  const got = build_({ plansStart: '2026-12-15', updateReady: true, unlocks: [{ at: new Date(NOW.getTime() - 60_000), ok: false }], messages: [{ id: 'm1', title: 'Please read this', text: 'What happened.', at }] });
+  eq('a message from Wall·ette comes before everything else', [ids(got)[0], got.length], ['message:m1', 4]);
+  eq('…and opens it again', [got[0].title, got[0].body, got[0].action, got[0].at.getTime()], ['Please read this', 'A message from Wall·ette. Tap to read it.', { kind: 'message', id: 'm1' }, at]);
 }
 
 // ── The plan's dates (only while paid plans are on) ─────────────────────────

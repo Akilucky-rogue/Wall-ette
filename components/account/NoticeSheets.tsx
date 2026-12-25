@@ -1,12 +1,13 @@
 import React, { useId, useState } from 'react';
 import { AppScreen } from '../../types';
-import { longDay, shortDay } from '../../services/noticeRules';
+import { indiaDay, longDay, shortDay } from '../../services/noticeRules';
 import { acceptTerms, closeNotice, useNotices } from '../../services/notices';
 import { usePlan } from '../../services/plan';
 import { PLAN_LIMITS, PRICES, TRIAL_DAYS } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
+import { Paragraphs, ReachUs } from '../app/FromUs';
 import { primaryButton, secondaryButton, Sheet } from '../hub/common';
 import { earlyEnd, FREE_HOLDS, money } from './planWords';
 
@@ -24,6 +25,29 @@ const Points: React.FC<{ title: string; items: readonly string[]; icon?: string 
     </ul>
   </section>
 );
+
+/**
+ * A message from Wall·ette: something members should know has happened
+ * (docs/DATA_LEAK.md). It opens by itself until it has been closed once; the
+ * bell opens it again until it's taken back.
+ */
+export const MessageSheet: React.FC = () => {
+  const { message } = useNotices();
+  if (!message) return null;
+  return (
+    <Sheet key={message.id} title="A message from Wall·ette" icon="mail" onClose={closeNotice}>
+      <div className="space-y-5">
+        <div className="space-y-2.5">
+          <h4 className="font-display font-bold text-[17px] leading-snug text-premium-charcoal">{message.title}</h4>
+          <Paragraphs text={message.text} className="text-[14px] text-premium-charcoal leading-relaxed" />
+          <p className="text-[12px] text-muted-taupe">Sent on {longDay(indiaDay(new Date(message.at).toISOString())!)}</p>
+        </div>
+        <ReachUs />
+        <button onClick={() => closeNotice()} className={primaryButton}>Got it</button>
+      </div>
+    </Sheet>
+  );
+};
 
 /**
  * Before paid plans start, once to each member: the day, until when Plus is

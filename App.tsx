@@ -6,6 +6,7 @@ import OwnComputer from './components/app/OwnComputer';
 import AppUpdates from './components/app/AppUpdates';
 import CloudSaveBanner from './components/app/CloudSaveBanner';
 import WalletMoving from './components/app/WalletMoving';
+import ClosedForNow from './components/app/ClosedForNow';
 import PhoneNotifications from './components/app/PhoneNotifications';
 import PaymentIntake from './components/data/PaymentIntake';
 import PlanGate from './components/account/PlanGate';
@@ -27,7 +28,7 @@ import { setSignOutHandler } from './utils/signOut';
 import { AppScreen } from './types';
 import { WalletProvider } from './context/WalletContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { consumeQuietStart, signOutOfDevice } from './services/session';
+import { consumeQuietStart, signOutOfDevice, startAfresh } from './services/session';
 import { breadcrumb } from './services/crashReports';
 import { nowShowing, screenAfterReload } from './services/screenFiles';
 import { onPhoneNoteTap } from './services/phoneNotifier';
@@ -36,7 +37,7 @@ import { lockHeld, resumed } from './utils/externalFlow';
 import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
 import { keepLocked, wasLocked, watchIdle } from './services/webLock';
 import { watchPlan } from './services/plan';
-import { watchNotices } from './services/notices';
+import { useClosed, watchMessage, watchNotices } from './services/notices';
 import { closeNewestPanel } from './utils/backStack';
 import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
 import {
@@ -310,6 +311,9 @@ function AppContent() {
   useEffect(() => { watchPlan(user?.uid ?? null); }, [user]);
   // The day paid plans start, new terms to accept, and whether this is a child's account (services/notices.ts).
   useEffect(() => { watchNotices(user?.uid ?? null); }, [user]);
+  // A message from Wall·ette, or that it's closed for now: from the start, before signing in too.
+  const closed = useClosed();
+  useEffect(() => watchMessage(startAfresh), []);
 
   // Lock the app when it goes to background on native (Mobile Security):
   // straight away, or once it has been away as long as Self → Account says
@@ -528,6 +532,9 @@ function AppContent() {
       ? <WalletProvider key={walletKey} profileId={activeProfile}>{splash}</WalletProvider>
       : splash;
   }
+
+  // The owner has closed Wall·ette for now (docs/DATA_LEAK.md).
+  if (closed && !signingOut) return <ClosedForNow closed={closed} />;
 
   // The first start after an update, with no connection yet (services/moveHome.ts).
   if (waiting) return <WalletMoving why={waiting} onRetry={tryAgain} />;

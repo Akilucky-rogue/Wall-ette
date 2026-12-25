@@ -45,6 +45,8 @@
  *   1.13.0; functions/src/handover.ts): handoverCreate, handoverCancel,
  *   handoverPeek, handoverAccept; tidyShares also lets spent hand-over
  *   links go, and forgetShares takes the links an account made.
+ * - Closing everything while a possible data leak is looked into:
+ *   closed.ts, docs/DATA_LEAK.md.
  *
  * Nothing about plans runs for members until config/app.plansLive is true,
  * except for plan testers listed in planTesters/{uid} (scripts/plans-admin.mjs).
@@ -59,7 +61,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { onDocumentDeleted } from 'firebase-functions/firestore';
-import { HttpsError, onCall, onRequest } from 'firebase-functions/https';
+import { HttpsError, onRequest } from 'firebase-functions/https';
 import * as logger from 'firebase-functions/logger';
 import { setGlobalOptions } from 'firebase-functions/options';
 import { defineSecret } from 'firebase-functions/params';
@@ -89,6 +91,7 @@ import {
   tierOf,
 } from './plans.js';
 import { DATABASE, REGION } from './place.js';
+import { closable } from './closed.js';
 import {
   cleanName, cleanUpi, forgetPlanFor, FORMER_ACCOUNT, formerName, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
   normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, SAYS_WHOSE, spentInvites,
@@ -113,6 +116,8 @@ const PACKAGE = BUNDLE_ID;
 setGlobalOptions({ region: REGION, maxInstances: 5 });
 initializeApp();
 const db = getFirestore(DATABASE);
+/** Every function the app calls goes through this onCall: it refuses while Wall·ette is closed (closed.ts). */
+const { onCall, isClosed } = closable(db);
 
 const play = androidpublisher({
   version: 'v3',
@@ -815,6 +820,7 @@ async function giveEarlyMembers(): Promise<void> {
  * paid month is done.
  */
 export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZone: 'Asia/Kolkata', secrets: [APPLE_IAP_KEY], timeoutSeconds: 540 }, async () => {
+  if (await isClosed()) { logger.info('Closed for now: no rewards or plans given tonight'); return; }
   await giveEarlyMembers().catch(e => logger.error('Early members were not given Plus; tried again tomorrow', { error: String(e) }));
   // Before plans are on for everyone, only invites between plan testers count.
   const testers = (await plansLive()) ? null : new Set((await db.collection('planTesters').get()).docs.map(d => d.id));
@@ -848,6 +854,7 @@ export const referralRewards = onSchedule({ schedule: 'every day 06:30', timeZon
  * for longer than the check needs.
  */
 export const tidyStudentChecks = onSchedule({ schedule: 'every day 04:30', timeZone: 'Asia/Kolkata' }, async () => {
+  if (await isClosed()) { logger.info('Closed for now: nothing tidied'); return; }
   const cutoff = new Date(now().getTime() - DAY_MS).toISOString();
   const [mail, checks] = await Promise.all([
     db.collection('mail').where('createdAt', '<', cutoff).limit(400).get(),
@@ -1607,6 +1614,7 @@ export const shareStop = onCall(async request => {
  * lets go of the month that rolled out, and spent links go.
  */
 export const tidyShares = onSchedule({ schedule: 'every day 05:30', timeZone: 'Asia/Kolkata' }, async () => {
+  if (await isClosed()) { logger.info('Closed for now: nothing tidied'); return; }
   const at = now();
   const over = await db.collection('shares').where('until', '<=', at).get();
   for (const d of over.docs) {

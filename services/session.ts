@@ -22,7 +22,7 @@ import { forgetGoogleAccount, signsInWithGoogle } from './googleSignIn';
 import { forgetAppleSession, signsInWithApple } from './appleSignIn';
 import { clearPhoneNotes } from './phoneNotifier';
 import { removeCopies } from './browserCopies';
-import { changesOnTheWay } from './cloudSaves';
+import { changesOnTheWay, retryUnsaved } from './cloudSaves';
 import { claimComputer, KEEPING, leaveComputer } from './thisComputer';
 import { IS_WEB } from '../utils/platform';
 import { log } from '../utils/log';
@@ -91,6 +91,17 @@ export function reloadQuietly(): void {
   reloading = true;
   try { sessionStorage.setItem(QUIET_START_KEY, '1'); } catch { /* storage unavailable */ }
   window.location.reload();
+}
+
+/**
+ * Wall·ette is open again after it was closed for a while (services/notices.ts):
+ * sends the changes that were refused meanwhile, then starts the app again.
+ */
+export async function startAfresh(ms = 20_000): Promise<void> {
+  // Its answer, not only Firestore's queue: a change looks where it goes before it joins that.
+  await Promise.race([retryUnsaved(), new Promise(late => setTimeout(late, ms))]);
+  await changesSynced(ms);
+  reloadQuietly();
 }
 
 /**

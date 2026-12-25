@@ -81,6 +81,15 @@ service cloud.firestore {
       allow get: if request.auth != null;
     }
 
+    // ========== A MESSAGE FROM WALL·ETTE ==========
+    // config/message: something everyone should know, or that Wall·ette is
+    // closed while a possible data leak is looked into (docs/DATA_LEAK.md).
+    // Read before signing in too, so it never names anyone; written by the
+    // owner only (scripts/emergency.mjs).
+    match /config/message {
+      allow get: if true;
+    }
+
     // ========== PLANS (written by Cloud Functions only) ==========
     // entitlements/{uid}: the member's plan, the summary of its grants
     // (functions/src/grants.ts); grants/{source} under it, each source

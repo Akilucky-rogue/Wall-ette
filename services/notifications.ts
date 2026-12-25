@@ -19,7 +19,7 @@ import { AppScreen, Transaction, TransactionType } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant, priceRises } from './analyticsService';
 import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
-import { shortDay as longMonthDay } from './noticeRules';
+import { shortDay as longMonthDay, type Message } from './noticeRules';
 import { CANCEL_IN, PAYMENT_IN, PRICES, storeTitle, type Entitlement, type Store } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
 import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
@@ -34,7 +34,9 @@ export type NotificationAction =
   | { kind: 'update' }
   | { kind: 'whatsNew' }
   /** What changes when paid plans start (services/notices.ts showPlansNotice). */
-  | { kind: 'plansNotice' };
+  | { kind: 'plansNotice' }
+  /** A message from Wall·ette, again (services/notices.ts showMessage). */
+  | { kind: 'message'; id: string };
 
 export interface AppNotification {
   id: string;
@@ -93,6 +95,8 @@ export interface NotificationInput {
   plan?: PlanDates | null;
   /** The day paid plans start, while it's ahead (services/notices.ts). */
   plansStart?: string | null;
+  /** Messages from Wall·ette for this member, until they're taken back (services/notices.ts). */
+  messages?: readonly Message[];
   /** The wallet's accounts, for Cash's count reminder (from 1.8.0; for everyone who takes out cash from 1.15.0). */
   accounts?: AccountAnchors;
   /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
@@ -155,7 +159,7 @@ export interface BudgetLine {
 const MAX_SHOWN = 20;
 
 const RANK = {
-  security: 0, plan: 5, overBudget: 10, overLimit: 11, splitz: 14, asked: 15, copies: 20, creep: 23,
+  message: -1, security: 0, plan: 5, overBudget: 10, overLimit: 11, splitz: 14, asked: 15, copies: 20, creep: 23,
   due: 30, nearBudget: 31, review: 35, stale: 40, cash: 41, answered: 45, goal: 50, update: 60, release: 61,
 } as const;
 /** An answer to your question is news for this long. */
@@ -460,6 +464,17 @@ export function nextCharge(plan: PlanDates | null | undefined): NextCharge | nul
   };
 }
 
+const messageNotes = ({ messages = [] }: NotificationInput): AppNotification[] => messages.map(m => ({
+  id: `message:${m.id}`,
+  tone: 'alert',
+  icon: 'mail',
+  title: m.title,
+  body: 'A message from Wall·ette. Tap to read it.',
+  at: new Date(m.at),
+  action: { kind: 'message', id: m.id },
+  rank: RANK.message,
+}));
+
 /**
  * The plan's dates: the day paid plans start, while it's ahead; then the
  * free month ending, a payment the store couldn't take, a plan that won't
@@ -687,6 +702,7 @@ function splitzNotes(input: NotificationInput): AppNotification[] {
 /** Every notification that applies now, most important first. */
 export function buildNotifications(input: NotificationInput): AppNotification[] {
   return [
+    ...messageNotes(input),
     ...securityNotes(input),
     ...planNotes(input),
     ...budgetNotes(input),

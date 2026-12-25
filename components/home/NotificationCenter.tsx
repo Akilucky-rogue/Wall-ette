@@ -6,7 +6,7 @@ import { useShared } from '../../context/SharedContext';
 import { useAuth } from '../../context/AuthContext';
 import { usePlan } from '../../services/plan';
 import { opens } from '../../services/planRules';
-import { showPlansNotice, useNotices } from '../../services/notices';
+import { showMessage, showPlansNotice, useNotices } from '../../services/notices';
 import { getUpdateState, installUpdate, restartToUpdate, subscribe } from '../../services/appUpdates';
 import { latestNotes, notesFor } from '../../services/releaseNotes';
 import { PLATFORM } from '../../utils/platform';
@@ -94,7 +94,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
 
   const money = formatWhole;
   const { live, entitlement, access } = usePlan();
-  const plansStart = useNotices().startsOn;
+  const { startsOn: plansStart, messages } = useNotices();
   const recurring = opens(access, 'recurring');
   // The same plan keeps the same object, so the list isn't rebuilt each render.
   const planKey = live && entitlement ? [entitlement.plan, entitlement.cycle, entitlement.trial, entitlement.expiresAt, entitlement.autoRenewing, entitlement.state, entitlement.source].join('|') : '';
@@ -108,13 +108,14 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
     money,
     plan,
     plansStart,
+    messages,
     recurring,
     accounts,
     cashMoves,
     shared,
     splitz,
     review,
-  }), [now, transactions, counted, budgetLines, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, plansStart, recurring, accounts, cashMoves, shared, splitz, review]);
+  }), [now, transactions, counted, budgetLines, dailyLimit, savingsGoal, unlocks, update.phase, update.finding, update.availableVersionCode, money, plan, plansStart, messages, recurring, accounts, cashMoves, shared, splitz, review]);
   const { fresh, earlier } = useMemo(() => arrange(all, state, now.getTime()), [all, state, now]);
 
   const commit = useCallback((next: NotificationState) => {
@@ -164,6 +165,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
       void installUpdate();
     } else if (n.action.kind === 'plansNotice') {
       showPlansNotice();
+    } else if (n.action.kind === 'message') {
+      showMessage(n.action.id);
     } else {
       setNotesOpen(true);
     }

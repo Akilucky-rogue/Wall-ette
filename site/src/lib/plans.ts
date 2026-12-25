@@ -15,7 +15,7 @@ export const FREE_PLAN = {
 /** The paid plans. `equivalent` is the yearly price over twelve, rounded, not a monthly charge. */
 export const PLANS = [
   { id: "essential", name: "Essential", monthly: 69, yearly: 699, equivalent: 58, note: "2 bank accounts, 2 cards, 2 wallets · 12 months", trialDays: 30, requiresPaymentMethod: true },
-  { id: "plus", name: "Plus", monthly: 79, yearly: 899, equivalent: 75, note: "Every account, card and month", trialDays: 30, requiresPaymentMethod: true },
+  { id: "plus", name: "Plus", monthly: 89, yearly: 999, equivalent: 83, note: "Every account, card and month", trialDays: 30, requiresPaymentMethod: true },
 ] as const;
 
 export type PlanId = (typeof PLANS)[number]["id"];
@@ -26,7 +26,7 @@ export const yearlySaving = (plan: (typeof PLANS)[number]): number => Math.max(0
 /** The same in whole percent, never rounded up, as the app says it (services/planRules.ts). */
 export const yearlySavingPercent = (plan: (typeof PLANS)[number]): number => Math.floor((yearlySaving(plan) / (plan.monthly * 12)) * 100);
 
-/** "Free for ever. Essential ₹69/month or ₹699/year; Plus ₹79/month or ₹899/year": the line pages repeat. */
+/** "Free for ever. Essential ₹69/month or ₹699/year; Plus ₹89/month or ₹999/year": the line pages repeat. */
 export const PRICE_LINE = `Free for ever. Essential ₹${PLANS[0].monthly}/month or ₹${PLANS[0].yearly}/year; Plus ₹${PLANS[1].monthly}/month or ₹${PLANS[1].yearly}/year`;
 
 /** Plan-change and restart rules shown across pricing, FAQ, legal and signup copy. */

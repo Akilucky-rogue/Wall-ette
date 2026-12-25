@@ -22,7 +22,7 @@ describe("Spread programme rules", () => {
   });
 
   it("gifts a year of either plan at its yearly price", () => {
-    expect(GIFT_PLAN_PRICES).toEqual({ essential: 699, plus: 899 });
+    expect(GIFT_PLAN_PRICES).toEqual({ essential: 699, plus: 999 });
   });
 
   it("prices one annual Essential gift with the published 5% discount", () => {
@@ -30,7 +30,7 @@ describe("Spread programme rules", () => {
   });
 
   it("prices five annual Plus gifts with the published 10% discount", () => {
-    expect(giftQuote("plus", 5)).toMatchObject({ subtotal: 4495, discount: 450, total: 4045, rate: 0.1 });
+    expect(giftQuote("plus", 5)).toMatchObject({ subtotal: 4995, discount: 500, total: 4495, rate: 0.1 });
   });
 
   it("prices twenty annual Essential gifts with the published 15% discount", () => {

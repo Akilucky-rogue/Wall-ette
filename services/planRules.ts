@@ -82,12 +82,12 @@ export const PAYMENT_IN: Readonly<Record<Store, string>> = {
 
 /**
  * Rupees with GST, as on wall-ette.com (the owner, 21 Dec 2026, and 25 Dec:
- * Essential is ₹69 a month from the start). The stores show their own price
- * string at checkout.
+ * Essential is ₹69 a month from the start, and Plus ₹89 a month or ₹999 a
+ * year). The stores show their own price string at checkout.
  */
 export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> = {
   essential: { monthly: 69, yearly: 699 },
-  plus: { monthly: 79, yearly: 899 },
+  plus: { monthly: 89, yearly: 999 },
 };
 export const TRIAL_DAYS = 30;
 

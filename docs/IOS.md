@@ -402,15 +402,15 @@ each app says its own store's ("1 month", "30 days").
 
    | Level | Reference name | Product ID | Duration | Price (India) |
    |---|---|---|---|---|
-   | 1 | Plus yearly | `plus_yearly` | 1 year | ₹899 |
-   | 2 | Plus monthly | `plus_monthly` | 1 month | ₹79 |
+   | 1 | Plus yearly | `plus_yearly` | 1 year | ₹999 |
+   | 2 | Plus monthly | `plus_monthly` | 1 month | ₹89 |
    | 3 | Essential yearly | `essential_yearly` | 1 year | ₹699 |
    | 4 | Essential monthly | `essential_monthly` | 1 month | ₹69 |
 
-   The owner's prices of 21 Dec 2026 ("Plan Free, Essential and Plus"):
-   Essential yearly moved from ₹449 to ₹699 and Plus monthly from ₹99 to
-   ₹79 in App Store Connect. Since 25 Dec Essential monthly is ₹69 from the
-   start; App Store Connect had ₹49, so change it before the first sale.
+   The owner's prices ("Plan Free, Essential and Plus"): Essential yearly
+   since 21 Dec 2026; Essential monthly (₹69, from the start) and both of
+   Plus's since 25 Dec. App Store Connect must have these four before the
+   first sale.
    Free needs no product.
 
    Each: availability India only (as the app), Family Sharing **off**, a

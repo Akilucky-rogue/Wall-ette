@@ -198,11 +198,11 @@ for (const [name, s] of [['iPhone', ios], ['Android', android]]) {
 // ── How the plans sheet opens ──
 for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: with no plan, it opens on monthly and on Essential`, s.picked[0] === 'Monthly' && /^Essential ₹69 a month/.test(s.picked[1] ?? ''), JSON.stringify(s.picked));
-  ok(`${name}: a lock opens the cheapest plan that has what it locks, by the month`, s.pickedForNetWorth[0] === 'Monthly' && /^Plus ₹79 a month/.test(s.pickedForNetWorth[1] ?? ''), JSON.stringify(s.pickedForNetWorth));
-  ok(`${name}: a member's own plan and period stay chosen`, /^Yearly/.test(s.pickedOnPlus[0]) && /^Plus Your plan ₹899 a year/.test(s.pickedOnPlus[1] ?? ''), JSON.stringify(s.pickedOnPlus));
-  ok(`${name}: Essential is ₹69 a month, one price from the start, wherever it's named`, /Essential · ₹69 a month/.test(s.grown.lock) && /Essential at ₹69 a month and Plus at ₹79/.test(s['Membership, with the day set']) && ![s.Plans, s.grown.lock, s['Membership, with the day set'], s['The notice'], s.trial].some(t => /₹49\b|first 12|after 12 months|from ₹/.test(t)), near(s.grown.lock, /₹\d/) ?? near(s['Membership, with the day set'], /Essential/));
+  ok(`${name}: a lock opens the cheapest plan that has what it locks, by the month`, s.pickedForNetWorth[0] === 'Monthly' && /^Plus ₹89 a month/.test(s.pickedForNetWorth[1] ?? ''), JSON.stringify(s.pickedForNetWorth));
+  ok(`${name}: a member's own plan and period stay chosen`, /^Yearly/.test(s.pickedOnPlus[0]) && /^Plus Your plan ₹999 a year/.test(s.pickedOnPlus[1] ?? ''), JSON.stringify(s.pickedOnPlus));
+  ok(`${name}: Essential is ₹69 a month, one price from the start, wherever it's named`, /Essential · ₹69 a month/.test(s.grown.lock) && /Essential at ₹69 a month and Plus at ₹89/.test(s['Membership, with the day set']) && ![s.Plans, s.grown.lock, s['Membership, with the day set'], s['The notice'], s.trial].some(t => /₹49\b|₹79\b|₹899\b|first 12|after 12 months|from ₹/.test(t)), near(s.grown.lock, /₹\d/) ?? near(s['Membership, with the day set'], /Essential/));
   ok(`${name}: in the free month, Membership says what comes after it`, /Then (Google Play|the App Store) charges ₹69 a month unless you cancel/.test(s.trial), near(s.trial, /Free month/));
-  ok(`${name}: each plan says what a year costs, paid monthly and paid yearly`, /A year costs ₹828 paid monthly, or ₹699 paid yearly\./.test(s.Plans) && /A year costs ₹948 paid monthly, or ₹899 paid yearly\./.test(s.Plans), near(s.Plans, /A year costs/) ?? s.Plans.slice(0, 300));
+  ok(`${name}: each plan says what a year costs, paid monthly and paid yearly`, /A year costs ₹828 paid monthly, or ₹699 paid yearly\./.test(s.Plans) && /A year costs ₹1,068 paid monthly, or ₹999 paid yearly\./.test(s.Plans), near(s.Plans, /A year costs/) ?? s.Plans.slice(0, 300));
 }
 
 // ── Android and the web, as before ──
@@ -216,7 +216,7 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: the notice names the day`, /Paid plans start on 15 January 2027/.test(n), n.slice(0, 120));
   ok(`${name}: …what stays free, with its limits`, /What stays free/.test(n) && /One bank account, with the balance check/.test(n) && /3 category limits/.test(n) && /Pulse for the last 3 months/.test(n), near(n, /What stays free/));
   ok(`${name}: …what changes`, /stay saved and readable/.test(n) && /Adding to them needs a paid plan/.test(n) && /need Essential/.test(n) && /need Plus/.test(n), near(n, /What changes/));
-  ok(`${name}: …the prices`, /Essential ₹69 a month, or ₹699 a year\./.test(n) && /Plus ₹79 a month, or ₹899 a year\./.test(n) && /GST/.test(n), near(n, /₹69/));
+  ok(`${name}: …the prices`, /Essential ₹69 a month, or ₹699 a year\./.test(n) && /Plus ₹89 a month, or ₹999 a year\./.test(n) && /GST/.test(n), near(n, /₹69/));
   ok(`${name}: …that nobody is charged without choosing a plan, and nothing is deleted`, /Nobody is charged unless they choose a plan/.test(n) && /Nothing you've added is deleted/.test(n), near(n, /charged/));
   ok(`${name}: …and how to take a copy`, /Export my records/.test(n));
   ok(`${name}: Membership and the plans name the day too`, /Everything is open until 15 January/.test(m) && /Paid plans start on 15 January 2027/.test(p) && !/open soon/.test(p), near(p, /Paid plans/));

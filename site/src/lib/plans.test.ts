@@ -7,14 +7,14 @@ describe("subscription pricing", () => {
     expect(PLANS.map((plan) => plan.trialDays)).toEqual([30, 30]);
     expect(PLANS.every((plan) => plan.requiresPaymentMethod)).toBe(true);
   });
-  it("has Essential at ₹69 monthly and Plus at ₹79 monthly, from the start", () => {
-    expect(PLANS.map((plan) => plan.monthly)).toEqual([69, 79]);
+  it("has Essential at ₹69 monthly and Plus at ₹89 monthly, from the start", () => {
+    expect(PLANS.map((plan) => plan.monthly)).toEqual([69, 89]);
   });
-  it("keeps Essential at ₹699 yearly and Plus at ₹899 yearly", () => {
-    expect(PLANS.map((plan) => plan.yearly)).toEqual([699, 899]);
+  it("keeps Essential at ₹699 yearly and Plus at ₹999 yearly", () => {
+    expect(PLANS.map((plan) => plan.yearly)).toEqual([699, 999]);
   });
   it("names one price for each plan and period at the first charge", () => {
-    expect(TERMS_LIST.find((t) => t.term === "First charge")?.text).toMatch(/Essential ₹69 a month or ₹699 a year, Plus ₹79 a month or ₹899 a year/);
+    expect(TERMS_LIST.find((t) => t.term === "First charge")?.text).toMatch(/Essential ₹69 a month or ₹699 a year, Plus ₹89 a month or ₹999 a year/);
   });
   it("gives Plus at no charge for three months to people who joined before paid plans", () => {
     expect([PRICE_RULES.earlyPlan, PRICE_RULES.earlyMonths]).toEqual(["plus", 3]);
@@ -23,13 +23,13 @@ describe("subscription pricing", () => {
     expect(PRICE_TERMS.early).toMatch(/doesn't renew/);
   });
   it("says what a year saves against twelve monthly payments", () => {
-    expect(PLANS.map(yearlySaving)).toEqual([129, 49]);
-    expect(PLANS.map(yearlySavingPercent)).toEqual([15, 5]);
-    expect(PLANS.map((plan) => plan.equivalent)).toEqual([Math.round(699 / 12), Math.round(899 / 12)]);
+    expect(PLANS.map(yearlySaving)).toEqual([129, 69]);
+    expect(PLANS.map(yearlySavingPercent)).toEqual([15, 6]);
+    expect(PLANS.map((plan) => plan.equivalent)).toEqual([Math.round(699 / 12), Math.round(999 / 12)]);
   });
   it("uses the confirmed Free, Essential and Plus names in order", () => {
     expect([FREE_PLAN.name, ...PLANS.map((plan) => plan.name)]).toEqual(["Free", "Essential", "Plus"]);
-    expect(PRICE_LINE).toBe("Free for ever. Essential ₹69/month or ₹699/year; Plus ₹79/month or ₹899/year");
+    expect(PRICE_LINE).toBe("Free for ever. Essential ₹69/month or ₹699/year; Plus ₹89/month or ₹999/year");
   });
 });
 

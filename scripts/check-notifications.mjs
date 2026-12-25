@@ -264,7 +264,7 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('plan: the reminder from day 25', trial?.id, `trial-end:${plan(6).expiresAt.slice(0, 10)}`);
   eq('plan: says the day', trial?.title, 'Your free month ends on 26 Nov');
   eq('plan: says the first charge', trial?.body, 'Google Play then charges ₹69 for Essential monthly. To pay nothing, cancel in Google Play before then.');
-  eq('plan: Plus yearly price', build_({ plan: plan(2, { plan: 'plus', cycle: 'yearly' }) })[0]?.body, 'Google Play then charges ₹899 for Plus yearly. To pay nothing, cancel in Google Play before then.');
+  eq('plan: Plus yearly price', build_({ plan: plan(2, { plan: 'plus', cycle: 'yearly' }) })[0]?.body, 'Google Play then charges ₹999 for Plus yearly. To pay nothing, cancel in Google Play before then.');
   eq('plan: opens Your plan', trial?.action, { kind: 'screen', screen: 'SELF_PLAN' });
   eq('plan: after security, before budgets', trial?.rank, 5);
   eq('plan: a cancelled free month says nothing is charged', build_({ plan: plan(3, { autoRenewing: false }) })[0]?.title, 'Your free month ends on 23 Nov');

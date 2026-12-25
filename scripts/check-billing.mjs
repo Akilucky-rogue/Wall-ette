@@ -71,7 +71,7 @@ const setup = ({ platform = 'ios', purchase = null, owned = [], server = null } 
     calls.push([name, a]);
     if (name === 'getProducts') {
       return { products: platform === 'ios'
-        ? [appleProduct('plus_yearly', 899), appleProduct('essential_monthly', 69), appleProduct('plus_monthly', 79), appleProduct('essential_yearly', 699, 1), appleProduct('gold_monthly', 1)]
+        ? [appleProduct('plus_yearly', 999), appleProduct('essential_monthly', 69), appleProduct('plus_monthly', 89), appleProduct('essential_yearly', 699, 1), appleProduct('gold_monthly', 1)]
         : [] };
     }
     if (name === 'purchaseProduct') {
@@ -100,7 +100,7 @@ setup();
 const offers = await B.loadOffers();
 eq('the App Store is asked for its four products', calls[0], ['getProducts', { productIdentifiers: ['essential_monthly', 'essential_yearly', 'plus_monthly', 'plus_yearly'], productType: 'subs' }]);
 eq('four offers in order, others ignored', offers.map(o => `${o.plan}-${o.cycle}:${o.productId}:${o.priceString}`),
-  ['essential-monthly:essential_monthly:₹69', 'essential-yearly:essential_yearly:₹699', 'plus-monthly:plus_monthly:₹79', 'plus-yearly:plus_yearly:₹899']);
+  ['essential-monthly:essential_monthly:₹69', 'essential-yearly:essential_yearly:₹699', 'plus-monthly:plus_monthly:₹89', 'plus-yearly:plus_yearly:₹999']);
 eq('the free month only where StoreKit says this account can have it', offers.map(o => o.trialDays), [30, 0, 30, 30]);
 // Apple's free month is a calendar month (28 to 31 days), so it isn't called 30 days.
 eq('…said as the App Store counts it', offers.map(o => o.trial), ['1 month', '', '1 month', '1 month']);

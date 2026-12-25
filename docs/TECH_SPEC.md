@@ -303,7 +303,7 @@ where someone turned them on (on iPhone when its build has Firebase's file).
 The terms are wall-ette.com's (`site/src/lib/plans.ts`); `scripts/check-plans.mjs` keeps the
 app's and the server's copies equal to them. From the owner's decisions of 21 Dec 2026 ("Plan
 Free, Essential and Plus" in the project) and 25 Dec 2026: Free for ever, Essential ₹69 a month
-or ₹699 a year, Plus ₹79 or ₹899, each feature's plan as the project's feature map has it. People
+or ₹699 a year, Plus ₹89 or ₹999, each feature's plan as the project's feature map has it. People
 who joined before the day paid plans start have Plus at ₹0 for three months from that day, with
 no payment details and no renewal. With plans on, a member without a paid plan is on Free:
 entries, imports of one bank account and payments from apps go on, and nothing is ever deleted;

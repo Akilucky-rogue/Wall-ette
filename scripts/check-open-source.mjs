@@ -53,6 +53,7 @@ for (const where of WHERE) {
 }
 none('every licence kept is used', Object.keys(licences).filter(id => !WHERE.some(w => packages[w].some(p => p.licence === id))));
 ok('the typefaces are under the Open Font License, Lucide under ISC', packages.app.filter(p => p.licence === 'ofl-1.1').length === 2 && packages.site.find(p => p.name === 'Lucide icons')?.licence === 'isc');
+none('without the line breaks of an 80-column file, which break up lines on a phone', Object.keys(licences).filter(id => /[^\n]{50}[a-z,]\n[a-z]{2}/.test(licences[id].text)));
 ok('the texts are whole', /Permission is hereby granted, free of charge/.test(licences.mit?.text) && /END OF TERMS AND CONDITIONS/.test(licences['apache-2.0']?.text) && /Exhibit B/.test(licences['mpl-2.0']?.text) && /SIL OPEN FONT LICENSE Version 1\.1/.test(licences['ofl-1.1']?.text));
 
 console.log('The app');
@@ -84,6 +85,7 @@ none('every library the Android builds ask for', [...new Set(asked)].filter(n =>
 none('and every plugin’s own code', folders.map(f => /node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(f[2])[1]).filter(n => !app.has(n) && !android.has(n)));
 ok('the versions are read from the build', !!variables.androidxCoreVersion);
 const google = existsSync(file('google-android.txt')) ? readFileSync(file('google-android.txt'), 'utf8') : '';
+none('…line by line, as Google has it', google.split('\n').filter(l => /^#.* # /.test(l)).map(l => l.slice(0, 60)));
 ok('what Google lists inside its own libraries is kept whole', google.length > 100_000 && ['Protocol Buffers', 'ICU4C', 'zlib', 'Checker Framework', 'JSR 305'].every(n => google.includes(n)), `${google.length} characters`);
 
 console.log('The iPhone');

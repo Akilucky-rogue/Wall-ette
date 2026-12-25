@@ -61,8 +61,8 @@ Under the Apache License 2.0 (its text is with the app's own notices):
   Dagger
   Error Prone
   Firebase
-  flatbuffers
   FlatBuffers
+  flatbuffers
   Google Auto
   gsfclient
   Guava JDK5

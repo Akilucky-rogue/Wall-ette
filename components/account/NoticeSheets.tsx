@@ -15,7 +15,8 @@ const Points: React.FC<{ title: string; items: readonly string[]; icon?: string 
     <ul className="mt-1.5 space-y-1.5">
       {items.map(item => (
         <li key={item} className="flex items-start gap-2 text-[13px] text-muted-taupe leading-snug">
-          <span className="material-symbols-outlined text-sage text-[16px] mt-px" aria-hidden="true">{icon}</span>
+          {/* Important, or styles.css's 24px for every icon wins and the tick sits below its line. */}
+          <span className="material-symbols-outlined text-sage !text-[16px] mt-px" aria-hidden="true">{icon}</span>
           <span>{item}</span>
         </li>
       ))}

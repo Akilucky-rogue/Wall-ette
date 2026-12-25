@@ -137,7 +137,10 @@ From 1.5.6 the app can show phone notifications (bill reminders, budget and dail
 **Try it, then switch on:**
 
 - Testers: `node scripts/plans-admin.mjs tester <email>`, then sign out and in. Buy, move up, move to yearly, cancel and restore on the closed-test build; Self → Your plan shows the state.
-- Production: Firebase console → Firestore → `config/app` → boolean `plansLive` = true, with the release that announces paid plans. Everything stays as it is for members until then.
+- Production: Firebase console → Firestore → database `mumbai` → `config/app`, three fields (from 1.15.2, `services/noticeRules.ts`). Each day is a **string** like `2027-01-15`; anything else, or no field, shows nothing:
+  1. **Before the launch** (30 days is the proposal, if the lawyer agrees): `plansStartOn` = the day paid plans start. Every member gets the notice once, with what stays free, what changes, the prices and a way to take a copy of their records; the bell and Account → Membership keep it.
+  2. **On the launch day**, once the website with the new Terms is live: `termsVersion` = the day on the new Terms and Privacy Policy. Members accept them on their next start (a parent or guardian for a child's account); until then adding an entry, importing and choosing a plan wait, while reading, exporting and deleting stay open. Never set it before the website shows that version.
+  3. Then boolean `plansLive` = true.
 
 ## 5d. Hub: splitting with friends (from 1.7.0)
 
@@ -325,22 +328,29 @@ with on Google Play and the App Store** (the owner, 24 Dec). **The database and
 the server move to Mumbai** (the owner, 24 Dec; docs/TECH_SPEC.md §3). The rest
 is fixes. In all three apps: a new Splitz group updates at once, Vault's icons
 and tabs, net worth's headline and Left to spend's label, and one failure no
-longer blanks the app. On the web: whose computer it is, the lock after 15
+longer blanks the app. Then what the questions for the lawyer led to (25 Dec):
+the plans open on monthly, with a year's cost and the first charge's day, and
+Plus moves down to Essential at any time; a notice before paid plans start and
+then new terms to accept (§5c, Production); crash reports are off until someone
+turns them on; a child's account can't buy a plan, or show its entries to
+anyone but the family its parent or guardian is in; a deleted account becomes
+"Former member" in Splitz; fonts come with the app; and Account → About has the
+open-source notices. On the web: whose computer it is, the lock after 15
 minutes, and the sign-in page on a phone's browser. In the Android app,
 screenshots are blocked again, as the privacy policy says. Paid plans start on
 the day of the public launch, not with this build. What changes for Play:
 
 | Question | Answer |
 |---|---|
-| Data safety | Unchanged. Where the data is kept changed (Play doesn't ask), and what the web app keeps in a browser, not what any app collects or shares. |
+| Data safety | The same answers. Where the data is kept changed (Play doesn't ask), and what the web app keeps in a browser. Crash logs and Diagnostics stay Collected and Optional: from this version only where someone turned them on. |
 | Deletion | Unchanged URL and steps. |
-| Permissions | None new: under `android/`, only the version and `BLOCK_SCREEN_CAPTURE` changed. |
+| Permissions | None new: under `android/`, only the version, `BLOCK_SCREEN_CAPTURE` and crash reports' default (off) changed. |
 | Financial features | Unchanged: record-keeping. |
 
 Release notes: services/releaseNotes.ts's 1.15.2 entry (`node
-scripts/check-app-updates.mjs`): six lines for every app, one more for
-Android (screenshots; 497 of Play's 500 characters) and three more for the
-web, where they open from the bell.
+scripts/check-app-updates.mjs`): five lines for every app, one more for the
+phones (crash reports), one for Android (screenshots; 479 of Play's 500
+characters) and four more for the web, where they open from the bell.
 
 **Not to be released before the wallets are in Mumbai.** The database, its
 rules and the functions go there first, then the copy, then the web app and

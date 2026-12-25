@@ -66,7 +66,7 @@
    ],
    "licence": "mit",
    "copyright": "Copyright 2020-present Ionic",
-   "url": "https://github.com/ionic-team/capacitor-plugins"
+   "url": "https://github.com/ionic-team/capacitor-haptics"
   },
   {
    "name": "Capacitor Social Login",
@@ -784,7 +784,7 @@
    ],
    "licence": "mit",
    "copyright": "Copyright (c) 2021-present Tanner Linsley",
-   "url": "https://github.com/TanStack/router"
+   "url": "https://github.com/TanStack/query"
   },
   {
    "name": "TanStack Store",

@@ -20,6 +20,7 @@
  * Only holdings are read: no names, PAN, folio, DP or client numbers.
  * Pure, so scripts/check-documents.mjs runs it in Node.
  */
+import type { UnitsFrom } from '../ledger/holdings';
 import { readDateText } from '../statementValues';
 import { linesOf } from './read';
 
@@ -45,7 +46,7 @@ export interface CasItem {
    * day's opening balance (CAMS and KFintech print them): what was held at
    * each month's end, for past prices to value (services/prices).
    */
-  history?: [string, number][];
+  history?: UnitsFrom[];
 }
 
 export interface CasDocument {
@@ -86,11 +87,11 @@ const cleanName = (s: string) => s
 const TX_DAY = /^(\d{2}-[A-Za-z]{3}-\d{4})\b/;
 const TX_NUMBER = /\(?-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?\)?/g;
 
-/** A scheme block's units after each transaction: [day, units], from the period's opening balance. */
-function unitHistory(lines: readonly string[], start: string | null): [string, number][] {
-  const out: [string, number][] = [];
+/** A scheme block's units after each transaction, from the period's opening balance. */
+function unitHistory(lines: readonly string[], start: string | null): UnitsFrom[] {
+  const out: UnitsFrom[] = [];
   const opening = lines.map(l => /Opening\s+Unit\s+Balance\s*:?\s*([\d,]+(?:\.\d+)?)/i.exec(l)).find(Boolean);
-  if (opening && start) out.push([start, num(opening[1])]);
+  if (opening && start) out.push({ on: start, units: num(opening[1]) });
   for (const l of lines) {
     const d = TX_DAY.exec(l);
     if (!d) continue;
@@ -100,7 +101,7 @@ function unitHistory(lines: readonly string[], start: string | null): [string, n
     if (!day || nums.length < 4) continue;
     const last = nums[nums.length - 1];
     if (last.startsWith('(') || last.startsWith('-')) continue;
-    out.push([day, num(last)]);
+    out.push({ on: day, units: num(last) });
   }
   return out.slice(-80);
 }

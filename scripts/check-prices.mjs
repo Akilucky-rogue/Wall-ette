@@ -118,8 +118,8 @@ eq('moves: net worth says Prices, Estimated', nw.assets.lines.filter(l => l.key 
 
 // ── Past values before a CAS's day ─────────────────────────────────────────
 const withHistory = { ...funds, asOf: '2026-12-01', items: [
-  { ...funds.items[0], history: [['2026-04-01', 0], ['2026-04-05', 50], ['2026-08-05', 100]] },
-  { ...funds.items[1], history: [['2026-04-01', 20]] },
+  { ...funds.items[0], history: [{ on: '2026-04-01', units: 0 }, { on: '2026-04-05', units: 50 }, { on: '2026-08-05', units: 100 }] },
+  { ...funds.items[1], history: [{ on: '2026-04-01', units: 20 }] },
 ] };
 const navs = {
   INF000K01AA1: { '2026-04-30': 1500, '2026-05-29': 1520, '2026-08-31': 1700, '2026-09-30': 1720, '2026-10-30': 1790, '2026-11-30': 1850 },

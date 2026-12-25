@@ -23,7 +23,7 @@
 // Neither is saved: each phone works them out from its own prices.
 // Pure, no React or Firebase: the check scripts run it in Node.
 
-import type { HoldingSnapshot, HoldingSnapshotKind } from '../ledger/holdings';
+import type { HoldingSnapshot, HoldingSnapshotKind, UnitsFrom } from '../ledger/holdings';
 import type { Valuation } from '../ledger/ledgerSettings';
 
 /** Prices by ISIN, then by day (YYYY-MM-DD): rupees per unit. */
@@ -110,9 +110,9 @@ export function priceMoves(lists: readonly HoldingSnapshot[], book: PriceBook, t
 }
 
 /** Units held at the end of a day, from a holding's history; null before its history starts. */
-function unitsOn(history: readonly [string, number][], day: string): number | null {
+function unitsOn(history: readonly UnitsFrom[], day: string): number | null {
   let units: number | null = null;
-  for (const [d, u] of history) if (d <= day) units = u;
+  for (const h of history) if (h.on <= day) units = h.units;
   return units;
 }
 

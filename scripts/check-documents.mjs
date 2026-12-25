@@ -23,6 +23,9 @@
  *   - the AIS: Part B1's TDS and TCS by information code, summed over its
  *     rows by quarter (Part B2's SFT rows left out), the financial year;
  *     what it does: each kind's TDS less what the entries hold
+ *   - the account takes what each document adds: Firestore refuses a list
+ *     right inside a list, and until this check a funds' CAS kept each
+ *     scheme's units so ("1 change didn't save", and gone at the next start)
  *
  * Usage (after `npm ci`):
  *   node scripts/check-documents.mjs
@@ -30,6 +33,8 @@
  * Exits with code 1 if any check fails.
  */
 import { build } from 'esbuild'; // installed with Vite
+import { deleteApp, initializeApp } from 'firebase/app';
+import { doc, getFirestore, writeBatch } from 'firebase/firestore';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -46,6 +51,7 @@ writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services', 'documents', 'changes.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'documents', 'casStatement.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'documents', 'applyCas.ts'))};`,
+  `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'ledgerSettings.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'ledger', 'holdings.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'documents', 'aisStatement.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'documents', 'applyAis.ts'))};`,
@@ -62,6 +68,12 @@ const eq = (label, got, want) => {
   if (g !== w) { failures++; console.log(`  FAIL ${label}:\n    got      ${g}\n    expected ${w}`); }
 };
 const ok = (label, value) => eq(label, !!value, true);
+// Whether the account can keep the books' settings, by Firestore's own library: a batch checks what it's given and sends nothing until it's committed.
+const firebase = initializeApp({ projectId: 'demo-documents', apiKey: 'none' });
+const kept = settings => {
+  const db = getFirestore(firebase);
+  try { writeBatch(db).set(doc(db, 'users/sample/settings/ledger'), D.asLedgerSettings(settings)); return 'kept'; } catch (e) { return e.message; }
+};
 
 // ── Card statements, made up in each issuer's public layout ────────────────
 const HDFC = `HDFC Bank Credit Card Statement
@@ -285,6 +297,7 @@ Date Narration Withdrawal Deposit Balance
     budget: { lines: {}, fields: {} }, months: [], loans: [], deposits: [], loanYears: [],
   };
   const after = D.withDocument(settings, D.lenderChanges(moved));
+  eq('lender: the account keeps what it adds', kept(after), 'kept');
   eq('lender: what was kept for it moves with it, interest as a home loan\'s; another loan\'s stays', [
     after.clearings.find(c => c.id === 'typed').parts.map(p => [p.key, p.amount]), after.clearings.find(c => c.id === 'other').parts.map(p => p.key),
     after.valuations.map(v => [v.account, v.value]), after.clearings.length,
@@ -341,7 +354,8 @@ Closing Unit Balance: 0.000 NAV on 28-Nov-2026: INR 10.0000 Total Cost Value: 0.
     ['INF000K02BB2', 'Other Sample Liquid Fund - Direct Growth', 'mutualFund', 'soa', 20, 2820.617, 56412.34, 50000],
   ]]);
 
-  eq('cas: each scheme\'s units after its transactions, from the period\'s opening', cams.items.map(i => i.history), [[['2026-04-01', 0], ['2026-04-05', 3.456]], [['2026-04-01', 10]]]);
+  eq('cas: each scheme\'s units after its transactions, from the period\'s opening', cams.items.map(i => i.history),
+    [[{ on: '2026-04-01', units: 0 }, { on: '2026-04-05', units: 3.456 }], [{ on: '2026-04-01', units: 10 }]]);
 
   const NSDL = `NSDL Consolidated Account Statement
 Statement for the period from 01-Nov-2026 to 30-Nov-2026
@@ -402,6 +416,14 @@ Date Narration Withdrawal Deposit Balance
     [['asset:holding:mutualFund', 280065.44]], [{ kind: 'mutualFund', count: 2, value: 279065.44, cost: 230000 }]]);
   const settings = { clearings: [], counts: [], valuations: [], budget: { lines: {}, fields: {} }, months: [], loans: [], deposits: [], loanYears: [], holdings: [] };
   const s1 = D.withDocument(D.withDocument(settings, D.casChanges(p1)), D.casChanges(p2));
+  eq('cas: the account keeps what each one adds', [p1, p2, D.planCas(cdsl, [])].map(p => kept(D.withDocument(settings, D.casChanges(p)))), ['kept', 'kept', 'kept']);
+  eq('cas: …each scheme\'s units with it, read back as they were', D.asLedgerSettings(D.withDocument(settings, D.casChanges(p2))).holdings[0].items.map(i => i.history), cams.items.map(i => i.history));
+  // 1.15.0 and 1.15.1 kept the units as [day, units] pairs, and the device's own copy can still have them.
+  const pairs = { ...settings, holdings: p2.holdings.map(h => ({ ...h, items: h.items.map(i => ({ ...i, history: [['2026-04-01', 0], ['x', 1], ['2026-04-05', 3.456]] })) })) };
+  const units = [{ on: '2026-04-01', units: 0 }, { on: '2026-04-05', units: 3.456 }];
+  eq('cas: …and the pairs the device had kept, once read back', [kept(pairs), D.asLedgerSettings(pairs).holdings[0].items.map(i => i.history)], ['kept', [units, units]]);
+  const odd = { ...p2.holdings[0], items: [{ ...p2.holdings[0].items[0], history: [null, 3, {}, { on: '2026-04-05' }, { on: '5 April', units: 1 }, { on: '2026-04-05', units: -1 }] }] };
+  eq('cas: units that make no sense are left out, and the scheme stays', D.asHoldings([odd])[0].items.map(i => [i.isin, i.history]), [['INF000K01AA1', undefined]]);
   eq('cas: the newer folio list stays; values by day', [s1.holdings.find(h => h.kind === 'mutualFund' && h.held === 'soa').asOf, s1.valuations.length], ['2026-11-30', 5]);
   eq('cas: read back', D.asHoldings([...s1.holdings, { kind: 'cash', held: 'soa', asOf: '2026-11-30', items: [] }, { ...demat, items: [{ name: '', units: 1, price: 1, value: 1 }] }]).map(h => [h.kind, h.held, h.items.length]),
     [['mutualFund', 'soa', 1], ['shares', 'demat', 3], ['bond', 'demat', 1], ['sgb', 'demat', 1], ['mutualFund', 'demat', 0]]);
@@ -451,9 +473,11 @@ Part B2-Information relating to specified financial transaction (SFT)
   const settings = { clearings: [], counts: [], valuations: [], budget: { lines: {}, fields: {} }, months: [], loans: [], deposits: [], loanYears: [], holdings: [],
     tds: [{ id: 'old', year: '2025-26', kind: 'dividend', tds: 10, source: 'ais' }, { id: 'mine', year: '2025-26', kind: 'salary', tds: 200000, source: 'typed' }, { id: 'last', year: '2024-25', kind: 'salary', tds: 1, source: 'ais' }] };
   const after = D.withDocument(settings, D.aisChanges(plan));
+  eq('ais: the account keeps what it adds', kept(after), 'kept');
   eq('ais: read again, it replaces the year\'s; what you typed and other years stay', after.tds.map(t => [t.year, t.kind, t.source]).sort(), [
     ['2024-25', 'salary', 'ais'], ['2025-26', 'interest', 'ais'], ['2025-26', 'other', 'ais'], ['2025-26', 'salary', 'ais'], ['2025-26', 'salary', 'typed']]);
 }
 
+await deleteApp(firebase);
 console.log(`${checks - failures} of ${checks} document checks passed`);
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

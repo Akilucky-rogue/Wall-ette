@@ -8,8 +8,10 @@
  *     2 bank accounts, 2 cards, 2 wallets and 12 months, Plus's every one;
  *     the accounts a plan keeps, read-only entries past them, the
  *     statements a plan takes
- *   - moving between plans: up now, down at renewal and after year one,
- *     and Google Play's replacement mode for each
+ *   - moving between plans: up now, down at the next renewal whenever a
+ *     member asks, and Google Play's replacement mode for each
+ *   - what a year costs paid monthly and paid yearly, and the day of the
+ *     first charge, in each store's own free month
  *   - the same prices, trial and Spread terms as the website
  *     (site/src/lib/plans.ts, programs.ts) and the server
  *     (functions/src/plans.ts), share limits included
@@ -134,22 +136,36 @@ const ent = (plan, extra = {}) => ({
 // ── Moving between plans ──
 {
   const today = '2026-11-28';
-  const cur = (plan, cycle, memberSince = '2025-06-01') => ({ plan, cycle, memberSince });
   const t = (plan, cycle) => ({ plan, cycle });
-  eq('no plan: start one', P.changeOf(null, t('plus', 'yearly'), today), { kind: 'start' });
-  eq('the same plan', P.changeOf(cur('plus', 'yearly'), t('plus', 'yearly'), today), { kind: 'same' });
-  eq('Essential to Plus, same period: now, the difference charged', P.changeOf(cur('essential', 'monthly'), t('plus', 'monthly'), today), { kind: 'upgrade-now', replacement: 'CHARGE_PRORATED_PRICE' });
-  eq('monthly to yearly: now at the yearly price, unused time added', P.changeOf(cur('essential', 'monthly'), t('essential', 'yearly'), today), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
-  eq('Essential monthly to Plus yearly: now, full price', P.changeOf(cur('essential', 'monthly'), t('plus', 'yearly'), today), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
-  eq('Essential yearly to Plus monthly: Plus now', P.changeOf(cur('essential', 'yearly'), t('plus', 'monthly'), today), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
-  eq('yearly to monthly: at the renewal', P.changeOf(cur('plus', 'yearly'), t('plus', 'monthly'), today), { kind: 'at-renewal', replacement: 'DEFERRED' });
-  eq('Plus to Essential after the first year: at the renewal', P.changeOf(cur('plus', 'monthly', '2025-06-01'), t('essential', 'monthly'), today), { kind: 'at-renewal', replacement: 'DEFERRED' });
-  eq('Plus to Essential within the first year: not yet, and when', P.changeOf(cur('plus', 'monthly', '2026-03-31'), t('essential', 'yearly'), today), { kind: 'not-yet', opensOn: '2027-03-31' });
-  eq('…on the anniversary itself it opens', P.changeOf(cur('plus', 'monthly', '2025-11-28'), t('essential', 'monthly'), today).kind, 'at-renewal');
+  const down = { kind: 'at-renewal', replacement: 'DEFERRED' };
+  eq('no plan: start one', P.changeOf(null, t('plus', 'yearly')), { kind: 'start' });
+  eq('the same plan', P.changeOf(t('plus', 'yearly'), t('plus', 'yearly')), { kind: 'same' });
+  eq('Essential to Plus, same period: now, the difference charged', P.changeOf(t('essential', 'monthly'), t('plus', 'monthly')), { kind: 'upgrade-now', replacement: 'CHARGE_PRORATED_PRICE' });
+  eq('monthly to yearly: now at the yearly price, unused time added', P.changeOf(t('essential', 'monthly'), t('essential', 'yearly')), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
+  eq('Essential monthly to Plus yearly: now, full price', P.changeOf(t('essential', 'monthly'), t('plus', 'yearly')), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
+  eq('Essential yearly to Plus monthly: Plus now', P.changeOf(t('essential', 'yearly'), t('plus', 'monthly')), { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' });
+  eq('yearly to monthly: at the renewal', P.changeOf(t('plus', 'yearly'), t('plus', 'monthly')), down);
+  // No waiting for a year (the owner, 25 Dec 2026): a member who joined yesterday can ask too, as an iPhone's own Settings allow.
+  eq('Plus to Essential: at the next renewal, on every period', [['monthly', 'monthly'], ['monthly', 'yearly'], ['yearly', 'monthly'], ['yearly', 'yearly']]
+    .map(([from, to]) => P.changeOf({ ...t('plus', from), memberSince: today }, t('essential', to))), Array(4).fill(down));
   eq('months added keep the day where the month has it', [P.addMonths('2026-01-31', 1), P.addMonths('2024-01-31', 1), P.addMonths('2026-11-28', 12), P.addMonths('2026-03-15', -3)], ['2026-02-28', '2024-02-29', '2027-11-28', '2025-12-15']);
   // The first year's prices (21 Dec): Essential's ₹699 year is more than 12 × ₹49, so it saves nothing; Plus's ₹899 saves 5%.
   eq('a year against twelve months: Essential 0%, Plus 5%', [P.yearlySaving('essential'), P.yearlySaving('plus')], [0, 5]);
   eq('the first year\'s prices', P.PRICES, { essential: { monthly: 49, yearly: 699 }, plus: { monthly: 79, yearly: 899 } });
+  eq('what a year costs, paid monthly and paid yearly', [P.yearCosts(P.PRICES.essential), P.yearCosts(P.PRICES.plus)], [{ monthly: 588, yearly: 699 }, { monthly: 948, yearly: 899 }]);
+  eq('…with paise in a store\'s price', P.yearCosts({ monthly: 49.5, yearly: 699 }), { monthly: 594, yearly: 699 });
+
+  // The first charge comes when the free time ends: Google Play counts 30 days, the App Store a calendar month.
+  eq('first charge after 30 days: day 31', [P.firstChargeDay('30 days', '2026-12-25'), P.firstChargeDay('30 days', '2027-01-31')], ['2027-01-24', '2027-03-02']);
+  eq('first charge after a calendar month', [P.firstChargeDay('1 month', '2026-12-25'), P.firstChargeDay('1 month', '2027-01-31')], ['2027-01-25', '2027-02-28']);
+  eq('…in weeks, or a year', [P.firstChargeDay('2 weeks', '2026-12-25'), P.firstChargeDay('1 year', '2026-12-25')], ['2027-01-08', '2027-12-25']);
+  eq('no free time: no day to name', [P.firstChargeDay('', '2026-12-25'), P.firstChargeDay('soon', '2026-12-25')], [null, null]);
+
+  // The line under the button: the price, the period, the day, and how to pay nothing.
+  const say = (store, trial) => P.startTerms({ store, trial, price: '₹79', cycle: 'monthly', today: '2026-12-25' });
+  eq('Google Play: the free month\'s terms', say('play', '30 days'), '₹0 for 30 days, then ₹79 a month. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.');
+  eq('the App Store: the free month\'s terms', say('apple', '1 month'), '₹0 for 1 month, then ₹79 a month, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.');
+  eq('no free month left', [say('play', ''), say('apple', '')], ['₹79 a month, charged now and renewing until you cancel in Google Play.', '₹79 a month, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.']);
 }
 
 // ── Play ids ──
@@ -171,7 +187,7 @@ const ent = (plan, extra = {}) => ({
   const site = Object.fromEntries(P.SITE_PLANS.map(p => [p.id, p]));
   eq('prices as on wall-ette.com', P.PRICES, { essential: { monthly: site.essential.monthly, yearly: site.essential.yearly }, plus: { monthly: site.plus.monthly, yearly: site.plus.yearly } });
   eq('the free month', [P.TRIAL_DAYS, P.TRIAL_DAYS], [site.essential.trialDays, site.plus.trialDays]);
-  eq('moving down opens after the same months', P.MOVE_DOWN_AFTER_MONTHS, P.SITE_RULES.downgradeAfterMonths);
+  eq('moving down: at any time, from the next renewal', [P.SITE_RULES.downgradeAnytime, P.SITE_RULES.moveDownAtRenewal], [true, true]);
   eq('referral reward', P.REFERRAL_REWARD_MONTHS, P.SITE_REFERRAL.freeMonths);
   eq('student age and recheck', [P.STUDENT_MIN_AGE, P.STUDENT_RECHECK_MONTHS], [P.SITE_STUDENT.minimumAge, P.SITE_STUDENT.verificationIntervalMonths]);
 }
@@ -190,6 +206,9 @@ const ent = (plan, extra = {}) => ({
   eq('no old price (₹449, ₹99)', where(/₹449\b|₹99\b/), []);
   eq('no price typed into the pages\' data for search engines', where(/price: "\d/), []);
   eq('no page denies the Free plan', where(/no permanent free plan/i), []);
+  eq('no page makes a member wait a year to move down', where(/(mov(e|ing) down|downgrad)[^.;]*(after (the|your) first year|after year one|first year of your subscription)/i), []);
+  const app = ['components', 'services'].flatMap(dir => readdirSync(join(root, dir), { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f)).map(f => join(dir, f)));
+  eq('nor does the app', app.filter(f => /after your first year|not-yet/.test(readFileSync(join(root, f), 'utf8'))), []);
   eq('llms.txt has each plan at its prices', Object.entries(P.PRICES).filter(([, p]) => !new RegExp(`₹${p.monthly}/month.*₹${p.yearly}/year`).test(llms)).map(([plan]) => plan), []);
 
   const features = pages.find(p => p.file === join('routes', 'features', 'index.tsx'))?.text ?? '';

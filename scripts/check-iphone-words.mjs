@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * What the iPhone app says. Draws the screens whose words differ by phone
- * (Import's first step, Export, Membership and the plans) as an iPhone, an
- * Android phone and the web app show them, and reads the text:
+ * What the iPhone app says, and how the plans sheet opens. Draws the screens
+ * whose words differ by phone (Import's first step, Export, Membership and
+ * the plans) as an iPhone, an Android phone and the web app show them, and
+ * reads the text:
  *   - an iPhone screen never names Android: Apple's guideline 2.3.10 allows no
  *     other mobile platform in an app
  *   - it doesn't offer what an iPhone can't do: iPhones keep other apps'
  *     notifications private, so there are no payments from other apps
  *   - the App Store's free month is a calendar month, Google Play's 30 days
+ *   - the plans sheet opens on monthly and on the cheapest plan, never on the
+ *     dearest, and says what a year of each plan costs both ways
  *
  * Not drawn here: a plan billed by Google Play. Its member is told so on an
  * iPhone too, because that's where they cancel it.
@@ -38,6 +41,9 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const exportPage = () => read(<ExportReports onNavigate={go} />);
   export const membership = () => read(<YourPlan onNavigate={go} />);
   export const plans = () => read(<PlansSheet reason={null} />);
+  // What each group of choices has picked: the words of its checked radio.
+  export const picked = reason => [...renderToStaticMarkup(<PlansSheet reason={reason} />).matchAll(/<button role="radio" aria-checked="true"[^>]*>(.*?)<\\/button>/gs)]
+    .map(m => m[1].replace(/<ul.*$/s, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim());
 `);
 
 // Stand-ins for what reaches the phone, the server or the member's wallet.
@@ -92,7 +98,10 @@ async function screens(platform) {
   on(false);
   const before = { 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
   on(true);
-  return { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
+  const drawn = { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
+  const picked = s.picked(null), pickedForNetWorth = s.picked('net-worth');
+  globalThis.__plan = { live: true, preview: null, entitlement: { plan: 'plus', cycle: 'yearly', source: platform === 'ios' ? 'apple' : 'play', state: 'active', expiresAt: null, trial: false, autoRenewing: true, memberSince: null, pendingChange: null, test: false }, access: 'plus', limits: {} };
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus: s.picked(null) }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -107,8 +116,17 @@ for (const [name, text] of Object.entries(ios)) {
 ok('iPhone: Free lists what an iPhone does', /Typed entries and Cash/.test(ios.Plans) && /one bank account and Cash, with Pulse/.test(ios['Membership, on Free']), near(ios['Membership, on Free'], /Free, for ever/));
 ok('iPhone: a month at ₹0', /New members get 1 month at ₹0/.test(ios.Plans) && /first month at ₹0/.test(ios['Membership, before plans start']), near(ios.Plans, /New members/));
 // The buy button and its terms show once the store has answered, which doesn't happen here: they're read from the code.
+// The terms themselves are planRules.ts startTerms (scripts/check-plans.mjs).
 const sheet = readFileSync(join(root, 'components', 'account', 'PlansSheet.tsx'), 'utf8');
-ok("the buy button and its terms say the store's own free time", (sheet.match(/₹0 for \$\{trial\}, then|Start \$\{trial\} at ₹0/g) ?? []).length === 3 && !/\$\{trialDays\} days/.test(sheet), near(sheet, /\$\{trialDays\} days/));
+ok("the buy button and its terms say the store's own free time", /Start \$\{trial\} at ₹0/.test(sheet) && /startTerms\(\{[^}]*\btrial\b/.test(sheet) && !/\$\{trialDays\} days/.test(sheet), near(sheet, /\$\{trialDays\} days/));
+
+// ── How the plans sheet opens ──
+for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  ok(`${name}: with no plan, it opens on monthly and on Essential`, s.picked[0] === 'Monthly' && /^Essential ₹49 a month/.test(s.picked[1] ?? ''), JSON.stringify(s.picked));
+  ok(`${name}: a lock opens the cheapest plan that has what it locks, by the month`, s.pickedForNetWorth[0] === 'Monthly' && /^Plus ₹79 a month/.test(s.pickedForNetWorth[1] ?? ''), JSON.stringify(s.pickedForNetWorth));
+  ok(`${name}: a member's own plan and period stay chosen`, /^Yearly/.test(s.pickedOnPlus[0]) && /^Plus Your plan ₹899 a year/.test(s.pickedOnPlus[1] ?? ''), JSON.stringify(s.pickedOnPlus));
+  ok(`${name}: each plan says what a year costs, paid monthly and paid yearly`, /A year costs ₹588 paid monthly, or ₹699 paid yearly\./.test(s.Plans) && /A year costs ₹948 paid monthly, or ₹899 paid yearly\./.test(s.Plans), near(s.Plans, /A year costs/) ?? s.Plans.slice(0, 300));
+}
 
 // ── Android and the web, as before ──
 ok('Android: payments from your apps, in Import and on Free', /Payments from your apps/.test(android.Import) && /Cash and payments from your apps/.test(android.Plans));

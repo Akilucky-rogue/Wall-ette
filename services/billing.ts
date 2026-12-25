@@ -233,8 +233,6 @@ async function currentPlayPurchase(): Promise<{ token: string; product: string }
   return ours?.purchaseToken ? { token: ours.purchaseToken, product: ours.productIdentifier } : null;
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
-
 /**
  * The store's purchase sheet, then the server's check. With a plan billed by
  * this store, the subscription changes in place; with one billed by the
@@ -297,8 +295,8 @@ async function buyPlay(offer: Offer, uid: string, current: Entitlement | null): 
   const changing = current?.plan && current.source === 'play' && current.cycle;
   let replace: { oldPurchaseToken: string; oldProductIdentifier: string; replacementMode: NonNullable<ReturnType<typeof changeOf>['replacement']> } | null = null;
   if (changing) {
-    const change = changeOf({ plan: current.plan!, cycle: current.cycle!, memberSince: current.memberSince }, offer, today());
-    if (!change.replacement) return { kind: 'failed', message: 'That change isn\'t open yet.' };
+    const change = changeOf({ plan: current.plan!, cycle: current.cycle! }, offer);
+    if (!change.replacement) return { kind: 'failed', message: 'That\'s the plan you have.' };
     const old = await currentPlayPurchase().catch(() => null);
     if (!old) return { kind: 'elsewhere' };
     replace = { oldPurchaseToken: old.token, oldProductIdentifier: old.product, replacementMode: change.replacement };

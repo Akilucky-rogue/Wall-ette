@@ -37,8 +37,7 @@ const rank = (g: Grant): number => (g.plan === 'plus' ? 2 : 1);
 /**
  * The best open grant: Plus over Essential, then the one that runs longest.
  * The membership's start comes from what's paid for (Play, the App Store,
- * the web), so moving down after the first year counts from joining, not
- * from a gift.
+ * the web), so it's the day they joined, not the day of a gift.
  */
 export function summarize(grants: readonly Grant[], now: Date): Summary {
   const open = grants.filter(g => isOpen(g, now));

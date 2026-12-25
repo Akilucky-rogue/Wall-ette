@@ -90,8 +90,6 @@ export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> =
   plus: { monthly: 79, yearly: 899 },
 };
 export const TRIAL_DAYS = 30;
-/** Moving down from Plus opens this many months after the membership started. */
-export const MOVE_DOWN_AFTER_MONTHS = 12;
 
 /**
  * Each plan's limits ("Plan Free, Essential and Plus", the Features tab).
@@ -352,9 +350,7 @@ export type ChangeKind =
   /** Monthly to yearly, or Plus on another period: starts now at the full price; the unused time is added. */
   | 'switch-now'
   /** Plus to Essential, or yearly to monthly: starts at the next renewal. */
-  | 'at-renewal'
-  /** Plus to Essential within the first year. */
-  | 'not-yet';
+  | 'at-renewal';
 
 /** Google Play's subscription replacement mode for the change (@capgo/native-purchases). */
 export type Replacement = 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'DEFERRED';
@@ -362,8 +358,6 @@ export type Replacement = 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'DEFER
 export interface PlanChange {
   kind: ChangeKind;
   replacement?: Replacement;
-  /** For 'not-yet': the day moving down opens, YYYY-MM-DD. */
-  opensOn?: string;
 }
 
 /** Adds whole months to a YYYY-MM-DD day, keeping the day where the month has it. */
@@ -379,22 +373,13 @@ export function addMonths(day: string, months: number): string {
 
 /**
  * How a member moves from their plan to another (wall-ette.com's rules):
- * moving up starts now, moving down waits for the renewal and, from Plus to
- * Essential, for the first year to pass. A change on both plan and period at
- * once counts as its upward part.
+ * moving up starts now, and moving down, whenever they ask, at the next
+ * renewal. A change on both plan and period at once counts as its upward part.
  */
-export function changeOf(
-  current: { plan: PlanId; cycle: Cycle; memberSince: string | null } | null,
-  target: { plan: PlanId; cycle: Cycle },
-  today: string,
-): PlanChange {
+export function changeOf(current: { plan: PlanId; cycle: Cycle } | null, target: { plan: PlanId; cycle: Cycle }): PlanChange {
   if (!current) return { kind: 'start' };
   if (current.plan === target.plan && current.cycle === target.cycle) return { kind: 'same' };
-  if (current.plan === 'plus' && target.plan === 'essential') {
-    const opensOn = current.memberSince ? addMonths(current.memberSince.slice(0, 10), MOVE_DOWN_AFTER_MONTHS) : null;
-    if (opensOn && today < opensOn) return { kind: 'not-yet', opensOn };
-    return { kind: 'at-renewal', replacement: 'DEFERRED' };
-  }
+  if (current.plan === 'plus' && target.plan === 'essential') return { kind: 'at-renewal', replacement: 'DEFERRED' };
   const tierUp = current.plan === 'essential' && target.plan === 'plus';
   if (!tierUp) {
     // Same plan, another period.
@@ -407,9 +392,54 @@ export function changeOf(
     : { kind: 'switch-now', replacement: 'CHARGE_FULL_PRICE' };
 }
 
+// ── What it costs, and when ──────────────────────────────────────────────────
+
 /** Whole percent a yearly plan saves against twelve monthly payments. */
 export const yearlySaving = (plan: PlanId): number =>
   Math.max(0, Math.floor((1 - PRICES[plan].yearly / (PRICES[plan].monthly * 12)) * 100));
+
+/** What a year of a plan costs, paid monthly and paid yearly, from its two prices. */
+export const yearCosts = (price: Readonly<Record<Cycle, number>>): Record<Cycle, number> => ({
+  monthly: Math.round(price.monthly * 12 * 100) / 100,
+  yearly: price.yearly,
+});
+
+/**
+ * The day of the first charge for someone who starts today, YYYY-MM-DD, from
+ * the free time as the store counts it ("30 days" on Google Play, "1 month"
+ * by the calendar on the App Store); null when there's none.
+ */
+export function firstChargeDay(trial: string, today: string): string | null {
+  const m = /^(\d+) (day|week|month|year)s?$/.exec(trial);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (m[2] === 'month' || m[2] === 'year') return addMonths(today, m[2] === 'year' ? n * 12 : n);
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + (m[2] === 'week' ? n * 7 : n));
+  return d.toISOString().slice(0, 10);
+}
+
+/** "24 Jan 2027". */
+const dayInWords = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * What starting a plan costs and when, under the button: the price, the day
+ * of the first charge, and how to pay nothing. `trial` is the free time this
+ * person can still have, in the store's own words; '' for none.
+ */
+export function startTerms(o: { store: Store; trial: string; price: string; cycle: Cycle; today: string }): string {
+  const price = `${o.price} ${o.cycle === 'yearly' ? 'a year' : 'a month'}`;
+  const charged = firstChargeDay(o.trial, o.today);
+  if (o.store === 'apple') {
+    return charged
+      ? `₹0 for ${o.trial}, then ${price}, renewing automatically until you cancel. First charge on ${dayInWords(charged)}; cancel ${CANCEL_IN.apple} then, and you pay nothing.`
+      : `${price}, charged now and renewing automatically until you cancel ${CANCEL_IN.apple} a renewal.`;
+  }
+  return charged
+    ? `₹0 for ${o.trial}, then ${price}. First charge on ${dayInWords(charged)}; cancel ${CANCEL_IN.play} then and you pay nothing. Google Play asks for a payment method now.`
+    : `${price}, charged now and renewing until you cancel in Google Play.`;
+}
 
 // ── Codes (redeemed in Self → Your plan) ─────────────────────────────────────
 

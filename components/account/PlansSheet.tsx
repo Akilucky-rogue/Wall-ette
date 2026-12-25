@@ -6,9 +6,10 @@ import { billingStore, buy, loadOffers, restore, type Offer } from '../../servic
 import { applyEntitlement, setPreview, usePlan } from '../../services/plan';
 import { closePlans } from '../../services/planSheet';
 import {
-  CANCEL_IN, changeOf, PRICES, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearlySaving,
+  changeOf, PRICES, startTerms, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearCosts, yearlySaving,
   type Cycle, type PlanChange, type PlanId, type Store,
 } from '../../services/planRules';
+import { localDay } from '../../utils/dates';
 import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
@@ -46,9 +47,11 @@ const HOLDS: Record<PlanId, string[]> = {
 };
 const NAME: Record<PlanId, string> = { essential: 'Essential', plus: 'Plus' };
 const per = (c: Cycle) => (c === 'yearly' ? 'a year' : 'a month');
-const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+const money = (n: number, currency = 'INR') => {
+  const digits = Number.isInteger(n) ? 0 : 2;
+  return n.toLocaleString('en-IN', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
 const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
-const today = () => new Date().toISOString().slice(0, 10);
 
 type Status =
   | { kind: 'loading' } | { kind: 'ready' } | { kind: 'web' } | { kind: 'soon' } | { kind: 'buying' } | { kind: 'restoring' }
@@ -60,11 +63,13 @@ const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Andro
 /**
  * Essential and Plus, monthly or yearly, with the store's prices (Google
  * Play on Android, the App Store on iPhone) and the free month when the
- * store still offers it to this person. With a plan already, the button and
- * the line under it say exactly what a change does (planRules.ts changeOf):
- * up now, down at the renewal, after the first year. A plan billed by the
- * other store is changed there. On iPhone the terms Apple asks for are
- * spelled out, with the Terms of Use and the privacy policy.
+ * store still offers it to this person. It opens on monthly and on the
+ * cheapest plan that will do, and says what a year of each costs both ways
+ * and the day of the first charge. With a plan already, the button and the
+ * line under it say exactly what a change does (planRules.ts changeOf): up
+ * now, down at the renewal. A plan billed by the other store is changed
+ * there. On iPhone the terms Apple asks for are spelled out, with the Terms
+ * of Use and the privacy policy.
  */
 const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const uid = useAuth().user?.uid ?? null;
@@ -77,12 +82,11 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const otherStore = store && billedBy && billedBy !== store ? billedBy : null;
   // Paid plans not switched on yet (config/app.plansLive): show them, sell nothing.
   const soon = !live && !preview;
-  const current = entitlement?.plan && entitlement.cycle ? { plan: entitlement.plan, cycle: entitlement.cycle, memberSince: entitlement.memberSince } : null;
-  // A lock opens the sheet on the cheapest plan that has what it locks.
-  const [choice, setChoice] = useState<PlanId>(reason ? lockInfo(reason, access).plan : current?.plan ?? 'plus');
-  // A new member starts on monthly unless the chosen plan's year saves something
-  // (Essential's ₹699 year costs more than 12 × ₹49 in paid plans' first year).
-  const [cycle, setCycle] = useState<Cycle>(current?.cycle ?? (yearlySaving(choice) > 0 ? 'yearly' : 'monthly'));
+  const current = entitlement?.plan && entitlement.cycle ? { plan: entitlement.plan, cycle: entitlement.cycle } : null;
+  // Nothing dearer than needed is chosen for anyone: a lock opens the sheet on
+  // the cheapest plan that has what it locks, and the period starts on monthly.
+  const [choice, setChoice] = useState<PlanId>(reason ? lockInfo(reason, access).plan : current?.plan ?? 'essential');
+  const [cycle, setCycle] = useState<Cycle>(current?.cycle ?? 'monthly');
   const [offers, setOffers] = useState<Offer[]>([]);
   const [status, setStatus] = useState<Status>(preview ? { kind: 'ready' } : soon ? { kind: 'soon' } : native ? { kind: 'loading' } : { kind: 'web' });
 
@@ -103,9 +107,16 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   }, [native, preview, soon, storeName, StoreName]);
 
   const offer = offers.find(o => o.plan === choice && o.cycle === cycle);
-  const price = (p: PlanId) => offers.find(o => o.plan === p && o.cycle === cycle)?.priceString ?? rupees(PRICES[p][cycle]);
-  const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }, today()), [current, choice, cycle]);
-  const trialDays = offer?.trialDays ?? 0;
+  const offerOf = (p: PlanId, c: Cycle) => offers.find(o => o.plan === p && o.cycle === c);
+  const price = (p: PlanId) => offerOf(p, cycle)?.priceString ?? money(PRICES[p][cycle]);
+  /** What a year of a plan costs both ways, at the store's own prices once it has given both. */
+  const aYear = (p: PlanId): string => {
+    const m = offerOf(p, 'monthly'), y = offerOf(p, 'yearly');
+    const cost = yearCosts(m && y ? { monthly: m.price, yearly: y.price } : PRICES[p]);
+    const currency = m && y ? m.currencyCode : undefined;
+    return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.`;
+  };
+  const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }), [current, choice, cycle]);
   const trial = offer?.trial ?? '';
   const busy = status.kind === 'buying' || status.kind === 'restoring';
 
@@ -114,13 +125,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     const p = `${price(choice)} ${per(cycle)}`;
     if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
-      case 'start': return trialDays > 0
-        ? (apple
-          ? `₹0 for ${trial}, then ${p}, renewing automatically until you cancel. Cancel ${CANCEL_IN.apple} the free month ends and you pay nothing.`
-          : `₹0 for ${trial}, then ${p}. Google Play asks for a payment method; cancel before day ${trialDays + 1} and you pay nothing.`)
-        : (apple
-          ? `${p}, renewing automatically until you cancel ${CANCEL_IN.apple} a renewal.`
-          : `${p}, renewing until you cancel in Google Play.`);
+      case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay() });
       case 'same': return entitlement?.autoRenewing ? `Renews on ${day(entitlement.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(entitlement?.expiresAt) ?? 'its last day'}; it won't renew.`;
       case 'upgrade-now': return apple
         ? 'Plus starts now. The App Store refunds the unused part of Essential, and Plus renews from today.'
@@ -129,22 +134,20 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
         ? `Starts now at ${p}. The App Store refunds the unused part of your current period.`
         : `Starts now at ${p}. The unused part of your current period is added on.`;
       case 'at-renewal': return `Starts at your next renewal${entitlement?.expiresAt ? `, on ${day(entitlement.expiresAt)}` : ''}. You keep ${NAME[current?.plan ?? 'plus']} ${current?.cycle === 'yearly' ? 'yearly' : 'monthly'} until then.`;
-      case 'not-yet': return `Moving down to Essential opens after your first year, on ${day(change.opensOn) ?? 'its anniversary'}. Nothing is deleted when you do.`;
     }
   };
   const label = (): string => {
     if (status.kind === 'buying') return `Opening ${storeName}…`;
     if (otherStore) return `Billed by ${STORE_NAME[otherStore]}`;
     switch (change.kind) {
-      case 'start': return trialDays > 0 ? `Start ${trial} at ₹0` : `Choose ${NAME[choice]}`;
+      case 'start': return trial ? `Start ${trial} at ₹0` : `Choose ${NAME[choice]}`;
       case 'same': return 'Your plan';
       case 'upgrade-now': return 'Move up to Plus now';
       case 'switch-now': return cycle === 'yearly' && current?.cycle === 'monthly' && choice === current?.plan ? 'Switch to yearly now' : `Switch to ${NAME[choice]} now`;
       case 'at-renewal': return 'Switch at renewal';
-      case 'not-yet': return `Opens on ${day(change.opensOn) ?? 'your anniversary'}`;
     }
   };
-  const disabled = busy || change.kind === 'same' || change.kind === 'not-yet' || (!preview && (!native || !offer || !uid || otherStore !== null));
+  const disabled = busy || change.kind === 'same' || (!preview && (!native || !offer || !uid || otherStore !== null));
 
   const choose = async () => {
     if (disabled) return;
@@ -257,6 +260,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
                   </span>
                   <span className="text-[14px] font-semibold text-premium-charcoal tabular-nums shrink-0">{price(p)} <span className="text-[11px] font-normal text-muted-taupe">{per(cycle)}</span></span>
                 </span>
+                <span className="block mt-1 text-[12px] text-premium-charcoal tabular-nums">{aYear(p)}</span>
                 <ul className="mt-2 space-y-1">
                   {HOLDS[p].map(h => (
                     <li key={h} className="flex items-start gap-2 text-[12px] text-muted-taupe leading-snug">

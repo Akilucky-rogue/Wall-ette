@@ -45,9 +45,9 @@ describe("the feature map", () => {
 
 import { PLAN_RULES } from "./plans";
 describe("plan change rules", () => {
-  it("allows upgrades anytime but downgrades only after 12 months", () => {
+  it("allows moving up and down at any time", () => {
     expect(PLAN_RULES.upgradeAnytime).toBe(true);
-    expect(PLAN_RULES.downgradeAfterMonths).toBe(12);
+    expect(PLAN_RULES.downgradeAnytime).toBe(true);
   });
   it("gives no free month on restart; restart counts as month one", () => {
     expect(PLAN_RULES.freeMonthForNewMembersOnly).toBe(true);
@@ -79,6 +79,7 @@ describe("plan terms shown before choosing", () => {
     expect(RULES3.moveDownAtRenewal).toBe(true);
     expect(RULES3.recordsKeptAfterPlanEnds).toBe(true);
     expect(RULES3.endsOnFree).toBe(true);
+    expect(SUBSCRIPTION_TERMS.planSwitch).toMatch(/Move down from Plus to Essential at any time too: it starts at your next renewal/);
     expect(SUBSCRIPTION_TERMS.renewal).toMatch(/then you're on Free/);
     expect(SUBSCRIPTION_TERMS.records).toMatch(/deleted only when you delete them yourself/);
   });

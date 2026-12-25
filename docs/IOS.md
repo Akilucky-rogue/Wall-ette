@@ -375,8 +375,9 @@ each app says its own store's ("1 month", "30 days").
 - Moving between plans: the group is ranked Plus yearly, Plus monthly,
   Essential yearly, Essential monthly. Apple then moves up (or to yearly)
   at once, refunding the unused part, and down at the next renewal, which
-  matches `changeOf`. The app blocks Plus → Essential in the first year;
-  Settings on the iPhone doesn't, and the server records whatever Apple says.
+  matches `changeOf`, and the server records whatever Apple says. Moving
+  down is open at any time on both stores (until 1.15.2 the app made Plus
+  members wait a year, which Settings on the iPhone never did).
 - A plan billed by Google Play isn't bought again on iPhone (and an App
   Store plan isn't on Android): the sheet says where to change it.
 - Apple's required wording (guideline 3.1.2): the sheet shows each plan's

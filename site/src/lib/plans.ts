@@ -34,7 +34,7 @@ export const PRICE_LINE = `Free for ever. Essential ₹${PLANS[0].monthly}/month
 /** Plan-change and restart rules shown across pricing, FAQ, legal and signup copy. */
 export const PLAN_RULES = {
   upgradeAnytime: true,
-  downgradeAfterMonths: 12,
+  downgradeAnytime: true,
   freeMonthForNewMembersOnly: true,
   restartCountsAsMonthOne: true,
   firstChargeDay: 31,
@@ -59,7 +59,7 @@ export const SUBSCRIPTION_TERMS = {
   trial: "New members get 30 days at ₹0 on either paid plan. Card or UPI/bank payment details are required to start.",
   firstCharge: "The first charge is taken on day 31 at the full price of the plan and billing period you chose; cancel before then and you pay nothing, and stay on Free.",
   renewal: "Paid plans renew automatically each month or year until you cancel. Cancel any time before a renewal: it stops the next charge, you keep your plan until the paid period ends, and then you're on Free. Nothing is deleted.",
-  planSwitch: "Move up from Essential to Plus at any time: Plus starts straight away, and you pay the price difference for the rest of your current period. Moving up and changing between monthly and yearly at the same time charges Plus's full price for the new period that day, and the unused part of your current period is added on. On the App Store, Apple handles a move up its own way: it refunds the unused part of your current period and Plus starts a new period that day. Moving down from Plus to Essential is available after your first year and starts at your next renewal; you keep Plus until then.",
+  planSwitch: "Move up from Essential to Plus at any time: Plus starts straight away, and you pay the price difference for the rest of your current period. Moving up and changing between monthly and yearly at the same time charges Plus's full price for the new period that day, and the unused part of your current period is added on. On the App Store, Apple handles a move up its own way: it refunds the unused part of your current period and Plus starts a new period that day. Move down from Plus to Essential at any time too: it starts at your next renewal, and you keep Plus until then.",
   cycleSwitch: "Monthly to yearly starts straight away: you pay the full yearly price that day, and the unused part of your month is added on to your year (on the App Store, Apple refunds the unused part instead). Yearly to monthly starts when your paid year ends; until then you keep the year you paid for.",
   afterDowngrade: "Nothing is deleted when you move down or a plan ends. What's beyond your plan (other accounts and cards, older months, profiles) stays saved and readable, and adding to it needs the bigger plan again.",
   dataAccess: "Export and deletion stay available on every plan, Free included.",

@@ -17,7 +17,7 @@ export const WALLETTE_COMPARISON: ComparisonApp = {
   trial: "Everything open while paid plans are set up. Then a permanent Free plan (one bank account, the last 3 months), and 30 days at ₹0 on Essential or Plus for new memberships, with card / bank details required.",
   features: "Reviewed statement imports, transfer-aware spending, Vault / Pulse and Left to spend on every plan. Essential adds 2 bank accounts and 2 cards, 12 months and recurring tracking; Plus adds every account, full history, statements, net worth and the tax pack.",
   fit: "Indian earners and households who want to review bank activity, distinguish transfers from expenses and understand what remains before payday.",
-  caveat: "Requires statement imports rather than live bank automation. Not business accounting or investment advice. Upgrade anytime; downgrade after year one; restarts have no free month.",
+  caveat: "Requires statement imports rather than live bank automation. Not business accounting or investment advice. Upgrade or downgrade anytime; restarts have no free month.",
   sources: [
     { label: "Features & supported banks", url: `${COMPANY.siteUrl}/features` },
     { label: "Plans & trial terms", url: `${COMPANY.siteUrl}/pricing` },

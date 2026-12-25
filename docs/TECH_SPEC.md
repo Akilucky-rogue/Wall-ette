@@ -620,13 +620,16 @@ The heart of the app. Rule-based and deterministic — no AI, no network.
   the EMI it matches), CAS (CAMS and KFintech; NSDL; CDSL; each kind of holding valued as a
   whole on its day, its units kept for prices) and the AIS (the year's TDS by kind). Built
   from public layouts and checked on made-up copies (`check-documents`).
-- **Prices** (1.15.0, `services/prices/`) — fetched on each phone once a day, never saved to
-  the cloud: AMFI's NAVAll and BSE's daily file (whole-market files, nothing about what's held),
-  and for a fund's 13 months of month-end NAVs `mf.captnemo.in`, by ISIN, about once a month
-  (`historyWanted`). The web, which can't read AMFI's or BSE's files, asks `mf.captnemo.in`
-  for each fund once a day and leaves shares at the CAS's value. Data saver fetches no
-  whole-market file. What a CAS's units gained or lost since its day books as unrealised
-  gains (Estimated, never cash flow). `check-prices`.
+- **Prices** (1.15.0, `services/prices/`) — mutual funds' only, fetched on each device once a
+  day, never saved to the cloud: on phones AMFI's NAVAll (every fund's NAV, nothing about
+  what's held), and for a fund's 13 months of month-end NAVs `mf.captnemo.in`, by ISIN, about
+  once a month (`historyWanted`). The web, which can't read AMFI's file, asks `mf.captnemo.in`
+  for each fund once a day. Data saver doesn't fetch AMFI's file. What a CAS's units gained or
+  lost since its day books as unrealised gains (Estimated, never cash flow). Shares, ETFs,
+  bonds and gold bonds keep the CAS's value and day (from 1.15.2, the owner's decision of 25 Dec
+  2026; phones read their closing prices from BSE's daily file before, and 1.15.2 removes the
+  ones a phone had kept). Net worth calls that value out of date after 35 days, when the next
+  month's CAS is due. `check-prices`.
 - **Family and Shared in Vault** (1.15.0, `components/vault/vaultScope.ts`, `household.ts`,
   `services/ledger/snapshots.ts`) — Personal | Family | Shared (only those there are) at the
   top of Cash flow, Budget and Net worth (in Vault's top bar in 1.15.0; from 1.15.1 Vault's top

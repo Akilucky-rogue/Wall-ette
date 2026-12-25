@@ -158,7 +158,7 @@ export const FEATURE_MAP: readonly { area: string; rows: readonly FeatureRow[] }
     { name: "Money moved between your own accounts", free: true, essential: true, plus: true },
     { name: "Flow: where money came from and went", free: false, essential: "12 months", plus: "All years" },
     { name: "Cash flow, Budget and Net worth statements, printable", free: false, essential: false, plus: true },
-    { name: "Investments with daily prices; loans and EMIs; FDs; things you own or owe", free: false, essential: false, plus: true },
+    { name: "Investments from your CAS; loans and EMIs; FDs; things you own or owe", free: false, essential: false, plus: true },
     { name: "TDS for the year", free: false, essential: false, plus: true },
   ] },
   { area: "Your data", rows: [

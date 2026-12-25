@@ -3,8 +3,9 @@
 // ═══════════════════════════════════════════════════════════════
 //
 // The owner (3 Dec 2026): prices are "fetched on each phone" (no server
-// job; the web keeps a CAS's values where a source blocks browsers), and
-// past prices are fetched once (month-end NAVs and closes for 12 months).
+// job), and past prices are fetched once (month-end NAVs for 12 months).
+// Funds only, from 1.15.2 (the owner, 25 Dec 2026): what trades on an
+// exchange keeps the CAS's value, as sources.ts says.
 //
 // A CAS keeps each holding with its units (services/ledger/holdings.ts).
 // This device keeps prices by ISIN and day: each month's last, and the
@@ -153,18 +154,10 @@ export function pastValues(lists: readonly HoldingSnapshot[], book: PriceBook, t
   return out;
 }
 
-/** ISINs whose prices are worth fetching, by where they come from. */
-export function wantedIsins(lists: readonly HoldingSnapshot[]): { funds: string[]; listed: string[] } {
-  const funds = new Set<string>(), listed = new Set<string>();
-  for (const s of lists) {
-    for (const i of s.items) {
-      if (!i.isin || i.units <= 0) continue;
-      // A fund's NAV (its folio, or units in demat that aren't an ETF); anything else trades on an exchange.
-      if (s.kind === 'mutualFund') funds.add(i.isin);
-      else listed.add(i.isin);
-    }
-  }
-  return { funds: [...funds], listed: [...listed] };
+/** The funds a CAS listed whose NAVs are worth fetching, by ISIN; anything else keeps the CAS's value. */
+export function fundIsins(lists: readonly HoldingSnapshot[]): string[] {
+  const funds = lists.filter(s => s.kind === 'mutualFund').flatMap(s => s.items).filter(i => i.isin && i.units > 0);
+  return [...new Set(funds.map(i => i.isin!))];
 }
 
 /** The last month's end on or before a day: '2026-12-04' → '2026-11-30'; '2026-11-30' → itself. */

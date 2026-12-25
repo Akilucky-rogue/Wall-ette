@@ -1,49 +1,48 @@
 // Fetching prices on this device (1.15.0), at most once a day: each fund's
-// NAVs (the latest and 13 months of month-ends) and, on phones, the exchange's
-// closes for shares, ETFs, bonds and SGBs (today's, and each month-end since
-// the CAS). Kept in this device's storage under the person's uid (removed
-// at sign-out with their other keys). Anything that fails keeps what was
-// there: a CAS's values, or cost.
+// NAVs (the latest and 13 months of month-ends). Kept in this device's
+// storage under the person's uid (removed at sign-out with their other
+// keys). Anything that fails keeps what was there: a CAS's values, or cost.
+// Shares, ETFs, bonds and gold bonds always keep the CAS's value (sources.ts).
 //
-// What leaves the device: on a phone, AMFI's and BSE's whole-market files
-// are downloaded (they say nothing of what you hold), and the per-fund NAV
-// source (mf.captnemo.in) is told a fund's ISIN about once a month, for its
-// month-ends (priceBook.ts historyWanted). The web can't read AMFI's or
-// BSE's files (they're closed to browsers), so there the per-fund source
-// is asked for each fund once a day and shares stay at the CAS's value.
-// Never anything else: no folio, units, amounts, name or account.
+// What leaves the device: on a phone, AMFI's file of every fund is
+// downloaded (it says nothing of what you hold), and the per-fund NAV source
+// (mf.captnemo.in) is told a fund's ISIN about once a month, for its
+// month-ends (priceBook.ts historyWanted). The web can't read AMFI's file
+// (it's closed to browsers), so there the per-fund source is asked for each
+// fund once a day. Never anything else: no folio, units, amounts, name or
+// account.
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { HoldingSnapshot } from '../ledger/holdings';
 import { personal } from '../thisComputer';
 import { log } from '../../utils/log';
-import { AMFI_NAV_URL, bseBhavcopyUrl, captnemoUrl, readAmfiNavAll, readBhavcopy, readCaptnemo } from './sources';
-import { historyWanted, monthEndsBetween, wantedIsins, withPrices, type PriceBook } from './priceBook';
+import { AMFI_NAV_URL, captnemoUrl, readAmfiNavAll, readCaptnemo } from './sources';
+import { fundIsins, historyWanted, withPrices, type PriceBook } from './priceBook';
 
 export interface StoredPrices {
   book: PriceBook;
-  /**
-   * The day each kind of price was last fetched, the month-ends fetched for
-   * listed holdings, and the day each fund was last asked of the per-fund source.
-   */
-  fetched: { funds?: string; listed?: string; months?: string[]; asked?: Record<string, string> };
+  /** The day the funds' prices were last fetched, and the day each fund was last asked of the per-fund source. */
+  fetched: { funds?: string; asked?: Record<string, string> };
 }
 
 /** How prices are fetched: the device's own (getText), or made-up answers in the checks. */
 export interface PriceDeps {
   get: (url: string) => Promise<string | null>;
-  /** The Android or iPhone app: no browser limits, so AMFI's and BSE's files can be read. */
+  /** The Android or iPhone app: no browser limits, so AMFI's file can be read. */
   native: boolean;
-  /** Data saver on: no whole-market files. */
+  /** Data saver on: not AMFI's whole file. */
   saving: boolean;
 }
 
-const KEY = 'prices_v1';
+const KEY = 'prices_v2';
+/** Until 1.15.2, with an exchange's closing prices in it: removed, and the funds' prices fetched again. */
+const OLD_KEY = 'prices_v1';
 const EMPTY: StoredPrices = { book: {}, fetched: {} };
 
 export function loadPrices(uid: string | null): StoredPrices {
   if (!uid) return EMPTY;
   try {
+    personal().removeItem(`${OLD_KEY}_${uid}`);
     const raw = JSON.parse(personal().getItem(`${KEY}_${uid}`) ?? 'null');
     if (raw && typeof raw === 'object' && raw.book && typeof raw.book === 'object') return { book: raw.book, fetched: raw.fetched ?? {} };
   } catch { /* unreadable: start again */ }
@@ -75,85 +74,48 @@ async function getText(url: string): Promise<string | null> {
   }
 }
 
-const back = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
-/** Data saver on: skip the exchange's day files (about 800 KB each). */
+/** Data saver on: skip AMFI's file of every fund. */
 const saving = () => !!(globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData;
 
 const device = (): PriceDeps => ({ get: getText, native: native(), saving: saving() });
 
-/** The exchange's closes for a day, or the trading day before it (up to a week back): its day and the ISINs' closes. */
-async function closesNear(get: PriceDeps['get'], day: string, wanted: ReadonlySet<string>): Promise<{ day: string; closes: Record<string, number> } | null> {
-  for (let n = 0; n < 7; n++) {
-    const d = back(day, n);
-    const csv = await get(bseBhavcopyUrl(d));
-    if (!csv) continue;
-    const read = readBhavcopy(csv, wanted);
-    if (Object.keys(read.closes).length) return { day: read.day ?? d, closes: read.closes };
-  }
-  return null;
-}
-
 /**
- * Today's prices (and past ones not fetched yet) for the holdings a CAS
+ * Today's prices (and past ones not fetched yet) for the funds a CAS
  * listed; null when there's nothing to fetch or nothing new came.
  */
 export async function refreshPrices(lists: readonly HoldingSnapshot[], stored: StoredPrices, today: string, deps: PriceDeps = device()): Promise<StoredPrices | null> {
-  const { funds, listed } = wantedIsins(lists);
-  if (!funds.length && !listed.length) return null;
+  const funds = fundIsins(lists);
+  if (!funds.length || stored.fetched.funds === today) return null;
   const add: Record<string, Record<string, number>> = {};
-  const fetched = { ...stored.fetched, months: [...(stored.fetched.months ?? [])], asked: { ...(stored.fetched.asked ?? {}) } };
-  let changed = false;
+  const asked = { ...(stored.fetched.asked ?? {}) };
   const from = `${Number(today.slice(0, 4)) - 1}${today.slice(4, 7)}-01`;
 
-  if (funds.length && stored.fetched.funds !== today) {
-    // A phone reads AMFI's file of every fund's latest NAV (skipped with data saver on).
-    let amfi = false;
-    if (deps.native && !deps.saving) {
-      const text = await deps.get(AMFI_NAV_URL);
-      if (text) {
-        amfi = true;
-        for (const [isin, [day, nav]] of Object.entries(readAmfiNavAll(text, new Set(funds)))) add[isin] = { [day]: nav };
-      }
-    }
-    // The per-fund source: on a phone for month-ends (and any fund AMFI's file
-    // didn't have); on the web, or when AMFI's file didn't come, for every fund.
-    const book = withPrices(stored.book, add, today);
-    const ask = !deps.native || (!amfi && !deps.saving)
-      ? funds
-      : [...new Set([...(amfi ? funds.filter(i => !add[i]) : []), ...historyWanted(funds, book, fetched.asked, today)])];
-    for (const isin of ask) {
-      const text = await deps.get(captnemoUrl(isin));
-      if (!text) continue;
-      try {
-        const days = readCaptnemo(JSON.parse(text), from);
-        fetched.asked[isin] = today;
-        if (Object.keys(days).length) add[isin] = { ...days, ...(add[isin] ?? {}) };
-      } catch { /* not JSON: asked again next time */ }
-    }
-    if (Object.keys(add).length) { fetched.funds = today; changed = true; }
-  }
-
-  if (listed.length && deps.native && !deps.saving && stored.fetched.listed !== today) {
-    const wanted = new Set(listed);
-    const latest = await closesNear(deps.get, today, wanted);
-    if (latest) {
-      for (const [isin, close] of Object.entries(latest.closes)) add[isin] = { ...(add[isin] ?? {}), [latest.day]: close };
-      fetched.listed = today;
-      changed = true;
-    }
-    // Each month's end since the earliest CAS of these, once.
-    const since = lists.filter(s => s.kind !== 'mutualFund').map(s => s.asOf).sort()[0];
-    for (const end of since ? monthEndsBetween(since, today) : []) {
-      if (fetched.months.includes(end) || end === latest?.day) continue;
-      const near = await closesNear(deps.get, end, wanted);
-      if (!near) continue;
-      for (const [isin, close] of Object.entries(near.closes)) add[isin] = { ...(add[isin] ?? {}), [near.day]: close };
-      fetched.months.push(end);
-      changed = true;
+  // A phone reads AMFI's file of every fund's latest NAV (skipped with data saver on).
+  let amfi = false;
+  if (deps.native && !deps.saving) {
+    const text = await deps.get(AMFI_NAV_URL);
+    if (text) {
+      amfi = true;
+      for (const [isin, [day, nav]] of Object.entries(readAmfiNavAll(text, new Set(funds)))) add[isin] = { [day]: nav };
     }
   }
+  // The per-fund source: on a phone for month-ends (and any fund AMFI's file
+  // didn't have); on the web, or when AMFI's file didn't come, for every fund.
+  const book = withPrices(stored.book, add, today);
+  const ask = !deps.native || (!amfi && !deps.saving)
+    ? funds
+    : [...new Set([...(amfi ? funds.filter(i => !add[i]) : []), ...historyWanted(funds, book, asked, today)])];
+  for (const isin of ask) {
+    const text = await deps.get(captnemoUrl(isin));
+    if (!text) continue;
+    try {
+      const days = readCaptnemo(JSON.parse(text), from);
+      asked[isin] = today;
+      if (Object.keys(days).length) add[isin] = { ...days, ...(add[isin] ?? {}) };
+    } catch { /* not JSON: asked again next time */ }
+  }
 
-  if (!changed) return null;
+  if (!Object.keys(add).length) return null;
   log.debug(`Prices: ${Object.keys(add).length} holdings updated`);
-  return { book: withPrices(stored.book, add, today), fetched };
+  return { book: withPrices(stored.book, add, today), fetched: { funds: today, asked } };
 }

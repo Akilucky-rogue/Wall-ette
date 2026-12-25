@@ -5,15 +5,12 @@
 //     day's before it, from AMFI's daily NAVs; open to browsers), or AMFI's
 //     own NAVAll.txt (every scheme's latest NAV; phones only, as AMFI's site
 //     doesn't let browsers read it).
-//   - Shares, ETFs, bonds and sovereign gold bonds, by ISIN: BSE's daily
-//     equity bhavcopy (UDiFF CSV, with each security's ISIN and close;
-//     phones only).
+//   - Shares, ETFs, bonds and sovereign gold bonds: none, from 1.15.2 (the
+//     owner, 25 Dec 2026). They keep the value and day their CAS gives.
 
 /** A fund's NAVs from mf.captnemo.in: its latest, and each day's. */
 export const captnemoUrl = (isin: string) => `https://mf.captnemo.in/nav/${encodeURIComponent(isin)}`;
 export const AMFI_NAV_URL = 'https://portal.amfiindia.com/spages/NAVAll.txt';
-/** BSE's equity bhavcopy for a trading day (UDiFF, from July 2024). */
-export const bseBhavcopyUrl = (day: string) => `https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_${day.replace(/-/g, '')}_F_0000.CSV`;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTHS: Readonly<Record<string, string>> = {
@@ -69,42 +66,4 @@ export function readAmfiNavAll(text: string, wanted: ReadonlySet<string>): Recor
     for (const isin of [parts[1], parts[2]].map(x => x.trim())) if (wanted.has(isin)) out[isin] = [day, nav];
   }
   return out;
-}
-
-/** A CSV line's cells, with quoted cells kept whole. */
-function cells(line: string): string[] {
-  const out: string[] = [];
-  let cur = '', quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; }
-    else if (c === ',' && !quoted) { out.push(cur); cur = ''; }
-    else cur += c;
-  }
-  out.push(cur);
-  return out.map(x => x.trim());
-}
-
-/** BSE's UDiFF bhavcopy: the trading day, and each ISIN's close (the columns found by their names). */
-export function readBhavcopy(csv: string, wanted: ReadonlySet<string>): { day: string | null; closes: Record<string, number> } {
-  const lines = csv.split(/\r?\n/).filter(l => l.trim());
-  const closes: Record<string, number> = {};
-  if (!lines.length) return { day: null, closes };
-  const head = cells(lines[0]).map(h => h.toLowerCase());
-  const at = (...names: string[]) => head.findIndex(h => names.includes(h));
-  const iIsin = at('isin', 'isin_code', 'isin code');
-  const iClose = at('clspric', 'close', 'close_price', 'closeprice');
-  const iDay = at('traddt', 'trade_date', 'tradedate', 'bizdt');
-  if (iIsin < 0 || iClose < 0) return { day: null, closes };
-  let day: string | null = null;
-  for (const line of lines.slice(1)) {
-    const c = cells(line);
-    const isin = c[iIsin];
-    if (!wanted.has(isin)) continue;
-    const close = price(c[iClose]);
-    if (close) closes[isin] = close;
-    if (!day && iDay >= 0) day = isoDay(c[iDay] ?? '');
-  }
-  if (!day && iDay >= 0 && lines[1]) day = isoDay(cells(lines[1])[iDay] ?? '');
-  return { day, closes };
 }

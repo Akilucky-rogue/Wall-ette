@@ -37,7 +37,7 @@ const FEATURE_TEXT: Readonly<Record<Exclude<LockReason, 'bank-account' | 'card' 
   story: { icon: 'auto_stories', title: 'Your money story is in Plus', line: 'Each month told: your income streams, what you kept, and where your money came from and went, for every month.' },
   rewind: { icon: 'history', title: 'Rewind is in Plus', line: 'Your whole recorded history by year: records, streaks and where it went.' },
   statements: { icon: 'description', title: 'Statements are in Plus', line: 'Cash flow, Budget and Net worth statements for any month or year, ready to print.' },
-  'net-worth': { icon: 'savings', title: 'Net worth is in Plus', line: 'What you own and owe: investments from your CAS with daily prices, loans, FDs and things you own, and how it changed.' },
+  'net-worth': { icon: 'savings', title: 'Net worth is in Plus', line: 'What you own and owe: investments from your CAS, loans, FDs and things you own, and how it changed.' },
   documents: { icon: 'folder_open', title: 'Reading this document is in Plus', line: 'Your CAS, a lender\'s statement or the AIS, read into your investments, loans and TDS.' },
   household: { icon: 'family_restroom', title: 'Starting a household is in Plus', line: 'The family\'s view of everyone\'s month, with moves between members cancelled out, and household budgets. Joining a household stays on every plan.' },
   'tax-pack': { icon: 'receipt', title: 'The tax pack is in Plus', line: 'A financial year\'s salary, interest, capital gains and deduction lines, worked out for your CA.' },

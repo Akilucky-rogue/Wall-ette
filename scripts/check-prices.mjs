@@ -2,8 +2,7 @@
 /**
  * Prices on the phone (1.15.0), with made-up prices (nothing is fetched):
  *   - reading what the sources send: mf.captnemo.in's NAVs (the latest and
- *     every day's), AMFI's NAVAll.txt (by either ISIN of a scheme), BSE's
- *     UDiFF bhavcopy (columns found by their names, quoted cells kept whole)
+ *     every day's), AMFI's NAVAll.txt (by either ISIN of a scheme)
  *   - the price book: each ISIN's month-ends for 13 months and its latest;
  *     a price on a day (the latest on or before it)
  *   - price moves: what a CAS's units gained or lost since its day, at each
@@ -17,7 +16,10 @@
  *     AMFI's whole-market file for the latest NAVs and tells the per-fund
  *     source a fund's ISIN once for its history, then about once a month;
  *     the web asks the per-fund source for each fund daily; data saver
- *     skips the whole-market files
+ *     skips the whole-market file
+ *   - shares, ETFs, bonds and gold bonds (from 1.15.2, the owner: 25 Dec
+ *     2026): no exchange is asked for a price, no app code names one's site,
+ *     and the closes an earlier version kept are gone
  *
  * Usage (after `npm ci`):
  *   node scripts/check-prices.mjs
@@ -25,7 +27,7 @@
  * Exits with code 1 if any check fails.
  */
 import { build } from 'esbuild'; // installed with Vite
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -36,13 +38,22 @@ const entry = join(tmp, 'entry.ts');
 writeFileSync(entry, [
   `export * from ${JSON.stringify(join(root, 'services', 'prices', 'sources.ts'))};`,
   `export * from ${JSON.stringify(join(root, 'services', 'prices', 'priceBook.ts'))};`,
-  `export { refreshPrices } from ${JSON.stringify(join(root, 'services', 'prices', 'fetchPrices.ts'))};`,
+  `export { loadPrices, refreshPrices, savePrices } from ${JSON.stringify(join(root, 'services', 'prices', 'fetchPrices.ts'))};`,
   `export { bookWallet } from ${JSON.stringify(join(root, 'services', 'ledger', 'wallet.ts'))};`,
   `export { balances } from ${JSON.stringify(join(root, 'services', 'ledger', 'engine.ts'))};`,
   `export { netWorth } from ${JSON.stringify(join(root, 'services', 'ledger', 'reports.ts'))};`,
 ].join('\n'));
 const bundle = join(tmp, 'prices.mjs');
 await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', define: { 'import.meta.env.PROD': 'true' } });
+// A device's storage, as a phone keeps it: what an earlier version left, with BSE's closes of a share in it.
+const kept0 = new Map([
+  ['walletOwnComputer', '1'],
+  ['prices_v1_u1', JSON.stringify({ book: { INE000A01011: { '2026-12-03': 2975.4 }, INF000K01AA1: { '2026-12-03': 1860.5 } }, fetched: { funds: '2026-12-03', listed: '2026-12-03', months: ['2026-11-30'] } })],
+]);
+globalThis.localStorage = {
+  getItem: k => kept0.get(k) ?? null, setItem: (k, v) => { kept0.set(k, String(v)); }, removeItem: k => { kept0.delete(k); },
+  key: i => [...kept0.keys()][i] ?? null, get length() { return kept0.size; },
+};
 const P = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
 
@@ -72,16 +83,7 @@ Sample Mutual Fund
 eq('AMFI: the ISINs asked for, by either column', P.readAmfiNavAll(NAVALL, new Set(['INF000K01AA1', 'INF000K01BB2', 'INF000K01CC1', 'INF999'])), {
   INF000K01AA1: ['2026-12-03', 1860.5], INF000K01BB2: ['2026-12-03', 25.12],
 });
-const BHAV = `TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs,XpryDt,FininstrmActlXpryDt,StrkPric,OptnTp,FinInstrmNm,OpnPric,HghPric,LwPric,ClsPric,LastPric
-2026-12-03,2026-12-03,CM,BSE,STK,500001,INE000A01011,SAMPLECO,A,,,,,"SAMPLE INDUSTRIES, LTD",2940.00,2990.00,2931.00,2975.40,2976.00
-2026-12-03,2026-12-03,CM,BSE,STK,500002,INE000B01022,OTHERCO,A,,,,,OTHER SAMPLE LTD,410.00,420.00,405.00,415.10,415.00
-2026-12-03,2026-12-03,CM,BSE,STK,500003,INE000Z01099,NOTHELD,A,,,,,NOT HELD LTD,10.00,11.00,9.00,10.50,10.50`;
-eq('BSE: each held ISIN\'s close and the trading day, columns by name, quoted names whole', P.readBhavcopy(BHAV, new Set(['INE000A01011', 'INE000B01022'])), {
-  day: '2026-12-03', closes: { INE000A01011: 2975.4, INE000B01022: 415.1 },
-});
-eq('BSE: no ISIN or close column, nothing', P.readBhavcopy('A,B\n1,2', new Set(['x'])), { day: null, closes: {} });
-eq('urls', [P.captnemoUrl('INF000K01AA1'), P.bseBhavcopyUrl('2026-12-03')], [
-  'https://mf.captnemo.in/nav/INF000K01AA1', 'https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_20261203_F_0000.CSV']);
+eq('urls', [P.captnemoUrl('INF000K01AA1'), P.AMFI_NAV_URL], ['https://mf.captnemo.in/nav/INF000K01AA1', 'https://portal.amfiindia.com/spages/NAVAll.txt']);
 
 // ── The price book ─────────────────────────────────────────────────────────
 eq('month ends after a day, to a day', [P.monthEndsBetween('2026-09-15', '2026-12-04'), P.monthEndsBetween('2026-11-30', '2026-11-30'), P.monthEnd('2028-02')],
@@ -131,7 +133,7 @@ eq('past: each month\'s end at its NAVs with the units held then; a month missin
 ]);
 eq('past: none for a kind with a holding without history', P.pastValues([withHistory, { ...shares, kind: 'mutualFund' }], navs, '2026-12-04'), []);
 eq('past: not on a day a value was set already', P.pastValues([withHistory], navs, '2026-12-04', [{ id: 'x', account: 'asset:holding:mutualFund', value: 1, date: '2026-04-30', basis: 'estimate' }]).length, 5);
-eq('wanted: funds by NAV, the rest by the exchange', P.wantedIsins([funds, shares, { ...shares, items: [{ ...shares.items[0], isin: undefined }] }]), { funds: ['INF000K01AA1', 'INF000K02BB2'], listed: ['INE000A01011'] });
+eq('wanted: the funds a CAS listed; what trades on an exchange keeps the CAS\'s value', P.fundIsins([funds, shares, { ...funds, items: [{ ...funds.items[0], isin: undefined }, { ...funds.items[1], units: 0 }] }]), ['INF000K01AA1', 'INF000K02BB2']);
 
 // ── What's asked of whom ───────────────────────────────────────────────────
 eq('last month end', ['2026-12-04', '2026-11-30', '2026-03-01', '2026-01-15'].map(P.lastMonthEnd), ['2026-11-30', '2026-11-30', '2026-02-28', '2025-12-31']);
@@ -177,7 +179,28 @@ await P.refreshPrices(fundList, { book: {}, fetched: { asked: { [A]: '2026-12-01
 eq('phone, AMFI\'s file not come: the per-fund source for each, as on the web', f.asked, ['portal.amfiindia.com', `mf.captnemo.in ${A}`, `mf.captnemo.in ${B}`]);
 f = fake(answers);
 await P.refreshPrices([...fundList, shares], { book: {}, fetched: { asked: { [A]: '2026-12-01', [B]: '2026-12-01' } } }, '2026-12-04', { get: f.get, native: true, saving: true });
-eq('phone, data saver: no whole-market files, and funds asked for already this month wait', f.asked, []);
+eq('phone, data saver: no whole-market file, and funds asked for already this month wait', f.asked, []);
+
+// ── No exchange's prices (from 1.15.2) ─────────────────────────────────────
+f = fake(answers);
+eq('phone, shares only: nobody is asked', [await P.refreshPrices([shares], { book: {}, fetched: {} }, '2026-12-04', { get: f.get, native: true, saving: false }), f.asked], [null, []]);
+f = fake(answers);
+r = await P.refreshPrices([...fundList, shares], { book: {}, fetched: {} }, '2026-12-04', { get: f.get, native: true, saving: false });
+eq('phone, funds and shares: only the funds\' sources, and no price for the share', [f.asked, Object.keys(r.book).sort()], [['portal.amfiindia.com', `mf.captnemo.in ${A}`, `mf.captnemo.in ${B}`], [A, B]]);
+eq('what an earlier version kept, BSE\'s closes in it: gone from the device', [P.loadPrices('u1'), [...kept0.keys()]], [{ book: {}, fetched: {} }, ['walletOwnComputer']]);
+P.savePrices('u1', r);
+eq('…and what\'s fetched now is kept and read back', P.loadPrices('u1').book, r.book);
+const shareWorth = today => P.netWorth(P.bookWallet({ entries: [], anchors: {}, today, priceMoves: [], valuations: [
+  { id: 'cas-sh', account: 'asset:holding:shares', value: 147500, date: '2026-11-30', basis: 'statement', group: true },
+] }), today).assets.lines.map(l => [l.label, l.amount, l.basis, l.asOf, l.status]);
+eq('shares in Net worth: the CAS\'s value and day, and out of date only once the next month\'s CAS is due', [shareWorth('2026-12-30'), shareWorth('2027-01-05')], [
+  [['Mutual funds and shares', 147500, 'Statement', '2026-11-30', 'reconciled']], [['Mutual funds and shares', 147500, 'Statement', '2026-11-30', 'stale']],
+]);
+const files = dir => readdirSync(join(root, dir), { withFileTypes: true, recursive: true })
+  .filter(d => d.isFile() && /\.(tsx?|mjs|java|swift)$/.test(d.name)).map(d => join(d.parentPath, d.name));
+const naming = ['services', 'components', 'context', 'utils', 'functions/src', 'android/app/src/main/java', 'ios/App/App'].flatMap(files)
+  .filter(f => /bseindia|nseindia|bhavcopy/i.test(readFileSync(f, 'utf8'))).map(f => f.slice(root.length + 1));
+eq('no code in the apps or the server names an exchange\'s site or its price file', naming, []);
 
 console.log(`${checks - failures} of ${checks} price checks passed`);
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

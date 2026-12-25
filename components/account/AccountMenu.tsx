@@ -4,6 +4,7 @@ import { AppScreen } from '../../types';
 import { auth } from '../../services/firebase';
 import { useWallet } from '../../context/WalletContext';
 import { membershipLine, usePlan } from '../../services/plan';
+import { useNotices } from '../../services/notices';
 import { getUnsaved, subscribeUnsaved } from '../../services/cloudSaves';
 import { useBackHandler } from '../../utils/backStack';
 import { tick } from '../../utils/haptics';
@@ -29,6 +30,7 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
   const { profileName } = useWallet();
   const { activeProfile } = useProfiles();
   const plan = usePlan();
+  const { startsOn } = useNotices();
   const [whoseOpen, setWhoseOpen] = useState(false);
   const unsaved = useSyncExternalStore(subscribeUnsaved, getUnsaved);
   const [open, setOpen] = useState(false);
@@ -127,7 +129,7 @@ const AccountMenu: React.FC<{ onNavigate: (screen: AppScreen) => void; className
                 compact
                 label="Account"
                 sections={[
-                  ...accountSections(go, { plan: membershipLine(plan) }),
+                  ...accountSections(go, { plan: membershipLine(plan, startsOn) }),
                   {
                     title: 'Danger zone',
                     links: [

@@ -89,6 +89,8 @@ export const PRICES: Readonly<Record<PlanId, Readonly<Record<Cycle, number>>>> =
   essential: { monthly: 49, yearly: 699 },
   plus: { monthly: 79, yearly: 899 },
 };
+/** A month from paid plans' second year (the owner, 20 Dec 2026): Essential's price goes up, Plus's stays. */
+export const LATER_MONTHLY: Readonly<Record<PlanId, number>> = { essential: 69, plus: 79 };
 export const TRIAL_DAYS = 30;
 
 /**

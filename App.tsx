@@ -10,6 +10,8 @@ import PhoneNotifications from './components/app/PhoneNotifications';
 import PaymentIntake from './components/data/PaymentIntake';
 import PlanGate from './components/account/PlanGate';
 import PlansHost from './components/account/PlansHost';
+import NoticeHost from './components/account/NoticeHost';
+import AfterTerms from './components/app/AfterTerms';
 import SetupHost from './components/app/SetupHost';
 import { FamilyProvider } from './context/FamilyContext';
 import { SharedProvider } from './context/SharedContext';
@@ -34,6 +36,7 @@ import { lockHeld, resumed } from './utils/externalFlow';
 import { LOCK_NEVER, lockAfterSeconds, lockOnReturn } from './utils/lockAfter';
 import { keepLocked, wasLocked, watchIdle } from './services/webLock';
 import { watchPlan } from './services/plan';
+import { watchNotices } from './services/notices';
 import { closeNewestPanel } from './utils/backStack';
 import { inviteCodeFrom, onPendingInvite, pendingInvite, setPendingInvite, takeInviteFromAddress } from './services/hubInvites';
 import {
@@ -303,6 +306,8 @@ function AppContent() {
   // The member's plan (services/plan.ts): Essential, Plus or none, once paid
   // plans are switched on; until then everything stays open.
   useEffect(() => { watchPlan(user?.uid ?? null); }, [user]);
+  // The day paid plans start, new terms to accept, and whether this is a child's account (services/notices.ts).
+  useEffect(() => { watchNotices(user?.uid ?? null); }, [user]);
 
   // Lock the app when it goes to background on native (Mobile Security):
   // straight away, or once it has been away as long as Self → Account says
@@ -574,7 +579,7 @@ function AppContent() {
       case AppScreen.HUB:
         return <Hub onNavigate={handleNavigate} />;
       case AppScreen.NEW_ENTRY:
-        return <NewEntry onNavigate={handleNavigate} />;
+        return <AfterTerms title="New entry" onNavigate={handleNavigate}><NewEntry onNavigate={handleNavigate} /></AfterTerms>;
       case AppScreen.ANALYSIS:
         return <SpendAnalysis onNavigate={handleNavigate} />;
       case AppScreen.PULSE_TRENDS:
@@ -607,7 +612,7 @@ function AppContent() {
       case AppScreen.PAYMENT_APPS:
         return <PaymentsFromApps onNavigate={handleNavigate} />;
       case AppScreen.IMPORT:
-        return <ImportStatement onNavigate={handleNavigate} />;
+        return <AfterTerms title="Import" onNavigate={handleNavigate}><ImportStatement onNavigate={handleNavigate} /></AfterTerms>;
       case AppScreen.EXPORT:
         return <ExportReports onNavigate={handleNavigate} />;
       case AppScreen.REWIND:
@@ -686,6 +691,7 @@ function AppContent() {
       <Part name="phone notifications"><PhoneNotifications /></Part>
       <Part name="payment intake"><PaymentIntake /></Part>
       <Part name="plans"><PlansHost /></Part>
+      <Part name="notices"><NoticeHost onNavigate={handleNavigate} /></Part>
       {/* Set-up for a new member's empty wallet (from 1.8.0) */}
       <Part name="set-up"><SetupHost onNavigate={handleNavigate} /></Part>
       <Suspense fallback={null}>

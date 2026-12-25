@@ -19,6 +19,7 @@ import { AppScreen, Transaction, TransactionType } from '../types';
 import { detectRecurringCharges, normalizeMerchant, prettyMerchant, priceRises } from './analyticsService';
 import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
+import { shortDay as longMonthDay } from './noticeRules';
 import { CANCEL_IN, PAYMENT_IN, PRICES, storeTitle, type Entitlement, type Store } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
 import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
@@ -31,7 +32,9 @@ export type NotificationAction =
   | { kind: 'restart' }
   /** Google Play's update (services/appUpdates.ts installUpdate). */
   | { kind: 'update' }
-  | { kind: 'whatsNew' };
+  | { kind: 'whatsNew' }
+  /** What changes when paid plans start (services/notices.ts showPlansNotice). */
+  | { kind: 'plansNotice' };
 
 export interface AppNotification {
   id: string;
@@ -88,6 +91,8 @@ export interface NotificationInput {
   recurring?: boolean;
   /** The member's plan (services/plan.ts), only while paid plans are on. */
   plan?: Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source'>> | null;
+  /** The day paid plans start, while it's ahead (services/notices.ts). */
+  plansStart?: string | null;
   /** The wallet's accounts, for Cash's count reminder (from 1.8.0; for everyone who takes out cash from 1.15.0). */
   accounts?: AccountAnchors;
   /** Cash's side of withdrawals and deposits (WalletContext's `cashMoves`). */
@@ -405,10 +410,22 @@ function appNotes({ updateReady, updateAvailable = 0, release }: NotificationInp
 const PLAN_NAME = { essential: 'Essential', plus: 'Plus' } as const;
 
 /**
- * The plan's dates: the free month ending, a payment the store couldn't
- * take, a plan that won't renew. Each opens Self → Membership.
+ * The plan's dates: the day paid plans start, while it's ahead; then the
+ * free month ending, a payment the store couldn't take, a plan that won't
+ * renew, each opening Self → Membership.
  */
-function planNotes({ plan, now }: NotificationInput): AppNotification[] {
+function planNotes({ plan, plansStart, now }: NotificationInput): AppNotification[] {
+  if (plansStart) {
+    return [{
+      id: `plans-start:${plansStart}`,
+      tone: 'info',
+      icon: 'event_upcoming',
+      title: `Paid plans start on ${longMonthDay(plansStart)}`,
+      body: 'What stays free, what changes, and what the plans cost.',
+      action: { kind: 'plansNotice' },
+      rank: RANK.plan,
+    }];
+  }
   if (!plan?.plan || !plan.expiresAt) return [];
   const end = new Date(plan.expiresAt);
   if (!Number.isFinite(end.getTime())) return [];

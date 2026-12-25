@@ -1,0 +1,127 @@
+import React, { useId, useState } from 'react';
+import { AppScreen } from '../../types';
+import { longDay } from '../../services/noticeRules';
+import { acceptTerms, closeNotice, useNotices } from '../../services/notices';
+import { PLAN_LIMITS, PRICES, TRIAL_DAYS } from '../../services/planRules';
+import { openPlans } from '../../services/planSheet';
+import { IS_IOS } from '../../utils/platform';
+import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
+import { primaryButton, secondaryButton, Sheet } from '../hub/common';
+import { FREE_HOLDS, laterPrice, money } from './planWords';
+
+const Points: React.FC<{ title: string; items: readonly string[]; icon?: string }> = ({ title, items, icon = 'check' }) => (
+  <section>
+    <h4 className="text-[13px] font-semibold text-premium-charcoal">{title}</h4>
+    <ul className="mt-1.5 space-y-1.5">
+      {items.map(item => (
+        <li key={item} className="flex items-start gap-2 text-[13px] text-muted-taupe leading-snug">
+          <span className="material-symbols-outlined text-sage text-[16px] mt-px" aria-hidden="true">{icon}</span>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+);
+
+/**
+ * Before paid plans start, once to each member: the day, what stays free,
+ * what changes, the prices, and how to take a copy of their records
+ * (services/noticeRules.ts). It opens by itself; the bell and Account →
+ * Membership open it again.
+ */
+export const PlansNoticeSheet: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
+  const { startsOn, child } = useNotices();
+  if (!startsOn) return null;
+  const months = PLAN_LIMITS.free.months;
+  const later = laterPrice('essential');
+  return (
+    <Sheet title="Paid plans start soon" icon="event_upcoming" onClose={closeNotice}>
+      <div className="space-y-5">
+        <p className="text-[14px] text-premium-charcoal leading-relaxed">
+          <strong className="font-semibold">Paid plans start on {longDay(startsOn)}.</strong> Wall·ette stays free to use, with limits. Nobody is charged unless they choose a plan.
+        </p>
+        <Points title="What stays free" items={FREE_HOLDS} />
+        <Points
+          title="What changes that day, on Free"
+          icon="arrow_forward"
+          items={[
+            'Your other bank accounts, cards and wallets stay saved and readable. Adding to them needs a paid plan.',
+            `Pulse, reports and new entries cover the last ${months} months. Older entries stay in Vault.`,
+            'Trends, Flow and recurring bills need Essential. Cash flow, net worth, investments, profiles and the tax pack need Plus.',
+          ]}
+        />
+        <Points
+          title="What the plans cost, GST included"
+          icon="sell"
+          items={[
+            `Essential ${money(PRICES.essential.monthly)} a month, or ${money(PRICES.essential.yearly)} a year.${later ? ` ${later}` : ''}`,
+            `Plus ${money(PRICES.plus.monthly)} a month, or ${money(PRICES.plus.yearly)} a year.`,
+            `${IS_IOS ? 'The first month on either is' : `The first ${TRIAL_DAYS} days on either are`} ₹0. A plan renews until you cancel, which you can do at any time.`,
+          ]}
+        />
+        <Points title="Your records" items={["Nothing you've added is deleted, and exporting is open on every plan."]} />
+        <div className="space-y-2.5">
+          <button onClick={() => closeNotice()} className={primaryButton}>Got it</button>
+          {!child && <button onClick={() => { closeNotice(); openPlans(); }} className={secondaryButton}>See the plans</button>}
+          <button onClick={() => { closeNotice(); onNavigate(AppScreen.EXPORT); }} className="w-full py-2 text-[13px] font-semibold text-sage">Export my records</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+};
+
+const document_ = 'flex-1 min-h-[44px] rounded-2xl border border-sage-border bg-white px-3 text-[13px] font-semibold text-premium-charcoal shadow-sm flex items-center justify-center gap-1.5';
+
+/**
+ * New Terms of Use and Privacy Policy, for a member who accepted earlier
+ * ones: read, agree, go on. "Not now" leaves reading, exporting and deleting
+ * open; adding an entry, importing and choosing a plan ask again. On a
+ * child's account their parent or guardian agrees.
+ */
+export const NewTermsSheet: React.FC = () => {
+  const id = useId();
+  const { termsVersion, plansStarted, child } = useNotices();
+  const [agreed, setAgreed] = useState(false);
+  if (!termsVersion) return null;
+  return (
+    <Sheet title="Our terms have changed" icon="contract" onClose={closeNotice}>
+      <div className="space-y-4">
+        <p className="text-[14px] text-premium-charcoal leading-relaxed">
+          The Terms of Use and the Privacy Policy were updated on {longDay(termsVersion)}. Please read them before you go on.
+        </p>
+        <div className="flex gap-2">
+          {([['Terms of Use', TERMS_URL], ['Privacy Policy', PRIVACY_URL]] as const).map(([name, url]) => (
+            <a key={name} href={url} target="_blank" rel="noopener noreferrer" className={document_}>
+              {name}
+              <span className="material-symbols-outlined text-sage text-[16px]" aria-hidden="true">open_in_new</span>
+            </a>
+          ))}
+        </div>
+        {plansStarted && (
+          <Points
+            title="Paid plans have started"
+            items={[
+              `Free covers one bank account and the last ${PLAN_LIMITS.free.months} months in Pulse. What's beyond that stays saved and readable.`,
+              'Nobody is charged unless they choose a plan. A plan renews until it\'s cancelled, and nothing is deleted when it ends.',
+            ]}
+          />
+        )}
+        <label htmlFor={id} className="flex items-start gap-3 cursor-pointer py-1">
+          <input id={id} type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5 w-5 h-5 accent-[var(--sage)] shrink-0" />
+          <span className="text-[13px] text-premium-charcoal leading-relaxed">
+            {child
+              ? "I'm 18 or over and the parent or lawful guardian of the child whose account this is, and I agree to the Terms of Use and the Privacy Policy for them."
+              : 'I agree to the Terms of Use and the Privacy Policy.'}
+          </span>
+        </label>
+        <div className="space-y-2.5">
+          <button onClick={acceptTerms} disabled={!agreed} className={primaryButton}>Agree and continue</button>
+          <button onClick={() => closeNotice()} className={secondaryButton}>Not now</button>
+        </div>
+        <p className="text-[12px] text-muted-taupe leading-relaxed">
+          Until {child ? 'they' : 'you'} agree, you can still see, export and delete everything. Adding an entry, importing and choosing a plan wait.
+        </p>
+      </div>
+    </Sheet>
+  );
+};

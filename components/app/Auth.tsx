@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, type MultiFactorResolver } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from '../../services/firebase';
+import { auth } from '../../services/firebase';
 import { isMfaRequiredError, mfaResolverFromError, resolveTotpSignIn, mfaErrorMessage } from '../../services/mfa';
 import { googleErrorMessage, googleSignInAvailable, isGoogleCancel, signInWithGoogle } from '../../services/googleSignIn';
 import { appleErrorMessage, appleSignInAvailable, isAppleCancel, signInWithApple } from '../../services/appleSignIn';
 import { platform } from '../../services/socialLogin';
 import { sendResetLink } from '../../services/passwordReset';
 import { onPendingHandover, pendingHandover } from '../../services/handover';
+import { recordSignUp } from '../../services/notices';
 import { isEmailLike, suggestEmail } from '../../utils/emailHints';
 import { log } from '../../utils/log';
 import { IS_WEB } from '../../utils/platform';
@@ -16,11 +16,6 @@ import { Mascot, TAGLINE, Wordmark } from '../ui/Brand';
 import { GoogleButton } from '../ui/GoogleButton';
 import { AppleButton } from '../ui/AppleButton';
 import { RangoliCorner, SplashGarden } from '../ui/Decor';
-
-// Bump when the website's terms or privacy policy change materially —
-// recorded with each registration as the version the user agreed to. The
-// website's sign-up records the same (site/src/lib/auth-rules.ts).
-const TERMS_VERSION = '2026-12-03';
 
 /**
  * What a new account confirms about age, recorded with the terms: 18 or
@@ -102,13 +97,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
     try {
       const { credential, isNewUser } = via === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (isNewUser) {
-        setDoc(doc(db, 'users', credential.user.uid), {
-            termsAccepted: true,
-            termsVersion: TERMS_VERSION,
-            termsAcceptedAt: serverTimestamp(),
-            termsAcceptedVia: via,
-            ageConfirmed,
-        }, { merge: true }).catch(() => log.warn('Consent record write failed'));
+        recordSignUp(credential.user.uid, { ageConfirmed, via }).catch(() => log.warn('Consent record write failed'));
         onAuthSuccess?.('register');
       } else {
         onAuthSuccess?.('login');
@@ -183,12 +172,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
         }
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         // Record the consent with version + timestamp (audit trail).
-        setDoc(doc(db, 'users', cred.user.uid), {
-            termsAccepted: true,
-            termsVersion: TERMS_VERSION,
-            termsAcceptedAt: serverTimestamp(),
-            ageConfirmed,
-        }, { merge: true }).catch(() => log.warn('Consent record write failed'));
+        recordSignUp(cred.user.uid, { ageConfirmed }).catch(() => log.warn('Consent record write failed'));
         onAuthSuccess?.('register');
       }
     } catch (err: any) {

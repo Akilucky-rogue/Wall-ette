@@ -18,6 +18,7 @@ import { Capacitor } from '@capacitor/core';
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { log } from '../utils/log';
+import { shortDay } from './noticeRules';
 import {
   accessOf, limitsFor, needsRefresh, PRICES,
   type Access, type Entitlement, type Limits, type PlanId,
@@ -203,10 +204,11 @@ export function usePlan(): PlanView {
 
 /**
  * Membership's line in Account and the menu from the top bar: the plan now,
- * and on Free the price of the cheapest paid plan.
+ * and on Free the price of the cheapest paid plan. `startsOn`: the day paid
+ * plans start, once it's set (services/notices.ts).
  */
-export function membershipLine(v: PlanView): string {
-  if (!v.live) return 'Everything is open until paid plans start';
+export function membershipLine(v: PlanView, startsOn: string | null = null): string {
+  if (!v.live) return `Everything is open until ${startsOn ? shortDay(startsOn) : 'paid plans start'}`;
   const e = v.entitlement;
   if (e?.plan) return `${e.plan === 'plus' ? 'Plus' : 'Essential'}${e.trial ? ', free month' : ''}`;
   if (v.access === 'free') return `Free · Essential from ₹${PRICES.essential.monthly} a month`;

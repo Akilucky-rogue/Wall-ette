@@ -6,6 +6,8 @@ import { AppScreen } from '../../types';
 import { billingStore, manageSubscription } from '../../services/billing';
 import { usePlan } from '../../services/plan';
 import { openPlans } from '../../services/planSheet';
+import { longDay, shortDay } from '../../services/noticeRules';
+import { showPlansNotice, useNotices } from '../../services/notices';
 import {
   CANCEL_IN, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
 } from '../../services/planRules';
@@ -100,19 +102,24 @@ const SOON = [
  * everything is free, what the plans will cost and when, what opens with
  * them, and help, which works now.
  */
-const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => (
+const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNavigate }) => {
+  const { startsOn } = useNotices();
+  return (
   <div className="relative flex min-h-page w-full flex-col max-w-[430px] md:max-w-2xl lg:max-w-3xl mx-auto overflow-x-hidden pb-32 lg:pb-12 bg-zen-bg">
     <Garden />
     <Header onNavigate={onNavigate} />
     <div className="px-6 pt-2 space-y-4">
-      <Section icon="workspace_premium" title="Everything is open for now">
+      <Section icon="workspace_premium" title={startsOn ? `Everything is open until ${shortDay(startsOn)}` : 'Everything is open for now'}>
         <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
-          Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.
+          {startsOn
+            ? `Paid plans start on ${longDay(startsOn)}. Until then every part of Wall·ette is open, and nothing asks for a card.`
+            : 'Every part of Wall·ette is open while paid plans are set up, and nothing asks for a card.'}{' '}
           When they start there's a Free plan, for ever, and two paid ones: Essential at ₹{PRICES.essential.monthly} a month
-          and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0. We'll tell you before anything changes.
+          and Plus at ₹{PRICES.plus.monthly}, with new members' first {IS_IOS ? 'month' : `${TRIAL_DAYS} days`} at ₹0.{startsOn ? '' : " We'll tell you before anything changes."}
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
-          <button onClick={() => openPlans()} className={primary}>See the plans</button>
+          {startsOn && <button onClick={showPlansNotice} className={primary}>What changes</button>}
+          <button onClick={() => openPlans()} className={startsOn ? secondary : primary}>See the plans</button>
         </div>
       </Section>
 
@@ -143,7 +150,8 @@ const MembershipSoon: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({
       </button>
     </div>
   </div>
-);
+  );
+};
 
 /**
  * Self → Membership once paid plans are switched on (or previewed in a test

@@ -186,6 +186,7 @@ const ent = (plan, extra = {}) => ({
 {
   const site = Object.fromEntries(P.SITE_PLANS.map(p => [p.id, p]));
   eq('prices as on wall-ette.com', P.PRICES, { essential: { monthly: site.essential.monthly, yearly: site.essential.yearly }, plus: { monthly: site.plus.monthly, yearly: site.plus.yearly } });
+  eq('Essential\'s price after paid plans\' first year', P.LATER_MONTHLY, { essential: site.essential.laterMonthly, plus: site.plus.laterMonthly });
   eq('the free month', [P.TRIAL_DAYS, P.TRIAL_DAYS], [site.essential.trialDays, site.plus.trialDays]);
   eq('moving down: at any time, from the next renewal', [P.SITE_RULES.downgradeAnytime, P.SITE_RULES.moveDownAtRenewal], [true, true]);
   eq('referral reward', P.REFERRAL_REWARD_MONTHS, P.SITE_REFERRAL.freeMonths);

@@ -17,6 +17,7 @@
  *   - once paid plans are on: the free month's reminder from day 25 with the
  *     first charge, a payment the store couldn't take, a plan that won't
  *     renew; nothing without a plan or after it ends
+ *   - before they start: the day, until it comes
  *   - seen, dismissed and old records: "New", "Earlier", pruning, and a
  *     storage key that sign-out removes
  *
@@ -242,6 +243,11 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('app: a downloaded update wins over one on Play', ids(build_({ updateReady: true, updateAvailable: 15, release })), ['update:14']);
   eq('app: nothing newer than this version', ids(build_({ updateAvailable: 14, release })), []);
   eq('app: a newer one is a new note', ids(build_({ updateAvailable: 16, release })), ['update-available:16']);
+}
+{
+  const got = build_({ plansStart: '2026-12-15' });
+  eq('paid plans about to start: the day', [ids(got), got[0]?.title, got[0]?.action], [['plans-start:2026-12-15'], 'Paid plans start on 15 December', { kind: 'plansNotice' }]);
+  eq('…and nothing when no day is set', ids(build_({ plansStart: null })), []);
 }
 
 // ── The plan's dates (only while paid plans are on) ─────────────────────────

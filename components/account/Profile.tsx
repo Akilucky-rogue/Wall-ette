@@ -40,6 +40,7 @@ import { crashReportsOn, crashReportsSupported, setCrashReports } from '../../se
 import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMode, type CustomTheme } from '../../utils/theme';
 import { takeSection } from '../../utils/screenSection';
 import { membershipLine, PREVIEWS, setPreview, usePlan, type Preview } from '../../services/plan';
+import { useNotices } from '../../services/notices';
 import { opens, STORE_NAME, storeOf } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import { billingStore, manageSubscription } from '../../services/billing';
@@ -502,6 +503,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     ? 'Matches your phone'
     : `${themeSwatches().find(s => s.id === themeMode)?.name ?? 'Sage'} theme`;
   const plan = usePlan();
+  const { startsOn } = useNotices();
   const billedBy = storeOf(plan.entitlement);
   const chevron = <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>;
   const external = <span className="material-symbols-outlined text-muted-taupe/60 text-[18px]" aria-hidden="true">open_in_new</span>;
@@ -522,7 +524,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
       account: isNative() && bioOn ? 'Biometric unlock is on' : 'Password, unlock, sign-in',
       appearance: `${themeName}, amounts in ${currency}`,
       // On the web and in the app, plans on or not (1.6.1): everything open until they start.
-      plan: membershipLine(plan),
+      plan: membershipLine(plan, startsOn),
     }),
     {
       title: 'Danger zone',

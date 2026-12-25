@@ -9,23 +9,14 @@ import {
   changeOf, PRICES, startTerms, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearCosts, yearlySaving,
   type Cycle, type PlanChange, type PlanId, type Store,
 } from '../../services/planRules';
+import { longDay } from '../../services/noticeRules';
+import { askTerms, useNotices } from '../../services/notices';
 import { localDay } from '../../utils/dates';
-import { IS_IOS } from '../../utils/platform';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
+import { FREE_HOLDS, laterPrice, money } from './planWords';
 
-/**
- * What each plan holds, as wall-ette.com/pricing lists it ("Plan Free,
- * Essential and Plus", the Features tab). iPhones keep other apps'
- * notifications private, so there Free has no payments from them.
- */
-const FREE_HOLDS: readonly string[] = [
-  IS_IOS ? 'Typed entries and Cash' : 'Typed entries, Cash and payments from your apps',
-  'One bank account, with the balance check',
-  'Left to spend, a monthly budget and 3 category limits',
-  'Pulse for the last 3 months',
-  'Splitz groups, splits and settling up',
-];
+/** What each paid plan holds, as wall-ette.com/pricing lists it ("Plan Free, Essential and Plus", the Features tab). */
 const HOLDS: Record<PlanId, string[]> = {
   essential: [
     'Everything in Free',
@@ -47,10 +38,6 @@ const HOLDS: Record<PlanId, string[]> = {
 };
 const NAME: Record<PlanId, string> = { essential: 'Essential', plus: 'Plus' };
 const per = (c: Cycle) => (c === 'yearly' ? 'a year' : 'a month');
-const money = (n: number, currency = 'INR') => {
-  const digits = Number.isInteger(n) ? 0 : 2;
-  return n.toLocaleString('en-IN', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
-};
 const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 type Status =
@@ -74,6 +61,7 @@ const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Andro
 const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const uid = useAuth().user?.uid ?? null;
   const { entitlement, preview, live, access } = usePlan();
+  const { startsOn } = useNotices();
   const store = billingStore();
   const native = store !== null;
   const storeName = STORE_NAME[store ?? 'play'];
@@ -114,7 +102,9 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     const m = offerOf(p, 'monthly'), y = offerOf(p, 'yearly');
     const cost = yearCosts(m && y ? { monthly: m.price, yearly: y.price } : PRICES[p]);
     const currency = m && y ? m.currencyCode : undefined;
-    return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.`;
+    // The later price is in rupees, so it's left out where the store sells in another currency.
+    const later = currency && currency !== 'INR' ? null : laterPrice(p, m?.price);
+    return `A year costs ${money(cost.monthly, currency)} paid monthly, or ${money(cost.yearly, currency)} paid yearly.${later ? ` ${later}` : ''}`;
   };
   const change: PlanChange = useMemo(() => changeOf(current, { plan: choice, cycle }), [current, choice, cycle]);
   const trial = offer?.trial ?? '';
@@ -150,7 +140,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const disabled = busy || change.kind === 'same' || (!preview && (!native || !offer || !uid || otherStore !== null));
 
   const choose = async () => {
-    if (disabled) return;
+    if (disabled || askTerms()) return;
     if (preview) {
       // Test builds: the preview follows the choice; nothing is bought.
       setPreview(choice === 'plus' ? 'plus' : current?.plan === 'plus' ? 'essential-after-plus' : 'essential');
@@ -276,7 +266,9 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
 
         {status.kind === 'soon' ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
-            Paid plans open soon. Until then everything is free, and we'll tell you before anything changes.
+            {startsOn
+              ? `Paid plans start on ${longDay(startsOn)}. Until then everything is free.`
+              : "Paid plans open soon. Until then everything is free, and we'll tell you before anything changes."}
           </p>
         ) : status.kind === 'web' ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">

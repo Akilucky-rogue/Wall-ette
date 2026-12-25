@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * What the iPhone app says, and how the plans sheet opens. Draws the screens
- * whose words differ by phone (Import's first step, Export, Membership and
- * the plans) as an iPhone, an Android phone and the web app show them, and
+ * What the iPhone app says, how the plans sheet opens, and what the notice of
+ * paid plans and the new terms say. Draws the screens whose words differ by
+ * phone (Import's first step, Export, Membership, the plans, the notice and
+ * the terms) as an iPhone, an Android phone and the web app show them, and
  * reads the text:
  *   - an iPhone screen never names Android: Apple's guideline 2.3.10 allows no
  *     other mobile platform in an app
@@ -10,7 +11,11 @@
  *     notifications private, so there are no payments from other apps
  *   - the App Store's free month is a calendar month, Google Play's 30 days
  *   - the plans sheet opens on monthly and on the cheapest plan, never on the
- *     dearest, and says what a year of each plan costs both ways
+ *     dearest, and says what a year of each plan costs both ways, and
+ *     Essential's price after paid plans' first year
+ *   - the notice names the day, what stays free, what changes, the prices
+ *     and how to take a copy of the records; new terms can be put off, and
+ *     are accepted by a parent or guardian on a child's account
  *
  * Not drawn here: a plan billed by Google Play. Its member is told so on an
  * iPhone too, because that's where they cancel it.
@@ -34,6 +39,7 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   import ExportReports from ${at('components', 'data', 'ExportReports.tsx')};
   import YourPlan from ${at('components', 'account', 'YourPlan.tsx')};
   import PlansSheet from ${at('components', 'account', 'PlansSheet.tsx')};
+  import { NewTermsSheet, PlansNoticeSheet } from ${at('components', 'account', 'NoticeSheets.tsx')};
   const go = () => {};
   const read = el => renderToStaticMarkup(el).replace(/<span[^>]*material-symbols-outlined[^>]*>[^<]*<\\/span>/g, ' ').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\\s+/g, ' ');
@@ -41,6 +47,8 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const exportPage = () => read(<ExportReports onNavigate={go} />);
   export const membership = () => read(<YourPlan onNavigate={go} />);
   export const plans = () => read(<PlansSheet reason={null} />);
+  export const notice = () => read(<PlansNoticeSheet onNavigate={go} />);
+  export const terms = () => read(<NewTermsSheet />);
   // What each group of choices has picked: the words of its checked radio.
   export const picked = reason => [...renderToStaticMarkup(<PlansSheet reason={reason} />).matchAll(/<button role="radio" aria-checked="true"[^>]*>(.*?)<\\/button>/gs)]
     .map(m => m[1].replace(/<ul.*$/s, '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim());
@@ -54,6 +62,7 @@ const stubs = {
   portal: 'exports.createPortal = children => children;',
   auth: "exports.useAuth = () => ({ user: { uid: 'member-1' } });",
   plan: 'exports.usePlan = () => globalThis.__plan; exports.applyEntitlement = exports.setPreview = () => {};',
+  notices: 'exports.useNotices = () => globalThis.__notices; exports.askTerms = () => false; exports.acceptTerms = exports.closeNotice = exports.showPlansNotice = () => {};',
   wallet: `exports.useWallet = () => new Proxy({ transactions: [], ledger: [], storedTransactions: [], accounts: {}, currency: 'INR', shownCurrency: 'INR' }, {
     get: (t, name) => (name in t ? t[name] : typeof name === 'string' && /^(open|un|savings|daily)/.test(name) ? 0 : () => '') });`,
   // Drawing to text reads a store once; nothing subscribes.
@@ -61,7 +70,7 @@ const stubs = {
   anything,
 };
 const stand = [
-  [/^react$/, 'react'], [/^@capacitor\/core$/, 'capacitor'], [/^react-dom$/, 'portal'], [/\/AuthContext$/, 'auth'], [/\/WalletContext$/, 'wallet'], [/\/services\/plan$/, 'plan'],
+  [/^react$/, 'react'], [/^@capacitor\/core$/, 'capacitor'], [/^react-dom$/, 'portal'], [/\/AuthContext$/, 'auth'], [/\/WalletContext$/, 'wallet'], [/\/services\/plan$/, 'plan'], [/\/services\/notices$/, 'notices'],
   [/^(@capacitor|@capgo|@capawesome|@capacitor-firebase|firebase)\//, 'anything'], [/\/services\/firebase$|^\.\/firebase$/, 'anything'],
 ];
 await build({
@@ -95,8 +104,16 @@ async function screens(platform) {
   globalThis.__platform = platform;
   const s = await import(`${pathToFileURL(join(tmp, 'screens.mjs')).href}?${platform}`);
   const on = live => { globalThis.__plan = { live, preview: null, entitlement: null, access: live ? 'free' : 'open', limits: {} }; };
+  const say = notices => { globalThis.__notices = { startsOn: null, mustAgree: false, termsVersion: null, plansStarted: false, child: false, open: null, ...notices }; };
   on(false);
-  const before = { 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
+  say({ startsOn: '2027-01-15' });
+  const told = { 'The notice': s.notice(), 'Membership, with the day set': s.membership(), 'Plans, with the day set': s.plans() };
+  say({ mustAgree: true, termsVersion: '2027-01-15', plansStarted: true });
+  const asked = { 'New terms': s.terms() };
+  say({ mustAgree: true, termsVersion: '2027-05-13', child: true });
+  asked["New terms, a child's account"] = s.terms();
+  say({});
+  const before = { ...told, ...asked, 'Import': s.importStart(), 'Export': s.exportPage(), 'Membership, before plans start': s.membership(), 'Plans, before they start': s.plans() };
   on(true);
   const drawn = { ...before, 'Membership, on Free': s.membership(), 'Plans': s.plans() };
   const picked = s.picked(null), pickedForNetWorth = s.picked('net-worth');
@@ -125,6 +142,7 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: with no plan, it opens on monthly and on Essential`, s.picked[0] === 'Monthly' && /^Essential ₹49 a month/.test(s.picked[1] ?? ''), JSON.stringify(s.picked));
   ok(`${name}: a lock opens the cheapest plan that has what it locks, by the month`, s.pickedForNetWorth[0] === 'Monthly' && /^Plus ₹79 a month/.test(s.pickedForNetWorth[1] ?? ''), JSON.stringify(s.pickedForNetWorth));
   ok(`${name}: a member's own plan and period stay chosen`, /^Yearly/.test(s.pickedOnPlus[0]) && /^Plus Your plan ₹899 a year/.test(s.pickedOnPlus[1] ?? ''), JSON.stringify(s.pickedOnPlus));
+  ok(`${name}: Essential names its price after paid plans' first year`, /₹49 a month is its price for the first year of paid plans; after that it's ₹69\./.test(s.Plans) && !/₹79 a month is its price/.test(s.Plans), near(s.Plans, /first year of paid plans/) ?? 'nothing');
   ok(`${name}: each plan says what a year costs, paid monthly and paid yearly`, /A year costs ₹588 paid monthly, or ₹699 paid yearly\./.test(s.Plans) && /A year costs ₹948 paid monthly, or ₹899 paid yearly\./.test(s.Plans), near(s.Plans, /A year costs/) ?? s.Plans.slice(0, 300));
 }
 
@@ -132,6 +150,23 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
 ok('Android: payments from your apps, in Import and on Free', /Payments from your apps/.test(android.Import) && /Cash and payments from your apps/.test(android.Plans));
 ok('Android: 30 days at ₹0', /New members get 30 days at ₹0/.test(android.Plans));
 ok('the web app says that Import works in the Android app', /In the Android app/.test(web.Import));
+
+// ── The notice of paid plans, and new terms ──
+for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
+  const n = s['The notice'], m = s['Membership, with the day set'], p = s['Plans, with the day set'], t = s['New terms'], c = s["New terms, a child's account"];
+  ok(`${name}: the notice names the day`, /Paid plans start on 15 January 2027/.test(n), n.slice(0, 120));
+  ok(`${name}: …what stays free, with its limits`, /What stays free/.test(n) && /One bank account, with the balance check/.test(n) && /3 category limits/.test(n) && /Pulse for the last 3 months/.test(n), near(n, /What stays free/));
+  ok(`${name}: …what changes`, /stay saved and readable/.test(n) && /Adding to them needs a paid plan/.test(n) && /need Essential/.test(n) && /need Plus/.test(n), near(n, /What changes/));
+  ok(`${name}: …the prices, the later one too`, /Essential ₹49 a month, or ₹699 a year/.test(n) && /after that it's ₹69/.test(n) && /Plus ₹79 a month, or ₹899 a year/.test(n) && /GST/.test(n), near(n, /₹49/));
+  ok(`${name}: …that nobody is charged without choosing a plan, and nothing is deleted`, /Nobody is charged unless they choose a plan/.test(n) && /Nothing you've added is deleted/.test(n), near(n, /charged/));
+  ok(`${name}: …and how to take a copy`, /Export my records/.test(n));
+  ok(`${name}: Membership and the plans name the day too`, /Everything is open until 15 January/.test(m) && /Paid plans start on 15 January 2027/.test(p) && !/open soon/.test(p), near(p, /Paid plans/));
+  ok(`${name}: new terms: the day, both documents, and a way to put them off`, /updated on 15 January 2027/.test(t) && /Terms of Use/.test(t) && /Privacy Policy/.test(t) && /Not now/.test(t) && /still see, export and delete everything/.test(t), t.slice(0, 200));
+  ok(`${name}: …with what paid plans change, only when they came since`, /Paid plans have started/.test(t) && !/Paid plans have started/.test(c), near(c, /Paid plans/));
+  ok(`${name}: …a member agrees for themselves, a parent or lawful guardian for a child`, /I agree to the Terms of Use/.test(t) && !/guardian/.test(t) && /parent or lawful guardian/.test(c), near(c, /guardian/) ?? c.slice(0, 200));
+}
+ok('iPhone: the first month at ₹0', /The first month on either is ₹0/.test(ios['The notice']), near(ios['The notice'], /₹0/));
+ok('Android: the first 30 days at ₹0', /The first 30 days on either are ₹0/.test(android['The notice']), near(android['The notice'], /₹0/));
 
 // ── Export says what happens on this device ──
 for (const [name, text] of [['iPhone', ios.Export], ['Android', android.Export]]) ok(`${name}: Export opens the share sheet`, /The share sheet opens, so you can pick where a file goes\./.test(text), near(text, /share sheet/));

@@ -101,7 +101,8 @@ the friends not yet joined; signed-in only), `hubJoin` (claim a placeholder,
 come back to the member you left, or join as a new member; a pair takes its
 one friend only), `hubRevokeInvite` (one link or all of a group's), and
 `forgetHub` when an account is deleted (its solo groups go; in the others it
-leaves, keeping only its name). Rules: members read and write their groups
+leaves, keeping only its name; from 1.15.2 "Former member" and no account
+code, in the groups it had left before too). Rules: members read and write their groups
 and items; anyone else, nothing; invites are server-only. Leaving a group
 drops your UPI ID from it.
 

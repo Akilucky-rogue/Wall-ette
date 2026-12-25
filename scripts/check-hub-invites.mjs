@@ -11,7 +11,8 @@
  * friend only; that turned-off and expired links stop working; that leaving
  * drops your UPI ID and an invite brings you back to your own member; and
  * that deleting an account takes it out of its groups (and deletes the
- * groups only it was in).
+ * groups only it was in), the ones it had left before too, with nothing
+ * there saying which account it was.
  *
  * Needs the functions built (npm --prefix functions run build) and the
  * emulators:
@@ -83,6 +84,11 @@ const serverList = async (path) => {
   const res = await fetch(`${base}/${path}?pageSize=300`, { headers: owner });
   const body = await res.json();
   return (body.documents ?? []).map(d => ({ id: d.name.split('/').pop(), name: d.fields?.name?.stringValue, uid: d.fields?.uid?.stringValue ?? null, upi: d.fields?.upi?.stringValue ?? null, left: d.fields?.left?.booleanValue ?? false }));
+};
+/** Everything the database holds about a group, as text: whose account is still named in it? */
+const everythingIn = async (gid) => {
+  const parts = await Promise.all(['', '/members', '/items', '/repeats', '/nudges'].map(async sub => (await fetch(`${base}/hubGroups/${gid}${sub}${sub ? '?pageSize=300' : ''}`, { headers: owner })).text()));
+  return parts.join('\n');
 };
 await fetch(`http://${firestoreHost}/emulator/v1/projects/${projectId}/databases/mumbai/documents`, { method: 'DELETE' });
 
@@ -206,6 +212,17 @@ try {
   // ── Deleting an account ────────────────────────────────────────────────────
   const solo = store.createGroup(dev.db, dev.uid, { name: 'Dev alone', kind: 'group', yourName: 'Dev', friends: ['Nobody yet'] });
   await solo.saved;
+  // What Dev put into Goa trip: a friend, an expense, a change to one of Asha's, a payment and a monthly cost.
+  const half = { split: { how: 'equal', parts: { [ashaId]: 1, [devId]: 1 } }, owed: { [ashaId]: 5000, [devId]: 5000 } };
+  const itemsOf = async () => Object.fromEntries((await F.getDocs(F.collection(asha.db, `hubGroups/${gid}/items`))).docs.map(d => [d.id, { id: d.id, ...d.data() }]));
+  const cab = await store.saveExpense(dev.db, dev.uid, gid, { title: 'Cab', amount: 10000, date: '2026-12-20', paidBy: devId, ...half });
+  const lunch = await store.saveExpense(asha.db, asha.uid, gid, { title: 'Lunch', amount: 8000, date: '2026-12-20', paidBy: ashaId, ...half });
+  await store.saveExpense(dev.db, dev.uid, gid, { title: 'Lunch', amount: 10000, date: '2026-12-20', paidBy: ashaId, ...half }, (await itemsOf())[lunch]);
+  await store.recordSettlement(dev.db, dev.uid, gid, { amount: 2500, date: '2026-12-21', paidBy: devId, to: ashaId, method: 'cash', status: 'confirmed' });
+  await store.saveRepeat(dev.db, dev.uid, gid, { title: 'Wi-Fi', amount: 10000, paidBy: devId, ...half, day: 5, next: '2027-01' });
+  await store.addPeople(dev.db, dev.uid, gid, ['Zoya']);
+  const before = await itemsOf();
+  eq('Dev\'s account is on what he added and changed', [before[cab].createdBy === dev.uid, before[lunch].createdBy === asha.uid, before[lunch].updatedBy === dev.uid], [true, true, true]);
   await serverSet(`users/${dev.uid}`, { name: 'made up' });
   await serverDelete(`users/${dev.uid}`);
   await until('deleting Dev\'s account takes him out of Goa trip', async () => !(await serverGet(`hubGroups/${gid}`)).memberUids.includes(dev.uid));
@@ -214,6 +231,28 @@ try {
   await until('…and deletes the group only he was in, members and all', async () =>
     (await serverGet(`hubGroups/${solo.id}`)) === null && (await serverList(`hubGroups/${solo.id}/members`)).length === 0);
   eq('the others still read Goa trip', (await groupNow(asha.db, gid)).memberUids.includes(asha.uid), true);
+  await until('nothing in Goa trip says which account was his', async () => !(await everythingIn(gid)).includes(dev.uid));
+  const kept = await itemsOf();
+  const same = i => [i.title, i.amount, i.paidBy, i.owed, i.updatedAt];
+  eq('…while what he added and changed stays as it was', [same(kept[cab]), same(kept[lunch])], [same(before[cab]), same(before[lunch])]);
+  eq('…and Asha\'s own stays hers', kept[lunch].createdBy === asha.uid, true);
+  eq('Asha can still change what he added', await store.saveExpense(asha.db, asha.uid, gid, { title: 'Cab', amount: 12000, date: '2026-12-20', paidBy: devId, split: half.split, owed: { [ashaId]: 6000, [devId]: 6000 } }, kept[cab]).then(() => 'saved', e => e.code), 'saved');
+
+  // ── Leaving first, and deleting the account later ──────────────────────────
+  // Leaving keeps Ravi's member, and which account it was, so an invite brings him back to it. Deleting the account
+  // must find it there too: he's no longer among the group's accounts.
+  await store.saveExpense(ravi.db, ravi.uid, gid, { title: 'Ferry', amount: 10000, date: '2026-12-22', paidBy: raviId, ...half });
+  await store.leaveGroup(ravi.db, ravi.uid, await groupNow(ravi.db, gid));
+  const stamp = (await serverGet(`hubGroups/${gid}`)).updatedAt;
+  await serverSet(`families/famRavi/members/${ravi.uid}`, { name: 'Ravi', uid: ravi.uid, role: 'member' });
+  await serverSet(`users/${ravi.uid}`, { name: 'made up' });
+  await serverDelete(`users/${ravi.uid}`);
+  await until('deleting Ravi\'s account later takes his name off Goa trip', async () => (await serverList(`hubGroups/${gid}/members`)).find(m => m.id === raviId).name !== 'Ravi');
+  const raviGone = (await serverList(`hubGroups/${gid}/members`)).find(m => m.id === raviId);
+  eq('…his member stays, as left, without his name or account', [raviGone.name, raviGone.uid, raviGone.upi, raviGone.left], ['Former member 2', null, null, true]);
+  await until('…and nothing there says which account was his', async () => !(await everythingIn(gid)).includes(ravi.uid));
+  eq('…nor does the group move up the others\' list for it', (await serverGet(`hubGroups/${gid}`)).updatedAt, stamp);
+  eq('a member of something else isn\'t touched', (await serverGet(`families/famRavi/members/${ravi.uid}`)).name, 'Ravi');
 } finally {
   await Promise.all(apps.map(a => deleteApp(a)));
 }

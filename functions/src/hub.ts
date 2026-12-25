@@ -186,12 +186,20 @@ export function invitedTo(group: GroupDoc, members: Record<string, MemberDoc>, i
  * Deleting an account: what happens to each of its groups. A group nobody
  * else has joined goes, items and all. In any other, the account comes off
  * the group and its member stays, marked as left, with no name, account or
- * UPI ID of theirs (formerName), so the others keep their history.
+ * UPI ID of theirs (formerName), so the others keep their history. A group it
+ * had left before is 'none' here: forgetHub finds those by their member.
  */
 export function forgetPlanFor(group: GroupDoc, uid: string): 'delete' | 'leave' | 'none' {
   if (!group.memberUids.includes(uid)) return 'none';
   return group.memberUids.length === 1 ? 'delete' : 'leave';
 }
+
+/** What stands in place of an account that's gone, where a group says whose it was (createdBy, updatedBy, addedBy). */
+export const FORMER_ACCOUNT = 'former';
+/** Every place a group says so, besides its own createdBy. */
+export const SAYS_WHOSE = [
+  ['members', 'addedBy'], ['items', 'createdBy'], ['items', 'updatedBy'], ['repeats', 'createdBy'], ['repeats', 'updatedBy'],
+] as const;
 
 const FORMER = 'Former member';
 /** What a group calls someone whose account is gone; numbered when it already has one. */

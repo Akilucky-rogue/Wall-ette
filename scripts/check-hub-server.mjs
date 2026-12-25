@@ -9,12 +9,14 @@
  *     one friend only; a group stops at 50
  *   - names and UPI IDs as the app has them
  *   - deleting an account: the groups it alone was in go; it leaves the rest,
- *     where its name becomes "Former member"
+ *     where its name becomes "Former member"; every place that says whose
+ *     account it was is known, and the index that finds the groups it had
+ *     left before is there (the emulator doesn't need one, Google does)
  *
  * Usage: node scripts/check-hub-server.mjs
  */
 import { build } from 'esbuild'; // installed with Vite
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -114,6 +116,23 @@ eq('nothing for a group you\'re not in', H.forgetPlanFor(group, 'u9'), 'none');
   eq('and your name goes: "Former member"', H.formerName(named('Asha', 'Ravi')), 'Former member');
   eq('…numbered when the group has one already', [H.formerName(named('Former member', 'Ravi')), H.formerName(named('Former member', 'Former member 2', 'Asha'))], ['Former member 2', 'Former member 3']);
   eq('…which someone\'s own words don\'t count towards', H.formerName(named('Former members club')), 'Former member');
+}
+
+{
+  // What the rules let a group's documents hold that names an account (…By; paidBy is a member), against what the server clears.
+  const rules = readFileSync(join(root, 'firestore.rules'), 'utf8');
+  const names = (from, start) => { const at = from.indexOf(start); return at < 0 ? null : [...from.slice(at).match(/hasOnly\(\[([^\]]*)\]/)[1].matchAll(/'(\w+By)'/g)].map(m => m[1]).filter(f => f !== 'paidBy').sort(); };
+  const group = rules.slice(rules.indexOf('match /hubGroups/{groupId}'), rules.indexOf('function hubCanConfirm'));
+  const cleared = part => H.SAYS_WHOSE.filter(([p]) => p === part).map(([, field]) => field).sort();
+  eq('every place that says whose account it was is cleared', [cleared('members'), cleared('items'), cleared('repeats')],
+    [names(group, 'match /members/'), names(group, 'function hubItemShape'), names(group, 'function hubRepeatShape')]);
+  eq('…and a reminder holds none', names(group, 'match /nudges/'), []);
+  eq('…by a word that is no account\'s code', /^[a-z]+$/.test(H.FORMER_ACCOUNT) && H.FORMER_ACCOUNT.length < 20, true);
+
+  const { fieldOverrides } = JSON.parse(readFileSync(join(root, 'firestore.indexes.json'), 'utf8'));
+  const uid = fieldOverrides.find(f => f.collectionGroup === 'members' && f.fieldPath === 'uid')?.indexes ?? [];
+  eq('a group they had left before is found by their member: the index is there', uid.some(i => i.queryScope === 'COLLECTION_GROUP' && i.order === 'ASCENDING'), true);
+  eq('…beside the ones Firestore keeps by itself', uid.filter(i => i.queryScope === 'COLLECTION').map(i => i.order ?? i.arrayConfig).sort(), ['ASCENDING', 'CONTAINS', 'DESCENDING']);
 }
 
 // Every refusal has words for the app.

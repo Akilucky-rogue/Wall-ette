@@ -90,8 +90,8 @@ import {
 } from './plans.js';
 import { DATABASE, REGION } from './place.js';
 import {
-  cleanName, cleanUpi, forgetPlanFor, formerName, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
-  normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, spentInvites,
+  cleanName, cleanUpi, forgetPlanFor, FORMER_ACCOUNT, formerName, inviteExpiry, inviteState, invitedTo, INVITE_REFUSALS, looksLikeInviteCode, newInviteCode,
+  normalizeInviteCode, openPlaceholders, planJoin, reusableInvite, SAYS_WHOSE, spentInvites,
   type GroupDoc, type InviteDoc, type MemberDoc,
 } from './hub.js';
 import {
@@ -1047,11 +1047,38 @@ export const hubRevokeInvite = onCall(async request => {
 });
 
 /**
- * Deleting the account: a group nobody else has joined goes, items and all.
- * In the others, the account comes off the group and its member becomes
- * "Former member", marked as left (no name, account or UPI ID of theirs), so
- * the others keep their history. A pair is called by the friend's name, so
- * that goes too. Invites it made are deleted.
+ * Takes a deleted account out of a group it's in, or had left before: its
+ * member becomes "Former member", marked as left (no name, account or UPI ID
+ * of theirs), and what it added or changed no longer says whose account that
+ * was. The others keep their history. A pair is called by the friend's name,
+ * so that goes too.
+ */
+async function forgetInGroup(ref: DocumentReference, uid: string): Promise<void> {
+  const [group, members] = await Promise.all([ref.get(), ref.collection('members').get()]);
+  if (!group.exists) return;
+  const name = formerName(Object.fromEntries(members.docs.map(m => [m.id, m.data() as MemberDoc])));
+  const batch = db.batch();
+  for (const m of members.docs) {
+    if (m.get('uid') === uid) batch.update(m.ref, { name, uid: FieldValue.delete(), upi: FieldValue.delete(), left: true });
+  }
+  const change = {
+    ...(group.get('kind') === 'pair' ? { name } : {}),
+    ...(group.get('createdBy') === uid ? { createdBy: FORMER_ACCOUNT } : {}),
+    // One they had left already keeps its place in the others' lists.
+    ...((group.data() as GroupDoc).memberUids.includes(uid) ? { memberUids: FieldValue.arrayRemove(uid), updatedAt: now().toISOString() } : {}),
+  };
+  if (Object.keys(change).length) batch.update(ref, change);
+  await batch.commit();
+  for (const [part, field] of SAYS_WHOSE) {
+    await toEach(ref.collection(part).where(field, '==', uid), (b, doc) => b.update(doc, { [field]: FORMER_ACCOUNT }));
+  }
+}
+
+/**
+ * Deleting the account: a group nobody else has joined goes, items and all;
+ * the others forget it (forgetInGroup), the ones it had left before too:
+ * leaving keeps the account on its member, so an invite can bring it back.
+ * Invites it made are deleted.
  */
 export const forgetHub = onDocumentDeleted({ document: 'users/{uid}', database: DATABASE }, async event => {
   const uid = event.params.uid;
@@ -1064,20 +1091,19 @@ export const forgetHub = onDocumentDeleted({ document: 'users/{uid}', database: 
     if (what === 'delete') {
       await db.recursiveDelete(g.ref);
     } else if (what === 'leave') {
-      const members = await g.ref.collection('members').get();
-      const name = formerName(Object.fromEntries(members.docs.map(m => [m.id, m.data() as MemberDoc])));
-      const batch = db.batch();
-      for (const m of members.docs) {
-        if (m.get('uid') === uid) batch.update(m.ref, { name, uid: FieldValue.delete(), upi: FieldValue.delete(), left: true });
-      }
-      batch.update(g.ref, { ...(g.get('kind') === 'pair' ? { name } : {}), memberUids: FieldValue.arrayRemove(uid), updatedAt: now().toISOString() });
-      await batch.commit();
+      await forgetInGroup(g.ref, uid);
     }
   }
   if (!invites.empty) {
     const batch = db.batch();
     invites.forEach(d => batch.delete(d.ref));
     await batch.commit();
+  }
+  // Last, because it's the one query that needs an index (firestore.indexes.json): without it, the rest is done.
+  const left = await db.collectionGroup('members').where('uid', '==', uid).get();
+  for (const m of left.docs) {
+    const group = m.ref.parent.parent;
+    if (group?.parent.id === 'hubGroups') await forgetInGroup(group, uid);
   }
 });
 
@@ -1130,15 +1156,18 @@ async function otherFamilies(uid: string, except: string, tx?: Transaction): Pro
   return snap.docs.filter(d => d.id !== except).length;
 }
 
-async function deleteAll(query: FirebaseFirestore.Query): Promise<number> {
+/** One write to each document a query finds, 400 at a time. */
+async function toEach(query: FirebaseFirestore.Query, write: (batch: FirebaseFirestore.WriteBatch, doc: DocumentReference) => void): Promise<number> {
   const snap = await query.get();
   for (let i = 0; i < snap.docs.length; i += 400) {
     const batch = db.batch();
-    snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    snap.docs.slice(i, i + 400).forEach(d => write(batch, d.ref));
     await batch.commit();
   }
   return snap.size;
 }
+
+const deleteAll = (query: FirebaseFirestore.Query): Promise<number> => toEach(query, (batch, doc) => batch.delete(doc));
 
 /**
  * A link to the family, for its owner to share. The same link comes back

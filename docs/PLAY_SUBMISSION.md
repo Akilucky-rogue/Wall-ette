@@ -156,7 +156,7 @@ Hub keeps shared groups in Firestore (`hubGroups`), readable only by the account
 | Financial info → "User payment info" | Collected, **optional** · App functionality · Not shared: a member's own UPI ID, added to be paid back by UPI. (The cautious category: a UPI ID can carry a phone number.) |
 | Shared? | Still **no**. Group members see a group's data because a member put them in it and they joined: a transfer the user starts and expects, which Play doesn't count as sharing. |
 | Contacts | **Not collected.** No contacts permission or picker: friends are added by name, and invite links are sent by the person from their own phone. |
-| Deletion | Unchanged URL. Deleting the account deletes the groups only that account was in; in shared groups it leaves just the name, marked as left (privacy policy, Hub); from 1.15.2 the name goes too and reads "Former member". |
+| Deletion | Unchanged URL. Deleting the account deletes the groups only that account was in; in shared groups it leaves just the name, marked as left (privacy policy, Hub); from 1.15.2 the name goes too and reads "Former member", in groups it had left before as well. |
 
 **Other Play points:** the new intent filter (`wallette://join/<CODE>`) needs no permission or declaration. Hub records splits and repayments only, with no interest or lending (Financial Services policy: personal loans don't apply). The release notes say what's new in plain words (services/releaseNotes.ts 1.7.0).
 

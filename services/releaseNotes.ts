@@ -47,7 +47,7 @@ export const RELEASE_NOTES: ReleaseEntry[] = [
       "Vault: each entry has its category's icon, and all five tabs fit on most phones.",
       'Net worth: adding loans or savings you already had no longer looks like a change.',
       'A CAMS or KFintech CAS now saves; funds and shares keep its value and date.',
-      "Left to spend names payments you haven't sorted.",
+      'Left to spend is one figure on Home and in Budget.',
       { text: 'Crash reports are off unless you turn them on.', only: ['android', 'ios'] },
       { text: "If a screen can't open, try again; the rest of the app keeps working.", only: ['web'] },
       { text: 'Screenshots and the recent-apps view no longer show your wallet.', only: ['android'] },

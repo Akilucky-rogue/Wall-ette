@@ -9,7 +9,7 @@ everywhere (TestFlight adds a run number to N: 1.11.1 (25.8)).
 
 | Branch | What it is | Where it goes |
 |---|---|---|
-| `main` | Work in progress. Every push gets an iPhone check build on GitHub. | Nowhere yet |
+| `main` | Work in progress. Every push gets the checks and an iPhone check build on GitHub. | Nowhere yet |
 | `beta` | What testers have, and the web app: the web has no beta (the owner's decision, 2 December 2026), so wall-ette.com/app gets each version when testers do. | Play closed testing (later open), TestFlight, and wall-ette.com/app |
 | `stable` | What everyone has. | Play production and the App Store (the web is already there) |
 | `next` | The next version's work while `beta` is being tested, so a fix to the version in beta can still go main → beta alone. It joins main once that version is stable. | Nowhere yet |
@@ -29,9 +29,12 @@ below start then.
    change (or none, if there's nothing to announce). A change on some of the
    apps only is `{ text, only: ['ios'] }` (`android`, `ios`, `web`): each
    app shows its own.
-3. Checks: `npx tsc --noEmit`, `node scripts/check-app-updates.mjs` (it also
-   prints Android's and the iPhone's notes, to paste), the
-   `scripts/check-*.mjs` for what changed, and `npm run build`.
+3. Checks: `npx tsc --noEmit`, `npm test` (every `scripts/check-*.mjs` that
+   needs no emulator, about two minutes; `npm run test:emulators` runs the
+   others) and `npm run build`. `node scripts/check-app-updates.mjs` prints
+   Android's and the iPhone's notes, to paste. GitHub runs all of it on every
+   push to any branch, and builds the Android app (Actions → Checks,
+   `.github/workflows/checks.yml`); don't release from a push with a red cross.
 4. Commit (`1.12.0: …`) and `git push origin main`. The iPhone check build
    runs (Actions → iOS build).
 

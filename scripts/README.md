@@ -4,6 +4,7 @@ One-off development and debugging tools. None of these ship with the app.
 
 | Script | Purpose |
 |---|---|
+| `check-all.mjs` | Runs every `check-*.mjs` here, with a line for each and what a failed one said: `npm test` for those that need nothing but Node, `npm run test:emulators` for those on Firebase's emulators, or with words from their names (`node scripts/check-all.mjs pulse months`). GitHub runs both on every push (`.github/workflows/checks.yml`) |
 | `verify-statements.mjs` | Regression check (any bank the app reads): runs the real PDF and Excel parsers over every statement in a folder and checks totals against the bank, to the paisa, and each row's balance against the row before (a bank that prints no totals by its running balance alone); reports, as counts only, the share of rows filed in a category of their own and shown by a known shop's name (services/brands.ts) |
 | `check-dates.mjs` | Regression check: transaction dates stay on the day picked, in several time zones (audit H4) |
 | `check-contrast.mjs` | Regression check: main, second and secondary text reach 4.5:1 on the page, cards and pale cards in every theme (utils/theme.ts) |

@@ -17,7 +17,9 @@
     "postandroid": "powershell -ExecutionPolicy Bypass -File patch-capacitor-gradle.ps1",
     "deploy": "npm run build:hosting && npx firebase-tools deploy --only hosting --project wall-e-7a113",
     "build:web": "vite build --base=/app/ --outDir dist-web",
-    "build:hosting": "node scripts/build-hosting.mjs"
+    "build:hosting": "node scripts/build-hosting.mjs",
+    "test": "node scripts/check-all.mjs",
+    "test:emulators": "npm --prefix functions run build && npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore,functions --project demo-wallette \"node scripts/check-all.mjs --emulators\""
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7"

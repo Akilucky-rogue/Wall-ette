@@ -155,7 +155,7 @@ eq('dismiss forgets them', state().count, 0);
   const entry = async () => { await null; if (!open) throw { code: 'permission-denied' }; await new Promise(r => setTimeout(r, 5)); did.push('saved'); };
   await app.sendToCloud('tx:20', 1, entry);
   open = true;
-  await app.startAfresh();
+  await app.startAfresh(500);
   eq('open again: what was refused is saved before the app starts afresh', [did, app.getUnsaved().count], [['saved', 'started afresh'], 0]);
   did.length = 0;
   let first = true;

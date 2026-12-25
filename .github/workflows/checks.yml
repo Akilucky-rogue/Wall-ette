@@ -1,0 +1,147 @@
+# Everything that can be checked without a phone, on GitHub's own Linux
+# machines (free in a public repo), on every push. It uses no secrets and
+# changes nothing anywhere: not wall-ette.com, not the stores, not Firebase.
+#
+# A red cross beside a push: open it, then the job and the step with the
+# cross. Each check that failed says there what it expected. The same from a
+# computer: npm test, npm run test:emulators, npm test --prefix site.
+#
+# The iPhone app is built by ios-build.yml.
+
+name: Checks
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  # Mondays at 09:07 in India: does a package the project uses have a known
+  # problem? One can turn up without anything here changing, so it's no part
+  # of a push. GitHub writes to the owner if it finds any (from main only).
+  schedule:
+    - cron: '37 3 * * 1'
+
+permissions:
+  contents: read
+
+# A newer push to the same branch takes over from the one before.
+concurrency:
+  group: checks-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: The app, the website and the server
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix site
+          npm ci --prefix functions
+      - name: Types
+        run: |
+          npx tsc --noEmit
+          npm run typecheck --prefix site
+          npm run check --prefix functions
+      - name: Every check that needs no emulator
+        run: npm test
+      - name: The website's tests
+        run: npm test --prefix site
+      - name: Build wall-ette.com, with the web app
+        run: npm run build:hosting
+
+  emulators:
+    name: The database's rules and the server, on emulators
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix functions
+      - name: Every check that needs the emulators
+        run: npm run test:emulators
+
+  android:
+    name: The Android app, built
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install
+        run: npm ci
+      # android/gradle.properties names the Java on the owner's computer; this
+      # says where it is here, and comes before it.
+      - name: Java for Gradle
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.home=$JAVA_HOME" >> ~/.gradle/gradle.properties
+      # The app's own android/app/google-services.json stays off GitHub, like
+      # the signing files. This one is made up in the same shape, so Gradle
+      # can start; what's built here goes nowhere.
+      - name: A stand-in for the Firebase file
+        run: |
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": { "project_number": "1", "project_id": "made-up", "storage_bucket": "made-up.appspot.com" },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:1:android:1",
+                "android_client_info": { "package_name": "com.wallette.app" }
+              },
+              "oauth_client": [],
+              "api_key": [{ "current_key": "made-up" }],
+              "services": {}
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+      - name: Build the test app
+        run: npm run android:qa
+
+  packages:
+    name: Known problems in packages
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: npm audit, for the app, the website and the server
+        run: |
+          failed=0
+          for folder in . site functions; do
+            echo "== $folder"
+            npm audit --prefix "$folder" --audit-level=high || failed=1
+          done
+          exit $failed

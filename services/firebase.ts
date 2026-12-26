@@ -1,9 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
-  getAuth,
   initializeAuth,
   setPersistence,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   indexedDBLocalPersistence,
   type Auth,
@@ -14,6 +14,7 @@ import { log } from '../utils/log';
 import { DATABASE, firebaseConfig } from './firebaseConfig';
 import { startTab } from './browserCopies';
 import type { RestTarget } from './monthStore';
+import { signInWindow } from './signInWindow';
 import { KEEPING } from './thisComputer';
 
 const app = initializeApp(firebaseConfig);
@@ -26,17 +27,23 @@ if (!isNativePlatform) startTab();
 // Native (Capacitor): the session stays on the device (IndexedDB, with
 // localStorage as a fallback), so it survives backgrounding and restarts.
 // Started with initializeAuth and no popup/redirect helper: the app signs in
-// with email and password (plus an authenticator code), never a Google popup
-// or redirect. getAuth() would add that helper, and on Android it loads
-// apis.google.com/js/api.js and an auth iframe before the signed-in user is
-// known, so a slow or broken connection held start-up on the spinner (60 s
-// per stalled request on the emulator).
+// with email and password (plus an authenticator code) or the phone's own
+// Google and Apple sheets, never a popup or redirect. getAuth() would add that
+// helper, and on Android it loads apis.google.com/js/api.js and an auth iframe
+// before the signed-in user is known, so a slow or broken connection held
+// start-up on the spinner (60 s per stalled request on the emulator).
 //
-// Web: getAuth() as before. The sign-in ends when the tab closes, unless they
-// said the computer is their own (services/thisComputer.ts).
+// Web: as getAuth() does it, except that the helper waits until a Google or
+// Apple button is on the screen (services/signInWindow.ts): Safari and phones'
+// browsers did the same loading there, on every page. The sign-in ends when
+// the tab closes, unless they said the computer is their own
+// (services/thisComputer.ts).
 export const auth: Auth = isNativePlatform
   ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
-  : getAuth(app);
+  : initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    popupRedirectResolver: signInWindow(browserPopupRedirectResolver),
+  });
 
 if (!isNativePlatform) {
   setPersistence(auth, KEEPING === 'own' ? browserLocalPersistence : browserSessionPersistence).catch(() => {

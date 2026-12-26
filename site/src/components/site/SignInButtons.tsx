@@ -1,7 +1,9 @@
-import type { SyntheticEvent } from "react";
+import { useEffect, type SyntheticEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { firebaseAuth } from "@/lib/firebase";
 import { APPLE_SIGN_IN_ON, type Provider } from "@/lib/provider-sign-in";
+import { prepareSignInWindow } from "@/lib/sign-in-window";
 
 /** Google's four-colour G, as Google's branding guidelines ask. */
 function GoogleMark() {
@@ -23,6 +25,8 @@ const hide = (event: SyntheticEvent<HTMLImageElement>) => { event.currentTarget.
  */
 export function SignInButtons({ pending, disabled, onSignIn, error }: { pending: Provider | null; disabled?: boolean; onSignIn: (via: Provider) => void; error?: string }) {
   const busy = pending !== null || disabled;
+  // Their window has to be ready before the tap, in Safari and on phones.
+  useEffect(() => { void firebaseAuth().then(prepareSignInWindow).catch(() => {}); }, []);
   return (
     <div className="space-y-3">
       <Button

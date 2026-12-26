@@ -226,7 +226,7 @@ const wallet = code('context/WalletContext.tsx').match(/localStorage\.[a-z]+Item
 eq('…the wallet\'s copy too: only exchange rates, which are everyone\'s, go to local storage', wallet.filter(x => !/FX_CACHE_KEY/.test(x)), []);
 const fb = code('services/firebase.ts');
 eq('the app\'s sign-in and cache follow it', [/KEEPING === 'own' \? browserLocalPersistence : browserSessionPersistence/.test(fb), /KEEPING === 'nothing'\s*\? memoryLocalCache/.test(fb)], [true, true]);
-eq('a closed tab is emptied before the sign-in is read, in the app and on the website', [/startTab\(\);[\s\S]*getAuth\(app\)/.test(fb), /startTab\(\);[\s\S]*m\.getAuth\(a\)/.test(code('site/src/lib/firebase.ts'))], [true, true]);
+eq('a closed tab is emptied before the sign-in is read, in the app and on the website', [/startTab\(\);[\s\S]*: initializeAuth\(app,/.test(fb), /startTab\(\);[\s\S]*m\.initializeAuth\(a,/.test(code('site/src/lib/firebase.ts'))], [true, true]);
 eq('the leftovers go before the app starts', /clearLeftovers\(/.test(code('index.tsx')), true);
 eq('Splitz\'s changes count as on their way', /onItsWay\(p\)/.test(code('components/hub/common.tsx')), true);
 // A closed tab's storage is gone for whoever uses the browser next, but Chrome can keep traces of it in its own

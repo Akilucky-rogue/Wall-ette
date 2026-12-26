@@ -24,6 +24,7 @@ import { BACKER_ROLE, MAKER, OFFICE_ADDRESS, PRIVACY_URL, SUPPORT_EMAIL, SUPPORT
 import { BrandIcon, TAGLINE, Wordmark } from '../ui/Brand';
 import CurrencySelector from './CurrencySelector';
 import WhatsNewSheet from './WhatsNewSheet';
+import { useSignInWindow } from '../app/useSignInWindow';
 import { latestNotes, notesFor } from '../../services/releaseNotes';
 import {
   checkForUpdate, getUpdateState, installUpdate, onAppStore, restartToUpdate, subscribe as subscribeUpdates, updatesSupported,
@@ -437,6 +438,7 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     withApple && appleSignInAvailable() ? 'apple'
     : hasPassword(user) || !signsInWithGoogle(user) ? 'password'
     : 'google';
+  useSignInWindow(delOpen && delVia !== 'password');
   // Apple's grant when the two-factor code interrupted the Apple sign-in.
   const delGrant = useRef<AppleGrant>(null);
 

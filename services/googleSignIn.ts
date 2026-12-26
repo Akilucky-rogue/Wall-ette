@@ -27,6 +27,7 @@ import {
   type UserCredential,
 } from 'firebase/auth';
 import { auth } from './firebase';
+import { inSignInWindow } from './signInWindow';
 import { native, socialLogin } from './socialLogin';
 
 export { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID, googleSignInAvailable } from './socialLogin';
@@ -51,14 +52,14 @@ function popupProvider(): GoogleAuthProvider {
 export async function signInWithGoogle(): Promise<{ credential: UserCredential; isNewUser: boolean }> {
   const credential = native()
     ? await signInWithCredential(auth, GoogleAuthProvider.credential(await nativeIdToken()))
-    : await signInWithPopup(auth, popupProvider());
+    : await inSignInWindow(() => signInWithPopup(auth, popupProvider()));
   return { credential, isNewUser: getAdditionalUserInfo(credential)?.isNewUser ?? false };
 }
 
 /** Confirms it's still them, for the lock screen and account deletion. */
 export async function reauthenticateWithGoogle(user: User): Promise<void> {
   if (native()) await reauthenticateWithCredential(user, GoogleAuthProvider.credential(await nativeIdToken()));
-  else await reauthenticateWithPopup(user, popupProvider());
+  else await inSignInWindow(() => reauthenticateWithPopup(user, popupProvider()));
 }
 
 /** After sign-out: the next Google sign-in shows the account picker again (Android). */

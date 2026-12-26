@@ -8,6 +8,7 @@ import type { FirebaseApp } from "firebase/app";
 import type { Auth } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { forgetLock, ownComputer, startTab } from "./browser-copies";
+import { signInWindow } from "./sign-in-window";
 
 // Public web configuration (the same as the app's services/firebase.ts).
 // authDomain is wall-ette.com, so the Google popup runs on the site's own
@@ -36,11 +37,16 @@ function app(): Promise<FirebaseApp> {
  * Firebase Auth, kept as the web app keeps it, so signing in here and opening
  * /app is one sign-in: for this browser tab, or until they sign out once
  * they've told the app the computer is their own (lib/browser-copies.ts).
+ * Nothing is asked of Google until a page has its or Apple's button
+ * (lib/sign-in-window.ts).
  */
 export function firebaseAuth(): Promise<Auth> {
   authPromise ??= Promise.all([app(), import("firebase/auth")]).then(async ([a, m]) => {
     startTab();
-    const auth = m.getAuth(a);
+    const auth = m.initializeAuth(a, {
+      persistence: [m.indexedDBLocalPersistence, m.browserLocalPersistence, m.browserSessionPersistence],
+      popupRedirectResolver: signInWindow(m.browserPopupRedirectResolver),
+    });
     await m.setPersistence(auth, ownComputer() ? m.browserLocalPersistence : m.browserSessionPersistence).catch(() => {});
     return auth;
   });

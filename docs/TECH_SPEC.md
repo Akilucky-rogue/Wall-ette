@@ -150,11 +150,13 @@ Dev-only: `typescript-plugin-css-modules` (typed CSS modules), `@types/*` for no
 ### 2.3 State management
 Plain React context — no Redux/Zustand.
 - **`AuthContext`** — Firebase Auth session state. `services/firebase.ts` starts Auth with
-  `initializeAuth` on Android/iOS (IndexedDB, then localStorage; no popup/redirect helper,
-  since sign-in is email + password and TOTP) and `getAuth` on the web, for the tab only
-  unless the computer is their own (see "Whose computer", below). With `getAuth`, Firebase on
-  Android loads `apis.google.com/js/api.js` and an auth iframe before it reports the
-  signed-in user, which held start-up on a bad connection.
+  `initializeAuth`: on Android/iOS with IndexedDB, then localStorage, and no popup/redirect
+  helper, since the apps sign in with a password and TOTP or the phone's own sheets; on the
+  web as `getAuth` would, for the tab only unless the computer is their own (see "Whose
+  computer", below), with the helper made to wait (from 1.15.2, "When the web loads Google's
+  sign-in script", §8). Left to itself the helper loads `apis.google.com/js/api.js` and an
+  auth iframe before Firebase reports the signed-in user, which held start-up on a bad
+  connection.
   **Sign in with Google** (`services/googleSignIn.ts`): on Android, Android's account picker
   (Credential Manager, through `@capgo/capacitor-social-login`, built with Google only) returns
   an ID token for the project's web client and Firebase signs in with
@@ -1119,6 +1121,31 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
   scrubbed of statements/keys with `git-filter-repo` (July 2026).
 - Firebase web config in `services/firebase.ts` is a public identifier by design, secured by rules.
 
+### When the web loads Google's sign-in script (from 1.15.2)
+
+Google's and Apple's windows open with a script from `apis.google.com` and a hidden page of
+ours (`/__/auth/iframe`). Safari and phones' browsers refuse a window that opens after a wait,
+so there Firebase loads both as any page opens, and can't say who's signed in until they have
+arrived: with `apis.google.com` silent, the web app stayed on its loading screen.
+`services/signInWindow.ts` (the website has the same file) makes Firebase's helper wait:
+
+| | Chrome, Edge and Firefox on a computer | Safari, and phones' browsers |
+|---|---|---|
+| Any page; an open wallet | nothing | nothing |
+| A Google or Apple button is on the screen | nothing | loads it |
+| The tap | loads it, then the window opens | the window opens |
+
+The buttons are on the website's `/signin` and `/signup`, on the web app's sign-in screen, and,
+for someone who signs in with Google or Apple, on the lock, two-factor's "Confirm it's you" and
+Delete account. A screen that opens a window calls `useSignInWindow` while its button shows. If
+the browser refuses a tap that came before the script did, the message says the window wasn't
+ready and to tap again. It leans on two names inside Firebase, so `check-sign-in-window` runs
+Firebase's own code and fails if an update changes them. The phone apps never load the script.
+
+Tried on 26 Dec 2026 in Chrome, Firefox and Safari's engine, at computer and phone size, up to
+Google's and Apple's real pages, and with a made-up Google account through signing up, the lock,
+two-factor and deleting the account. Not yet with a real account, or on a real Mac or iPhone.
+
 ### What browsers are told about wall-ette.com (from 1.15.2)
 
 Rules that browsers hold the website and the web app to, in two places:
@@ -1132,7 +1159,7 @@ Rules that browsers hold the website and the web app to, in two places:
   (`Strict-Transport-Security`) is Firebase Hosting's own.
 - **Rules in every page** (`scripts/page-rules.mjs`, written in by `npm run build:hosting`):
   what the page may run, load and send to. Only our own files run, and Google's script for
-  its sign-in window; a script written into a page (each page of the website carries its data
+  the sign-in windows; a script written into a page (each page of the website carries its data
   in one) runs only if its fingerprint is in that page's rules. The website may ask Firebase
   Authentication and Firestore; the web app also our server and the exchange rates. A page
   that couldn't work under its rules (an `onclick`, a script from elsewhere) stops the build.

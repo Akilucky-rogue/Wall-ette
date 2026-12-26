@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Sheet, fieldClass, primaryButton, secondaryButton, Label } from '../hub/common';
 import { GoogleButton } from '../ui/GoogleButton';
 import { AppleButton } from '../ui/AppleButton';
+import { useSignInWindow } from '../app/useSignInWindow';
 import {
   emailChecked, finishTotpEnrollment, isMfaRequiredError, isRecentLoginError, isTotpEnrolled,
   isUnverifiedEmailError, mfaErrorMessage, mfaResolverFromError, needsEmailCheck, resolveTotpSignIn,
@@ -77,7 +78,6 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
 
-  if (!user) return null;
   // How they confirm it's them: their password, or for an account made with
   // Apple or Google, that sign-in (Apple's where the phone offers it).
   const confirmVia: 'password' | 'apple' | 'google' =
@@ -85,6 +85,9 @@ const TwoFactorSheet: React.FC<{ onClose: () => void; onChange?: (on: boolean) =
     : signsInWithApple(user) && appleSignInAvailable() ? 'apple'
     : signsInWithGoogle(user) ? 'google'
     : 'password';
+  useSignInWindow(step === 'confirm' && confirmVia !== 'password');
+
+  if (!user) return null;
 
   const fail = (e: unknown) => {
     log.warn('Two-factor:', (e as { code?: string })?.code);

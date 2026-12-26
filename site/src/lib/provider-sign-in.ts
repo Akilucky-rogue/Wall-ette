@@ -6,6 +6,7 @@
 import type { MultiFactorResolver } from "firebase/auth";
 import { firebaseAuth, firestore } from "@/lib/firebase";
 import { TERMS_VERSION, errorCode } from "@/lib/auth-rules";
+import { inSignInWindow } from "@/lib/sign-in-window";
 
 /**
  * Sign in with Apple is set up: the Services ID and key in Firebase's Apple
@@ -36,7 +37,7 @@ export async function continueWith(via: Provider): Promise<ProviderOutcome> {
     provider = google;
   }
   try {
-    const credential = await m.signInWithPopup(auth, provider);
+    const credential = await inSignInWindow(() => m.signInWithPopup(auth, provider));
     if (m.getAdditionalUserInfo(credential)?.isNewUser) {
       try {
         const [db, f] = await Promise.all([firestore(), import("firebase/firestore")]);
@@ -61,6 +62,8 @@ export function providerMessage(via: Provider, code: string | undefined): string
   switch (code) {
     case "auth/popup-blocked":
       return `Your browser blocked ${name}’s window. Allow pop-ups for this site and try again.`;
+    case "sign-in/not-ready":
+      return `${name}’s window wasn’t ready yet. Tap the button again.`;
     case "auth/account-exists-with-different-credential":
       return "This email already has a Wall·ette account. Sign in the way you did before.";
     case "auth/network-request-failed":

@@ -42,9 +42,9 @@ globalThis.asked = [];
 const STUBS = {
   'firebase/app': "export const initializeApp = () => ({}); export const getApp = () => ({}); export const getApps = () => [];",
   'firebase/auth': [
-    'getAuth', 'initializeAuth', 'onAuthStateChanged',
+    'initializeAuth', 'onAuthStateChanged',
   ].map(n => `export const ${n} = () => ({ authStateReady: async () => {} });`).join('')
-    + 'export const setPersistence = async () => {};'
+    + 'export const setPersistence = async () => {}; export class browserPopupRedirectResolver {}'
     + ['browserLocalPersistence', 'browserSessionPersistence', 'indexedDBLocalPersistence'].map(n => `export const ${n} = {};`).join(''),
   'firebase/firestore': "export const initializeFirestore = (app, settings, id) => { asked.push(['database', id]); return {}; };"
     + "export const getFirestore = (app, id) => { asked.push(['database', id]); return {}; };"

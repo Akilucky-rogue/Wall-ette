@@ -15,6 +15,7 @@ import { BrandIcon } from '../ui/Brand';
 import { GoogleButton } from '../ui/GoogleButton';
 import { AppleButton } from '../ui/AppleButton';
 import { SplashGarden } from '../ui/Decor';
+import { useSignInWindow } from './useSignInWindow';
 
 interface SecurityLockProps {
   onUnlock: () => void;
@@ -33,6 +34,8 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
   const google = signsInWithGoogle(auth.currentUser);
   const apple = signsInWithApple(auth.currentUser);
   const withPassword = hasPassword(auth.currentUser) || (!google && !apple);
+  const withProvider = (google && googleSignInAvailable()) || (apple && appleSignInAvailable());
+  useSignInWindow(withProvider);
   const [busyWith, setBusyWith] = useState<'google' | 'apple' | null>(null);
 
   // Real TOTP second factor: set when reauth reports the account has 2FA
@@ -328,7 +331,7 @@ const SecurityLock: React.FC<SecurityLockProps> = ({ onUnlock }) => {
             </>
             )}
 
-            {((google && googleSignInAvailable()) || (apple && appleSignInAvailable())) && (
+            {withProvider && (
                 <>
                     {withPassword && (
                         <div className="relative flex items-center gap-2 py-4">

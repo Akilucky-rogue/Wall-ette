@@ -16,6 +16,7 @@ import { Mascot, TAGLINE, Wordmark } from '../ui/Brand';
 import { GoogleButton } from '../ui/GoogleButton';
 import { AppleButton } from '../ui/AppleButton';
 import { RangoliCorner, SplashGarden } from '../ui/Decor';
+import { useSignInWindow } from './useSignInWindow';
 
 /**
  * What a new account confirms about age, recorded with the terms: 18 or
@@ -116,6 +117,7 @@ const Auth: React.FC<AuthProps> = ({ onAuthSuccess, notice }) => {
   };
   const withGoogle = googleSignInAvailable();
   const withApple = appleSignInAvailable();
+  useSignInWindow(withGoogle || withApple);
   // Apple's button first on the iPhone, Google's first elsewhere.
   const providerButtons = [
     withGoogle && <GoogleButton key="google" label="Continue with Google" busy={busyWith === 'google'} disabled={loading || busyWith !== null} onClick={() => void handleProvider('google')} />,

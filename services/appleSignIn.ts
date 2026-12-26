@@ -38,6 +38,7 @@ import {
 import type { FirebaseError } from 'firebase/app';
 import { auth } from './firebase';
 import { firebaseConfig } from './firebaseConfig';
+import { inSignInWindow } from './signInWindow';
 import { native, platform, socialLogin } from './socialLogin';
 import { codeOf } from './signInText';
 import { sha256Hex } from '../utils/sha256';
@@ -105,7 +106,7 @@ export async function signInWithApple(): Promise<{ credential: UserCredential; i
         .catch(() => log.warn('Name from Apple not saved'));
     }
   } else {
-    credential = await signInWithPopup(auth, popupProvider());
+    credential = await inSignInWindow(() => signInWithPopup(auth, popupProvider()));
   }
   return { credential, isNewUser: getAdditionalUserInfo(credential)?.isNewUser ?? false };
 }
@@ -134,7 +135,7 @@ export async function reauthenticateWithApple(user: User): Promise<AppleGrant> {
     return grant;
   }
   try {
-    const result = await reauthenticateWithPopup(user, popupProvider());
+    const result = await inSignInWindow(() => reauthenticateWithPopup(user, popupProvider()));
     const accessToken = OAuthProvider.credentialFromResult(result)?.accessToken;
     return accessToken ? { accessToken } : null;
   } catch (e) {

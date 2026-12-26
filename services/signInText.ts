@@ -38,6 +38,8 @@ export function googleErrorMessage(e: unknown): string {
       return "Google sign-in isn't switched on yet. Use your email for now.";
     case 'auth/popup-blocked':
       return "Your browser blocked Google's window. Allow pop-ups for this site and try again.";
+    case 'sign-in/not-ready':
+      return "Google's window wasn't ready yet. Tap the button again.";
     case 'auth/too-many-requests':
       return 'Too many attempts. Wait a few minutes, then try again.';
     case 'auth/invalid-credential':
@@ -70,6 +72,8 @@ export function appleErrorMessage(e: unknown): string {
       return "Sign in with Apple isn't switched on yet. Use your email for now.";
     case 'auth/popup-blocked':
       return "Your browser blocked Apple's window. Allow pop-ups for this site and try again.";
+    case 'sign-in/not-ready':
+      return "Apple's window wasn't ready yet. Tap the button again.";
     case 'auth/too-many-requests':
       return 'Too many attempts. Wait a few minutes, then try again.';
     case 'auth/invalid-credential':

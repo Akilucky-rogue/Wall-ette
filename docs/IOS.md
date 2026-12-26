@@ -386,7 +386,9 @@ each app says its own store's ("1 month", "30 days").
 - Apple's required wording (guideline 3.1.2): the sheet shows each plan's
   name, period and price, the renewal terms (charged to the Apple Account,
   renews unless cancelled at least 24 hours before the period ends, where
-  to cancel) and links to the Terms of Use and the privacy policy.
+  to cancel) and links to the Terms of Use and the privacy policy. The
+  price that will be billed is the largest figure on it, from 1.15.2
+  (https://developer.apple.com/app-store/subscriptions/, "Billing amount").
 
 **App Store Connect (owner, in SERNET's account)**
 1. Business → **Agreements**: the Paid Apps agreement active, with bank

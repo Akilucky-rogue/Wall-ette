@@ -171,11 +171,20 @@ const ent = (plan, extra = {}) => ({
   eq('…in weeks, or a year', [P.firstChargeDay('2 weeks', '2026-12-25'), P.firstChargeDay('1 year', '2026-12-25')], ['2027-01-08', '2027-12-25']);
   eq('no free time: no day to name', [P.firstChargeDay('', '2026-12-25'), P.firstChargeDay('soon', '2026-12-25')], [null, null]);
 
-  // The line under the button: the price, the period, the day, and how to pay nothing.
-  const say = (store, trial) => P.startTerms({ store, trial, price: '₹89', cycle: 'monthly', today: '2026-12-25' });
-  eq('Google Play: the free month\'s terms', say('play', '30 days'), '₹0 for 30 days, then ₹89 a month. First charge on 24 Jan 2027; cancel in Google Play before then and you pay nothing. Google Play asks for a payment method now.');
-  eq('the App Store: the free month\'s terms', say('apple', '1 month'), '₹0 for 1 month, then ₹89 a month, renewing automatically until you cancel. First charge on 25 Jan 2027; cancel in Settings → your name → Subscriptions, at least 24 hours before then, and you pay nothing.');
-  eq('no free month left', [say('play', ''), say('apple', '')], ['₹89 a month, charged now and renewing until you cancel in Google Play.', '₹89 a month, charged now and renewing automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.']);
+  // Under the price: when it's charged. Under the button: how it renews, and how to pay nothing.
+  const say = (store, trial) => P.startTerms({ store, trial, today: '2026-12-25' });
+  eq('Google Play: the free month\'s terms', say('play', '30 days'), {
+    when: 'after 30 days at ₹0. First charge on 24 Jan 2027.',
+    how: 'Renews until you cancel. Cancel in Google Play before 24 Jan 2027 and you pay nothing. Google Play asks for a payment method now.',
+  });
+  eq('the App Store: the free month\'s terms', say('apple', '1 month'), {
+    when: 'after 1 month at ₹0. First charge on 25 Jan 2027.',
+    how: 'Renews automatically until you cancel. Cancel in Settings → your name → Subscriptions, at least 24 hours before 25 Jan 2027, and you pay nothing.',
+  });
+  eq('no free month left', [say('play', ''), say('apple', '')], [
+    { when: 'Charged now.', how: 'Renews until you cancel in Google Play.' },
+    { when: 'Charged now.', how: 'Renews automatically until you cancel in Settings → your name → Subscriptions, at least 24 hours before a renewal.' },
+  ]);
 }
 
 // ── Play ids ──

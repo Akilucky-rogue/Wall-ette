@@ -51,8 +51,10 @@ const CHANGE_WHERE: Record<Store, string> = { play: 'in Wall·ette on your Andro
  * Essential and Plus, monthly or yearly, with the store's prices (Google
  * Play on Android, the App Store on iPhone) and the free month when the
  * store still offers it to this person. It opens on monthly and on the
- * cheapest plan that will do, and says what a year of each costs both ways
- * and the day of the first charge. With a plan already, the button and the
+ * cheapest plan that will do, and says what a year of each costs both ways.
+ * Above the button is what the chosen plan costs, the largest figure on the
+ * sheet (Apple asks for that, guideline 3.1.2), with the free month and the
+ * day of the first charge under it. With a plan already, the button and the
  * line under it say exactly what a change does (planRules.ts changeOf): up
  * now, down at the renewal. A plan billed by the other store is changed
  * there. While Plus costs a member nothing (it was given: a gift, or joining
@@ -117,13 +119,13 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const busy = status.kind === 'buying' || status.kind === 'restoring';
 
   const apple = store === 'apple';
+  // Whether the first charge is now or in a month is the store's to say.
+  const start = change.kind === 'start' && (offer || preview) ? startTerms({ store: store ?? 'play', trial, today: localDay() }) : null;
   const terms = (): string | null => {
     const p = `${price(choice)} ${per(cycle)}`;
-    // Whether the first charge is now or in a month is the store's to say.
-    if (change.kind === 'start' && !offer && !preview && !otherStore) return null;
     if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
-      case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay() });
+      case 'start': return start?.how ?? null;
       case 'same': return paying?.autoRenewing ? `Renews on ${day(paying.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(paying?.expiresAt) ?? 'its last day'}; it won't renew.`;
       case 'upgrade-now': return apple
         ? 'Plus starts now. The App Store refunds the unused part of Essential, and Plus renews from today.'
@@ -138,7 +140,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     if (status.kind === 'buying') return `Opening ${storeName}…`;
     if (otherStore) return `Billed by ${STORE_NAME[otherStore]}`;
     switch (change.kind) {
-      case 'start': return trial ? `Start ${trial} at ₹0` : `Choose ${NAME[choice]}`;
+      case 'start': return `Start ${NAME[choice]}`;
       case 'same': return 'Your plan';
       case 'upgrade-now': return 'Move up to Plus now';
       case 'switch-now': return cycle === 'yearly' && current?.cycle === 'monthly' && choice === current?.plan ? 'Switch to yearly now' : `Switch to ${NAME[choice]} now`;
@@ -296,6 +298,12 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
           </p>
         ) : (
           <>
+            {change.kind !== 'same' && !otherStore && (
+              <div className="mt-5 text-center">
+                <p className="font-display font-bold text-[30px] leading-tight tabular-nums text-premium-charcoal">{price(choice)} <span className="text-[16px]">{per(cycle)}</span></p>
+                {change.kind === 'start' && <p className="text-[13px] text-muted-taupe">{start?.when ?? '\u00a0'}</p>}
+              </div>
+            )}
             <button
               onClick={() => { void choose(); }}
               disabled={disabled}

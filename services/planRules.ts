@@ -495,21 +495,26 @@ const dayInWords = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /**
- * What starting a plan costs and when, under the button: the price, the day
- * of the first charge, and how to pay nothing. `trial` is the free time this
- * person can still have, in the store's own words; '' for none.
+ * What starting a plan means, beside its price: `when` it's charged (after
+ * the free time, with the day), which goes on from "₹69 a month", and `how`
+ * it renews and how to pay nothing, under the button. `trial` is the free
+ * time this person can still have, in the store's own words; '' for none.
  */
-export function startTerms(o: { store: Store; trial: string; price: string; cycle: Cycle; today: string }): string {
-  const price = `${o.price} ${o.cycle === 'yearly' ? 'a year' : 'a month'}`;
+export function startTerms(o: { store: Store; trial: string; today: string }): { when: string; how: string } {
   const charged = firstChargeDay(o.trial, o.today);
-  if (o.store === 'apple') {
-    return charged
-      ? `₹0 for ${o.trial}, then ${price}, renewing automatically until you cancel. First charge on ${dayInWords(charged)}; cancel ${CANCEL_IN.apple} then, and you pay nothing.`
-      : `${price}, charged now and renewing automatically until you cancel ${CANCEL_IN.apple} a renewal.`;
+  if (!charged) {
+    return {
+      when: 'Charged now.',
+      how: o.store === 'apple' ? `Renews automatically until you cancel ${CANCEL_IN.apple} a renewal.` : 'Renews until you cancel in Google Play.',
+    };
   }
-  return charged
-    ? `₹0 for ${o.trial}, then ${price}. First charge on ${dayInWords(charged)}; cancel ${CANCEL_IN.play} then and you pay nothing. Google Play asks for a payment method now.`
-    : `${price}, charged now and renewing until you cancel in Google Play.`;
+  const day = dayInWords(charged);
+  return {
+    when: `after ${o.trial} at ₹0. First charge on ${day}.`,
+    how: o.store === 'apple'
+      ? `Renews automatically until you cancel. Cancel ${CANCEL_IN.apple} ${day}, and you pay nothing.`
+      : `Renews until you cancel. Cancel ${CANCEL_IN.play} ${day} and you pay nothing. Google Play asks for a payment method now.`,
+  };
 }
 
 // ── Codes (redeemed in Self → Your plan) ─────────────────────────────────────

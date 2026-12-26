@@ -18,6 +18,10 @@
  *     are accepted by a parent or guardian on a child's account
  *   - people who joined before paid plans are told until when Plus is free
  *     for them, before the day and after it, and are sold nothing meanwhile
+ *   - once the store has answered, the price that will be billed is the largest
+ *     figure on the plans sheet, above the button; the free month and the day
+ *     of the first charge come under it, smaller, and the button names the
+ *     plan, not the free month
  *   - the free month never comes without what it asks for, no price says GST
  *     is in it, and the web app doesn't say that paying there is coming
  *   - a plan can be cancelled from where its member is: a link to the store's
@@ -54,6 +58,7 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   import ExportReports from ${at('components', 'data', 'ExportReports.tsx')};
   import YourPlan from ${at('components', 'account', 'YourPlan.tsx')};
   import PlansSheet from ${at('components', 'account', 'PlansSheet.tsx')};
+  import { appleOffersOf, offersOf } from ${at('services', 'billing.ts')};
   import SharedPage from ${at('components', 'shared', 'SharedPage.tsx')};
   import FamilyPage from ${at('components', 'family', 'FamilyPage.tsx')};
   import PlanLock from ${at('components', 'account', 'PlanLock.tsx')};
@@ -72,6 +77,12 @@ writeFileSync(join(tmp, 'entry.tsx'), `
   export const about = () => read(<Profile onNavigate={go} page="about" />);
   export const aboutLinks = () => linksIn(<Profile onNavigate={go} page="about" />).map(([, to]) => to);
   export const plans = () => read(<PlansSheet reason={null} />);
+  /** The sheet's markup once the store has answered with these products, and this plan and period are chosen. */
+  export const buying = (plan, cycle, products) => {
+    const offers = (globalThis.__platform === 'ios' ? appleOffersOf : offersOf)(products);
+    globalThis.__asIf = v => (Array.isArray(v) && !v.length ? offers : v?.kind === 'loading' ? { kind: 'ready' } : v === 'essential' || v === 'plus' ? plan : v === 'monthly' || v === 'yearly' ? cycle : undefined);
+    try { return renderToStaticMarkup(<PlansSheet reason={null} />); } finally { globalThis.__asIf = undefined; }
+  };
   export const notice = () => read(<PlansNoticeSheet onNavigate={go} />);
   export const terms = () => read(<NewTermsSheet />);
   export const shared = () => read(<SharedPage onNavigate={go} />);
@@ -98,8 +109,9 @@ const stubs = {
   shared: 'exports.useShared = () => ({ owned: [], seen: [], loaded: true, error: null, questions: {}, setViewing() {} }); exports.isLive = () => true;',
   profiles: 'exports.useProfiles = () => ({ profiles: [], active: null });',
   family: 'exports.useFamily = () => ({ family: null, members: {}, me: null, loaded: true, ready: true, isOwner: false, error: null });',
-  // Drawing to text reads a store once; nothing subscribes.
-  react: "module.exports = { ...require('react'), useSyncExternalStore: (_subscribe, get) => get() };",
+  // Drawing to text reads a store once; nothing subscribes, and nothing happens later: __asIf says what a state has become by then.
+  react: `const React = require('react');
+    module.exports = { ...React, useSyncExternalStore: (_subscribe, get) => get(), useState: init => { const [v, set] = React.useState(init); const by = globalThis.__asIf?.(v); return [by === undefined ? v : by, set]; } };`,
   font: "module.exports = '';",
   signIn: 'exports.onAuthStateChanged = () => () => {};',
   // The bar at the top of Home, with the bell: not what's read here. Nor are Account's budgets and questions.
@@ -141,6 +153,29 @@ let failures = 0;
 let checks = 0;
 const ok = (label, passed, shown) => { checks++; if (!passed) { failures++; console.log(`  FAIL ${label}${shown ? `\n       …${shown}…` : ''}`); } };
 const near = (text, re) => { const m = re.exec(text); return m ? text.slice(Math.max(0, m.index - 70), m.index + 90).trim() : null; };
+
+/** What a store answers with: its four prices, and the free month for someone who can still have it. */
+const answer = (platform, freeMonth) => [['essential', 'monthly', 69], ['essential', 'yearly', 699], ['plus', 'monthly', 89], ['plus', 'yearly', 999]].flatMap(([plan, cycle, price]) => {
+  const free = (numberOfUnits, unit) => ({ price: 0, numberOfPeriods: 1, subscriptionPeriod: { numberOfUnits, unit } });
+  const product = { price, priceString: `₹${price}.00`, currencyCode: 'INR', introductoryPrice: null };
+  if (platform === 'ios') return [{ ...product, identifier: `${plan}_${cycle}`, introEligibility: freeMonth ? 2 : 1, introductoryPrice: free(1, 2) }];
+  const base = { ...product, identifier: `${plan}-${cycle}`, planIdentifier: plan, offerToken: 'base', offerId: null };
+  return freeMonth ? [base, { ...base, offerToken: 'free', offerId: 'free-month', introductoryPrice: free(30, 0) }] : [base];
+});
+const NAMED = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36 };
+/** Every piece of text in some markup, with its size in px (its own class's, or the nearest one's around it) and the button it's in. */
+function sizes(html) {
+  const out = [], around = [{ px: 16, button: null }];
+  let buttons = 0;
+  for (const [, end, tag, attributes, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/g)) {
+    if (text) { if (text.trim()) out.push({ text: text.replace(/&#x27;/g, "'").replace(/&amp;/g, '&').trim(), ...around.at(-1) }); continue; }
+    if (end) { around.pop(); continue; }
+    if (/^(input|br|img|hr|path|circle|rect)$/.test(tag) || /\/$/.test(attributes)) continue;
+    const m = /(?:^|[\s"])text-(?:\[(\d+)px\]|(xs|sm|base|lg|xl|2xl|3xl|4xl)(?=[\s"]))/.exec(attributes);
+    around.push({ px: m ? Number(m[1] ?? NAMED[m[2]]) : around.at(-1).px, button: tag === 'button' ? ++buttons : around.at(-1).button });
+  }
+  return out;
+}
 
 globalThis.document = { body: {} };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -217,7 +252,31 @@ async function screens(platform) {
     none: show('free', { plan: null, source: null, state: 'expired', expiresAt: null }),
   };
   const aboutLinks = s.aboutLinks();
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links, gifts, aboutLinks }).map(([k, value]) => [k, { value }])));
+  // The sheet once the store has answered, with each plan and period chosen.
+  const other = store === 'apple' ? 'play' : 'apple';
+  const each = freeMonth => ['essential', 'plus'].flatMap(plan => ['monthly', 'yearly'].map(cycle => ({ plan, cycle, drawn: sizes(s.buying(plan, cycle, answer(platform, freeMonth))) })));
+  const member = (access, entitlement) => { globalThis.__plan = { live: true, preview: null, access, limits: {}, entitlement: entitlement && { cycle: null, state: 'active', next: [], billed: null, ...nothing, ...entitlement } }; };
+  const sold = {};
+  member('free', null);
+  sold.first = each(true);
+  sold.again = each(false);
+  member('essential', monthly);
+  sold.fromEssential = each(false);
+  member('plus', { ...monthly, plan: 'plus', cycle: 'yearly', expiresAt: '2027-11-20T12:00:00.000Z' });
+  sold.fromPlus = each(false);
+  const unsold = {};
+  member('essential', { ...monthly, source: other });
+  unsold["a plan the other store bills"] = each(false);
+  member('plus', { plan: 'plus', source: 'early', expiresAt: '2027-04-15T18:29:59.000Z' });
+  unsold['Plus for joining early'] = each(true);
+  member('free', null);
+  say({ child: true });
+  unsold["a child's account"] = each(true);
+  say({ startsOn: '2027-01-15' });
+  on(false);
+  unsold['before paid plans start'] = each(true);
+  say({});
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links, gifts, aboutLinks, sold, unsold }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -231,13 +290,35 @@ for (const [name, text] of Object.entries(ios)) {
 }
 ok('iPhone: Free lists what an iPhone does', /Typed entries and Cash/.test(ios.Plans) && /one bank account and Cash, with Pulse/.test(ios['Membership, on Free']), near(ios['Membership, on Free'], /Free, for ever/));
 ok('iPhone: a month at ₹0', /New members get 1 month at ₹0/.test(ios.Plans) && /first month at ₹0/.test(ios['Membership, before plans start']), near(ios.Plans, /New members/));
-// The buy button and its terms show once the store has answered, which doesn't happen here: they're read from the code.
-// The terms themselves are planRules.ts startTerms (scripts/check-plans.mjs).
-const sheet = readFileSync(join(root, 'components', 'account', 'PlansSheet.tsx'), 'utf8');
-ok("the buy button and its terms say the store's own free time", /Start \$\{trial\} at ₹0/.test(sheet) && /startTerms\(\{[^}]*\btrial\b/.test(sheet) && !/\$\{trialDays\} days/.test(sheet), near(sheet, /\$\{trialDays\} days/));
+
+// ── Buying a plan: the price is the largest figure (Apple's guideline 3.1.2) ──
+// The words of each line are planRules.ts startTerms (scripts/check-plans.mjs).
+const PRICE = { essential: { monthly: '₹69.00', yearly: '₹699.00' }, plus: { monthly: '₹89.00', yearly: '₹999.00' } };
+const NAME = { essential: 'Essential', plus: 'Plus' };
+const CARD = 14; // a price among the plans' cards
+const figuresOf = drawn => drawn.filter(x => /₹/.test(x.text)).sort((a, b) => b.px - a.px);
+const shown = drawn => figuresOf(drawn).slice(0, 4).map(x => `${x.px}px "${x.text.slice(0, 60)}"`).join(', ');
+const buyButton = drawn => drawn.findLast(x => x.button && /^(Start|Choose|Move up|Switch|Your plan|Billed by)\b/.test(x.text));
+for (const [name, s, free] of [['iPhone', ios, '1 month'], ['Android', android, '30 days']]) {
+  const bad = (sheets, wrong) => sheets.filter(x => wrong(x)).map(x => `${NAME[x.plan]} ${x.cycle}: ${shown(x.drawn)} · button "${buyButton(x.drawn)?.text}"`).join('\n       ');
+  const largestIsPrice = ({ plan, cycle, drawn }) => { const [a, b] = figuresOf(drawn), i = drawn.indexOf(a); return a.text === PRICE[plan][cycle] && a.px >= b.px * 1.5 && !a.button && drawn[i + 1]?.text === (cycle === 'yearly' ? 'a year' : 'a month') && i < drawn.indexOf(buyButton(drawn)); };
+  // What stands between the price and the button.
+  const between = ({ drawn }) => drawn.slice(drawn.indexOf(figuresOf(drawn)[0]) + 2, drawn.indexOf(buyButton(drawn)));
+  const said = sheets => sheets.map(x => `${NAME[x.plan]} ${x.cycle}: ${JSON.stringify(between(x).slice(-3).map(l => l.text))} · button "${buyButton(x.drawn)?.text}"`).join('\n       ');
+  const { first, again, fromEssential, fromPlus } = s.sold;
+  const others = (sheets, plan, cycle) => sheets.filter(x => x.plan !== plan || x.cycle !== cycle);
+  const moves = [...others(fromEssential, 'essential', 'monthly'), ...others(fromPlus, 'plus', 'yearly')];
+  ok(`${name}: whatever is chosen, its price is by far the largest figure, just above the button`, [...first, ...again, ...moves].length === 14 && ![...first, ...again, ...moves].some(x => !largestIsPrice(x)), bad([...first, ...again, ...moves], x => !largestIsPrice(x)));
+  ok(`${name}: the free month and the day of the first charge come right under it, smaller`, first.every(x => { const [line, more] = between(x); return !more && line?.px <= CARD && line.text.startsWith(`after ${free} at ₹0. `) && /First charge on \d{1,2} [A-Z][a-z]{2} \d{4}\.$/.test(line.text); }), said(first));
+  ok(`${name}: someone who has had the free month isn't offered it again, and is told they're charged now`, again.every(x => between(x).map(l => l.text).join() === 'Charged now.'), said(again));
+  ok(`${name}: the button names the plan, and no figure or free month`, [...first, ...again].every(x => buyButton(x.drawn)?.text === `Start ${NAME[x.plan]}`), bad([...first, ...again], x => buyButton(x.drawn)?.text !== `Start ${NAME[x.plan]}`));
+  ok(`${name}: …and a move between plans says when it happens`, moves.map(x => buyButton(x.drawn)?.text).join(', ') === 'Switch to yearly now, Move up to Plus now, Switch to Plus now, Switch at renewal, Switch at renewal, Switch at renewal' && moves.every(x => !between(x).length), said(moves));
+  const unsold = { 'the plan they have': [...fromEssential.filter(x => x.plan === 'essential' && x.cycle === 'monthly'), ...fromPlus.filter(x => x.plan === 'plus' && x.cycle === 'yearly')], ...s.unsold };
+  for (const [why, sheets] of Object.entries(unsold)) ok(`${name}: with nothing to buy (${why}), no price stands out`, sheets.length > 0 && sheets.every(x => figuresOf(x.drawn)[0].px === CARD), bad(sheets, x => figuresOf(x.drawn)[0].px !== CARD));
+}
 
 for (const [name, s] of [['iPhone', ios], ['Android', android]]) {
-  ok(`${name}: until the store has answered, nothing is said about when they'd be charged`, /Loading prices from/.test(s.Plans) && !/charged now|First charge/.test(s.Plans), near(s.Plans, /charged now|First charge/));
+  ok(`${name}: until the store has answered, nothing is said about when they'd be charged`, /Loading prices from/.test(s.Plans) && !/charged now|first charge/i.test(s.Plans), near(s.Plans, /charged now|first charge/i));
 }
 
 // ── How the plans sheet opens ──
@@ -326,7 +407,7 @@ ok('iPhone: none of it names another platform', !Object.entries(ios.gifts).some(
 
 // ── A child's account ──
 for (const [name, { grown, child }] of [['iPhone', ios], ['Android', android], ['web', web]]) {
-  ok(`${name}: a child sees the plans, and can't buy one`, /A plan can't be bought from a child's account/.test(child.Plans) && !/Restore purchases|Choose Essential|Loading prices|Start 30 days/.test(child.Plans), child.Plans.slice(-420));
+  ok(`${name}: a child sees the plans, and can't buy one`, /A plan can't be bought from a child's account/.test(child.Plans) && !/Restore purchases|Loading prices|Start Essential|Start Plus/.test(child.Plans), child.Plans.slice(-420));
   ok(`${name}: …nor is asked to, in Membership or at a lock`, !/See Essential and Plus|Invite a friend/.test(child.Membership) && !/See Essential/.test(child['A lock']) && /See Essential/.test(grown.lock), near(child.Membership, /See Essential|Invite a friend/) ?? child['A lock']);
   ok(`${name}: a child can't show their money through Shared, and still sees what's shared with them`, /A child's account can't show its entries/.test(child.Shared) && !/Share with someone/.test(child.Shared) && /Shared with you/.test(child.Shared) && /Share with someone/.test(grown.shared), child.Shared.slice(-300));
   ok(`${name}: nor start a family; their parent or guardian sends a link`, /parent or guardian can send you a link/.test(child.Family) && !/Start a family/.test(child.Family) && /Start a family/.test(grown.family), child.Family.slice(0, 500));

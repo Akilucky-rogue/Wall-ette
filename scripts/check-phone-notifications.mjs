@@ -141,6 +141,8 @@ const list = [
   eq('plan: …what it costs and how to stop it', renewal?.body, "Unless you've cancelled, Google Play then charges ₹999 for Plus yearly. To stop it, cancel in Google Play before then.");
   const none = { 'a monthly plan': { trial: false }, 'a cancelled free month': { autoRenewing: false }, 'a gift': { ...year, source: 'gift' }, 'Plus given for joining early': { ...year, cycle: null, source: 'early', autoRenewing: false }, 'a payment being retried': { ...year, state: 'grace' }, 'no plan': { plan: null }, 'no end': { expiresAt: null } };
   eq('plan: nothing for anything else', Object.entries(none).filter(([, over]) => P.planReminders(plan(over), now).length).map(([name]) => name), []);
+  const given = { plan: 'plus', cycle: null, source: 'early', state: 'active', trial: false, autoRenewing: false, expiresAt: '2027-02-15T18:29:59.000Z', pendingChange: null };
+  eq('plan: a free month that goes on under Plus given for joining early keeps its reminder', P.planReminders({ ...given, billed: plan() }, now).map(n => [n.title, n.key]), [['Your free month ends on 30 Nov', 'trial-end:2026-11-30']]);
   eq('plan: nor once its morning has passed: the phone showed it then, and the bell has it', P.planReminders(plan(), new Date(2026, 10, 24, 10, 1)), []);
 
   // On the phone.

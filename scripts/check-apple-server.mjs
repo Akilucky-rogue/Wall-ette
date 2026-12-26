@@ -142,9 +142,8 @@ eq('only the needed fields are kept', Object.keys(S.keptTransaction({ ...tx(), s
 {
   const now = at('2026-11-28');
   const appleG = { ...S.appleGrantOf(tx(), renewal(), now), startedAt: iso('2026-01-10'), firstPaidAt: iso('2026-02-10') };
-  const gift = S.extendedGrant('gift', 'essential', 12, [], now);
-  const sum = S.summarize([gift, appleG], now);
-  eq('Plus from the App Store over an Essential gift', [sum.plan, sum.source, sum.memberSince], ['plus', 'apple', iso('2026-01-10')]);
+  const sum = S.settle([{ id: 'gift-A', ...S.givenGrant('gift', 'essential', 12, now) }, { id: 'apple', ...appleG }], now).summary;
+  eq('Plus from the App Store, with an Essential gift that waits for its end', [sum.plan, sum.source, sum.memberSince, sum.next.map(n => [n.plan, n.months, n.from])], ['plus', 'apple', iso('2026-01-10'), [['essential', 12, null]]]);
   eq('an App Store member has paid (for referrals)', [S.everPaid([appleG]), S.firstPaidMonthDone([appleG], now, 30)], [true, true]);
   eq('a referral month goes to the App Store subscription', S.rewardRoute([appleG], now), { kind: 'apple' });
   eq('…not to one that won\'t renew', S.rewardRoute([{ ...appleG, autoRenewing: false }], now), { kind: 'grant', plan: 'plus' });

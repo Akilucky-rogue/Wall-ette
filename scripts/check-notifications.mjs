@@ -295,6 +295,30 @@ const byPrefix = (list, prefix) => list.filter(n => n.id.startsWith(prefix));
   eq('plan: an early member\'s Plus at ₹0', [free(4)?.title, free(4)?.body, free(4)?.tone], ['Your free Plus ends on 24 Nov', "Nothing is charged. After that you're on Free unless you choose a plan, and your records stay.", 'info']);
   eq('plan: …not three months ahead', free(80), undefined);
   eq('plan: not yet a week out', ids(build_({ plan: plan(8, { trial: false, autoRenewing: false }) })), []);
+  // Gifts and friends' months take turns (grants.ts settle), and never beside a plan a store bills for.
+  const then = (over, first = {}) => {
+    const now_ = plan(4, { plan: 'plus', cycle: null, source: 'gift', trial: false, autoRenewing: false, ...first });
+    return build_({ plan: { ...now_, next: [{ plan: 'essential', source: 'gift', months: 12, days: null, from: now_.expiresAt, until: plan(369).expiresAt, ...over }] } }).map(n => [n.title, n.body]);
+  };
+  eq('plan: a gift ends and another plan follows: which, and from when', [then({}), then({ months: null, days: 200 }), then({ source: 'reward' })], [
+    [['Plus ends on 24 Nov', 'Essential starts that day, from your gift. Nothing is charged.']],
+    [['Plus ends on 24 Nov', 'Essential goes on that day, from your gift. Nothing is charged.']],
+    [['Plus ends on 24 Nov', "Essential starts that day, from a friend's invite. Nothing is charged."]],
+  ]);
+  eq('plan: …the same plan follows, or a cancelled one is followed by it: nothing changes, so nothing is said', [then({ plan: 'plus' }), then({ plan: 'plus' }, { source: 'play', cycle: 'monthly' })], [[], []]);
+  const under = (days, over = {}, first = {}) => build_({ plan: { ...plan(days, { plan: 'plus', cycle: null, source: 'early', trial: false, autoRenewing: false, ...first }), next: [], billed: plan(20, { source: 'play', trial: false, ...over }) } }).map(n => [n.title, n.body]);
+  eq('plan: Plus for joining early ends, with Essential paid for under it: renewing, cancelled with time left, or over by then', [under(4), under(4, { autoRenewing: false }), under(4, plan(3, { trial: false, source: 'play', autoRenewing: false }))], [
+    [['Your free Plus ends on 24 Nov', "After that you're on Essential, which Google Play bills you for."]],
+    [['Your free Plus ends on 24 Nov', "After that you're on the Essential you've paid for, until 10 Dec."]],
+    [['Your free Plus ends on 24 Nov', "Nothing is charged. After that you're on Free unless you choose a plan, and your records stay."]],
+  ]);
+  eq('plan: …and what the store charges meanwhile is still reminded of', [
+    under(60, plan(3, { source: 'play' })), under(60, { ...plan(6, { trial: false, source: 'apple', cycle: 'yearly' }) }), under(60, plan(3, { source: 'play', autoRenewing: false })),
+  ], [
+    [['Your free month ends on 23 Nov', 'Google Play then charges ₹69 for Essential monthly. To pay nothing, cancel in Google Play before then.']],
+    [['Essential renews on 26 Nov', 'The App Store then charges ₹699 for Essential yearly. To stop it, cancel in Settings → your name → Subscriptions, at least 24 hours before then.']],
+    [],
+  ]);
   eq('plan: nothing once it has ended', ids(build_({ plan: plan(-1, { autoRenewing: false }) })), []);
   const pay = build_({ plan: plan(-1, { trial: false, state: 'grace' }) })[0];
   eq('plan: a payment Play couldn\'t take', [pay?.title, pay?.tone, pay?.icon], ["Google Play couldn't take your payment", 'alert', 'credit_card_off']);

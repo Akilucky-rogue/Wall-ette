@@ -3,9 +3,10 @@
  * Plus, and Spread (referrals, gifts, student access).
  *
  * A member's plan can come from several places, each a grant in
- * entitlements/{uid}/grants/{source}: Google Play, a gift, student access,
- * a referral reward, an early-member grant. entitlements/{uid} is their
- * summary (grants.ts), the one document the app reads. Only these functions
+ * entitlements/{uid}/grants/{id}: Google Play, each gift, student access,
+ * each referral reward, an early-member grant. entitlements/{uid} is their
+ * summary (grants.ts, which also gives gifts and rewards their turn), the
+ * one document the app reads. Only these functions
  * and scripts/plans-admin.mjs write them; the Firestore rules let a member
  * read their own and nothing else.
  *
@@ -59,7 +60,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type DocumentReference, type QuerySnapshot, type Transaction } from 'firebase-admin/firestore';
 import { onDocumentDeleted } from 'firebase-functions/firestore';
 import { HttpsError, onRequest } from 'firebase-functions/https';
 import * as logger from 'firebase-functions/logger';
@@ -73,7 +74,9 @@ import {
   needsAcknowledging, ownership, playGrantOf, productOf, tokenKey,
   type Grant, type PlaySubscription,
 } from './entitlement.js';
-import { earlyGrant, everPaid, extendedGrant, firstPaidMonthDone, rewardRoute, summarize, type EarlyGrant, type Summary } from './grants.js';
+import {
+  earlyGrant, everPaid, firstPaidMonthDone, givenGrant, rewardRoute, savedWith, studentGrant, summarize, type EarlyGrant, type Held, type Summary,
+} from './grants.js';
 import {
   appleGrantOf, appleMembershipOf, appleOwnership, extensionDays, isOurSubscription, keptRenewal, keptTransaction,
   newerRenewal, newerTransaction, uuidOf, type AppleRenewal, type AppleTransaction,
@@ -83,12 +86,11 @@ import {
   type AppleNotice, type AppleVerifiers,
 } from './appleVerify.js';
 import {
-  checkRedeem, courseEndsAt, institutionEmail, newCode, normalizeCode, REFUSALS, validCourseEnd,
+  checkRedeem, courseEndsAt, institutionEmail, newCode, normalizeCode, refusal, REFUSALS, validCourseEnd,
   REFERRAL_CODE_LENGTH, type CodeDoc,
 } from './codes.js';
 import {
-  addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, SHARE_LIMITS, STUDENT_RECHECK_MONTHS,
-  tierOf,
+  addMonths, BUNDLE_ID, DAY_MS, FIRST_PAID_MONTH_DAYS, isPlayProduct, REFERRAL_REWARD_MONTHS, SHARE_LIMITS, tierOf,
 } from './plans.js';
 import { DATABASE, REGION } from './place.js';
 import { closable } from './closed.js';
@@ -129,8 +131,9 @@ const APPLE_IAP_KEY = defineSecret('APPLE_IAP_KEY');
 const now = (): Date => new Date();
 const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 const summaryRef = (uid: string): DocumentReference => db.doc(`entitlements/${uid}`);
-const grantRef = (uid: string, source: Grant['source']): DocumentReference => db.doc(`entitlements/${uid}/grants/${source}`);
+const grantRef = (uid: string, id: string): DocumentReference => db.doc(`entitlements/${uid}/grants/${id}`);
 const grantsCol = (uid: string) => db.collection(`entitlements/${uid}/grants`);
+const heldIn = (grants: QuerySnapshot): Held[] => grants.docs.map(d => ({ ...(d.data() as Grant), id: d.id }));
 
 function signedIn(request: { auth?: { uid: string } }): string {
   const uid = request.auth?.uid;
@@ -162,12 +165,17 @@ async function requireLive(uid: string): Promise<void> {
   }
 }
 
-/** Reads every grant in a transaction and writes their summary with `changed` applied. */
-async function saveGrants(tx: Transaction, uid: string, others: Grant[], changed: Grant | null): Promise<Summary> {
-  const grants = changed ? [...others.filter(g => g.source !== changed.source), changed] : others;
-  const summary = summarize(grants, now());
-  tx.set(summaryRef(uid), { ...summary, updatedAt: FieldValue.serverTimestamp() });
-  return summary;
+/**
+ * Saves a member's plan, in a transaction that has read all of `held`:
+ * `changed` (new, or read again from its store; none when only time has
+ * passed), every gift and friend's month whose turn moves with it, and the
+ * summary the app reads.
+ */
+function saveGrants(tx: Transaction, uid: string, held: Held[], changed: Held | null, at = now()): { held: Held[]; summary: Summary } {
+  const saved = savedWith(held, changed, at);
+  for (const { id, ...grant } of saved.write) tx.set(grantRef(uid, id), { ...grant, updatedAt: FieldValue.serverTimestamp() });
+  tx.set(summaryRef(uid), { ...saved.summary, updatedAt: FieldValue.serverTimestamp() });
+  return saved;
 }
 
 // ── Google Play ──────────────────────────────────────────────────────────────
@@ -198,20 +206,19 @@ async function recordPlay(uid: string, token: string, sub: PlaySubscription, sou
     if (ownership(sub, uid, (claimed.get('uid') as string | undefined) ?? null) !== 'ok') {
       throw new HttpsError('permission-denied', 'This purchase belongs to another Wall-ette account.');
     }
-    const grants = grantsSnap.docs.map(d => d.data() as Grant & { tokenKey?: string });
+    const grants = heldIn(grantsSnap) as Array<Held & { tokenKey?: string }>;
     const before = grants.find(g => g.source === 'play') ?? null;
     const linked = sub.linkedPurchaseToken ? tokenKey(sub.linkedPurchaseToken) : null;
     const sameMembership = before && (before.tokenKey === key || (linked !== null && before.tokenKey === linked)) ? before : null;
     const grant = playGrantOf(sub, now(), sameMembership);
-    const others = grants.filter(g => g.source !== 'play');
     if (source === 'notification' && before && !sameMembership && before.open && !grant?.open) {
       return summarize(grants, now());
     }
     tx.set(tokenRef, { uid, token, productId: productOf(sub), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     if (linked) tx.set(db.doc(`playTokens/${linked}`), { supersededBy: key }, { merge: true });
-    if (!grant) return saveGrants(tx, uid, others, null);
-    tx.set(grantRef(uid, 'play'), { ...grant, tokenKey: key, updatedAt: FieldValue.serverTimestamp() });
-    return saveGrants(tx, uid, others, grant);
+    if (!grant) return saveGrants(tx, uid, grants.filter(g => g.source !== 'play'), null).summary;
+    const read: Held & { tokenKey: string } = { ...grant, id: 'play', tokenKey: key };
+    return saveGrants(tx, uid, grants, read).summary;
   });
 }
 
@@ -255,23 +262,28 @@ async function refreshPlay(uid: string): Promise<Summary | null> {
 /**
  * Adds up a member's plans again. One that was given (a gift, a friend's
  * invite, joining before paid plans) ends by the clock, with no store to say
- * so: the best of the others takes its place, or Free.
+ * so: what comes next takes its place, or Free.
  */
 async function addUpAgain(uid: string): Promise<Summary | null> {
   return db.runTransaction(async tx => {
     const grants = await tx.get(grantsCol(uid));
-    return grants.empty ? null : saveGrants(tx, uid, grants.docs.map(d => d.data() as Grant), null);
+    return grants.empty ? null : saveGrants(tx, uid, heldIn(grants), null).summary;
   });
 }
 
 /**
  * The app found the plan's end date passed: asks the stores again about the
  * member's subscriptions (Play, and the App Store when its key is set up),
- * or, with none, adds up the plans they were given.
+ * or, with none that answers, adds up what's known. Google forgets a
+ * subscription some time after it ends, and a gift that waited for it still
+ * has to start.
  */
 export const refreshPlan = onCall({ secrets: [APPLE_IAP_KEY] }, async request => {
   const uid = signedIn(request);
-  const play = await refreshPlay(uid);
+  const play = await refreshPlay(uid).catch(e => {
+    logger.warn('Play subscription not read again', { uid, error: String(e) });
+    return null;
+  });
   const apple = await refreshApple(uid).catch(e => {
     logger.warn('App Store subscription not read again', { uid, error: String(e) });
     return null;
@@ -352,7 +364,7 @@ function appleApi(setup: AppleSetup, test: boolean): AppStoreServerAPIClient | n
 }
 
 const appleRef = (originalTransactionId: string): DocumentReference => db.doc(`appleTransactions/${originalTransactionId}`);
-type AppleGrant = Grant & { originalTransactionId?: string };
+type AppleGrant = Held & { originalTransactionId?: string };
 
 /**
  * Records an App Store subscription as its owner's `apple` grant, in one
@@ -373,9 +385,8 @@ async function recordApple(uid: string, tx: AppleTransaction, renewal: AppleRene
     const keptRen = (kept.get('renewal') as AppleRenewal | undefined) ?? null;
     const latest = newerTransaction(keptTx, tx) ? tx : (keptTx ?? tx);
     const ren = renewal && newerRenewal(keptRen, renewal) ? renewal : keptRen;
-    const grants = grantsSnap.docs.map(d => d.data() as AppleGrant);
+    const grants: AppleGrant[] = heldIn(grantsSnap);
     const before = grants.find(g => g.source === 'apple') ?? null;
-    const others = grants.filter(g => g.source !== 'apple');
     const grant = appleGrantOf(latest, ren, now(), appleMembershipOf(before, latest));
     t.set(ref, {
       uid, transaction: keptTransaction(latest), renewal: ren ? keptRenewal(ren) : null,
@@ -384,9 +395,9 @@ async function recordApple(uid: string, tx: AppleTransaction, renewal: AppleRene
     if (source === 'notification' && before && before.originalTransactionId !== otid && before.open && !grant?.open) {
       return summarize(grants, now());
     }
-    if (!grant) return saveGrants(t, uid, others, null);
-    t.set(grantRef(uid, 'apple'), { ...grant, originalTransactionId: otid, updatedAt: FieldValue.serverTimestamp() });
-    return saveGrants(t, uid, others, grant);
+    if (!grant) return saveGrants(t, uid, grants.filter(g => g.source !== 'apple'), null).summary;
+    const read: AppleGrant = { ...grant, id: 'apple', originalTransactionId: otid };
+    return saveGrants(t, uid, grants, read).summary;
   });
 }
 
@@ -575,12 +586,12 @@ export const redeemCode = onCall(async request => {
     const referralRef = db.doc(`referrals/${uid}`);
     const [codeSnap, referralSnap, grantsSnap] = await Promise.all([tx.get(codeRef), tx.get(referralRef), tx.get(grantsCol(uid))]);
     const doc = codeSnap.exists ? (codeSnap.data() as CodeDoc) : null;
-    const grants = grantsSnap.docs.map(d => d.data() as Grant);
+    const grants = heldIn(grantsSnap);
     const at = now();
     const check = checkRedeem(doc, {
       uid, now: at, joinedAt, referred: referralSnap.get('joinedWith') !== undefined, everPaid: everPaid(grants), adult: adult === true,
     });
-    if (!check.ok || !doc) return { ok: false, message: REFUSALS[check.ok ? 'not-found' : check.reason] };
+    if (!check.ok || !doc) return { ok: false, message: refusal(check.ok ? 'not-found' : check.reason, doc) };
 
     if (doc.kind === 'referral') {
       tx.set(referralRef, { joinedWith: { by: doc.owner, code, at: at.toISOString(), state: 'waiting' } }, { merge: true });
@@ -589,13 +600,18 @@ export const redeemCode = onCall(async request => {
         message: "Invite code saved. You and your friend each get a month of your plan once your first paid month is done.",
       };
     }
-    const grant = doc.kind === 'gift'
-      ? extendedGrant('gift', doc.plan!, doc.months!, grants, at)
-      : extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, [], at, courseEndsAt(doc.courseEnd!));
-    tx.set(grantRef(uid, grant.source), { ...grant, code, ...(doc.institution ? { institution: doc.institution } : {}), updatedAt: FieldValue.serverTimestamp() });
+    // Each gift is kept on its own, and waits its turn: a second one never replaces the first.
+    const grant: Held & { code: string; institution?: string } = doc.kind === 'gift'
+      ? { ...givenGrant('gift', doc.plan!, doc.months!, at), id: `gift-${code}`, code }
+      : { ...studentGrant(at, courseEndsAt(doc.courseEnd!)), id: 'student', code, ...(doc.institution ? { institution: doc.institution } : {}) };
     tx.update(codeRef, { usedBy: uid, usedAt: at.toISOString() });
-    const summary = await saveGrants(tx, uid, grants, grant);
-    return { ok: true, kind: doc.kind, plan: grant.plan, until: grant.expiresAt, summary };
+    const { held, summary } = saveGrants(tx, uid, grants, grant, at);
+    const saved = held.find(g => g.id === grant.id)!;
+    return {
+      ok: true, kind: doc.kind, plan: saved.plan, months: saved.months ?? null,
+      // Null while it waits for the end of a plan they pay for. Student access doesn't wait.
+      from: saved.startsAt === undefined ? at.toISOString() : saved.startsAt, until: saved.expiresAt, summary,
+    };
   });
 });
 
@@ -671,11 +687,11 @@ export const studentEmailConfirm = onCall(async request => {
       tx.delete(ref);
       return { ok: false, message: 'That institution email is already used by another Wall-ette account.' };
     }
-    const grant = extendedGrant('student', 'essential', STUDENT_RECHECK_MONTHS, [], at, courseEndsAt(check.get('courseEnd') as string));
+    const courseEnd = check.get('courseEnd') as string;
+    const grant: Held & { via: string; courseEnd: string } = { ...studentGrant(at, courseEndsAt(courseEnd)), id: 'student', via: 'email', courseEnd };
     tx.set(emailRef, { uid, at: at.toISOString() });
-    tx.set(grantRef(uid, 'student'), { ...grant, via: 'email', courseEnd: check.get('courseEnd'), updatedAt: FieldValue.serverTimestamp() });
     tx.delete(ref);
-    const summary = await saveGrants(tx, uid, grantsSnap.docs.map(d => d.data() as Grant), grant);
+    const { summary } = saveGrants(tx, uid, heldIn(grantsSnap), grant, at);
     return { ok: true, plan: grant.plan, until: grant.expiresAt, summary };
   });
 });
@@ -749,11 +765,13 @@ async function rewardMember(uid: string, forWhat: string): Promise<void> {
     }
   }
   const plan = route.kind === 'grant' ? route.plan : (grants.find(g => g.source === route.kind)?.plan ?? 'essential');
+  const id = `reward-${uuidOf(`referral:${forWhat}:${uid}`)}`;
   await db.runTransaction(async tx => {
-    const fresh = (await tx.get(grantsCol(uid))).docs.map(d => d.data() as Grant);
-    const grant = extendedGrant('reward', plan, REFERRAL_REWARD_MONTHS, fresh, now());
-    tx.set(grantRef(uid, 'reward'), { ...grant, updatedAt: FieldValue.serverTimestamp() });
-    await saveGrants(tx, uid, fresh, grant);
+    const fresh = heldIn(await tx.get(grantsCol(uid)));
+    // The night tries both people again when one of them failed: a month they have already isn't given twice.
+    if (fresh.some(g => g.id === id)) return;
+    const at = now();
+    saveGrants(tx, uid, fresh, { ...givenGrant('reward', plan, REFERRAL_REWARD_MONTHS, at), id }, at);
   });
 }
 
@@ -800,9 +818,7 @@ async function giveEarlyMembers(): Promise<void> {
       if (!grant) continue;
       try {
         await db.runTransaction(async tx => {
-          const others = (await tx.get(grantsCol(u.uid))).docs.map(d => d.data() as Grant);
-          tx.set(grantRef(u.uid, 'early'), { ...grant, updatedAt: FieldValue.serverTimestamp() });
-          await saveGrants(tx, u.uid, others, grant);
+          saveGrants(tx, u.uid, heldIn(await tx.get(grantsCol(u.uid))), { ...grant, id: 'early' });
         });
         given++;
       } catch (e) {

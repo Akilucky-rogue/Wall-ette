@@ -20,7 +20,7 @@ import { detectRecurringCharges, normalizeMerchant, prettyMerchant, priceRises }
 import { walletCopies } from './statementImport';
 import { addDays, isDay, localDay, parseDay } from '../utils/dates';
 import { shortDay as longMonthDay, type Message } from './noticeRules';
-import { CANCEL_IN, PAYMENT_IN, PRICES, storeTitle, type Entitlement, type Store } from './planRules';
+import { CANCEL_IN, isGiven, PAYMENT_IN, PRICES, STORE_NAME, storeTitle, type Entitlement, type Store } from './planRules';
 import type { ScreenSection } from '../utils/screenSection';
 import { CASH_KEY, isWithdrawal, type AccountAnchors } from './accounts';
 import { personal } from './thisComputer';
@@ -416,7 +416,7 @@ function appNotes({ updateReady, updateAvailable = 0, release }: NotificationInp
 const PLAN_NAME = { essential: 'Essential', plus: 'Plus' } as const;
 
 /** What an entitlement says about its dates and its money. */
-export type PlanDates = Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source' | 'pendingChange'>>;
+export type PlanDates = Pick<Entitlement, 'plan' | 'cycle' | 'trial' | 'expiresAt' | 'autoRenewing' | 'state'> & Partial<Pick<Entitlement, 'source' | 'pendingChange' | 'next' | 'billed'>>;
 
 /** The store's next charge that's worth a reminder, in the bell and on the phone. */
 export interface NextCharge {
@@ -439,9 +439,11 @@ export interface NextCharge {
  * The free month's first charge, and a yearly plan's renewal: what the store
  * will charge, when, and how to stop it. Null for a monthly renewal, a plan
  * that won't renew or was given, and one whose payment is being retried. A
- * move waiting for that day (Plus to Essential) is charged as what it moves to.
+ * move waiting for that day (Plus to Essential) is charged as what it moves
+ * to. Under a plan they were given, it's the one the store goes on billing.
  */
-export function nextCharge(plan: PlanDates | null | undefined): NextCharge | null {
+export function nextCharge(theirs: PlanDates | null | undefined): NextCharge | null {
+  const plan: PlanDates | null | undefined = theirs?.billed && isGiven({ source: theirs.source ?? null }) ? theirs.billed : theirs;
   if (!plan?.plan || !plan.expiresAt || !plan.autoRenewing || plan.state !== 'active') return null;
   if (plan.source && plan.source !== 'play' && plan.source !== 'apple') return null;
   if (!plan.trial && plan.cycle !== 'yearly') return null;
@@ -514,7 +516,8 @@ function planNotes({ plan, plansStart, now }: NotificationInput): AppNotificatio
   const left = (end.getTime() - now.getTime()) / DAY_MS;
   if (left <= 0) return [];
   const charge = nextCharge(plan);
-  if (charge && left <= charge.ahead) {
+  const toCharge = charge ? (charge.day.getTime() - now.getTime()) / DAY_MS : 0;
+  if (charge && toCharge > 0 && toCharge <= charge.ahead) {
     return [{
       id: charge.id,
       tone: charge.first ? 'warn' : 'info',
@@ -528,15 +531,24 @@ function planNotes({ plan, plansStart, now }: NotificationInput): AppNotificatio
   if (!plan.autoRenewing && left <= ENDING_DAYS) {
     // Joined before paid plans started: three months of Plus at ₹0 (functions/src/grants.ts earlyGrant).
     const early = plan.source === 'early';
+    // What they have from that day: a gift or a friend's month, or the plan a store bills them for.
+    const given = plan.next?.find(n => n.from === plan.expiresAt);
+    const paid = plan.billed && (plan.billed.autoRenewing || Date.parse(plan.billed.expiresAt ?? '') > end.getTime()) ? plan.billed : null;
+    const after = given?.plan ?? paid?.plan;
+    if (after === plan.plan) return [];
+    const then = after && (given
+      ? `${PLAN_NAME[after]} ${given.days === null ? 'starts' : 'goes on'} that day, from ${given.source === 'reward' ? "a friend's invite" : 'your gift'}. Nothing is charged.`
+      : paid?.autoRenewing ? `After that you're on ${PLAN_NAME[after]}, which ${STORE_NAME[paid.source === 'apple' ? 'apple' : 'play']} bills you for.`
+      : `After that you're on the ${PLAN_NAME[after]} you've paid for, until ${shortDay(new Date(paid?.expiresAt ?? ''))}.`);
     return [{
       id: `plan-end:${key}`,
       tone: 'info',
       icon: 'event_busy',
       title: `${plan.trial ? 'Your free month' : early ? `Your free ${name}` : name} ends on ${day}`,
-      body: plan.trial
+      body: then ?? (plan.trial
         ? "It won't turn into a paid plan, so nothing is charged. Your records stay: you can read, export or delete them."
         : early ? "Nothing is charged. After that you're on Free unless you choose a plan, and your records stay."
-        : "It won't renew. Your records stay: you can read, export or delete them, or restart in Membership.",
+        : "It won't renew. Your records stay: you can read, export or delete them, or restart in Membership."),
       action,
       rank: RANK.plan,
     }];

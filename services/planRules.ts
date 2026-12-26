@@ -57,9 +57,19 @@ export function planOfAppleProduct(id: string | null | undefined): { plan: PlanI
 export type Store = 'play' | 'apple';
 export const STORE_NAME: Readonly<Record<Store, string>> = { play: 'Google Play', apple: 'the App Store' };
 
-/** The store a member's plan is billed through; null for gifts, student access and the like. */
-export const storeOf = (e: { plan: PlanId | null; source: GrantSource | null } | null): Store | null =>
-  e?.plan && (e.source === 'play' || e.source === 'apple') ? e.source : null;
+const isStore = (s: GrantSource | null | undefined): s is Store => s === 'play' || s === 'apple';
+export type Bill = StorePlan & { plan: PlanId; source: Store };
+/**
+ * What the stores bill this member for: the plan they're on, and one that
+ * goes on being billed besides it (under a plan they were given, or in the
+ * other store). None for gifts, student access and the like.
+ */
+export const billsOf = (e: Entitlement | null): Bill[] =>
+  [e, e?.billed].flatMap(p => (p?.plan && isStore(p.source) ? [{ ...p, plan: p.plan, source: p.source }] : []));
+/** The first of them: the plan that's changed or cancelled when they choose another. */
+export const billedOf = (e: Entitlement | null): Bill | null => billsOf(e)[0] ?? null;
+/** The store that bills them; null when none does. */
+export const storeOf = (e: Entitlement | null): Store | null => billedOf(e)?.source ?? null;
 
 /** The store's name at the start of a sentence. */
 export const storeTitle = (s: Store): string => (s === 'apple' ? 'The App Store' : 'Google Play');
@@ -217,6 +227,23 @@ export interface Entitlement {
   pendingChange: { plan: PlanId; cycle: Cycle | null } | null;
   /** A licence tester's or sandbox (TestFlight, App Review) purchase: nothing was charged. */
   test: boolean;
+  /** Gifts and friends' months that come after the plan open now, in their order (from 1.15.2). */
+  next?: Coming[];
+  /** A store's plan that's open besides the one above, and so goes on being billed: under one that was given, say (from 1.15.2). */
+  billed?: StorePlan | null;
+}
+export type StorePlan = Pick<Entitlement, 'plan' | 'cycle' | 'source' | 'state' | 'expiresAt' | 'trial' | 'autoRenewing' | 'pendingChange' | 'test'>;
+
+/** Time someone was given that waits its turn (functions/src/grants.ts settle). */
+export interface Coming {
+  plan: PlanId;
+  source: GrantSource;
+  /** The whole of it, in months; null once some of it has run, and then `days` are left. */
+  months: number | null;
+  days: number | null;
+  /** When it runs; null while it waits for a plan they pay for that goes on renewing. */
+  from: string | null;
+  until: string | null;
 }
 
 /** A plan someone pays for keeps working this long past its end date in case the store's renewal notice is late. */
@@ -228,9 +255,36 @@ export const isGiven = (e: { source: GrantSource | null }): boolean => e.source 
 const ENDED: Entitlement = {
   plan: null, cycle: null, source: null, state: 'expired', expiresAt: null, trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false,
 };
-/** The member's plan as it stands now: one that was given has ended once its day has, before the server has said so too. */
-export const planNow = (e: Entitlement | null, now: number): Entitlement | null =>
-  e?.plan && e.expiresAt && isGiven(e) && now >= Date.parse(e.expiresAt) ? ENDED : e;
+/** What planNow last made of a plan: the same plan stays the same object, so screens and reminders don't start over. */
+const made = new WeakMap<Entitlement, Entitlement>();
+function same(of: Entitlement, now: Entitlement): Entitlement {
+  const had = made.get(of);
+  if (had && had.source === now.source && had.expiresAt === now.expiresAt && had.next?.length === now.next?.length) return had;
+  made.set(of, now);
+  return now;
+}
+
+/**
+ * The member's plan as it stands now. When the day of the one the server
+ * last spoke of has passed, the next one they were given takes its place, or
+ * the plan a store bills for meanwhile; one that was given has ended by
+ * then, before the server has said so too.
+ */
+export function planNow(e: Entitlement | null, now: number): Entitlement | null {
+  if (!e?.plan || !e.expiresAt || !(now >= Date.parse(e.expiresAt))) return e;
+  const to = (iso: string | null): number => (iso ? Date.parse(iso) : Infinity);
+  const next = (e.next ?? []).filter(n => now < to(n.until));
+  const on = next.find(n => now >= to(n.from));
+  if (on) {
+    return same(e, {
+      ...ENDED, plan: on.plan, source: on.source, state: 'active', expiresAt: on.until, memberSince: e.memberSince,
+      next: next.filter(n => n !== on), billed: null,
+    });
+  }
+  if (!isGiven(e)) return e;
+  const b = e.billed;
+  return b?.plan && (b.autoRenewing || now < to(b.expiresAt)) ? same(e, { ...b, memberSince: e.memberSince, next, billed: null }) : ENDED;
+}
 
 export interface PlanFacts {
   /** config/app.plansLive. */

@@ -155,6 +155,15 @@ eq('Play\'s is the 64-character hash, as before', await B.accountIdOf(uid), sha)
   setup();
   const gift = await B.buy(offers[0], uid, { ...playPlan, source: 'gift', cycle: null });
   eq('a gift doesn\'t stop buying a plan', gift.kind, 'done');
+  // Plus for joining early, over an Essential plan that Google Play goes on billing.
+  const over = { ...playPlan, source: 'early', cycle: null, autoRenewing: false, next: [], billed: { ...playPlan, plan: 'essential' } };
+  setup();
+  const r3 = await B.buy(offers[0], uid, over);
+  eq('nor is one under a plan they were given: not a second subscription', [r3.kind, r3.store, calls.length], ['other-store', 'play', 0]);
+  setup({ platform: 'android', owned: [{ purchaseToken: 'token-of-essential', productIdentifier: 'essential' }], purchase: { purchaseToken: 'token-of-plus', productIdentifier: 'plus' } });
+  const r4 = await B.buy({ plan: 'plus', cycle: 'monthly', productId: 'plus', basePlanId: 'plus-monthly', offerToken: 'free-month', baseOfferToken: 'base' }, uid, over);
+  const sheet = calls.find(c => c[0] === 'purchaseProduct')?.[1];
+  eq('…on Android it\'s that subscription that changes', [r4.kind, sheet?.oldPurchaseToken, sheet?.replacementMode, sheet?.offerToken], ['done', 'token-of-essential', 'CHARGE_PRORATED_PRICE', 'base']);
 }
 
 // ── Restoring on iPhone ──

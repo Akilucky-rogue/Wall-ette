@@ -6,7 +6,7 @@ import { billingStore, buy, loadOffers, restore, type Offer } from '../../servic
 import { applyEntitlement, setPreview, usePlan } from '../../services/plan';
 import { closePlans } from '../../services/planSheet';
 import {
-  changeOf, PRICES, startTerms, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, yearCosts, yearlySaving,
+  billedOf, changeOf, PRICES, startTerms, STORE_NAME, storeTitle, TRIAL_DAYS, yearCosts, yearlySaving,
   type Cycle, type PlanChange, type PlanId, type Store,
 } from '../../services/planRules';
 import { longDay } from '../../services/noticeRules';
@@ -15,7 +15,7 @@ import { startPlanReminder } from '../../services/phoneNotifier';
 import { localDay } from '../../utils/dates';
 import { PRIVACY_URL, TERMS_URL } from '../../utils/site';
 import { lockInfo, type LockReason } from './PlanLock';
-import { FREE_HOLDS, freePlusUntil, money } from './planWords';
+import { day, earlyEnd, FREE_HOLDS, freePlusUntil, givenLeft, money } from './planWords';
 
 /** What each paid plan holds, as wall-ette.com/pricing lists it ("Plan Free, Essential and Plus", the Features tab). */
 const HOLDS: Record<PlanId, string[]> = {
@@ -39,7 +39,6 @@ const HOLDS: Record<PlanId, string[]> = {
 };
 const NAME: Record<PlanId, string> = { essential: 'Essential', plus: 'Plus' };
 const per = (c: Cycle) => (c === 'yearly' ? 'a year' : 'a month');
-const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 type Status =
   | { kind: 'loading' } | { kind: 'ready' } | { kind: 'web' } | { kind: 'soon' } | { kind: 'buying' } | { kind: 'restoring' }
@@ -69,18 +68,19 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
   const native = store !== null;
   const storeName = STORE_NAME[store ?? 'play'];
   const StoreName = storeTitle(store ?? 'play');
-  const billedBy = storeOf(entitlement);
-  const otherStore = store && billedBy && billedBy !== store ? billedBy : null;
+  // The plan a store bills them for, which is the one that's changed here: a gift waits for its end.
+  const paying = billedOf(entitlement);
+  const otherStore = store && paying && paying.source !== store ? paying.source : null;
   // Paid plans not switched on yet (config/app.plansLive): show them, sell nothing.
   const soon = !live && !preview;
-  const current = entitlement?.plan && entitlement.cycle ? { plan: entitlement.plan, cycle: entitlement.cycle } : null;
+  const current = paying?.cycle ? { plan: paying.plan, cycle: paying.cycle } : null;
   // The plan they're on now, bought or given.
   const mine = entitlement?.plan && access !== 'free' && access !== 'open' ? access : null;
   // Plus was given to them, until this day: nothing is sold to them meanwhile.
   const free = live && !preview ? freePlusUntil(entitlement) : null;
   // Nothing dearer than needed is chosen for anyone: a lock opens the sheet on
   // the cheapest plan that has what it locks, and the period starts on monthly.
-  const [choice, setChoice] = useState<PlanId>(reason ? lockInfo(reason, access).plan : current?.plan ?? (free ? 'plus' : 'essential'));
+  const [choice, setChoice] = useState<PlanId>(reason ? lockInfo(reason, access).plan : free ? 'plus' : current?.plan ?? 'essential');
   const [cycle, setCycle] = useState<Cycle>(current?.cycle ?? 'monthly');
   const [offers, setOffers] = useState<Offer[]>([]);
   const [status, setStatus] = useState<Status>(preview ? { kind: 'ready' } : soon ? { kind: 'soon' } : native ? { kind: 'loading' } : { kind: 'web' });
@@ -124,14 +124,14 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
     if (otherStore) return `Your plan is billed by ${STORE_NAME[otherStore]}: change or cancel it ${CHANGE_WHERE[otherStore]}.`;
     switch (change.kind) {
       case 'start': return startTerms({ store: store ?? 'play', trial, price: price(choice), cycle, today: localDay() });
-      case 'same': return entitlement?.autoRenewing ? `Renews on ${day(entitlement.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(entitlement?.expiresAt) ?? 'its last day'}; it won't renew.`;
+      case 'same': return paying?.autoRenewing ? `Renews on ${day(paying.expiresAt) ?? 'its renewal day'}.` : `Ends on ${day(paying?.expiresAt) ?? 'its last day'}; it won't renew.`;
       case 'upgrade-now': return apple
         ? 'Plus starts now. The App Store refunds the unused part of Essential, and Plus renews from today.'
         : 'Plus starts now. Google Play charges the difference for the rest of this period; your renewal day stays the same.';
       case 'switch-now': return apple
         ? `Starts now at ${p}. The App Store refunds the unused part of your current period.`
         : `Starts now at ${p}. The unused part of your current period is added on.`;
-      case 'at-renewal': return `Starts at your next renewal${entitlement?.expiresAt ? `, on ${day(entitlement.expiresAt)}` : ''}. You keep ${NAME[current?.plan ?? 'plus']} ${current?.cycle === 'yearly' ? 'yearly' : 'monthly'} until then.`;
+      case 'at-renewal': return `Starts at your next renewal${paying?.expiresAt ? `, on ${day(paying.expiresAt)}` : ''}. You keep ${NAME[current?.plan ?? 'plus']} ${current?.cycle === 'yearly' ? 'yearly' : 'monthly'} until then.`;
     }
   };
   const label = (): string => {
@@ -286,7 +286,7 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
           </p>
         ) : free ? (
           <p className="mt-4 text-[13px] text-premium-charcoal leading-relaxed bg-sage-light/60 rounded-2xl p-4">
-            {entitlement?.source === 'early'
+            {free === earlyEnd(entitlement)
               ? `Plus is free for you until ${longDay(free)}, because you joined before paid plans started, so there's nothing to buy yet. If you choose a plan after that, your first ${apple ? 'month is' : `${TRIAL_DAYS} days are`} still ₹0, with payment details needed to start.`
               : `Plus is free for you until ${longDay(free)}, so there's nothing to buy yet.`}
           </p>
@@ -304,6 +304,9 @@ const PlansSheet: React.FC<{ reason: LockReason | null }> = ({ reason }) => {
               {status.kind === 'loading' ? `Loading prices from ${storeName}…` : label()}
             </button>
             <p className="mt-2 text-[12px] text-muted-taupe leading-relaxed text-center">{terms()}</p>
+            {givenLeft(entitlement) && !paying && (
+              <p className="mt-2 text-[12px] text-premium-charcoal leading-relaxed text-center">What you were given waits while you pay for a plan, and goes on when that ends. None of it is lost.</p>
+            )}
           </>
         )}
 

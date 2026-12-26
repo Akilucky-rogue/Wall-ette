@@ -97,7 +97,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNavigate }) =
   const { startsOn: plansStart, messages } = useNotices();
   const recurring = opens(access, 'recurring');
   // The same plan keeps the same object, so the list isn't rebuilt each render.
-  const planKey = live && entitlement ? [entitlement.plan, entitlement.cycle, entitlement.trial, entitlement.expiresAt, entitlement.autoRenewing, entitlement.state, entitlement.source].join('|') : '';
+  const planKey = live && entitlement ? [entitlement.plan, entitlement.cycle, entitlement.trial, entitlement.expiresAt, entitlement.autoRenewing, entitlement.state, entitlement.source, JSON.stringify([entitlement.next, entitlement.billed])].join('|') : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => (live ? entitlement : null), [planKey]);
   const all = useMemo(() => buildNotifications({

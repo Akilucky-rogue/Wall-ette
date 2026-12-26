@@ -23,7 +23,7 @@ import { callFunction } from './functions';
 import { log } from '../utils/log';
 import { holdLock, releaseLock, skipLockOnce } from '../utils/externalFlow';
 import {
-  APPLE_PRODUCTS, changeOf, PLAY_PRODUCTS, planOfAppleProduct, planOfBasePlan, FREE_MONTH_OFFER, storeOf,
+  APPLE_PRODUCTS, billedOf, changeOf, PLAY_PRODUCTS, planOfAppleProduct, planOfBasePlan, FREE_MONTH_OFFER, storeOf,
   type Cycle, type Entitlement, type PlanId, type Store,
 } from './planRules';
 
@@ -292,10 +292,10 @@ async function buyApple(offer: Offer, uid: string): Promise<BuyResult> {
  */
 async function buyPlay(offer: Offer, uid: string, current: Entitlement | null): Promise<BuyResult> {
   const product = PLAY_PRODUCTS[offer.plan];
-  const changing = current?.plan && current.source === 'play' && current.cycle;
+  const paying = billedOf(current);
   let replace: { oldPurchaseToken: string; oldProductIdentifier: string; replacementMode: NonNullable<ReturnType<typeof changeOf>['replacement']> } | null = null;
-  if (changing) {
-    const change = changeOf({ plan: current.plan!, cycle: current.cycle! }, offer);
+  if (paying?.source === 'play' && paying.cycle) {
+    const change = changeOf({ plan: paying.plan, cycle: paying.cycle }, offer);
     if (!change.replacement) return { kind: 'failed', message: 'That\'s the plan you have.' };
     const old = await currentPlayPurchase().catch(() => null);
     if (!old) return { kind: 'elsewhere' };

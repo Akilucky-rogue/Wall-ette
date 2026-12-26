@@ -92,8 +92,8 @@ service cloud.firestore {
 
     // ========== PLANS (written by Cloud Functions only) ==========
     // entitlements/{uid}: the member's plan, the summary of its grants
-    // (functions/src/grants.ts); grants/{source} under it, each source
-    // (Google Play, a gift, student access, a referral month).
+    // (functions/src/grants.ts); grants/{id} under it, each source
+    // (Google Play, each gift, student access, each referral month).
     // referrals/{uid}: their invite code and the friend's code they joined
     // with. Readable by their owner; nothing here is written from the app,
     // so a plan can't be switched on by hand. codes, playTokens,
@@ -106,7 +106,7 @@ service cloud.firestore {
     }
     match /entitlements/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
-      match /grants/{source} {
+      match /grants/{grantId} {
         allow read: if request.auth != null && request.auth.uid == userId;
       }
     }

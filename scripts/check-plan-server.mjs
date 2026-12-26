@@ -7,8 +7,8 @@
  *     start through renewals and upgrades but not restarts
  *   - grants combine into the one plan the app reads: Plus over Essential,
  *     the longer one, the start from what's paid for
- *   - gifts and student access run from now or from when the last one ends,
- *     never past the course
+ *   - student access runs from now, never past the course (gifts and friends'
+ *     months take turns: scripts/check-gifts.mjs)
  *   - codes: invite codes for new members only, gifts and student codes
  *     used once, student codes for adults on a running course
  *   - referral rewards: after the friend's first paid month, to Play or as a grant
@@ -107,26 +107,15 @@ const grant = (source, plan, over = {}) => ({
   eq('the same plan: the longer one', S.summarize([grant('gift', 'essential', { expiresAt: iso('2027-01-31') }), grant('student', 'essential', { expiresAt: iso('2027-06-30') })], now).source, 'student');
   eq('membership start comes from what\'s paid for', S.summarize([grant('play', 'essential', { startedAt: iso('2025-01-05') }), grant('gift', 'plus', { startedAt: iso('2026-11-01') })], now).memberSince, iso('2025-01-05'));
   eq('a gift that ended doesn\'t count', S.summarize([grant('gift', 'plus', { expiresAt: iso('2026-11-01') })], now), {
-    plan: null, cycle: null, source: null, state: 'expired', expiresAt: iso('2026-11-01'), trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false,
+    plan: null, cycle: null, source: null, state: 'expired', expiresAt: iso('2026-11-01'), trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false, next: [], billed: null,
   });
   eq('Play counts by its state, not the clock', S.summarize([grant('play', 'plus', { open: false, state: 'on-hold', expiresAt: iso('2027-01-01') })], now).plan, null);
   eq('a payment still pending says so', S.summarize([grant('play', 'plus', { open: false, state: 'pending' })], now).state, 'pending');
 
-  const gift = S.extendedGrant('gift', 'plus', 12, [], now);
-  eq('a gift runs 12 months from now', [gift.expiresAt, gift.startedAt], [at('2027-11-28').toISOString(), now.toISOString()]);
-  const second = S.extendedGrant('gift', 'plus', 12, [gift], at('2027-01-15'));
-  eq('a second gift adds on after the first ends', second.expiresAt, at('2028-11-28').toISOString());
-  const student = S.extendedGrant('student', 'essential', 12, [], now, new Date('2027-05-31T23:59:59Z'));
-  eq('student access never runs past the course', student.expiresAt, new Date('2027-05-31T23:59:59Z').toISOString());
-  const longCourse = S.extendedGrant('student', 'essential', 12, [], now, new Date('2029-05-31T23:59:59Z'));
+  const student = S.studentGrant(now, new Date('2027-05-31T23:59:59Z'));
+  eq('student access: Essential from now, never past the course', [student.source, student.plan, student.startedAt, student.expiresAt], ['student', 'essential', now.toISOString(), new Date('2027-05-31T23:59:59Z').toISOString()]);
+  const longCourse = S.studentGrant(now, new Date('2029-05-31T23:59:59Z'));
   eq('…and is checked again after 12 months', longCourse.expiresAt, at('2027-11-28').toISOString());
-  // Nobody loses a gift or a friend's month to a plan they had for nothing anyway: it counts from that one's end.
-  const early = grant('early', 'plus', { expiresAt: at('2027-02-28').toISOString() });
-  const gives = (source, plan, months, have) => S.extendedGrant(source, plan, months, have, now).expiresAt.slice(0, 10);
-  eq('on the early members\' Plus: a friend\'s month, and a gift of either plan, start when it ends', [gives('reward', 'plus', 1, [early]), gives('gift', 'plus', 12, [early]), gives('gift', 'essential', 12, [early])], ['2027-03-28', '2028-02-28', '2028-02-28']);
-  eq('a friend\'s month on a gift: added to its end', gives('reward', 'plus', 1, [gift]), '2027-12-28');
-  eq('a gift of a bigger plan than the one they have starts now', gives('gift', 'plus', 12, [student]), '2027-11-28');
-  eq('…and so does one beside a plan they pay for, or one that has ended', [gives('gift', 'plus', 12, [grant('play', 'plus')]), gives('gift', 'plus', 12, [grant('early', 'plus', { expiresAt: iso('2026-11-20') })])], ['2027-11-28', '2027-11-28']);
 
   const paid = [grant('play', 'essential', { firstPaidAt: iso('2026-10-20') })];
   eq('ever paid: a Play membership past its free month', [S.everPaid(paid), S.everPaid([grant('play', 'essential', { firstPaidAt: null })]), S.everPaid([grant('gift', 'plus')])], [true, false, false]);
@@ -149,11 +138,12 @@ const grant = (source, plan, over = {}) => ({
   eq('…not after paying', S.checkRedeem(referral, ctx({ everPaid: true })), { ok: false, reason: 'not-new' });
   const gift = { kind: 'gift', plan: 'plus', months: 12 };
   eq('a gift code once', [S.checkRedeem(gift, ctx()), S.checkRedeem({ ...gift, usedBy: 'x' }, ctx())], [{ ok: true }, { ok: false, reason: 'used' }]);
+  eq('…and typed again by whoever used it: they\'re told they have it', [S.checkRedeem({ ...gift, usedBy: 'friend' }, ctx()).reason, S.refusal('used-here', gift)], ['used-here', "You've used that code already. What it gave you is in Membership."]);
   eq('an expired code', S.checkRedeem({ ...gift, expiresAt: iso('2026-11-01') }, ctx()), { ok: false, reason: 'expired' });
   const inst = { kind: 'institution', institution: 'Made-up College', courseEnd: '2027-05-31' };
   eq('a student code: adults on a running course', [S.checkRedeem(inst, ctx()), S.checkRedeem(inst, ctx({ adult: false })), S.checkRedeem({ ...inst, courseEnd: '2026-05-31' }, ctx())], [{ ok: true }, { ok: false, reason: 'not-adult' }, { ok: false, reason: 'course-ended' }]);
   eq('an unknown code', S.checkRedeem(null, ctx()), { ok: false, reason: 'not-found' });
-  eq('every refusal has words', Object.keys(S.REFUSALS).sort(), ['already-referred', 'course-ended', 'expired', 'malformed', 'not-adult', 'not-found', 'not-new', 'own-code', 'used']);
+  eq('every refusal has words', Object.keys(S.REFUSALS).sort(), ['already-referred', 'course-ended', 'expired', 'malformed', 'not-adult', 'not-found', 'not-new', 'off', 'own-code', 'used', 'used-here']);
   let i = 0;
   const code = S.newCode(8, n => (i++ * 7) % n);
   eq('codes use only the clear alphabet', [code.length, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]+$/.test(code)], [8, true]);

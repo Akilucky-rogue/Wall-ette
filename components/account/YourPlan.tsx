@@ -9,13 +9,13 @@ import { openPlans } from '../../services/planSheet';
 import { longDay, shortDay } from '../../services/noticeRules';
 import { showPlansNotice, useNotices } from '../../services/notices';
 import {
-  CANCEL_IN, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PLAY_PRODUCTS, PRICES, showCode, STORE_NAME, storeOf, storeTitle, TRIAL_DAYS, type Entitlement,
+  billsOf, CANCEL_IN, isGiven, looksLikeCode, PAYMENT_IN, PLAN_LIMITS, PLAY_PRODUCTS, PRICES, showCode, STORE_NAME, storeTitle, TRIAL_DAYS, type Bill, type Entitlement,
 } from '../../services/planRules';
 import { myInviteCode, redeemCode, studentEmailConfirm, studentEmailStart, studentReview } from '../../services/spread';
 import { APPLE_PLANS_URL, playPlanUrl, SPREAD_URL, SUPPORT_EMAIL } from '../../utils/site';
 import { Card } from '../ui/Paper';
 import Garden from '../ui/Garden';
-import { earlyEnd, freePlusUntil } from './planWords';
+import { comingUp, day, earlyEnd, freePlusUntil, giftSaid } from './planWords';
 
 const NAME = { essential: 'Essential', plus: 'Plus' } as const;
 /**
@@ -23,7 +23,6 @@ const NAME = { essential: 'Essential', plus: 'Plus' } as const;
  * the age check for student codes stay hidden at launch, as on wall-ette.com.
  */
 const STUDENTS_OPEN = false;
-const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 /** One line on where the plan stands. */
 function statusLine(e: Entitlement | null): string {
@@ -46,6 +45,15 @@ function statusLine(e: Entitlement | null): string {
   }
   const pending = e.pendingChange ? ` Moves to ${NAME[e.pendingChange.plan]}${e.pendingChange.cycle ? ` ${e.pendingChange.cycle}` : ''} at that renewal.` : '';
   return e.autoRenewing ? `Renews${until ? ` on ${until}` : ''}.${pending}` : `Ends${until ? ` on ${until}` : ''}; it won't renew.`;
+}
+
+/** A store's plan that goes on besides the one they're on: under one they were `given`, or in the other store. */
+function alsoBilled(b: Bill, given: boolean): string {
+  const Store = storeTitle(b.source), name = NAME[b.plan], on = day(b.expiresAt);
+  if (!b.autoRenewing) return `The ${name} that ${STORE_NAME[b.source]} billed you for ends${on ? ` on ${on}` : ''} and won't renew.`;
+  const next = on ? `: next on ${on}` : '';
+  return given ? `${Store} goes on charging you for ${name} meanwhile${next}.`
+    : `${Store} is charging you for ${name} as well${next}. One plan is enough, so cancel the other where it's billed.`;
 }
 
 const Section: React.FC<{ icon: string; title: string; children: React.ReactNode }> = ({ icon, title, children }) => (
@@ -164,12 +172,15 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
   // A child's account (under 18) can be given a plan, not buy one (services/notices.ts).
   const { child } = useNotices();
   const store = billingStore();
-  const native = store !== null;
-  const billedBy = storeOf(entitlement);
+  const given = entitlement !== null && isGiven(entitlement);
+  // What the stores bill them for: the plan they're on, and one that goes on besides it.
+  const bills = billsOf(entitlement);
+  const billedBy = bills[0]?.source ?? null;
+  const also = bills[given ? 0 : 1] ?? null;
+  const coming = comingUp(entitlement);
   // Billed by the other store, or seen on the web: that store's own page. Not on an iPhone for Google Play: Apple's guideline 2.3.10.
-  const manageAt = billedBy === store || preview || !entitlement?.plan ? null
-    : billedBy === 'play' && !IS_IOS ? { text: 'Manage in Google Play', url: playPlanUrl(PLAY_PRODUCTS[entitlement.plan]) }
-    : billedBy === 'apple' ? { text: 'Manage on Apple\'s site', url: APPLE_PLANS_URL } : null;
+  const pageOf = (b: Bill) => (b.source === 'apple' ? { text: 'Manage on Apple\'s site', url: APPLE_PLANS_URL }
+    : IS_IOS ? null : { text: 'Manage in Google Play', url: playPlanUrl(PLAY_PRODUCTS[b.plan]) });
   // Apple allows only its in-app purchase to open paid features on iPhone (3.1.1).
   const codesHere = store !== 'apple';
   const plus = access === 'plus';
@@ -208,7 +219,7 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
     setBusy(false);
     if (!r.ok) { setCodeNote({ text: r.message, bad: true }); return; }
     setCode('');
-    setCodeNote({ text: r.kind === 'referral' ? (r.message ?? 'Invite code saved.') : `Done: ${NAME[r.plan ?? 'essential']}${r.until ? ` until ${day(r.until)}` : ''}.` });
+    setCodeNote({ text: r.kind === 'referral' ? (r.message ?? 'Invite code saved.') : giftSaid(r, r.summary ?? null) });
   };
 
   // Student access
@@ -263,15 +274,33 @@ const YourPlan: React.FC<{ onNavigate: (screen: AppScreen) => void }> = ({ onNav
         <Section icon="workspace_premium" title={entitlement?.plan ? `${NAME[entitlement.plan]}${entitlement.cycle ? ` · ${entitlement.cycle}` : ''}` : 'Free'}>
           <p className="text-[13px] text-muted-taupe leading-relaxed mt-0.5">
             {early
-              ? `Plus is free for you until ${longDay(early)}, because you joined before paid plans started. Nothing is charged and it doesn't renew. After that you're on Free${child ? '' : ' unless you choose a plan'}.`
+              ? `Plus is free for you until ${longDay(early)}, because you joined before paid plans started.${also ? '' : ` Nothing is charged and it doesn't renew.${coming.length ? '' : ` After that you're on Free${child ? '' : ' unless you choose a plan'}.`}`}`
               : statusLine(entitlement)}
           </p>
+          {also && <p className="text-[13px] text-premium-charcoal leading-relaxed mt-2">{alsoBilled(also, given)}</p>}
+          {coming.length > 0 && (
+            <>
+              <h4 className="mt-4 text-[13px] font-semibold text-premium-charcoal">What comes next</h4>
+              <ul className="mt-2 space-y-2.5">
+                {coming.map((c, i) => (
+                  <li key={i} className="flex items-start gap-2.5">
+                    <span className="material-symbols-outlined text-sage text-[18px] mt-0.5" aria-hidden="true">redeem</span>
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-premium-charcoal">{c.title}</span>
+                      <span className="block text-[12px] text-muted-taupe leading-relaxed">{c.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="flex flex-wrap gap-2 mt-3">
             {!child && <button onClick={() => openPlans()} className={givenPlus ? secondary : primary}>{givenPlus ? 'See the plans' : entitlement?.plan ? 'Change plan' : 'See Essential and Plus'}</button>}
-            {native && billedBy === store && !preview && (
-              <button onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>
-            )}
-            {manageAt && <a href={manageAt.url} target="_blank" rel="noopener noreferrer" className={secondary}>{manageAt.text}</a>}
+            {!preview && bills.map(b => {
+              if (b.source === store) return <button key={b.source} onClick={() => { void manageSubscription(); }} className={secondary}>{store === 'apple' ? 'Manage subscription' : 'Manage in Google Play'}</button>;
+              const page = pageOf(b);
+              return page && <a key={b.source} href={page.url} target="_blank" rel="noopener noreferrer" className={secondary}>{page.text}</a>;
+            })}
           </div>
           {billedBy && (
             <p className="mt-2.5 text-[11px] text-muted-taupe leading-relaxed">Cancel any time {CANCEL_IN[billedBy]} a renewal: the next charge stops, your plan runs to the end of what you've paid, and nothing is deleted.</p>

@@ -18,6 +18,8 @@ export const REFERRAL_WINDOW_DAYS = 30;
 /** The friend's first paid month must have run this long before both are rewarded. */
 export const FIRST_PAID_MONTH_DAYS = 30;
 export const GIFT_MONTHS = 12;
+/** A gift code works for this long after it's made, to the end of its last day in India. */
+export const GIFT_CODE_MONTHS = 12;
 export const STUDENT_RECHECK_MONTHS = 12;
 /**
  * People who joined before paid plans started have this plan at ₹0 for this
@@ -86,13 +88,18 @@ const GIVEN: ReadonlySet<unknown> = new Set(['gift', 'student', 'reward', 'early
  * The plan a member is on by the server's summary (entitlements/{uid}), as
  * the app's accessOf has it once plans are on: a paid plan until its end
  * (with the slack for a late renewal notice), one that was given until its
- * day, otherwise Free.
+ * day; then what comes next (a gift, a friend's month), or what a store bills
+ * meanwhile; otherwise Free.
  */
-export function tierOf(summary: { plan?: unknown; source?: unknown; expiresAt?: unknown } | undefined, now: number): 'free' | PlanId {
+export function tierOf(summary: { plan?: unknown; source?: unknown; expiresAt?: unknown; next?: unknown; billed?: unknown } | undefined, now: number): 'free' | PlanId {
   if (!summary || !isPlanId(summary.plan)) return 'free';
-  if (typeof summary.expiresAt === 'string') {
-    const end = Date.parse(summary.expiresAt);
-    if (Number.isFinite(end) && now >= end + (GIVEN.has(summary.source) ? 0 : RENEWAL_SLACK_MS)) return 'free';
-  }
-  return summary.plan;
+  const day = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) : NaN);
+  const end = day(summary.expiresAt);
+  if (!(now >= end)) return summary.plan;
+  const next = (Array.isArray(summary.next) ? summary.next as Array<{ plan?: unknown; from?: unknown; until?: unknown }> : [])
+    .find(n => now >= day(n.from) && now < day(n.until));
+  if (next && isPlanId(next.plan)) return next.plan;
+  if (!GIVEN.has(summary.source)) return now >= end + RENEWAL_SLACK_MS ? 'free' : summary.plan;
+  const billed = summary.billed as { plan?: unknown; autoRenewing?: unknown; expiresAt?: unknown } | null | undefined;
+  return billed && isPlanId(billed.plan) && !(now >= day(billed.expiresAt) + (billed.autoRenewing === true ? RENEWAL_SLACK_MS : 0)) ? billed.plan : 'free';
 }

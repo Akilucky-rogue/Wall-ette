@@ -29,8 +29,13 @@ export interface Redeemed {
   kind: 'referral' | 'gift' | 'institution';
   message?: string;
   plan?: PlanId;
-  /** When the plan from a gift or student code ends, ISO 8601. */
-  until?: string;
+  /** A gift: how many months it's for. */
+  months?: number | null;
+  /** When the plan from a gift or student code starts and ends, ISO 8601; both null while a gift waits for a plan they pay for. */
+  from?: string | null;
+  until?: string | null;
+  /** Their plan with it. */
+  summary?: Entitlement;
 }
 /** A friend's invite code, a gift code or a student code. `adult`: they confirmed they're 18 or older. */
 export const redeemCode = (code: string, adult: boolean) => call<Redeemed>('redeemCode', { code, adult });

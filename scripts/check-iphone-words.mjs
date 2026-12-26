@@ -25,6 +25,10 @@
  *     to Google Play
  *   - a child's account is offered nothing to buy, nobody to share its money
  *     with, and no family of its own to start
+ *   - Membership says what comes after the plan open now (a gift, a friend's
+ *     month) or that it waits for the plan they pay for, and which store goes
+ *     on charging them under a plan they were given; whoever buys a plan with
+ *     a gift left is told that it waits
  *   - About says how to reach whoever makes the app (email, phone, office),
  *     who backs it and what that means
  *
@@ -196,8 +200,24 @@ async function screens(platform) {
     globalThis.__plan = { ...billed, entitlement: { ...billed.entitlement, source } };
     return [source, s.membershipLinks()];
   }));
+  // Gifts take turns, and wait for a plan they pay for (check-gifts.mjs has the rules; here, what's drawn).
+  const nothing = { trial: false, autoRenewing: false, memberSince: null, pendingChange: null, test: false };
+  const show = (access, entitlement) => { globalThis.__plan = { live: true, preview: null, access, limits: {}, entitlement: { cycle: null, state: 'active', next: [], billed: null, ...nothing, ...entitlement } }; return { text: s.membership(), links: s.membershipLinks(), plans: s.plans() }; };
+  const monthly = { plan: 'essential', cycle: 'monthly', source: store, state: 'active', expiresAt: '2027-02-20T12:00:00.000Z', ...nothing, autoRenewing: true };
+  const gifts = {
+    waiting: show('essential', { ...monthly, next: [{ plan: 'plus', source: 'gift', months: 12, days: null, from: null, until: null }, { plan: 'essential', source: 'reward', months: null, days: 12, from: null, until: null }] }),
+    following: show('plus', { plan: 'plus', source: 'gift', expiresAt: '2028-04-15T10:00:00.000Z', next: [
+      { plan: 'plus', source: 'reward', months: 1, days: null, from: '2028-04-15T10:00:00.000Z', until: '2028-05-15T10:00:00.000Z' },
+      { plan: 'essential', source: 'gift', months: 12, days: null, from: '2028-05-15T10:00:00.000Z', until: '2029-05-15T10:00:00.000Z' }] }),
+    billedToo: show('plus', { plan: 'plus', source: 'early', expiresAt: '2027-04-15T18:29:59.000Z', billed: monthly }),
+    cancelledToo: show('plus', { plan: 'plus', source: 'early', expiresAt: '2027-04-15T18:29:59.000Z', billed: { ...monthly, state: 'canceled', autoRenewing: false } }),
+    earlyThen: show('plus', { plan: 'plus', source: 'early', expiresAt: '2027-04-15T18:29:59.000Z', next: [{ plan: 'essential', source: 'gift', months: 12, days: null, from: '2027-04-15T18:29:59.000Z', until: '2028-04-15T18:29:59.000Z' }] }),
+    essentialGift: show('essential', { plan: 'essential', source: 'gift', expiresAt: '2028-04-15T10:00:00.000Z' }),
+    twoStores: show('plus', { ...monthly, plan: 'plus', source: store === 'apple' ? 'apple' : 'play', billed: { ...monthly, source: store === 'apple' ? 'play' : 'apple' } }),
+    none: show('free', { plan: null, source: null, state: 'expired', expiresAt: null }),
+  };
   const aboutLinks = s.aboutLinks();
-  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links, aboutLinks }).map(([k, value]) => [k, { value }])));
+  return Object.defineProperties(drawn, Object.fromEntries(Object.entries({ picked, pickedForNetWorth, pickedOnPlus, pickedEarly, lines, trial, givenEssential, grown, child, links, gifts, aboutLinks }).map(([k, value]) => [k, { value }])));
 }
 const [ios, android, web] = [await screens('ios'), await screens('android'), await screens('web')];
 rmSync(tmp, { recursive: true, force: true });
@@ -283,6 +303,26 @@ for (const [name, s] of [['iPhone', ios], ['Android', android], ['web', web]]) {
   ok(`${name}: Membership's line in Account: until the day, then until when Plus is free, then Free`, s.lines.join(' | ') === 'Everything is open until 15 January | Plus, free until 15 April | Free · Essential ₹69 a month', s.lines.join(' | '));
   ok(`${name}: the new terms remind them`, /Plus is free for you until 15 April 2027/.test(t) && !/April/.test(s['New terms']), near(t, /Paid plans have started/));
 }
+
+// ── What comes after the plan open now, and what a store charges meanwhile ──
+for (const [name, s, Store] of [['iPhone', ios, 'The App Store'], ['Android', android, 'Google Play'], ['web', web, 'Google Play']]) {
+  const g = s.gifts, bought = name !== 'web';
+  ok(`${name}: a gift that waits for the plan they pay for: Membership lists it, and what comes after it`, /What comes next/.test(g.waiting.text) && /Plus for a year Your gift\. It starts when the plan you pay for ends\./.test(g.waiting.text) && /The rest of your Essential, 12 days From a friend's invite\. It goes on after that\./.test(g.waiting.text) && /Renews on 20 Feb 2027/.test(g.waiting.text), near(g.waiting.text, /What comes next|Renews on/));
+  ok(`${name}: what follows a gift, with its days`, /A gift, until 15 Apr 2028/.test(g.following.text) && /Plus for a month From a friend's invite: 15 Apr 2028 to 15 May 2028\. Essential for a year Your gift: 15 May 2028 to 15 May 2029\./.test(g.following.text), near(g.following.text, /What comes next/));
+  ok(`${name}: …and nothing to buy until the last day of Plus`, /Plus is free for you until 15 May 2028, so there's nothing to buy yet\./.test(g.following.plans), near(g.following.plans, /Plus is free/));
+  ok(`${name}: Plus for joining early, with a plan still billed under it: who charges, for what, and when next`, g.billedToo.text.includes(`${Store} goes on charging you for Essential meanwhile: next on 20 Feb 2027.`) && !/Nothing is charged|After that you're on Free/.test(g.billedToo.text) && /Cancel any time/.test(g.billedToo.text), near(g.billedToo.text, /Plus is free/));
+  ok(`${name}: …cancelled: until when it runs, and that it won't renew`, g.cancelledToo.text.includes(`The Essential that ${Store[0].toLowerCase() === 't' ? Store.replace('The', 'the') : Store} billed you for ends on 20 Feb 2027 and won't renew.`) && !/goes on charging/.test(g.cancelledToo.text), near(g.cancelledToo.text, /Plus is free/));
+  ok(`${name}: …with a gift after it: not "after that you're on Free"`, /Nothing is charged and it doesn't renew\./.test(g.earlyThen.text) && !/After that you're on Free/.test(g.earlyThen.text) && /Essential for a year Your gift: 15 Apr 2027 to 15 Apr 2028\./.test(g.earlyThen.text), near(g.earlyThen.text, /Plus is free/));
+  ok(`${name}: choosing a plan with a gift left: it waits, and none of it is lost`, /What you were given waits while you pay for a plan, and goes on when that ends\. None of it is lost\./.test(g.essentialGift.plans) === bought && !/What you were given/.test(g.none.plans + g.waiting.plans), near(g.essentialGift.plans, /What you were given/) ?? g.essentialGift.plans.slice(-300));
+  ok(`${name}: nothing to come: nothing said`, !/What comes next|goes on charging/.test(g.none.text + g.essentialGift.text));
+}
+for (const [name, s, Other] of [['iPhone', ios, 'Google Play'], ['Android', android, 'The App Store'], ['web', web, 'The App Store']]) {
+  ok(`${name}: a plan in each store at once: told that the other one charges too, and that one is enough`, s.gifts.twoStores.text.includes(`${Other} is charging you for Essential as well: next on 20 Feb 2027. One plan is enough, so cancel the other where it's billed.`), near(s.gifts.twoStores.text, /as well|Renews on/));
+}
+ok('…with the way to each: this phone\'s own store by its button, the other by its page', JSON.stringify([android.gifts.twoStores.links.map(([t]) => t), web.gifts.twoStores.links.map(([t]) => t), ios.gifts.twoStores.links]) === JSON.stringify([["Manage on Apple's site"], ['Manage in Google Play', "Manage on Apple's site"], []]), JSON.stringify([android.gifts.twoStores.links, web.gifts.twoStores.links, ios.gifts.twoStores.links]));
+ok('web: the plan under one that was given is cancelled on its store\'s page too', JSON.stringify(web.gifts.billedToo.links) === JSON.stringify([['Manage in Google Play', 'https://play.google.com/store/account/subscriptions?sku=essential&package=com.wallette.app']]), JSON.stringify(web.gifts.billedToo.links));
+// Google Play is named on an iPhone only to a member it bills.
+ok('iPhone: none of it names another platform', !Object.entries(ios.gifts).some(([k, g]) => k !== 'twoStores' && /Android|Google Play/.test(g.text + g.plans)), near(Object.values(ios.gifts).map(g => g.text + g.plans).join(' '), /Android|Google Play/));
 
 // ── A child's account ──
 for (const [name, { grown, child }] of [['iPhone', ios], ['Android', android], ['web', web]]) {

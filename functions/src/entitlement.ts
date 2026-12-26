@@ -31,7 +31,11 @@ export const PAID_SOURCES: readonly GrantSource[] = ['play', 'apple', 'web'];
 export const isPaidSource = (s: GrantSource): boolean => PAID_SOURCES.includes(s);
 export type GrantState = 'active' | 'grace' | 'on-hold' | 'paused' | 'canceled' | 'expired' | 'pending' | 'unknown';
 
-/** One source of a plan: entitlements/{uid}/grants/{source}. */
+/**
+ * One source of a plan: entitlements/{uid}/grants/{id}. The id is the source,
+ * except that each gift and each friend's month has its own (gift-<code>,
+ * reward-<which>), so one never replaces another.
+ */
 export interface Grant {
   source: GrantSource;
   plan: PlanId;
@@ -43,13 +47,19 @@ export interface Grant {
   expiresAt: string | null;
   trial: boolean;
   autoRenewing: boolean;
-  /** When this membership started. */
+  /** When this membership started; for a gift or a friend's month, when it was given. */
   startedAt: string | null;
   /** Play and the App Store: when its first paid period was first seen (after any free month). */
   firstPaidAt?: string | null;
   /** A move down or to monthly waiting for the renewal. */
   pendingChange: { plan: PlanId; cycle: Cycle | null } | null;
   test: boolean;
+  /** A gift or a friend's month (grants.ts settle): how long it was given for. */
+  months?: number;
+  /** …the moment it runs from; null while it waits for a plan they pay for, which has no last day yet. */
+  startsAt?: string | null;
+  /** …and, once it has stopped for another plan, how much of it was left. */
+  leftMs?: number | null;
 }
 
 const STATES: Record<string, GrantState> = {

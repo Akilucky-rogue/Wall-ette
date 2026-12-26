@@ -9,6 +9,7 @@ import { deleteProfile } from '../../services/profileStore';
 import { deleteBankProfiles } from '../../services/bankProfileStore';
 import AccountLinks, { accountSections } from './AccountLinks';
 import ClearHistory from './ClearHistory';
+import { deletingSays } from './planWords';
 import { ProfilesSheet, walletLabel } from './ProfilesSheet';
 import { db } from '../../services/firebase';
 import {
@@ -41,7 +42,7 @@ import { setThemeMode, getThemeMode, getCustomTheme, themeSwatches, type ThemeMo
 import { takeSection } from '../../utils/screenSection';
 import { membershipLine, PREVIEWS, setPreview, usePlan, type Preview } from '../../services/plan';
 import { useNotices } from '../../services/notices';
-import { opens, STORE_NAME, storeOf } from '../../services/planRules';
+import { billsOf, opens } from '../../services/planRules';
 import { openPlans } from '../../services/planSheet';
 import { billingStore, manageSubscription } from '../../services/billing';
 import { useBackHandler } from '../../utils/backStack';
@@ -506,7 +507,8 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
     : `${themeSwatches().find(s => s.id === themeMode)?.name ?? 'Sage'} theme`;
   const plan = usePlan();
   const { startsOn } = useNotices();
-  const billedBy = storeOf(plan.entitlement);
+  const deleting = deletingSays(plan.entitlement);
+  const billedHere = billsOf(plan.entitlement).some(b => b.source === billingStore());
   const chevron = <span className="material-symbols-outlined text-muted-taupe/60 text-[20px]" aria-hidden="true">chevron_right</span>;
   const external = <span className="material-symbols-outlined text-muted-taupe/60 text-[18px]" aria-hidden="true">open_in_new</span>;
 
@@ -1035,15 +1037,18 @@ const Profile: React.FC<ProfileProps> = ({ onNavigate, onLogout, page = 'hub' })
                 </button>
               </div>
             )}
-            {billedBy && (
+            {deleting.billed && (
               <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">
-                Deleting your account doesn't cancel your plan. It keeps renewing with {STORE_NAME[billedBy]} until you cancel it {billedBy === 'apple' ? 'in Settings → your name → Subscriptions' : 'there'}.
-                {billingStore() === billedBy && (
+                {deleting.billed}
+                {billedHere && (
                   <button onClick={() => { void manageSubscription(); }} className="block mt-1.5 font-semibold text-sage">
-                    {billedBy === 'apple' ? 'Open your subscriptions' : 'Open Google Play subscriptions'}
+                    {billingStore() === 'apple' ? 'Open your subscriptions' : 'Open Google Play subscriptions'}
                   </button>
                 )}
               </div>
+            )}
+            {deleting.given && (
+              <div className="mb-4 p-3 bg-sand-light/70 rounded-xl text-[12px] text-premium-charcoal leading-relaxed">{deleting.given}</div>
             )}
             {delError && <div className="mb-4 p-3 bg-rose-light/40 border border-rose/20 rounded-xl text-rose text-xs font-medium leading-relaxed">{delError}</div>}
 

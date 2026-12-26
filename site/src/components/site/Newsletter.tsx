@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { subscribeNewsletter } from "@/lib/forms";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { AuthLayout } from "@/components/site/AuthLayout";
 import { AuthField, PasswordField } from "@/components/site/AuthFields";

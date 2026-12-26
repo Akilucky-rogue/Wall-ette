@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { MultiFactorResolver } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { AuthLayout } from "@/components/site/AuthLayout";

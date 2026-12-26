@@ -1119,6 +1119,43 @@ Dev loop: `npm run dev` (Vite on port 8080) · `npm run build` · `npm run andro
   scrubbed of statements/keys with `git-filter-repo` (July 2026).
 - Firebase web config in `services/firebase.ts` is a public identifier by design, secured by rules.
 
+### What browsers are told about wall-ette.com (from 1.15.2)
+
+Rules that browsers hold the website and the web app to, in two places:
+
+- **Headers on every address** (`firebase.json`, the `**` entry). No other site can show ours
+  inside its own (`frame-ancestors`, `X-Frame-Options`); forms go only to us; no plug-ins and
+  no changed base address; a file is only what it says it is; another site learns that
+  someone came from wall-ette.com, not from which page; a site that opened ours can't steer
+  its tab, while the sign-in windows we open still answer; no page may ask for the camera,
+  the microphone, where someone is, payments or the sensors. HTTPS only
+  (`Strict-Transport-Security`) is Firebase Hosting's own.
+- **Rules in every page** (`scripts/page-rules.mjs`, written in by `npm run build:hosting`):
+  what the page may run, load and send to. Only our own files run, and Google's script for
+  its sign-in window; a script written into a page (each page of the website carries its data
+  in one) runs only if its fingerprint is in that page's rules. The website may ask Firebase
+  Authentication and Firestore; the web app also our server and the exchange rates. A page
+  that couldn't work under its rules (an `onclick`, a script from elsewhere) stops the build.
+
+**Anything new that the web loads or asks (an address, a script, a picture, a frame, a
+payment page) goes in `page-rules.mjs` too**, or browsers refuse it; `check-headers` compares
+the lists with the code. reCAPTCHA would need adding, if it's ever switched on in Firebase.
+
+- Firebase serves its own sign-in pages (`/__/auth/…`) without our headers (seen on 26 Dec
+  2026), so they keep their own.
+- A statement or summary opened to print is a page of its own that lives by the web app's
+  rules, which name its one script (`utils/printPage.ts`).
+- Browsers may report two things as refused, on purpose: when Firestore can't be reached, its
+  code asks google.com for a tiny picture to tell why, and Google's script tells Google about
+  itself. Nothing depends on either.
+- They can't stop a page that was tampered with from sending someone to another address. The
+  Android and iPhone apps carry their own files and have no such rules.
+- Tried on 26 Dec 2026 with made-up data in Chrome, Firefox and Safari's engine, at computer
+  and phone size: every page and form of the website; imports, reports, files, printing,
+  Wrapped and two-factor's QR code in the web app; and Google's and Apple's real windows, up
+  to signing in. After the first deploy with them, sign in once with Google and once with
+  Apple on the web.
+
 ---
 
 ## 9. Repository layout

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { Clock, Landmark, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { sendContactMessage } from "@/lib/forms";
 import { Doodle, Shape } from "@/components/site/Decor";

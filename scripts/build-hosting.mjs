@@ -7,7 +7,9 @@
  *   - .well-known/assetlinks.json (android/assetlinks.json), so invite links
  *     open the Android app (from 1.8.0), and from 1.13.0
  *     .well-known/apple-app-site-association (ios/apple-app-site-association),
- *     so they open the iPhone app too.
+ *     so they open the iPhone app too;
+ *   - in every page, what it may run, load and send to (from 1.15.2,
+ *     scripts/page-rules.mjs).
  * firebase.json serves hosting/, sends /app/... to the app, and redirects the
  * old /privacy.html and /terms.html to the website's pages. The Android app
  * still builds from `npm run build` into dist/, at the root.
@@ -18,6 +20,7 @@ import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { giveRules } from './page-rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const site = join(root, 'site');
@@ -49,6 +52,11 @@ cpSync(join(root, 'ios', 'apple-app-site-association'), join(out, '.well-known',
 // from /open-source (scripts/open-source.py makes both).
 cpSync(join(root, 'assets', 'open-source', 'google-android.txt'), join(out, 'open-source', 'google-android.txt'));
 
+// What each page may run, load and send to. Last, because a script's
+// fingerprint is of the page as it's served; a page that couldn't work under
+// its rules stops the build here.
+const pages = giveRules(out);
+
 // What wall-ette.com must have, and old links that must keep working.
 const must = [
   ['index.html', 'Wall·ette'],
@@ -62,6 +70,9 @@ const must = [
   ['open-source/google-android.txt', 'Protocol Buffers'],
   ['signin/index.html', 'Welcome back'],
   ['404.html', 'This page isn'],
+  ['404.html', '<head><meta http-equiv="Content-Security-Policy"'],
+  ['index.html', '<head><meta http-equiv="Content-Security-Policy"'],
+  ['app/index.html', '<head><meta http-equiv="Content-Security-Policy"'],
   ['.well-known/assetlinks.json', 'com.wallette.app'],
   ['.well-known/apple-app-site-association', '.com.wallette.app'],
 ];
@@ -72,4 +83,4 @@ for (const [file, text] of must) {
     process.exit(1);
   }
 }
-console.log(`\nhosting/ is ready: the website, the web app at /app, 404.html, and in .well-known/ assetlinks.json and apple-app-site-association.`);
+console.log(`\nhosting/ is ready: the website, the web app at /app, 404.html, and in .well-known/ assetlinks.json and apple-app-site-association. All ${pages} pages say what they may run and ask.`);

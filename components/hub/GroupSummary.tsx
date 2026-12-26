@@ -6,6 +6,7 @@ import { groupTitle, memberOf } from '../../services/hub';
 import type { HubGroupState } from '../../services/hubStore';
 import { dayText, groupCsv, groupSummary, groupSummaryHtml, leftMark, monthLabel } from '../../services/hubSummary';
 import { exportFile } from '../../utils/exportFile';
+import { openToPrint } from '../../utils/printPage';
 import { IS_WEB } from '../../utils/platform';
 import { localDay } from '../../utils/dates';
 import { useBackHandler } from '../../utils/backStack';
@@ -58,15 +59,11 @@ const GroupSummary: React.FC<{ uid: string; state: HubGroupState; onClose: () =>
       const html = groupSummaryHtml(group, items, uid);
       if (IS_WEB) {
         // The page opens in a new tab with the print dialog: Save as PDF there.
-        const printing = html.replace('</body>', '<script>addEventListener("load",()=>setTimeout(()=>print(),400))</script></body>');
-        const url = URL.createObjectURL(new Blob([printing], { type: 'text/html' }));
-        const tab = window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        if (!tab) {
+        if (openToPrint(html)) {
+          setNote('In the print window, choose Save as PDF.');
+        } else {
           await exportFile(`${file}.html`, 'text/html;charset=utf-8;', html);
           setNote('Summary downloaded: open it, then print it to save a PDF.');
-        } else {
-          setNote('In the print window, choose Save as PDF.');
         }
       } else {
         await exportFile(`${file}.html`, 'text/html;charset=utf-8;', html);

@@ -5,6 +5,7 @@ import { useProfiles } from '../../context/ProfilesContext';
 import { getSymbol, localeFor } from '../../utils/currencyUtils';
 import type { CurrencyCode } from '../../types';
 import { exportFile } from '../../utils/exportFile';
+import { openToPrint } from '../../utils/printPage';
 import { IS_WEB } from '../../utils/platform';
 import { TransactionType, type Transaction } from '../../types';
 import { isUnsorted, type EntryBooking } from '../../services/ledger/wallet';
@@ -21,11 +22,7 @@ import { dayName } from './vaultMonth';
  */
 export async function printStatement(html: string, file: string): Promise<string> {
   if (IS_WEB) {
-    const printing = html.replace('</body>', '<script>addEventListener("load",()=>setTimeout(()=>print(),400))</script></body>');
-    const url = URL.createObjectURL(new Blob([printing], { type: 'text/html' }));
-    const tab = window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (tab) return 'In the print window, choose Save as PDF.';
+    if (openToPrint(html)) return 'In the print window, choose Save as PDF.';
     await exportFile(`${file}.html`, 'text/html;charset=utf-8;', html);
     return 'Statement downloaded: open it, then print it to save a PDF.';
   }

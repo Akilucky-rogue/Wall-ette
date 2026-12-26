@@ -25,7 +25,7 @@ Wall·ette reads supported statement files on the user's device. Original statem
 - [Home](https://wall-ette.com/): Product overview and supported banks.
 - [Features](https://wall-ette.com/features): Statement imports, expense tracking, money flow and left-to-spend planning.
 - [Pricing](https://wall-ette.com/pricing): Free, Essential and Plus: prices, the free month and every feature plan by plan.
-- [Compare money apps](https://wall-ette.com/compare): Wall·ette plus two selected peers from 21 researched names; official sources for pricing, tracking methods, country support, storage and needs-based fit. Mint is historical and discontinued; unverified details are explicitly labelled. Research checked 26 November 2026. Prices are regional, in their original currencies, not converted estimates.
+- [Compare money apps](https://wall-ette.com/compare): Wall·ette plus two selected peers from 21 researched names; official sources for pricing, tracking methods, country support, storage and needs-based fit. Mint is historical and discontinued; unverified details are explicitly labelled. Each price shows the day it was last checked. Prices are regional, in their original currencies, not converted estimates.
 - [Resources](https://wall-ette.com/resources): Free browser calculators, statement guides, glossaries and a CSV budget sheet.
 - [Blog](https://wall-ette.com/blog): Ten plain-language guides about statements, cash flow, budgeting and money tracking in India.
 - [Spread](https://wall-ette.com/spread): Referral codes and annual gift subscriptions.

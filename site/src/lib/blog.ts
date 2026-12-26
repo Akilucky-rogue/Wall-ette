@@ -622,6 +622,4 @@ export const featuredArticle = articles[0]!;
 export function getArticle(slug: string): BlogArticle | undefined {
   return articles.find((article) => article.slug === slug);
 }
-export function formatBlogDate(isoDate: string): string {
-  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00Z`));
-}
+export { longDate as formatBlogDate } from "./utils";

@@ -14,6 +14,11 @@ static pages for Firebase Hosting, beside the web app at `/app`.
   `firestore.rules`); read them in the Firebase console.
 - **Spread** (referrals, students, gifts) shows how it will work and opens
   with paid plans.
+- **Compare:** `src/lib/comparison-catalog.ts` holds the other apps, from their own
+  pages. The page shows each entry's `checked` days: the day its price was last
+  read, and the day by which the rest had been. Move a day only after reading that
+  app's page again; do it before a release when the oldest price is over three
+  months old. Our own column is `src/lib/wallette-comparison.ts`.
 - **Status:** `src/lib/status-data.ts`, published by hand.
 - **Images:** `public/img` (WebP where they were large PNGs).
 
